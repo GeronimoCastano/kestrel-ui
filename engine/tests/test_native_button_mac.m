@@ -8,6 +8,7 @@ static int failures;
 
 int main(void) {
     @autoreleasepool {
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
         if (@available(macOS 26.0, *)) {
             KuiApp handle = kui_app_create("hidden-native-button-test", 320, 240, KUI_APP_HEADLESS);
             CHECK(handle != 0);
@@ -94,7 +95,18 @@ int main(void) {
             kui_native_platform_buttons_clear(app);
             CHECK(app->native_buttons == NULL && clip.superview == nil && groupClip.superview == nil);
             kui_app_destroy(handle);
+            return failures ? 1 : 0;
         }
+#endif
+        /* Older SDKs and runtimes must agree on the fallback capabilities. */
+        KuiApp handle = kui_app_create("fallback-native-button-test", 320, 240, KUI_APP_HEADLESS);
+        if (!handle) return 1;
+        KuiAppRec *app = kui_internal_app(handle);
+        CHECK(!kui_native_platform_available(app, KUI_NATIVE_GLASS));
+        CHECK(!kui_native_platform_available(app, KUI_NATIVE_BUTTON));
+        CHECK(!kui_native_platform_button(app, "button", "plus", "Add", 0, 0, 42));
+        CHECK(!kui_native_platform_glass(app, "Title", "Body"));
+        kui_app_destroy(handle);
     }
     return failures ? 1 : 0;
 }
