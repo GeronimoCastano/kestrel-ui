@@ -617,8 +617,8 @@ static float distributeFreeSpaceSecondPass(
     const FlexDirection mainAxis,
     const FlexDirection crossAxis,
     const Direction direction,
-    const float ownerWidth,
-    const float mainAxisOwnerSize,
+    [[maybe_unused]] const float ownerWidth,
+    [[maybe_unused]] const float mainAxisOwnerSize,
     const float availableInnerMainDim,
     const float availableInnerCrossDim,
     const float availableInnerWidth,
@@ -814,8 +814,8 @@ static void distributeFreeSpaceFirstPass(
     FlexLine& flexLine,
     const Direction direction,
     const FlexDirection mainAxis,
-    const float ownerWidth,
-    const float mainAxisOwnerSize,
+    [[maybe_unused]] const float ownerWidth,
+    [[maybe_unused]] const float mainAxisOwnerSize,
     const float availableInnerMainDim,
     const float availableInnerWidth) {
   float flexShrinkScaledFactor = 0;

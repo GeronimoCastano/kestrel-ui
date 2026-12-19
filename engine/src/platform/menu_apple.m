@@ -614,6 +614,7 @@ bool kui_native_platform_button(KuiAppRec *app, const char *key, const char *sym
     return false;
 }
 
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
 /* An icon followed by a small chevron, as one template image so the button tints both. */
 static NSImage *mac_menu_symbol(NSImage *icon, NSString *title) {
     NSImageSymbolConfiguration *small = [NSImageSymbolConfiguration configurationWithPointSize:8.5
@@ -634,6 +635,7 @@ static NSImage *mac_menu_symbol(NSImage *icon, NSString *title) {
     image.accessibilityDescription = title;
     return image;
 }
+#endif
 
 bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const char *symbols,
                                       const char *labels, int first_msg) {

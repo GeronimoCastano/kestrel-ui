@@ -73,11 +73,11 @@ jobs:
           cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/sdl3" -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
           cmake --build build-linux
       - name: CPU tests
-        run: ctest --test-dir build-linux -L cpu --output-on-failure
+        run: xvfb-run -a ctest --test-dir build-linux -L cpu --output-on-failure
       - name: Framework tests and counter
         run: |
           export BREW_PREFIX="$HOME/sdl3"
-          BUILD=build-linux make test.kui
+          xvfb-run -a make BUILD=build-linux test.kui
           BUILD=build-linux make docs.coverage
           BUILD=build-linux make counter
           xvfb-run -a env KUI_HEADLESS=1 KUI_FRAMES=2 KUI_SNAPSHOT=/tmp/counter.png ./build-linux/counter
