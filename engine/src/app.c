@@ -373,6 +373,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     app->scale = 1.0;
     const char *reduced = getenv("KUI_REDUCED_MOTION");
     app->reduced_motion = reduced != NULL && atoi(reduced) != 0;
+    app->reduced_motion_set = reduced != NULL;
     app->render_scale = 1.0;
     const char *render_scale = getenv("KUI_SCALE");
     if (render_scale != NULL) {
@@ -391,6 +392,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     if (headless != NULL && headless[0] != '\0' && strcmp(headless, "0") != 0) {
         app->headless = true;
     }
+    kui_reduced_motion_refresh(app);
     double phase_start = (double)SDL_GetTicksNS() / 1e6;
     if (!kui_platform_open(app, title, app->width, app->height, flags)) {
         kui_platform_close(app);
@@ -1615,6 +1617,11 @@ void kui_app_set_line_height_rounding(KuiApp handle, bool enabled) {
     if (app != NULL) app->round_line_height = enabled;
 }
 
+void kui_app_set_font_smoothing(KuiApp handle, bool enabled) {
+    KuiAppRec *app = app_from(handle);
+    if (app != NULL) app->plain_glyphs = !enabled;
+}
+
 bool kui_app_set_target_hz(KuiApp handle, int hz) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || hz < 24 || hz > kui_app_refresh_rate(handle)) {
@@ -1756,7 +1763,13 @@ void kui_app_set_reduced_motion(KuiApp handle, bool enabled) {
     KuiAppRec *app = app_from(handle);
     if (app != NULL) {
         app->reduced_motion = enabled;
+        app->reduced_motion_set = true;
     }
+}
+
+/* Follows the system setting. A headless run keeps its own, so its frames do not depend on the machine. */
+void kui_reduced_motion_refresh(KuiAppRec *app) {
+    if (!app->reduced_motion_set && !app->headless) app->reduced_motion = kui_platform_reduced_motion();
 }
 
 bool kui_app_animating(KuiApp handle) {
@@ -1790,13 +1803,13 @@ bool kui_app_animating(KuiApp handle) {
      * transition has no slots to scan. */
     for (int i = 0; i < app->node_count; i++) {
         if (kui_node_state(app, i)->transition_active) return true;
-        if (kui_node_state(app, i)->text_tr_active) return true;
+        if (kui_node_state(app, i)->text_tr.active || kui_node_state(app, i)->border_tr.active) return true;
         if (kui_node_state(app, i)->opacity_active) return true;
         if (kui_node_state(app, i)->radius_active) return true;
         if (kui_node_box_active(app, i)) return true;
         if (kui_node_state(app, i)->shadow_color_active) return true;
     }
-    if (side_transitions_running(app)) return true;
+    if (side_transitions_running(app) || app->scroll_gliding) return true;
     return kui_caret_blink_due(app);
 }
 
@@ -1884,6 +1897,9 @@ void kui_app_destroy(KuiApp handle) {
     kui_platform_close(app);
     free(app->script);
     app->script = NULL;
+    free(app->scroll_store);
+    app->scroll_store = NULL;
+    app->scroll_store_capacity = 0;
     free(app->nodes);
     free(app->native_key_slots);
     app->nodes = NULL;
@@ -3017,6 +3033,13 @@ void kui_node_f32(KuiApp handle, KuiNode node_handle, int prop, double value) {
     case KUI_PROP_TRANSITION_BEZIER_Y2:
         s->transition_bezier[3] = value;
         break;
+    case KUI_PROP_TRANSITION_FILL_BEZIER_X1:
+    case KUI_PROP_TRANSITION_FILL_BEZIER_Y1:
+    case KUI_PROP_TRANSITION_FILL_BEZIER_X2:
+    case KUI_PROP_TRANSITION_FILL_BEZIER_Y2:
+        s->fill_bezier[prop - KUI_PROP_TRANSITION_FILL_BEZIER_X1] = value;
+        s->has_fill_bezier = true;
+        break;
     case KUI_PROP_TRANSITION_STEPS:
         s->transition_steps = (int)value;
         break;
@@ -4078,25 +4101,39 @@ double kui_node_max_scroll_y(KuiApp handle, KuiNode node_handle) {
 #define KUI_WHEEL_PX_PER_TICK 40.0
 
 static KuiScrollEntry *scroll_find(KuiAppRec *app, uint64_t identity) {
-    for (int i = 0; i < KUI_SCROLL_STORE_CAP; i++) {
+    for (int i = 0; i < app->scroll_store_capacity; i++) {
         if (app->scroll_store[i].used && app->scroll_store[i].identity == identity) return &app->scroll_store[i];
     }
     return NULL;
 }
 
-/* The entry for a container the engine has not seen starts at the offset the app set. A full
- * store gives up the entry that was seen least recently. */
+/* The entry for a container the engine has not seen starts at the offset the app set. A full store
+ * gives up the entry that was seen least recently, and grows when every container in it is on
+ * screen. The entry stays valid until the next call. */
 static KuiScrollEntry *scroll_entry(KuiAppRec *app, uint64_t identity, double x, double y) {
     KuiScrollEntry *entry = scroll_find(app, identity);
     if (entry != NULL) return entry;
     KuiScrollEntry *slot = NULL;
-    for (int i = 0; i < KUI_SCROLL_STORE_CAP && slot == NULL; i++) {
+    int capacity = app->scroll_store_capacity;
+    for (int i = 0; i < capacity && slot == NULL; i++) {
         if (!app->scroll_store[i].used) slot = &app->scroll_store[i];
     }
+    if (slot == NULL && capacity >= KUI_SCROLL_STORE_KEEP) {
+        for (int i = 0; i < capacity; i++) {
+            if (app->scroll_store[i].seen + 1 < app->frame &&
+                (slot == NULL || app->scroll_store[i].seen < slot->seen)) slot = &app->scroll_store[i];
+        }
+    }
     if (slot == NULL) {
-        slot = &app->scroll_store[0];
-        for (int i = 1; i < KUI_SCROLL_STORE_CAP; i++) {
-            if (app->scroll_store[i].seen < slot->seen) slot = &app->scroll_store[i];
+        int next = capacity > 0 ? capacity * 2 : 8;
+        KuiScrollEntry *grown = realloc(app->scroll_store, (size_t)next * sizeof(*grown));
+        if (grown != NULL) {
+            memset(grown + capacity, 0, (size_t)(next - capacity) * sizeof(*grown));
+            app->scroll_store = grown;
+            app->scroll_store_capacity = next;
+            slot = &grown[capacity];
+        } else {
+            slot = &app->scroll_spare;
         }
     }
     memset(slot, 0, sizeof(*slot));
@@ -4203,6 +4240,7 @@ bool kui_scrollbar_press(KuiAppRec *app, double x, double y) {
             double target = y < thumb[1] ? offset - track[3] : offset + track[3];
             entry->y = clamp_scroll(target, range);
         }
+        entry->glide_y.active = false;
         return true;
     }
     return false;
@@ -4231,6 +4269,7 @@ void kui_scrollbar_release(KuiAppRec *app) {
 /* Before layout, each scroll container takes the offset the engine holds for it. An offset the
  * app set differently from the last frame replaces the held one. */
 static void scroll_apply(KuiAppRec *app) {
+    app->scroll_gliding = false;
     for (int index = 0; index < app->node_count; index++) {
         KuiNodeRec *node = &app->nodes[index];
         uint64_t identity = node->kind == KUI_SCROLL ? kui_node_identity(app, index) : 0;
@@ -4241,7 +4280,11 @@ static void scroll_apply(KuiAppRec *app) {
             entry->y = node->style.scroll_y;
             entry->app_x = entry->x;
             entry->app_y = entry->y;
+            entry->glide_x.active = entry->glide_y.active = false;
         }
+        kui_glide_step(&entry->glide_x, app->time_ms, &entry->x);
+        kui_glide_step(&entry->glide_y, app->time_ms, &entry->y);
+        if (entry->glide_x.active || entry->glide_y.active) app->scroll_gliding = true;
         entry->seen = app->frame;
         node->style.scroll_x = entry->x;
         node->style.scroll_y = entry->y;
@@ -4269,10 +4312,25 @@ static bool scroll_clamp(KuiAppRec *app) {
     return moved;
 }
 
+/* Moves one axis by a delta. Notches add up: a second one aims past where the first one ends. */
+static bool scroll_axis(KuiAppRec *app, double *at, KuiGlide *glide, double delta, double range, bool smooth) {
+    double base = smooth && glide->active ? glide->to : *at;
+    double goal = clamp_scroll(base + delta, range);
+    if (goal == base) return false;
+    if (smooth) {
+        kui_glide_to(glide, *at, goal, app->time_ms);
+    } else {
+        glide->active = false;
+        *at = goal;
+    }
+    return true;
+}
+
 /* A scroll moves the innermost container under the pointer that can take it, so a container at
  * its limit hands the motion to the one around it. An axis the app sets takes no motion: the app
- * scrolls that axis itself. The deltas change the offset in pixels. */
-static void scroll_chain(KuiAppRec *app, int hit, double dx, double dy) {
+ * scrolls that axis itself. The deltas change the offset in pixels, over a short glide when
+ * `smooth` is set. */
+static void scroll_chain(KuiAppRec *app, int hit, double dx, double dy, bool smooth) {
     for (int index = hit; index >= 0 && index < app->node_count; index = app->nodes[index].parent) {
         KuiNodeRec *node = &app->nodes[index];
         uint64_t identity = node->kind == KUI_SCROLL && !node->hidden ? kui_node_identity(app, index) : 0;
@@ -4282,13 +4340,9 @@ static void scroll_chain(KuiAppRec *app, int hit, double dx, double dy) {
         if (!own_x && !own_y) return;
         double range_x = 0.0, range_y = 0.0;
         scroll_ranges(app, index, &range_x, &range_y);
-        double x = own_x ? clamp_scroll(entry->x + dx, range_x) : entry->x;
-        double y = own_y ? clamp_scroll(entry->y + dy, range_y) : entry->y;
-        if (x != entry->x || y != entry->y) {
-            entry->x = x;
-            entry->y = y;
-            return;
-        }
+        bool moved_x = own_x && scroll_axis(app, &entry->x, &entry->glide_x, dx, range_x, smooth);
+        bool moved_y = own_y && scroll_axis(app, &entry->y, &entry->glide_y, dy, range_y, smooth);
+        if (moved_x || moved_y) return;
     }
 }
 
@@ -4303,7 +4357,15 @@ double kui_wheel_pixels(double ticks) {
 /* Event deltas count wheel ticks, positive for a roll up. A roll up moves the content down, so
  * the scroll offset falls. */
 static void scroll_event(KuiAppRec *app) {
-    scroll_chain(app, app->event_node, kui_wheel_pixels(app->event_dx), -kui_wheel_pixels(app->event_dy));
+    const KuiWheel *wheel = &app->event_wheel;
+    /* A trackpad's own pixels move the content exactly as far as the fingers. Its deltas in ticks
+     * do not say that: ten points arrive as 1.0, which reads as a wheel notch. */
+    if (wheel->precise && wheel->pixels) {
+        scroll_chain(app, app->event_node, -wheel->px, -wheel->py, false);
+        return;
+    }
+    scroll_chain(app, app->event_node, kui_wheel_pixels(app->event_dx), -kui_wheel_pixels(app->event_dy),
+                 !wheel->precise && !app->reduced_motion);
 }
 
 /* Brings a node into view as a browser's scrollIntoView(false) does: each scroll container above the
@@ -4325,6 +4387,7 @@ void kui_scroll_into_view(KuiApp handle, KuiNode node_handle) {
         double top = container->y + container->ancestor_scroll_y + container->style.border[1];
         double bottom = container->y + container->ancestor_scroll_y + container->h - container->style.border[3];
         entry->y = (node_bottom - top) - (bottom - top);
+        entry->glide_y.active = false;
     }
 }
 
@@ -5682,7 +5745,8 @@ static void hold_exiting_nodes(KuiAppRec *app) {
             kui_node_box_release(app, index);
             kui_node_state(app, index)->opacity_active = false;
             kui_node_state(app, index)->transition_active = false;
-            kui_node_state(app, index)->text_tr_active = false;
+            kui_node_state(app, index)->text_tr.active = false;
+            kui_node_state(app, index)->border_tr.active = false;
         }
         if (!node->hidden && !hold) kui_node_state(app, index)->exiting = false;
         kui_node_state(app, index)->shown_before = !node->hidden;
@@ -5748,7 +5812,8 @@ void kui_apply_box_transitions(KuiAppRec *app) {
         }
         if (s->has_hover_transition_delay && kui_hover_target(app, index))
             s->transition_delay_ms = s->hover_transition_delay_ms;
-        double ms = s->transition_ms;
+        /* Reduced motion drops movement: sizes, transforms and filters snap. Colour and opacity still fade. */
+        double ms = app->reduced_motion ? 0.0 : s->transition_ms;
         double delay = s->transition_delay_ms;
         int easing = s->transition_easing;
         const float *bezier = s->transition_bezier;
