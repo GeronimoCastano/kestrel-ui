@@ -1,0 +1,268 @@
+@font-face { font-family: Inter; src: url(InterVariable.ttf) format('truetype'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url(JetBrainsMono-Regular.ttf) format('truetype'); font-weight: 400; font-display: swap; }
+
+:root { --md-text-font: Inter, system-ui, sans-serif; --md-code-font: 'JetBrains Mono', ui-monospace, monospace; --md-primary-fg-color: #0c0c11; --md-accent-fg-color: #5b6f13; --md-typeset-a-color: #405400; }
+[data-md-color-scheme="slate"] { --md-default-bg-color: #0c0c11; --md-default-fg-color: #eceee5; --md-default-fg-color--light: #b7bcb0; --md-primary-fg-color: #101218; --md-accent-fg-color: #d0ff5a; --md-typeset-a-color: #d0ff5a; }
+body { font-family: var(--md-text-font); letter-spacing: -0.011em; }
+.md-typeset h1, .md-typeset h2, .md-typeset h3 { letter-spacing: -0.03em; }
+.md-typeset h1 { font-weight: 760; font-size: 2.4rem; }
+.md-typeset h2 { font-weight: 700; margin-top: 2.3em; }
+.md-typeset a { text-underline-offset: 0.18em; }
+/* A filter on the header confines the fixed mobile search overlay to the toolbar. */
+code, pre { font-family: var(--md-code-font); }
+.md-typeset pre > code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.md-typeset .md-code__button { opacity: .7; }
+.md-typeset .kui-demo-tracks { margin-inline-start: 0; }
+.kui-demo-bubble { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 760px) {
+  .md-typeset h1 { font-size: 1.8rem; }
+  .md-typeset .kui-hero { margin: 0 0 2rem; }
+  .md-typeset .kui-hero h1 { font-size: 2rem; }
+}
+.kui-hero { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1.6rem; align-items: center; margin: 1.4rem 0 4rem; }
+.kui-hero h1 { font-size: clamp(2rem, 4.2vw, 3.1rem); line-height: 1.04; color: var(--md-default-fg-color); margin: .8rem 0 1rem; text-wrap: balance; }
+.kui-hero p { font-size: .96rem; line-height: 1.55; color: var(--md-default-fg-color--light); max-width: 36rem; }
+.kui-eyebrow { display: inline-block; padding: .28rem .62rem; border-radius: 999px; background: #d0ff5a; color: #0c0c11; font-weight: 700; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+.kui-actions { display: flex; font-size: .8rem; gap: .7rem; flex-wrap: wrap; margin-top: 1.3rem; }
+.kui-actions > p { display: contents; font-size: inherit; } /* Markdown wraps the links in a paragraph. */
+.kui-button { display: inline-block; padding: .72rem 1rem; border-radius: 10px; background: #0c0c11; color: #fff !important; font-weight: 700; text-decoration: none; }
+[data-md-color-scheme="slate"] .kui-button { background: #d0ff5a; color: #0c0c11 !important; }
+.kui-button.secondary { background: transparent; border: 1px solid currentColor; color: inherit !important; }
+.kui-hero img, .kui-hero video, .kui-shot { width: 100%; border-radius: 18px; box-shadow: 0 25px 70px rgba(12,12,17,.18); }
+.kui-hero video { scroll-margin-top: 4rem; display: block; aspect-ratio: 16 / 9; background: #0c0c11; object-fit: cover; }
+.kui-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1.4rem 0 2.5rem; }
+.kui-card { border: 1px solid var(--md-default-fg-color--lightest); border-radius: 14px; padding: 1rem 1.1rem; }
+.kui-card h3 { margin: .1rem 0 .4rem; }
+.kui-card p { color: var(--md-default-fg-color--light); font-size: .87rem; }
+.kui-caption { color: var(--md-default-fg-color--light); font-size: .78rem; }
+.kui-clip { width: 100%; border-radius: 14px; display: block; }
+@media (max-width: 760px) { .kui-hero { grid-template-columns: 1fr; } .kui-cards { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+
+/* Motion tokens shared by the site. Hover uses ease at 150 ms; entrances use the
+   same ease-out curve as the Kestrel apps. */
+:root {
+  --kui-ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --kui-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --kui-hover-ms: 150ms;
+}
+
+/* Buttons: hover steps the surface and shadow; press scales. The arrow is a
+   drawn caret, not text, so it is not announced by screen readers. */
+.kui-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  border: 1px solid transparent;
+  transition: background-color var(--kui-hover-ms) ease, color var(--kui-hover-ms) ease,
+    border-color var(--kui-hover-ms) ease, box-shadow var(--kui-hover-ms) ease,
+    transform 150ms var(--kui-ease-out);
+}
+.kui-button::after {
+  content: "";
+  width: .42rem;
+  height: .42rem;
+  border-right: 2px solid currentColor;
+  border-top: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--kui-hover-ms) var(--kui-ease-out);
+}
+.kui-button:active { transform: scale(0.97); }
+.kui-button:focus-visible,
+.kui-demo button:focus-visible,
+.kui-demo input:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kui-button:hover { background: #232632; box-shadow: 0 8px 22px rgba(12, 12, 17, .22); }
+  .kui-button:hover::after { transform: translateX(3px) rotate(45deg); }
+  .kui-button.secondary:hover {
+    background: rgba(208, 255, 90, .16);
+    border-color: currentColor;
+    box-shadow: 0 8px 22px rgba(12, 12, 17, .14);
+  }
+  [data-md-color-scheme="slate"] .kui-button:hover { background: #e2ff86; }
+  [data-md-color-scheme="slate"] .kui-button.secondary:hover {
+    background: rgba(208, 255, 90, .16);
+    border-color: #d0ff5a;
+    color: #d0ff5a !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
+  }
+  .kui-card:hover {
+    border-color: var(--md-accent-fg-color);
+    box-shadow: 0 12px 28px rgba(12, 12, 17, .10);
+    background: rgba(208, 255, 90, .08);
+  }
+}
+.kui-card {
+  transition: border-color var(--kui-hover-ms) ease, background-color var(--kui-hover-ms) ease,
+    box-shadow var(--kui-hover-ms) ease;
+}
+
+/* Scroll-driven reveals only where the browser supports view timelines. No
+   content starts hidden when the feature is missing. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .kui-reveal {
+      animation: kui-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 8% cover 28%;
+    }
+  }
+}
+@keyframes kui-reveal {
+  from { opacity: .85; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* Page navigation uses a short cross-fade and rise where view transitions exist. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: kui-page-out 160ms var(--kui-ease-out) both; }
+  ::view-transition-new(root) { animation: kui-page-in 300ms var(--kui-ease-out) both; }
+}
+@keyframes kui-page-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes kui-page-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* Interactive examples */
+.kui-demo {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 18px;
+  padding: 1rem;
+  margin: 1.5rem 0 2rem;
+  background: var(--md-default-bg-color);
+  box-shadow: 0 18px 50px rgba(12, 12, 17, .08);
+}
+.kui-demo-head { display: flex; align-items: end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: .85rem; }
+.kui-demo-head h3 { margin: 0; }
+.kui-demo-kicker { display: block; font-size: .68rem; letter-spacing: .09em; text-transform: uppercase; color: var(--md-default-fg-color--light); margin-bottom: .25rem; }
+.kui-demo-search { display: grid; gap: .25rem; font-size: .68rem; color: var(--md-default-fg-color--light); }
+.kui-demo-search input,
+.kui-demo-compose input {
+  min-width: 14rem;
+  padding: .55rem .7rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 9px;
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  font: inherit;
+  font-size: .86rem;
+  transition: border-color var(--kui-hover-ms) ease, box-shadow var(--kui-hover-ms) ease;
+}
+.kui-demo-search input:focus,
+.kui-demo-compose input:focus { border-color: var(--md-accent-fg-color); box-shadow: 0 0 0 3px rgba(208, 255, 90, .22); }
+.kui-demo-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, .7fr); gap: 1rem; }
+.md-typeset .kui-demo-tracks { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.md-typeset .kui-demo-tracks > li { margin: 0; }
+.kui-demo-track {
+  display: grid;
+  grid-template-columns: 2.3rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  padding: .45rem .55rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--kui-hover-ms) ease, border-color var(--kui-hover-ms) ease,
+    transform 150ms var(--kui-ease-out);
+}
+.kui-demo-track:hover { background: var(--md-default-fg-color--lightest); }
+.kui-demo-track:active { transform: scale(.985); }
+.kui-demo-track[aria-pressed="true"] { border-color: var(--md-accent-fg-color); background: rgba(208, 255, 90, .14); }
+.kui-demo-cover { width: 2.3rem; height: 2.3rem; border-radius: 7px; object-fit: cover; display: block; }
+.kui-demo-meta { display: grid; gap: .08rem; min-width: 0; }
+.kui-demo-meta strong { font-size: .86rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kui-demo-meta small { color: var(--md-default-fg-color--light); font-size: .7rem; }
+.kui-demo-time { color: var(--md-default-fg-color--light); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.kui-demo-now {
+  border-radius: 14px;
+  background: #17181e;
+  color: #f4f1e8;
+  padding: .85rem;
+  display: flex;
+  flex-direction: column;
+  gap: .7rem;
+  min-height: 15rem;
+}
+.kui-demo-now small { color: #9aa293; text-transform: uppercase; letter-spacing: .09em; font-size: .62rem; }
+.kui-demo-now strong { font-size: 1.18rem; line-height: 1.15; }
+.kui-demo-now span { color: #b6bcad; font-size: .78rem; }
+.kui-demo-progress { height: 4px; border-radius: 99px; background: #363a32; overflow: hidden; }
+.kui-demo-progress i { display: block; height: 100%; border-radius: inherit; background: #d0ff5a; transform-origin: left; transform: scaleX(.2); transition: transform 480ms var(--kui-ease-in-out); }
+.kui-demo-controls { display: flex; align-items: center; gap: .5rem; margin-top: auto; }
+.kui-demo-controls button { border: 0; border-radius: 999px; padding: .45rem .8rem; background: #d0ff5a; color: #0c0c11; font: inherit; font-weight: 700; font-size: .75rem; cursor: pointer; }
+.kui-demo-chat { display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); }
+.kui-demo-people { display: flex; gap: .4rem; flex-wrap: wrap; }
+.kui-demo-person { border: 1px solid var(--md-default-fg-color--lightest); background: transparent; color: inherit; border-radius: 999px; padding: .35rem .7rem; font: inherit; font-size: .75rem; cursor: pointer; transition: background-color var(--kui-hover-ms) ease, border-color var(--kui-hover-ms) ease; }
+.kui-demo-person[aria-pressed="true"] { background: #0c0c11; border-color: #0c0c11; color: #fff; }
+[data-md-color-scheme="slate"] .kui-demo-person[aria-pressed="true"] { background: #d0ff5a; border-color: #d0ff5a; color: #0c0c11; }
+.kui-demo-thread { display: grid; gap: .4rem; max-height: 14rem; overflow: auto; padding: .5rem 0; }
+.kui-demo-bubble { justify-self: start; max-width: 80%; padding: .5rem .7rem; border-radius: 13px 13px 13px 4px; background: rgba(128, 136, 120, .22); color: var(--md-default-fg-color); font-size: .82rem; animation: kui-bubble-in 260ms var(--kui-ease-out) both; }
+.kui-demo-bubble[data-from="me"] { justify-self: end; border-radius: 13px 13px 4px 13px; background: #d0ff5a; color: #0c0c11; }
+.kui-demo-compose { display: flex; gap: .5rem; }
+.kui-demo-compose input { flex: 1; min-width: 0; }
+.kui-demo-compose button { border: 0; border-radius: 9px; padding: .5rem .8rem; background: #0c0c11; color: #fff; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; transition: transform 150ms var(--kui-ease-out), background-color var(--kui-hover-ms) ease; }
+.kui-demo-compose button:active { transform: scale(.97); }
+[data-md-color-scheme="slate"] .kui-demo-compose button { background: #d0ff5a; color: #0c0c11; }
+@keyframes kui-bubble-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+.kui-shot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.2rem 0 2rem; }
+.kui-figure { margin: 0; }
+.kui-figure img { display: block; width: 100%; border-radius: 14px; box-shadow: 0 18px 44px rgba(12, 12, 17, .16); }
+.kui-figure figcaption { color: var(--md-default-fg-color--light); font-size: .78rem; margin-top: .45rem; }
+@media (max-width: 900px) { .kui-demo-body { grid-template-columns: 1fr; } .kui-shot-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .kui-demo-bubble { animation: none; } .kui-demo-progress i { transition: none; } }
+
+/* Live component examples: a dark 480 x 300 stage that mirrors the rendered clips. */
+.kui-live { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; width: 100%; max-width: 480px; min-height: 300px; margin: .75rem auto 1rem; padding: 24px; border: 0; border-radius: 18px; background: #0d0c11; color: #fff; text-align: center; box-shadow: 0 18px 50px rgba(12, 12, 17, .25); }
+.kui-live-title { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.2; color: #fff; }
+.kui-live[data-kui-live="button"] .kui-live-title { font-size: 42px; font-weight: 400; }
+.kui-live-button { width: 200px; height: 70px; border: 0; border-radius: 35px; background: #d0ff5a; color: #0c0c11; font: inherit; font-size: 22px; cursor: pointer; transition: background-color var(--kui-hover-ms) ease, transform 150ms var(--kui-ease-out); }
+.kui-live-button:hover { background: #e2ff86; }
+.kui-live-button:active { transform: scale(.97); }
+.kui-live-button-small { width: 220px; height: 50px; border-radius: 25px; font-size: 16px; }
+.kui-live-input { width: 360px; max-width: 100%; height: 54px; box-sizing: border-box; padding: 0 14px; border: 1px solid #4a4e58; border-radius: 12px; background: #1b1d24; color: #fff; font: inherit; font-size: 18px; }
+.kui-live-input::placeholder { color: #aeb4c0; }
+.kui-live-input:focus { border-color: #2e6bff; box-shadow: 0 0 0 3px rgba(46, 107, 255, .25); outline: none; }
+.kui-live-status { margin: 0; color: #d0ff5a; font-size: 18px; line-height: 1.4; }
+.kui-live-row { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 18px; color: #fff; }
+.kui-live-switch { position: relative; width: 43px; height: 24px; border: 0; border-radius: 999px; background: #4c4f55; cursor: pointer; transition: background-color 200ms ease; }
+.kui-live-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 200ms var(--kui-ease-out); }
+.kui-live-switch[aria-checked="true"] { background: #2e6bff; }
+.kui-live-switch[aria-checked="true"]::after { transform: translateX(19px); }
+.kui-live-progress { width: 320px; max-width: 100%; height: 8px; border-radius: 4px; background: #2c2f38; overflow: hidden; }
+.kui-live-progress i { display: block; width: 100%; height: 100%; border-radius: 4px; background: #d0ff5a; transform-origin: left; transform: scaleX(.003); transition: transform 500ms var(--kui-ease-out); }
+.kui-live-layout { display: flex; gap: 12px; align-items: flex-start; }
+.kui-live[data-direction="column"] .kui-live-layout { flex-direction: column; }
+.kui-live-cell { display: block; width: 64px; height: 64px; border-radius: 12px; }
+.kui-live-cell:nth-child(1) { background: #ff6b6b; }
+.kui-live-cell:nth-child(2) { background: #6bcb77; }
+.kui-live-cell:nth-child(3) { background: #4d96ff; }
+.kui-live-toggle { border: 1px solid #4a4e58; border-radius: 8px; padding: .5rem .75rem; background: #1b1d24; color: #fff; font: inherit; font-size: .78rem; cursor: pointer; transition: border-color var(--kui-hover-ms) ease, background-color var(--kui-hover-ms) ease; }
+.kui-live-toggle:hover { border-color: #2e6bff; background: #151822; }
+.kui-clip { max-width: 480px; margin: 0 auto 1rem; }
+@media (prefers-reduced-motion: reduce) { .kui-live-progress i, .kui-live-switch, .kui-live-switch::after, .kui-live-button { transition: none; } }
+
+.kui-slider { display: flex; flex-direction: column; gap: 6px; width: 220px; max-width: 100%; text-align: left; font-size: 13px; color: #fff; }
+.kui-slider-head { display: flex; align-items: baseline; gap: 8px; line-height: 16px; }
+.kui-slider-head span:last-child { color: #858b98; }
+.kui-slider-rail { position: relative; width: 100%; height: 8px; border-radius: 4px; background: #232c3c; overflow: hidden; cursor: pointer; touch-action: none; }
+.kui-slider-rail i { display: block; width: 25%; height: 100%; border-radius: 4px; background: #2f6bff; pointer-events: none; }
+.kui-slider-rail:focus-visible { outline: 2px solid #d0ff5a; outline-offset: 4px; }
+
+.kui-library { width: 322px; max-width: 100%; height: 188px; box-sizing: border-box; padding: 11px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; border-radius: 16px; background: #15171d; scrollbar-width: thin; scrollbar-color: #3a3f4a transparent; }
+.kui-library-item { flex: none; height: 40px; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; gap: 12px; border-radius: 12px; background: #1d2028; color: #fff; font-size: 15px; text-align: left; }
+.kui-library-item i { width: 10px; height: 10px; border-radius: 5px; background: var(--dot); flex: none; }
+.kui-library:focus-visible { outline: 2px solid #d0ff5a; outline-offset: 4px; }
+
+.kui-live-check { display: inline-flex; align-items: center; gap: 8px; color: #fff; font-size: 15px; cursor: pointer; }
+.kui-live-check input { appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; width: 20px; height: 20px; margin: 0; border: 1px solid #4c4f55; border-radius: 5px; background: #2b2e38; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
+.kui-live-check input::before { content: ""; width: 10px; height: 6px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: translateY(-1px) rotate(-45deg) scale(0); transition: transform 120ms var(--kui-ease-out); }
+.kui-live-check input:checked { background: #2f6bff; border-color: #2f6bff; }
+.kui-live-check input:checked::before { transform: translateY(-1px) rotate(-45deg) scale(1); }
+.kui-live-check input:focus-visible { outline: 2px solid #d0ff5a; outline-offset: 3px; }

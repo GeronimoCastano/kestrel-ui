@@ -1,0 +1,45 @@
+// Kestrel Music's lyrics: reading LRC text, finding the line being sung, and the colour behind it.
+import apps.kmusic.lyrics.{LyricLine, parseLrc, parsePlain, activeLine, nextLineAt, lyricTint, lyricShade, LYRIC_TINT}
+import std.test.{assertEq}
+
+let lines := parseLrc("[ar:Somebody]\n[00:12.50] First words\n[00:20.5][01:05.123] Twice\n\n[00:15.00]\nno timing\n[bad] tag\n")
+assertEq(lines.length(), 4)
+assertEq(lines[0].timeMs, 12500)
+assertEq(lines[0].text, "First words")
+// A timing without words is a break.
+assertEq(lines[1].timeMs, 15000)
+assertEq(lines[1].text, "♪")
+// A repeated line appears at each of its times, in order.
+assertEq(lines[2].timeMs, 20500)
+assertEq(lines[3].timeMs, 65123)
+assertEq(lines[3].text, "Twice")
+
+assertEq(activeLine(lines, 0), -1)
+assertEq(activeLine(lines, 12500), 0)
+assertEq(activeLine(lines, 19999), 1)
+assertEq(activeLine(lines, 999999), 3)
+assertEq(nextLineAt(lines, 0), 12500)
+assertEq(nextLineAt(lines, 12500), 15000)
+assertEq(nextLineAt(lines, 65123), -1)
+
+assertEq(parseLrc("").length(), 0)
+assertEq(parseLrc("just words").length(), 0)
+let plain := parsePlain("One\n\n  Two  \n")
+assertEq(plain.length(), 2)
+assertEq(plain[1].text, "Two")
+assertEq(activeLine(plain, 5000), -1)
+
+// White words stay readable on any cover: the tint is never light.
+function luminance(color : Int) : double {
+    let part := (shift : Int) => { let v := ((color >> shift) & 255).toDouble() / 255.0; v * v }
+    0.2126 * part(24) + 0.7152 * part(16) + 0.0722 * part(8)
+}
+for (accent in [0xFFFFFFFF, 0xFFE000FF, 0x00FF66FF, 0xE03050FF, 0x2040FFFF, 0x050505FF]) {
+    assertEq(luminance(lyricTint(accent)) < 0.05, true)
+    assertEq(lyricTint(accent) & 255, 255)
+}
+assertEq(lyricTint(0), LYRIC_TINT)
+// A line's shade runs from the song's colour to white and is always solid.
+assertEq(lyricShade(LYRIC_TINT, 0.0), LYRIC_TINT)
+assertEq(lyricShade(LYRIC_TINT, 1.0), 0xFFFFFFFF)
+assertEq(lyricShade(0x000000FF, 0.2), 0x333333FF)

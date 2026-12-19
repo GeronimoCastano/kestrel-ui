@@ -1,0 +1,62 @@
+/// `paintPoints` serializes a paint command name followed by its numeric coordinates as one
+/// space-separated string.
+///
+/// ## Discussion
+/// Each coordinate is formatted with the language's default `f"{v}"` formatting and appended
+/// after a single space, after the `kind` token. The result is the wire form consumed by the
+/// background-stack parser in `kui.ui`, for example the coordinate list of `polygon` or
+/// `ellipticalCorners`. No value is validated, rounded or clamped, and an empty `coords` list
+/// returns `kind` unchanged with no trailing space.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `kind` | `String` | required | Leading command token, such as `"polygon"` or `"corners"`. Empty is accepted and produces an empty first token. |
+/// | `coords` | `List[double]` | required | Coordinate values in the caller's paint units, appended in list order. Each number is formatted without validation; negative, zero and fractional values are preserved. Empty produces no trailing suffix. |
+///
+/// ## Return value
+/// A `String` containing `kind` followed by one leading space and the formatted value for each
+/// element of `coords`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS, and Android. The function is pure string
+/// formatting with no native surface differences.
+///
+/// ## See also
+/// - `kui.painttext.paintLayers`
+/// - `kui.ui.polygon`
+/// - `kui.ui.ellipticalCorners`
+public function paintPoints(kind : String, coords : List[double]) : String {
+    let mut out := kind
+    for (v in coords) { out = out + f" {v}" }
+    out
+}
+
+/// `paintLayers` joins a paint header and zero or more layer strings with newline separators.
+///
+/// ## Discussion
+/// The header is emitted unchanged, then every layer is appended as `"\n"` followed by that layer
+/// in list order. No escaping, trimming or validation is performed. An empty `layers` list returns
+/// `header` unchanged with no trailing or leading newline. The combined text is the serialized
+/// form of a multi-layer background stack.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `header` | `String` | required | First line of the stack description, emitted verbatim even when empty. |
+/// | `layers` | `List[String]` | required | Layer descriptions appended in list order, each prefixed by a newline. Empty returns the header alone; empty layer strings still add a newline. |
+///
+/// ## Return value
+/// A `String` with `header` followed by each layer separated by `"\n"`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS, and Android. The function is pure string
+/// formatting with no native surface differences.
+///
+/// ## See also
+/// - `kui.painttext.paintPoints`
+public function paintLayers(header : String, layers : List[String]) : String {
+    let mut out := header
+    for (layer in layers) { out = out + "\n" + layer }
+    out
+}

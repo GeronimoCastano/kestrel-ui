@@ -1,0 +1,149 @@
+// The demo: invented people in their own database file, who answer what they are sent. It uses the
+// same storage and the same screens as a linked account, and it never opens a connection.
+import kui.db.{Database}
+import apps.chat.state.{ChatState, Message, Later, Typing, Person, copyOf, show, isGroup, STATE_WAITING, STATE_SENT, STATE_DELIVERED, STATE_READ}
+import apps.chat.store.{sql, q, begin, commit, setting, keep, saveMessage, react, count, oneText, personOf}
+import apps.chat.link.{newId, unixNow, changed}
+
+const ME : String = "15550100100@s.whatsapp.net"
+const MARA : String = "15550100101@s.whatsapp.net"
+const JUNO : String = "15550100102@s.whatsapp.net"
+const TESSA : String = "15550100103@s.whatsapp.net"
+const KIT : String = "15550100104@s.whatsapp.net"
+const OREN : String = "15550100105@s.whatsapp.net"
+const LOWLANDS : String = "15550100201@g.us"
+const STUDIO : String = "15550100202@g.us"
+const ORBIT : String = "15550100203@g.us"
+
+const SENT_LATER : Int = 1
+const DELIVERED_LATER : Int = 2
+const READ_LATER : Int = 3
+const TYPING_LATER : Int = 4
+const ANSWER_LATER : Int = 5
+
+function say(db : Database, chat : String, id : String, sender : String, at : Int, text : String, quoteId : String = "", quoteFrom : String = "", quoteText : String = "", starred : Bool = false, kind : String = "text", name : String = "", size : Int = 0, secs : Int = 0) : void with Effects {
+    let mut m := Message(copyOf(id), copyOf(chat))
+    m.sender = copyOf(sender)
+    m.key = copyOf(sender)
+    m.me = sender == ME
+    m.at = at
+    m.kind = copyOf(kind)
+    m.text = copyOf(text)
+    m.name = copyOf(name)
+    m.size = size
+    m.secs = secs
+    m.quoteId = copyOf(quoteId)
+    m.quoteFrom = copyOf(quoteFrom)
+    m.quoteText = copyOf(quoteText)
+    m.starred = starred
+    m.state = STATE_READ
+    let _ok := saveMessage(db, m)
+}
+
+// Fills an empty demo database. Times count back from now, so "today" stays today.
+public function seed(db : Database) : void with Effects {
+    if count(db, "SELECT COUNT(*) FROM chats") > 0 { return }
+    let now := unixNow()
+    let day := 86400
+    begin(db)
+    for (entry in [(ME, "Avery Lind"), (MARA, "Mara Vell"), (JUNO, "Juno Park"), (TESSA, "Tessa Ray"), (KIT, "Kit Season"), (OREN, "Oren Hale")]) {
+        let (id, name) := entry
+        let _ok := sql(db, f"INSERT OR REPLACE INTO people(id,name) VALUES({q(id)},{q(name)})")
+    }
+    for (entry in [(LOWLANDS, "The Lowlands"), (STUDIO, "Studio notes"), (ORBIT, "Orbit Club")]) {
+        let (id, name) := entry
+        let _ok := sql(db, f"INSERT OR REPLACE INTO chats(id,name) VALUES({q(id)},{q(name)})")
+    }
+    say(db, MARA, "D101", MARA, now - day - 5200, "The postcard arrived today. The one from the lighthouse.", starred = true)
+    say(db, MARA, "D102", ME, now - day - 5100, "I knew the slow post would win you over.")
+    say(db, MARA, "D103", MARA, now - day - 5040, "It took nine days and has a coffee ring on it. I love it.")
+    say(db, MARA, "D104", MARA, now - 2400, "Are we still on for the walk on Saturday? I found a map of the old harbour path.")
+    say(db, MARA, "D105", MARA, now - 2380, "", kind = "file", name = "harbour-walk.pdf", size = 2516582)
+    say(db, MARA, "D106", ME, now - 2100, "Saturday, 10:00. I'll bring the thermos.", quoteId = "D104", quoteFrom = MARA, quoteText = "Are we still on for the walk on Saturday? I found a map of the old harbour path.", starred = true)
+    say(db, MARA, "D107", MARA, now - 1500, "Perfect. Bring the map too.")
+    say(db, MARA, "D108", MARA, now - 1480, "And a hat. The wind out there has opinions.")
+    say(db, LOWLANDS, "D201", JUNO, now - day - 900, "Sound check is at five, doors at seven.")
+    say(db, LOWLANDS, "D202", TESSA, now - day - 840, "I'll bring the spare cables this time. Promise.")
+    say(db, LOWLANDS, "D203", ME, now - 9000, "Can someone print the set list?")
+    say(db, LOWLANDS, "D204", JUNO, now - 8800, "Done. Two copies, one of them already lost.", quoteId = "D203", quoteFrom = ME, quoteText = "Can someone print the set list?")
+    say(db, LOWLANDS, "D205", KIT, now - 4200, "Sent the harbour map. We load in from the left gate.")
+    say(db, JUNO, "D301", ME, now - 2 * day - 3000, "Is the studio free in the morning?")
+    say(db, JUNO, "D302", JUNO, now - 2 * day - 2800, "", kind = "voice", secs = 14)
+    say(db, JUNO, "D303", JUNO, now - 2 * day - 2700, "Short version: yes. See you at the studio.")
+    say(db, STUDIO, "D401", OREN, now - 3 * day - 4000, "Three new sketches are in. The green one is my favourite.")
+    say(db, STUDIO, "D402", TESSA, now - 3 * day - 3600, "Same. References are here: https://example.com/sketches")
+    say(db, TESSA, "D501", TESSA, now - 5 * day, "Thanks for the record! Side B is all rain, and I mean that kindly.")
+    say(db, TESSA, "D502", ME, now - 5 * day + 600, "Wait for the last track.")
+    say(db, OREN, "D601", OREN, now - 6 * day, "Found your umbrella. It is orange now.")
+    say(db, ORBIT, "D701", KIT, now - 8 * day, "The new single lands Friday.")
+    say(db, KIT, "D801", KIT, now - 9 * day, "Loved the Green Room show.")
+    react(db, MARA, "D106", MARA, false, "❤️")
+    react(db, LOWLANDS, "D204", TESSA, false, "😂")
+    react(db, LOWLANDS, "D204", KIT, false, "😂")
+    let _unread := sql(db, f"UPDATE chats SET unread=2 WHERE id={q(MARA)}")
+    let _more := sql(db, f"UPDATE chats SET unread=1 WHERE id={q(LOWLANDS)}")
+    let _pinned := sql(db, f"UPDATE chats SET pinned=1 WHERE id={q(MARA)}")
+    let _muted := sql(db, f"UPDATE chats SET muted=1 WHERE id={q(ORBIT)}")
+    let _put := sql(db, f"UPDATE chats SET archived=1 WHERE id IN ({q(ORBIT)},{q(KIT)})")
+    keep(db, "me", ME)
+    keep(db, "name", "Avery Lind")
+    let _done := commit(db)
+}
+
+public function demoGroup(mut state : ChatState) : void with Effects {
+    let members := if state.active == LOWLANDS then [ME, JUNO, TESSA, KIT] else if state.active == STUDIO then [ME, OREN, TESSA] else [ME, KIT, OREN]
+    let people : Array[Person] := Array.empty()
+    for (id in members) { people.append(personOf(state.db, id, id == JUNO || id == OREN)) }
+    state.people = people
+    state.peopleFor = copyOf(state.active)
+    state.about = if state.active == LOWLANDS then "Rehearsals, gigs and lost cables." else ""
+}
+
+public function demoPresence(mut state : ChatState) : void {
+    state.online = state.active == MARA || state.active == JUNO
+    state.seenAt = if state.online || isGroup(state.active) then 0 else state.nowSeconds - state.zone - 7300
+}
+
+// What happens after the user sends something: it goes out, arrives, is read and gets an answer.
+public function demoSent(mut state : ChatState, chat : String, id : String, nowMs : double) : void {
+    for (entry in [(350.0, SENT_LATER), (800.0, DELIVERED_LATER), (1800.0, READ_LATER), (2200.0, TYPING_LATER), (4200.0, ANSWER_LATER)]) {
+        let (wait, act) := entry
+        state.later.append(Later(nowMs + wait, act, copyOf(chat), copyOf(id), ""))
+    }
+}
+
+const ANSWERS : List[String] = ["Ha, fair enough.", "Good idea. Let's do that.", "I was about to write the same thing.", "Give me ten minutes, then I'm all yours.", "Noted, with a drawing of a small boat next to it.",
+    "Tell me more when we meet?", "That made my afternoon.", "Yes. And bring snacks."]
+
+function partner(db : Database, chat : String) : String with Effects =
+    if !isGroup(chat) then copyOf(chat) else if chat == STUDIO then copyOf(OREN) else if chat == LOWLANDS then copyOf(JUNO) else copyOf(KIT)
+
+// True while something is still to come.
+public function demoTick(mut state : ChatState, nowMs : double) : void or Error with Effects {
+    if state.later.length() == 0 { return }
+    let due : Array[Later] := Array.empty()
+    let mut rest : Array[Later] := Array.empty()
+    for (one in state.later) { if one.due <= nowMs { due.append(one) } else { rest.append(one) } }
+    if due.length() == 0 { return }
+    state.later = rest
+    for (one in due) {
+        if one.act <= READ_LATER { let _ok := sql(state.db, f"UPDATE messages SET state=MAX(state,{one.act}) WHERE chat={q(one.chat)} AND id={q(one.id)}") }
+        let who := partner(state.db, one.chat)
+        if one.act == TYPING_LATER {
+            let person := personOf(state.db, who, false)
+            state.typing.append(Typing(copyOf(one.chat), if isGroup(one.chat) then copyOf(person.title) else "", false, nowMs + 4000.0))
+        }
+        if one.act == ANSWER_LATER {
+            let mut left : Array[Typing] := Array.empty()
+            for (t in state.typing) { if t.chat != one.chat { left.append(t) } }
+            state.typing = left
+            // Several quick messages get one answer, to the last of them.
+            if oneText(state.db, f"SELECT id FROM messages WHERE chat={q(one.chat)} AND me=1 ORDER BY at DESC, rowid DESC LIMIT 1") == one.id {
+                let turn := count(state.db, f"SELECT COUNT(*) FROM messages WHERE chat={q(one.chat)} AND me=1")
+                say(state.db, one.chat, newId(), who, unixNow(), ANSWERS.at(turn % ANSWERS.length()))
+                if state.active != one.chat || !state.windowActive { let _more := sql(state.db, f"UPDATE chats SET unread=unread+1 WHERE id={q(one.chat)}") }
+            }
+        }
+        changed(state, one.chat)
+    }
+}

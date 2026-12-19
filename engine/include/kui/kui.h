@@ -1,0 +1,1340 @@
+#ifndef KUI_KUI_H
+#define KUI_KUI_H
+
+#define KUI_VERSION "0.1.0"
+
+/*
+ * The only public kestrel-ui engine header.
+ *
+ * The ABI is deliberately flat: scalars, opaque int64 handles, and UTF-8
+ * strings. No structs by value, no callbacks, no pointer arithmetic. Kestrel
+ * calls these functions from an unsafe block; the engine owns every resource.
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef int64_t KuiApp;
+typedef int64_t KuiNode;
+typedef int64_t KuiDb;
+
+/* Node kinds. */
+#define KUI_COLUMN 1
+#define KUI_ROW 2
+#define KUI_BOX 3
+#define KUI_TEXT 4
+#define KUI_BUTTON 5
+#define KUI_IMAGE 6
+#define KUI_SCROLL 7
+#define KUI_INPUT 8
+#define KUI_SPACER 9
+#define KUI_VECTOR 10
+#define KUI_TRIANGLE 11
+#define KUI_PATH 12
+
+/* Style properties. Mirrored by kui/theme/props.kes. */
+#define KUI_PROP_WIDTH 1
+#define KUI_PROP_HEIGHT 2
+#define KUI_PROP_MIN_WIDTH 3
+#define KUI_PROP_MIN_HEIGHT 4
+/* MIN_HEIGHT = -1 requests the content-based automatic minimum for a column
+ * flex item. The default 0 retains unconstrained native flex behavior. */
+#define KUI_PROP_MAX_WIDTH 5
+#define KUI_PROP_MAX_HEIGHT 6
+#define KUI_PROP_PADDING_LEFT 7
+#define KUI_PROP_PADDING_TOP 8
+#define KUI_PROP_PADDING_RIGHT 9
+#define KUI_PROP_PADDING_BOTTOM 10
+#define KUI_PROP_MARGIN_LEFT 11
+#define KUI_PROP_MARGIN_TOP 12
+#define KUI_PROP_MARGIN_RIGHT 13
+#define KUI_PROP_MARGIN_BOTTOM 14
+#define KUI_PROP_GAP 15
+#define KUI_PROP_FLEX_GROW 16
+#define KUI_PROP_FLEX_SHRINK 17
+#define KUI_PROP_FLEX_BASIS 18
+#define KUI_PROP_ALIGN_SELF 19
+#define KUI_PROP_JUSTIFY_SELF 20
+#define KUI_PROP_BORDER_LEFT 21
+#define KUI_PROP_BORDER_TOP 22
+#define KUI_PROP_BORDER_RIGHT 23
+#define KUI_PROP_BORDER_BOTTOM 24
+#define KUI_PROP_RADIUS_TL 25
+#define KUI_PROP_RADIUS_TR 26
+#define KUI_PROP_RADIUS_BL 27
+#define KUI_PROP_RADIUS_BR 28
+#define KUI_PROP_OPACITY 29
+#define KUI_PROP_SCALE 30
+#define KUI_PROP_ROTATE 31
+#define KUI_PROP_Z_INDEX 32
+#define KUI_PROP_FILL 40
+#define KUI_PROP_TEXT_COLOR 41
+#define KUI_PROP_BORDER_COLOR 42
+#define KUI_PROP_SHADOW_COLOR 43
+#define KUI_PROP_SHADOW_Y 44
+#define KUI_PROP_SHADOW_BLUR 45
+#define KUI_PROP_GRADIENT_A 46
+#define KUI_PROP_GRADIENT_B 47
+#define KUI_PROP_FONT_SIZE 50
+#define KUI_PROP_FONT_WEIGHT 51
+#define KUI_PROP_LINE_HEIGHT 52
+#define KUI_PROP_LETTER_SPACING 53
+#define KUI_PROP_GRADIENT_MODE 54
+#define KUI_PROP_GRADIENT_ANGLE 55
+#define KUI_PROP_IMAGE_FIT 56
+#define KUI_PROP_FLEX_WRAP 57
+#define KUI_PROP_POSITION 58
+#define KUI_PROP_LEFT 59
+#define KUI_PROP_TOP 60
+#define KUI_PROP_RIGHT 61
+#define KUI_PROP_BOTTOM 62
+#define KUI_PROP_TEXT_ALIGN 70
+#define KUI_PROP_ALIGN_ITEMS 63
+#define KUI_PROP_JUSTIFY_CONTENT 64
+#define KUI_PROP_ASPECT_RATIO 65
+#define KUI_PROP_SCROLL_X 66
+#define KUI_PROP_SCROLL_Y 67
+#define KUI_PROP_WHITE_SPACE 71
+#define KUI_PROP_HOVER_FILL 72
+#define KUI_PROP_ACTIVE_FILL 73
+#define KUI_PROP_CURSOR 74
+#define KUI_PROP_CURSOR_IMAGE 156
+#define KUI_PROP_OVERFLOW_WRAP 158
+#define KUI_PROP_WORD_BREAK 159
+#define KUI_PROP_SHADOW2_COLOR 160
+#define KUI_PROP_SHADOW2_X 161
+#define KUI_PROP_SHADOW2_Y 162
+#define KUI_PROP_SHADOW2_BLUR 163
+#define KUI_PROP_SHADOW2_SPREAD 164
+#define KUI_PROP_SHADOW_INSET 165
+#define KUI_PROP_SHADOW2_INSET 166
+#define KUI_PROP_TEXT_DECORATION 167
+#define KUI_PROP_DECORATION_COLOR 168
+#define KUI_PROP_DECORATION_THICKNESS 169
+#define KUI_PROP_DECORATION_OFFSET 170
+#define KUI_PROP_DECORATION_STYLE 171
+#define KUI_PROP_WORD_SPACING 173
+#define KUI_PROP_BORDER_STYLE 174
+#define KUI_PROP_TEXT_INDENT 175
+#define KUI_PROP_OUTLINE_WIDTH 176
+#define KUI_PROP_OUTLINE_COLOR 177
+#define KUI_PROP_OUTLINE_OFFSET 178
+#define KUI_PROP_OUTLINE_STYLE 179
+#define KUI_PROP_IMAGE_POSITION_X 180
+#define KUI_PROP_IMAGE_POSITION_Y 181
+#define KUI_PROP_ROW_GAP 182
+#define KUI_PROP_COLUMN_GAP 183
+#define KUI_PROP_BORDER_LEFT_STYLE 184
+#define KUI_PROP_BORDER_TOP_STYLE 185
+#define KUI_PROP_BORDER_RIGHT_STYLE 186
+#define KUI_PROP_BORDER_BOTTOM_STYLE 187
+#define KUI_PROP_ALIGN_CONTENT 188
+#define KUI_PROP_BOX_SIZING 189
+#define KUI_PROP_ITALIC 190
+#define KUI_PROP_TRANSITION_BEZIER_X1 191
+#define KUI_PROP_TRANSITION_BEZIER_Y1 192
+#define KUI_PROP_TRANSITION_BEZIER_X2 193
+#define KUI_PROP_TRANSITION_BEZIER_Y2 194
+#define KUI_PROP_TRANSITION_STEPS 195
+#define KUI_PROP_TRANSITION_STEPS_JUMP 196
+#define KUI_PROP_TEXT_SHADOW_COLOR 197
+#define KUI_PROP_TEXT_SHADOW_X 198
+#define KUI_PROP_TEXT_SHADOW_Y 199
+#define KUI_PROP_TEXT_SHADOW_BLUR 200
+#define KUI_PROP_FLEX_DIRECTION 201
+#define KUI_PROP_RADIUS_PERCENT_X 202
+#define KUI_PROP_RADIUS_PERCENT_Y 203
+#define KUI_PROP_GRADIENT_RADIAL_ELLIPSE 204
+#define KUI_PROP_GRADIENT_RADIAL_SIZE 205
+#define KUI_PROP_TEXT_OVERFLOW 206
+/* CSS background tiling. IMAGE_REPEAT is 0 (no-repeat), 1 (repeat),
+ * 2 (repeat-x), 3 (repeat-y), 4 (space), 5 (round), or one of 6-15 for the
+ * mixed per-axis space/round combinations. Tile geometry is in CSS pixels;
+ * the offset places the first tile's top-left corner relative to the node
+ * box. For space the leftover is split into equal inter-tile gaps; for round
+ * the tile is scaled so a whole number fills the box. */
+#define KUI_PROP_IMAGE_REPEAT 207
+#define KUI_PROP_IMAGE_TILE_WIDTH 208
+#define KUI_PROP_IMAGE_TILE_HEIGHT 209
+#define KUI_PROP_IMAGE_OFFSET_X 210
+#define KUI_PROP_IMAGE_OFFSET_Y 211
+#define KUI_PROP_HOVER_BORDER_COLOR 212
+#define KUI_PROP_HOVER_TEXT_COLOR 213
+#define KUI_PROP_ACTIVE_BORDER_COLOR 222
+#define KUI_PROP_ACTIVE_TEXT_COLOR 223
+#define KUI_PROP_HOVER_BORDER_LEFT_COLOR 224
+#define KUI_PROP_HOVER_BORDER_TOP_COLOR 225
+#define KUI_PROP_HOVER_BORDER_RIGHT_COLOR 226
+#define KUI_PROP_HOVER_BORDER_BOTTOM_COLOR 227
+#define KUI_PROP_ACTIVE_BORDER_LEFT_COLOR 228
+#define KUI_PROP_ACTIVE_BORDER_TOP_COLOR 229
+#define KUI_PROP_ACTIVE_BORDER_RIGHT_COLOR 230
+#define KUI_PROP_ACTIVE_BORDER_BOTTOM_COLOR 231
+#define KUI_PROP_SHADOW3_COLOR 232
+#define KUI_PROP_SHADOW3_X 233
+#define KUI_PROP_SHADOW3_Y 234
+#define KUI_PROP_SHADOW3_BLUR 235
+#define KUI_PROP_SHADOW3_SPREAD 236
+#define KUI_PROP_SHADOW3_INSET 237
+/* Box shadow layers past the third, as many as a node lists. The six ids from
+ * KUI_PROP_SHADOW_LAYER_BASE + 6 * k address layer page + k, k from 0 to 15, where the page is the
+ * last KUI_PROP_SHADOW_LAYER_PAGE value (0 until set): the colour through kui_node_color, then X, Y,
+ * blur, spread and flags through kui_node_f32. The flags hold 1 for an inset layer, plus 2 * KUI_SHADOW_WHEN_* for a
+ * layer that only a state paints, as `:hover { box-shadow }` adds one. The first listed layer is on top.
+ * The block sits past every fixed property id, so raising the count never shadows a property. */
+#define KUI_PROP_SHADOW_LAYER_BASE 400
+#define KUI_SHADOW_WHEN_ALWAYS 0
+#define KUI_SHADOW_WHEN_HOVER 1
+#define KUI_SHADOW_WHEN_FOCUS 2
+#define KUI_SHADOW_UNLESS_ACTIVE 3
+#define KUI_PROP_HOVER_ROTATE 238
+#define KUI_PROP_ACTIVE_ROTATE 239
+#define KUI_PROP_HOVER_SCALE 240
+#define KUI_PROP_ACTIVE_SCALE 241
+#define KUI_PROP_HOVER_FLEX_BASIS 242
+#define KUI_PROP_ACTIVE_FLEX_BASIS 243
+/* CSS clip-path: inset(top right bottom left), in CSS pixels from the layout
+ * border box. The four unambiguous values are set together; the style's
+ * has_clip_inset flag records that the property was present (so inset(0) still
+ * clips descendants). The inset clips the element's own fill, border and
+ * shadow plus every descendant, without affecting layout. */
+#define KUI_PROP_CLIP_INSET_TOP 214
+#define KUI_PROP_CLIP_INSET_RIGHT 215
+#define KUI_PROP_CLIP_INSET_BOTTOM 216
+#define KUI_PROP_CLIP_INSET_LEFT 217
+/* CSS clip-path: circle() that does not collapse exactly into the node's
+ * scalar radius (non-square, off-centre, or a smaller radius).
+ * CLIP_CIRCLE_X/Y are the centre from the border box's top-left and
+ * CLIP_CIRCLE_RADIUS is the radius, all in CSS pixels. A negative radius clears
+ * the circle. The renderer adds the circle as a square clip-chain record with
+ * full corner radii, so fill, image, border and descendants stay inside the
+ * exact circle rather than an ellipse. */
+#define KUI_PROP_CLIP_CIRCLE_X 218
+#define KUI_PROP_CLIP_CIRCLE_Y 219
+#define KUI_PROP_CLIP_CIRCLE_RADIUS 220
+/* Marks that a node's rounded `clip` is a clip-path circle mapped to the
+ * scalar radius, so the renderer also clips absolutely positioned
+ * descendants. Overflow-only clips leave this 0 and keep CSS overflow
+ * semantics. */
+#define KUI_PROP_CLIP_PATH_CLIP 221
+#define KUI_PROP_TRANSLATE_X 75
+#define KUI_PROP_TRANSLATE_Y 76
+#define KUI_PROP_SHADOW_X 77
+#define KUI_PROP_SHADOW_SPREAD 78
+#define KUI_PROP_TRANSITION_MS 79
+#define KUI_PROP_TRANSITION_DELAY_MS 80
+#define KUI_PROP_TRANSITION_EASING 81
+#define KUI_PROP_BORDER_LEFT_COLOR 82
+#define KUI_PROP_BORDER_TOP_COLOR 83
+#define KUI_PROP_BORDER_RIGHT_COLOR 84
+#define KUI_PROP_BORDER_BOTTOM_COLOR 85
+#define KUI_PROP_HOVER_OPACITY 86
+#define KUI_PROP_ACTIVE_OPACITY 87
+#define KUI_PROP_HOVER_RADIUS 88
+#define KUI_PROP_ACTIVE_RADIUS 89
+#define KUI_PROP_HOVER_WIDTH 90
+#define KUI_PROP_ACTIVE_WIDTH 91
+#define KUI_PROP_HOVER_HEIGHT 92
+#define KUI_PROP_ACTIVE_HEIGHT 93
+#define KUI_PROP_HOVER_PADDING 94
+#define KUI_PROP_ACTIVE_PADDING 95
+#define KUI_PROP_HOVER_MARGIN 96
+#define KUI_PROP_ACTIVE_MARGIN 97
+#define KUI_PROP_HOVER_TRANSLATE_X 98
+#define KUI_PROP_ACTIVE_TRANSLATE_X 99
+#define KUI_PROP_HOVER_TRANSLATE_Y 100
+#define KUI_PROP_ACTIVE_TRANSLATE_Y 101
+#define KUI_PROP_HOVER_PADDING_LEFT 102
+#define KUI_PROP_HOVER_PADDING_TOP 103
+#define KUI_PROP_HOVER_PADDING_RIGHT 104
+#define KUI_PROP_HOVER_PADDING_BOTTOM 105
+#define KUI_PROP_ACTIVE_PADDING_LEFT 106
+#define KUI_PROP_ACTIVE_PADDING_TOP 107
+#define KUI_PROP_ACTIVE_PADDING_RIGHT 108
+#define KUI_PROP_ACTIVE_PADDING_BOTTOM 109
+#define KUI_PROP_HOVER_MARGIN_LEFT 110
+#define KUI_PROP_HOVER_MARGIN_TOP 111
+#define KUI_PROP_HOVER_MARGIN_RIGHT 112
+#define KUI_PROP_HOVER_MARGIN_BOTTOM 113
+#define KUI_PROP_ACTIVE_MARGIN_LEFT 114
+#define KUI_PROP_ACTIVE_MARGIN_TOP 115
+#define KUI_PROP_ACTIVE_MARGIN_RIGHT 116
+#define KUI_PROP_ACTIVE_MARGIN_BOTTOM 117
+#define KUI_PROP_HOVER_MIN_WIDTH 118
+#define KUI_PROP_ACTIVE_MIN_WIDTH 119
+#define KUI_PROP_HOVER_MIN_HEIGHT 120
+#define KUI_PROP_ACTIVE_MIN_HEIGHT 121
+#define KUI_PROP_HOVER_MAX_WIDTH 122
+#define KUI_PROP_ACTIVE_MAX_WIDTH 123
+#define KUI_PROP_HOVER_MAX_HEIGHT 124
+#define KUI_PROP_ACTIVE_MAX_HEIGHT 125
+#define KUI_PROP_HOVER_SHADOW_COLOR 126
+#define KUI_PROP_ACTIVE_SHADOW_COLOR 127
+#define KUI_PROP_HOVER_SHADOW_X 128
+#define KUI_PROP_ACTIVE_SHADOW_X 129
+#define KUI_PROP_HOVER_SHADOW_Y 130
+#define KUI_PROP_ACTIVE_SHADOW_Y 131
+#define KUI_PROP_HOVER_SHADOW_BLUR 132
+#define KUI_PROP_ACTIVE_SHADOW_BLUR 133
+#define KUI_PROP_HOVER_SHADOW_SPREAD 134
+#define KUI_PROP_ACTIVE_SHADOW_SPREAD 135
+#define KUI_PROP_FONT_FAMILY 136
+#define KUI_PROP_GRADIENT_C 137
+#define KUI_PROP_GRADIENT_D 138
+#define KUI_PROP_GRADIENT_C_POS 139
+#define KUI_PROP_GRADIENT_D_POS 140
+#define KUI_PROP_GRADIENT_CENTER_X 141
+#define KUI_PROP_GRADIENT_CENTER_Y 142
+/* Repeating gradient period. CSS px for linear and circular radial gradients, degrees for conic,
+ * and a fraction of the ending shape for radial ellipse gradients (0.1 is 10%). 0 leaves the
+ * gradient unrepeated. */
+#define KUI_PROP_GRADIENT_REPEAT 246
+/* Mask: a linear alpha ramp over the box's own paint (fill, border, outline and shadows). Children
+ * paint unmasked. MODE 1 turns it on. ANGLE uses CSS degrees, as KUI_PROP_GRADIENT_ANGLE. START,
+ * PEAK and END are fractions of the mask line: alpha 0 at START, 1 at PEAK, 0 at END, 0 outside. */
+#define KUI_PROP_MASK_MODE 254
+#define KUI_PROP_MASK_ANGLE 255
+#define KUI_PROP_MASK_START 256
+#define KUI_PROP_MASK_PEAK 257
+#define KUI_PROP_MASK_END 258
+/* Percentage dimensions use the containing block and preserve the existing point ABI. */
+#define KUI_PROP_WIDTH_PERCENT 259
+#define KUI_PROP_HEIGHT_PERCENT 260
+#define KUI_PROP_MIN_WIDTH_PERCENT 261
+#define KUI_PROP_MIN_HEIGHT_PERCENT 262
+#define KUI_PROP_MAX_WIDTH_PERCENT 263
+#define KUI_PROP_MAX_HEIGHT_PERCENT 264
+#define KUI_PROP_WRAP_LEFT 265
+#define KUI_PROP_WRAP_LEFT_BOTTOM 266
+#define KUI_PROP_WRAP_RIGHT 267
+#define KUI_PROP_WRAP_RIGHT_BOTTOM 268
+/* backdrop-filter: BLUR is the blur radius in CSS px (0 for none). SATURATE is the saturate() factor,
+ * where 1 leaves colour unchanged; it applies once it is set. */
+#define KUI_PROP_BACKDROP_BLUR 269
+#define KUI_PROP_BACKDROP_SATURATE 270
+/* CSS matrix() and perspective(): a, b, c, d, e and f (the translation), then the perspective row
+ * px and py. The matrix is applied about the transform origin. A node with a matrix sends no rotate,
+ * scale or translate of its own, because the converter folds the whole transform list into one
+ * matrix whenever the list has skew, a non-uniform scale, matrix() or a perspective. */
+#define KUI_PROP_TRANSFORM_MATRIX_A 271
+#define KUI_PROP_TRANSFORM_MATRIX_B 272
+#define KUI_PROP_TRANSFORM_MATRIX_C 273
+#define KUI_PROP_TRANSFORM_MATRIX_D 274
+#define KUI_PROP_TRANSFORM_MATRIX_E 275
+#define KUI_PROP_TRANSFORM_MATRIX_F 276
+#define KUI_PROP_TRANSFORM_MATRIX_PX 277
+#define KUI_PROP_TRANSFORM_MATRIX_PY 278
+/* backdrop-filter colour matrix: a row-major 3x3 matrix (ids 309 to 317), then its offset (318 to
+ * 320), applied to each blurred backdrop pixel as c' = M c + o. When any is set, they replace
+ * backdropSaturate. */
+#define KUI_PROP_BACKDROP_MATRIX_BASE 309
+#define KUI_PROP_FOCUS_FILL 143
+#define KUI_PROP_FOCUS_BORDER_COLOR 144
+#define KUI_PROP_FOCUS_RADIUS 145
+/* :focus-visible styles: shown for keyboard focus and text fields, not for pointer focus. */
+#define KUI_PROP_FOCUS_VISIBLE_FILL 321
+#define KUI_PROP_FOCUS_VISIBLE_BORDER_COLOR 322
+#define KUI_PROP_FOCUS_VISIBLE_RADIUS 323
+/* filter: blur() and drop-shadow(). The blur is a standard deviation in CSS px. The shadow's blur is a
+ * CSS blur radius, whose standard deviation is half of it. The shadow colour is RGBA; a zero alpha
+ * draws no shadow. A zero blur draws no blur. */
+#define KUI_PROP_FILTER_BLUR 324
+/* CSS pointer-events. 1 is `none`: the node and, as the property inherits, its descendants are
+ * transparent to the pointer. -1 is an explicit `auto`, which takes the pointer back under an
+ * ancestor's `none`. */
+#define KUI_PROP_POINTER_EVENTS 384
+/* CSS pairs `pointer-events: none` with a `:hover` rule that sets `auto`, so a panel can be reached
+ * once the thing it belongs to is hovered. A node with this set takes the pointer only while its
+ * hover scope is already hovered. */
+#define KUI_PROP_HOVER_POINTER_EVENTS 503
+/* CSS `.cards:hover > .card:not(:hover)`: the node reacts while its hover scope is hovered but the
+ * pointer is over a *different* node. */
+#define KUI_PROP_HOVER_ELSEWHERE 504
+/* The values a node takes while the pointer is over a *different* node in its hover scope, which is
+ * what `.cards:hover > .card:not(:hover) { filter: blur(10px); transform: scale(0.9) }` does. */
+#define KUI_PROP_HOVER_ELSEWHERE_SCALE 505
+#define KUI_PROP_HOVER_ELSEWHERE_BLUR 506
+/* Focus-scoped offsets, for a label that lifts out of a field while the field has focus. */
+#define KUI_PROP_FOCUS_TRANSLATE_Y 507
+#define KUI_PROP_FOCUS_TRANSLATE_X 508
+/* A focused node's own scale, for a label that shrinks as it moves onto the field's border. */
+#define KUI_PROP_FOCUS_SCALE 509
+/* CSS puts `:hover` at two levels on one element — `.main:hover .card` for the group and `.card:hover`
+ * for the card itself — and the nearer rule wins. These are the values a node takes when the pointer is
+ * on the node itself, overriding the ones its hover scope gives it. */
+#define KUI_PROP_HOVER_SELF_FILL 510
+#define KUI_PROP_HOVER_SELF_BORDER 511
+#define KUI_PROP_FOCUS_TEXT_COLOR 512
+#define KUI_PROP_HOVER_TEXT_DECORATION 513
+#define KUI_PROP_TEXT_TRANSFORM 514 /* 1 uppercase, 2 lowercase, 3 capitalize */
+#define KUI_PROP_ROTATE_Y 515
+#define KUI_PROP_HOVER_ROTATE_Y 516
+#define KUI_PROP_BACKFACE_HIDDEN 517
+#define KUI_PROP_SKEW_X 518
+#define KUI_PROP_HOVER_SKEW_X 519
+/* Up to 24 alternating input/output pairs for CSS linear(). */
+#define KUI_PROP_LINEAR_STOP_BASE 520
+#define KUI_PROP_IMAGE_BRIGHTNESS 568
+#define KUI_PROP_FOCUS_OR_FILLED 569
+/* CSS box-shadow excludes the interior, even on translucent boxes. */
+#define KUI_PROP_SHADOW_OUTSIDE 570
+#define KUI_PROP_HOVER_FILTER_BLUR 571
+/* Animated offset in periods of the SVG stroke dash pattern. */
+#define KUI_PROP_SVG_DASH_PHASE 572
+/* The z-index a node takes while its hover scope is hovered, as `.scope:hover .node { z-index }`. */
+#define KUI_PROP_HOVER_Z_INDEX 573
+/* Padding sides (left, top, right, bottom) while the node's focus scope holds focus. */
+#define KUI_PROP_FOCUS_PADDING_LEFT 574
+#define KUI_PROP_FOCUS_PADDING_TOP 575
+#define KUI_PROP_FOCUS_PADDING_RIGHT 576
+#define KUI_PROP_FOCUS_PADDING_BOTTOM 577
+/* A vertical translate in per cent of the node's height while its focus scope holds focus. */
+#define KUI_PROP_FOCUS_TRANSLATE_Y_PERCENT 578
+/* CSS perspective in px: a descendant's rotateY is projected from this distance through the box's centre. */
+#define KUI_PROP_PERSPECTIVE 579
+/* CSS 3D transforms. A box's own rotateX (radians) and translateZ (px) compose with its rotate (Z) and
+ * rotateY as rotateZ * rotateY * rotateX * translateZ about the transform origin. PRESERVE_3D (1 or
+ * 0) is `transform-style: preserve-3d`: children share this box's 3D space and paint back to front. */
+#define KUI_PROP_ROTATE_X 580
+#define KUI_PROP_TRANSLATE_Z 581
+#define KUI_PROP_PRESERVE_3D 582
+/* An inline SVG's stroke dashes, overriding every stroked shape's: up to four stroke-dasharray
+ * lengths at DASH_BASE + 0..3, how many of them, and stroke-dashoffset, all in the drawing's user
+ * units. A count above zero turns the override on. Changes ease over the node's transition, as a
+ * CSS `transition: all` on the svg does. */
+#define KUI_PROP_SVG_DASH_BASE 583
+#define KUI_PROP_SVG_DASH_COUNT 587
+#define KUI_PROP_SVG_DASH_OFFSET 588
+/* CSS filter: grayscale(amount), 0 to 1, on the box and everything it paints. Changes ease. */
+#define KUI_PROP_FILTER_GRAYSCALE 589
+#define KUI_PROP_HOVER_ROTATE_X 590
+/* Horizontal displacement of the paint clipped to a text run, in CSS px. */
+#define KUI_PROP_TEXT_PAINT_X 591
+/* Outline-only glyph ink, in CSS px. */
+#define KUI_PROP_TEXT_STROKE_WIDTH 592
+#define KUI_PROP_FOCUS_OPACITY 593
+/* Transitions run only while the hover scope is hovered, as CSS does when `transition` is declared
+ * in the :hover rule alone: entering eases, leaving snaps back. */
+#define KUI_PROP_TRANSITION_ON_HOVER 594
+/* Paints the box in the system accent colour, as a form control does under accent-color: auto.
+ * Bit 1 takes the fill, bit 2 the border. KUI_ACCENT=RRGGBB overrides the system for tests. */
+#define KUI_PROP_ACCENT 595
+/* A field's placeholder colour while it has focus, as CSS `input:focus::placeholder` sets it;
+ * 0 leaves the resting colour. The resting colour is a separate property, so focus can hide the
+ * hint without losing what it looks like afterwards. */
+#define KUI_PROP_FOCUS_PLACEHOLDER_COLOR 596
+/* A second text shadow, the next layer of a CSS `text-shadow: a, b` list: the first shadow paints
+ * on top, this one behind it. Same fields as the first. */
+#define KUI_PROP_TEXT_SHADOW2_COLOR 597
+#define KUI_PROP_TEXT_SHADOW2_X 598
+#define KUI_PROP_TEXT_SHADOW2_Y 599
+#define KUI_PROP_TEXT_SHADOW2_BLUR 600
+/* Eases a node's `filter: blur()` when an app changes it, as CSS transitions `filter`; the hover
+ * and elsewhere blurs already ease, this opens the same path for a state the view drives. */
+#define KUI_PROP_TRANSITION_FILTER 601
+/* Interpolate a pixel width to a percentage of the current parent content width. */
+#define KUI_PROP_HOVER_WIDTH_PERCENT 602
+#define KUI_PROP_HOVER_TRANSITION_DELAY_MS 603
+/* The fill colour's own transition duration, as a per-property CSS transition entry. */
+#define KUI_PROP_TRANSITION_FILL_MS 604
+/* `:hover` letter-spacing of a text node, stepped with its layout transition. */
+#define KUI_PROP_HOVER_LETTER_SPACING 605
+/* CSS `visibility: hidden`: the box and its subtree are neither painted nor hit, while their
+ * transitions keep running. KUI_PROP_HOVER_VISIBLE turns it back to visible, at once, while the
+ * hover scope is hovered, as `.scope:hover .node { visibility: visible }` with no visibility
+ * transition does. */
+#define KUI_PROP_VISIBILITY_HIDDEN 606
+#define KUI_PROP_HOVER_VISIBLE 607
+/* An SVG part whose CSS rule sets `transform`: the CSS property replaces the element's own
+ * transform attribute, as it does in a browser, instead of composing with it. */
+#define KUI_PROP_SVG_CSS_TRANSFORM 608
+/* CSS background-position for a repeating background paint, in px, added to the paint's own
+ * offset. Keyframes animate it, as a `background-position` animation does. */
+#define KUI_PROP_PAINT_SHIFT_X 609
+#define KUI_PROP_PAINT_SHIFT_Y 610
+/* The drop-shadow filter's offset while the hover scope is hovered. It eases with
+ * KUI_PROP_TRANSITION_FILTER over the node's transition. */
+#define KUI_PROP_HOVER_FILTER_SHADOW_X 611
+#define KUI_PROP_HOVER_FILTER_SHADOW_Y 612
+/* A press-only transition, as `:active { transition-duration: ... }` over a zero base duration:
+ * values ease over the node's duration while its active scope is pressed and snap otherwise. */
+#define KUI_PROP_TRANSITION_ON_PRESS 613
+/* The first box shadow layer the KUI_PROP_SHADOW_LAYER_BASE ids address, for a node with more than
+ * sixteen extra layers: set it to 16 before writing layers 16 to 31, and so on. */
+#define KUI_PROP_SHADOW_LAYER_PAGE 614
+/* The outline colour while the active scope is pressed, as `:active { outline-color }` sets it. */
+#define KUI_PROP_ACTIVE_OUTLINE_COLOR 615
+#define KUI_PROP_HOVER_TRANSLATE_Z 616
+#define KUI_PROP_ACTIVE_TRANSLATE_Z 617
+#define KUI_PROP_ACTIVE_ROTATE_X 618
+#define KUI_PROP_TRANSLATE_Z_FIRST 619
+#define KUI_PROP_ROTATE_X_FIRST 620
+#define KUI_PROP_FOCUS_BORDER_WIDTH 621
+#define KUI_PROP_FOCUS_WIDTH 622
+#define KUI_PROP_VERTICAL_LR 623 /* single-line vertical writing, mixed orientation */
+#define KUI_PROP_HOVER_BRIGHTNESS 624
+#define KUI_PROP_LOCAL_TRANSLATE_X 625 /* rotate() translateX() */
+#define KUI_PROP_SCALED_TRANSLATION 626 /* scale() translate() */
+#define KUI_PROP_FOCUS_VISIBLE_OUTLINE_COLOR 627
+#define KUI_PROP_ANIMATION_REPLACES_TRANSFORM 629
+#define KUI_PROP_ACTIVE_BRIGHTNESS 630 /* brightness() while pressed, negative unset */
+/* CSS mix-blend-mode: 0 normal, 1 multiply, 2 screen, 3 overlay, 4 darken, 5 lighten,
+ * 6 color-dodge, 7 color-burn, 8 hard-light, 9 soft-light, 10 difference, 11 exclusion,
+ * 12 hue, 13 saturation, 14 color, 15 luminosity. A non-zero mode isolates its subtree. */
+#define KUI_PROP_MIX_BLEND_MODE 631 /* CSS transform list, not independent tracks */
+#define KUI_PROP_ACTIVE_CURSOR 632 /* CSS :active cursor override */
+#define KUI_PROP_TABULAR_NUMS 633 /* OpenType tnum */
+#define KUI_PROP_DRAG_CURSOR 634 /* Cursor held across the press subtree during pointer capture */
+#define KUI_PROP_FILE_PICKER 628 /* activation opens a single-file dialog, result via KUI_EVENT_DROP_FILES */
+/* What an input takes, so the platform keyboard, autofill and screen reader know: an email
+ * address opens an email keyboard with an @ key, a password offers password managers and hides
+ * the text, a phone field opens a phone pad. The engine hands the kind to SDL's text input
+ * properties, which platforms map to their native keyboards and autofill. KUI_INPUT_TEXT is the
+ * default. */
+#define KUI_INPUT_TEXT 0
+#define KUI_INPUT_NAME 1
+#define KUI_INPUT_EMAIL 2
+#define KUI_INPUT_USERNAME 3
+#define KUI_INPUT_PASSWORD 4
+#define KUI_INPUT_NEW_PASSWORD 5
+#define KUI_INPUT_NUMBER 6
+#define KUI_INPUT_PIN 7
+#define KUI_INPUT_PHONE 8
+#define KUI_INPUT_URL 9
+#define KUI_INPUT_SEARCH 10
+#define KUI_INPUT_ONE_TIME_CODE 11
+#define KUI_INPUT_CARD_NUMBER 12
+#define KUI_INPUT_CARD_EXPIRY 13
+#define KUI_INPUT_CARD_CVC 14
+#define KUI_INPUT_DATE 15
+#define KUI_INPUT_TIME 16
+#define KUI_INPUT_DATETIME 17
+/* The keyboard type for a text field: 0 sentences, 1 words, 2 all characters, 3 none. */
+#define KUI_PROP_INPUT_TYPE 389
+#define KUI_PROP_INPUT_CAPITALIZATION 390
+/* 1 to allow autocorrect and the predictive bar, 0 to turn them off. */
+#define KUI_PROP_INPUT_AUTOCORRECT 391
+/* An Android android.text.InputType value that overrides the kind, for a keyboard SDL has no
+ * kind for. Zero leaves the kind's own value. */
+#define KUI_PROP_INPUT_ANDROID_TYPE 392
+/* Focus-within scoped transform: a node can turn when another node holds focus, as a CSS
+ * :focus-within rule does, with its own duration and easing. */
+#define KUI_PROP_FOCUS_SCOPE 393
+#define KUI_PROP_FOCUS_ROTATE 394
+#define KUI_PROP_FOCUS_MS 395
+#define KUI_PROP_FOCUS_EASING 396
+/* Non-uniform scale, so a card can flatten horizontally for a rotateY flip. Negative values mirror,
+ * which is how backface-visibility is expressed without a 3D pipeline. */
+#define KUI_PROP_SCALE_X 497
+#define KUI_PROP_SCALE_Y 498
+#define KUI_PROP_HOVER_SCALE_X 499
+#define KUI_PROP_HOVER_SCALE_Y 500
+#define KUI_PROP_ACTIVE_SCALE_X 501
+#define KUI_PROP_ACTIVE_SCALE_Y 502
+
+/* A second drop-shadow for the filter, applied under the first, as a second drop-shadow() in the
+ * CSS filter list is. */
+#define KUI_PROP_FILTER_SHADOW2_X 385
+#define KUI_PROP_FILTER_SHADOW2_Y 386
+#define KUI_PROP_FILTER_SHADOW2_BLUR 387
+#define KUI_PROP_FILTER_SHADOW2_COLOR 388
+#define KUI_PROP_FILTER_SHADOW_X 325
+#define KUI_PROP_FILTER_SHADOW_Y 326
+#define KUI_PROP_FILTER_SHADOW_BLUR 327
+#define KUI_PROP_FILTER_SHADOW_COLOR 328
+/* A multiline text input can draw a line-number gutter on its left: the gutter's width in
+ * points (a number), and its fill and number colours (colours). A width of 0 draws none. */
+#define KUI_PROP_GUTTER_WIDTH 329
+#define KUI_PROP_GUTTER_FILL 330
+#define KUI_PROP_GUTTER_TEXT 331
+/* A quiet scrollbar (a number, one of KUI_SCROLLBAR_*) and the colour of its thumb. A vertical scroll container
+ * with KUI_SCROLLBAR_QUIET draws a thin thumb at its right edge while the pointer is over it or keyboard focus is
+ * inside it. The thumb can be dragged, and a press on its track pages toward the press. KUI_SCROLLBAR_NONE draws none. */
+#define KUI_PROP_SCROLLBAR 332
+#define KUI_PROP_SCROLLBAR_COLOR 333
+#define KUI_SCROLLBAR_NONE 0
+#define KUI_SCROLLBAR_QUIET 1
+#define KUI_PROP_PLACEHOLDER_COLOR 146
+#define KUI_PROP_TRANSITION_FILL 147
+#define KUI_PROP_TRANSITION_OPACITY 148
+#define KUI_PROP_TRANSITION_RADIUS 149
+#define KUI_PROP_TRANSITION_LAYOUT 150
+#define KUI_PROP_TRANSITION_SHADOW 151
+#define KUI_PROP_TRANSITION_TRANSFORM 244
+#define KUI_PROP_TRANSITION_BASIS 245
+/* Percent insets are of the containing block; percent translates are of the box itself. */
+#define KUI_PROP_LEFT_PERCENT 247
+#define KUI_PROP_TOP_PERCENT 248
+#define KUI_PROP_TRANSLATE_X_PERCENT 249
+#define KUI_PROP_TRANSLATE_Y_PERCENT 250
+/* display: block children collapse vertical margins; the strut is the block's font size and line-height. */
+#define KUI_PROP_BLOCK_FLOW 251
+#define KUI_PROP_STRUT_SIZE 252
+#define KUI_PROP_STRUT_LINE_HEIGHT 253
+/* Width kept free after the last line of wrapped text, so a trailing
+ * overlay (a timestamp, a badge) can share that line or claim a new one. */
+#define KUI_PROP_TEXT_END_RESERVE 334
+/* CSS @starting-style: the values a node's transitions start from on the first frame it exists.
+ * The offsets are relative to the node's resting translate. */
+#define KUI_PROP_START_OPACITY 335
+#define KUI_PROP_START_SCALE 336
+#define KUI_PROP_START_DX 337
+#define KUI_PROP_START_DY 338
+#define KUI_PROP_TRANSFORM_ORIGIN_X 152
+#define KUI_PROP_TRANSFORM_ORIGIN_Y 153
+#define KUI_PROP_TRANSFORM_ORIGIN_X_PX 154
+#define KUI_PROP_TRANSFORM_ORIGIN_Y_PX 155
+
+#define KUI_CURSOR_AUTO 0
+#define KUI_CURSOR_POINTER 1
+#define KUI_CURSOR_TEXT 2
+#define KUI_CURSOR_CROSSHAIR 3
+#define KUI_CURSOR_MOVE 4
+#define KUI_CURSOR_RESIZE_NS 5
+#define KUI_CURSOR_RESIZE_EW 6
+#define KUI_CURSOR_NOT_ALLOWED 7
+#define KUI_CURSOR_GRAB 8
+#define KUI_CURSOR_DEFAULT 9
+#define KUI_CURSOR_OPEN_HAND 21
+
+/* Zero preserves the existing native text behavior. CSS modes are explicit. */
+#define KUI_WHITE_SPACE_NATIVE 0
+#define KUI_WHITE_SPACE_NORMAL 1
+#define KUI_WHITE_SPACE_NOWRAP 2
+#define KUI_WHITE_SPACE_PRE 3
+#define KUI_WHITE_SPACE_PRE_WRAP 4
+#define KUI_WHITE_SPACE_PRE_LINE 5
+#define KUI_WHITE_SPACE_BREAK_SPACES 6
+
+#define KUI_TEXT_OVERFLOW_CLIP 0
+#define KUI_TEXT_OVERFLOW_ELLIPSIS 1
+
+/* Node flags. */
+#define KUI_FLAG_DISABLED 1
+#define KUI_FLAG_HIDDEN 2
+#define KUI_FLAG_FOCUSED 3
+#define KUI_FLAG_SELECTED 4
+#define KUI_FLAG_CLIP 5
+#define KUI_FLAG_MULTILINE 6
+#define KUI_FLAG_PLACEHOLDER 7
+#define KUI_FLAG_NO_FOCUS_RING 8
+/* transition-behavior: allow-discrete. When the node is hidden it keeps drawing, without taking input,
+ * until the transitions toward its hidden style finish, so it can animate out. */
+#define KUI_FLAG_ALLOW_DISCRETE 9
+/* user-select: text. The text inside the node can be selected with the pointer and copied. */
+#define KUI_FLAG_SELECTABLE 10
+
+/* App flags. */
+#define KUI_APP_HEADLESS 1
+#define KUI_APP_AGENT 16
+#define KUI_APP_RESIZABLE 2
+#define KUI_APP_VSYNC 4
+#define KUI_APP_FULLSCREEN 8
+#define KUI_PRESENT_VSYNC 0
+#define KUI_PRESENT_IMMEDIATE 1
+#define KUI_PRESENT_MAILBOX 2
+
+/* Event kinds. */
+#define KUI_EVENT_NONE 0
+#define KUI_EVENT_POINTER_MOVE 1
+#define KUI_EVENT_POINTER_DOWN 2
+#define KUI_EVENT_POINTER_UP 3
+#define KUI_EVENT_KEY_DOWN 4
+#define KUI_EVENT_KEY_UP 5
+#define KUI_EVENT_TEXT 6
+#define KUI_EVENT_SCROLL 7
+#define KUI_EVENT_RESIZE 8
+#define KUI_EVENT_FOCUS 9
+#define KUI_EVENT_BLUR 10
+#define KUI_EVENT_IME_PREEDIT 11
+#define KUI_EVENT_IME_COMMIT 12
+#define KUI_EVENT_DROP_FILES 13
+#define KUI_EVENT_CLOSE 14
+/* Sent once a touch has been held for 500 ms. The release of that touch reports POINTER_UP with no
+ * message, so a long press never also activates the node it started on. */
+#define KUI_EVENT_LONG_PRESS 15
+#define KUI_EVENT_SWIPE 16
+#define KUI_EVENT_PAN 17
+#define KUI_EVENT_PINCH 18
+#define KUI_EVENT_PINCH_END 19
+#define KUI_EVENT_WORKER 20
+#define KUI_EVENT_SHORTCUT 21
+/* A request for a context menu: a secondary click (Control-click on macOS). eventMsg is the
+ * message of the nearest node under the pointer that has one. Touch platforms send LONG_PRESS. */
+#define KUI_EVENT_CONTEXT_MENU 22
+#define KUI_EVENT_POINTER_CANCEL 23
+/* A repeating application timer. eventMsg is the message registered with timer_every,
+ * eventTimer is its id and eventMissed counts elapsed periods coalesced into this delivery. */
+#define KUI_EVENT_TIMER 24
+#define KUI_MOD_SHIFT 1
+#define KUI_MOD_CTRL 2
+#define KUI_MOD_ALT 4
+#define KUI_MOD_GUI 8
+/* The platform's shortcut modifier: Command on macOS, Control elsewhere, as Electron's
+ * CommandOrControl. kui_app_shortcut and kui_native_menu_add resolve it to KUI_MOD_GUI
+ * or KUI_MOD_CTRL before they store it. */
+#define KUI_MOD_PRIMARY 16
+
+/* Lifecycle. */
+KuiApp kui_app_create(const char *title, int width, int height, int flags);
+/* A windowless event-driven process: no window, renderer, GPU or font atlas. */
+KuiApp kui_app_create_agent(const char *name);
+KuiApp kui_app_from_value(int64_t value);
+KuiNode kui_node_from_value(int64_t value);
+KuiDb kui_db_from_value(int64_t value);
+int64_t kui_db_value(KuiDb db);
+int64_t kui_node_value(KuiNode node);
+KuiApp kui_app_create_with_font(const char *title, int width, int height, int flags, const char *font);
+void kui_app_destroy(KuiApp app);
+bool kui_app_running(KuiApp app);
+void kui_app_stop(KuiApp app);
+bool kui_app_headless(KuiApp app);
+bool kui_app_is_agent(KuiApp app);
+int kui_app_width(KuiApp app);
+int kui_app_height(KuiApp app);
+void *kui_app_native_window(KuiApp app);
+double kui_app_scale(KuiApp app);
+
+/* Frame building. */
+void kui_frame_begin(KuiApp app);
+KuiNode kui_node(KuiApp app, int kind, KuiNode parent, const char *key);
+/* Finds a unique nonempty key in the current tree; ambiguous keys return 0. */
+KuiNode kui_node_find(KuiApp app, const char *key);
+/* Every node whose key is `key`, in tree order. A CSS rule applies to the whole class of elements
+ * that match it, so a key can name that set where kui_node_find answers only a single node:
+ * `count` gives the size and `index` (0..count-1) the node. A key no node carries counts zero. */
+int kui_node_key_count(KuiApp app, const char *key);
+KuiNode kui_node_key_at(KuiApp app, const char *key, int index);
+/* Whether any node with this key is focused: the `:focus` question asked of a key's whole set. */
+bool kui_node_key_focused(KuiApp app, const char *key);
+KuiNode kui_node_parent(KuiApp app, KuiNode node);
+bool kui_node_reparent(KuiApp app, KuiNode child, KuiNode new_parent);
+void kui_node_f32(KuiApp app, KuiNode node, int prop, double value);
+/* Reads back a numeric property a node was given, which is how a test checks that a property reached
+ * the style at all. Ancestor-style properties such as focus scopes are not reported here. */
+double kui_node_get_f32(KuiApp app, KuiNode node, int prop);
+void kui_node_i32(KuiApp app, KuiNode node, int prop, int value);
+void kui_node_color(KuiApp app, KuiNode node, int prop, uint32_t rgba);
+void kui_node_text(KuiApp app, KuiNode node, const char *utf8);
+/* Inline spans of a text node: byte offsets into its text, painted over the glyphs they cover.
+ * Padding and border move the text that follows, as CSS inline padding does. A span's weight,
+ * italic flag, decorations and baseline shift apply to its glyphs. A click on its glyphs posts its
+ * message. Setting the text drops the spans, so set the spans after the text. */
+#define KUI_TEXT_SPAN_CAP 64
+#define KUI_SPAN_ITALIC 1u
+#define KUI_SPAN_UNDERLINE 2u
+#define KUI_SPAN_STRIKE 4u
+typedef struct KuiTextSpan {
+    int start;             /* byte offset of the first covered character */
+    int end;               /* byte offset just past the last covered character */
+    int family;            /* font family index; -1 keeps the node's family */
+    double font_size;      /* px, may be fractional; 0 keeps the node's size */
+    uint32_t color;        /* text color; 0 keeps the node's color */
+    uint32_t background;   /* box fill; alpha 0 paints none */
+    uint32_t border_color; /* box border, painted when border is above 0 */
+    double radius;         /* box corner radius */
+    double pad_x;          /* horizontal padding on each side: moves the text */
+    double pad_y;          /* vertical padding on each side: paints only */
+    double border;         /* border width on each side: moves the text and paints */
+    int weight;            /* font weight 100 to 900; 0 keeps the node's weight */
+    uint32_t flags;        /* KUI_SPAN_ITALIC, KUI_SPAN_UNDERLINE and KUI_SPAN_STRIKE */
+    double shift;          /* px the glyphs rise above the baseline; negative sinks them */
+    int message;           /* posted by a click on the span's glyphs; 0 posts none */
+    uint32_t hover_color;  /* text color while the pointer is over the span's glyphs; 0 keeps the color */
+    uint32_t active_color; /* text color while the span is pressed, over hover; 0 keeps the color */
+    double margin_left;    /* px of space before the span's box: moves the text and paints nothing */
+    double margin_right;   /* px of space after the span's box: moves the text and paints nothing */
+} KuiTextSpan;
+/* Appends a span to the node's text. Spans beyond KUI_TEXT_SPAN_CAP are dropped. */
+void kui_node_text_span(KuiApp app, KuiNode node, const KuiTextSpan *span);
+void kui_node_image(KuiApp app, KuiNode node, const char *path, int fit);
+/* Paints a CSS gradient stack over the node's border box, under its border and children. The
+ * spec is the text format documented in engine/src/paint.c: a tile line, then one line per
+ * gradient layer with any number of stops. Returns 0 stops or a bad spec by painting nothing. */
+void kui_node_paint(KuiApp app, KuiNode node, const char *spec);
+/* Attach an SVG filter element (or an SVG document carrying one) to the node. */
+void kui_node_svg_filter(KuiApp app, KuiNode node, const char *markup);
+/* Draws an SVG document held in memory. The engine parses and caches it by content, so the markup
+ * has no size limit and an icon reused by many nodes is parsed once. `fit` is KUI_PROP_IMAGE_FIT. */
+void kui_node_svg(KuiApp app, KuiNode node, const char *markup, int fit);
+/* The same, with `currentColor` replaced by colour. The substitution is cached per document and
+ * colour, so a view that rebuilds its tree every frame does not rewrite multi-kilobyte markup — that
+ * cost 284 ms a frame on ten 3.8 KB icons before it was cached. */
+void kui_node_svg_color(KuiApp app, KuiNode node, const char *markup, unsigned int color, int fit);
+void kui_node_vector(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double radius);
+/* Local strokes share one retained node and a bounded per-frame arena. */
+bool kui_node_path_line(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double radius);
+void kui_node_triangle(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double x2, double y2);
+void kui_node_msg(KuiApp app, KuiNode node, int msg_id);
+void kui_node_role(KuiApp app, KuiNode node, const char *role);
+const char *kui_node_key_text(KuiApp app, KuiNode node);
+bool kui_node_key_is(KuiApp app, KuiNode node, const char *key);
+KuiNode kui_node_at(KuiApp app, double x, double y);
+/* True when (x, y) lies inside the node's own box, including parts no child covers. kui_node_at returns
+ * the nearest interactive node instead, which can be an ancestor of the node being asked about. */
+bool kui_node_contains(KuiApp app, KuiNode node, double x, double y);
+/* Whether a box transition still moves the node. A caller that keeps native controls on screen until a slide
+ * ends asks this each frame; the answer is the state after the last transition pass. */
+bool kui_node_transitioning(KuiApp app, KuiNode node);
+void kui_node_label(KuiApp app, KuiNode node, const char *label);
+void kui_node_hint(KuiApp app, KuiNode node, const char *hint);
+void kui_node_class(KuiApp app, KuiNode node, int class_id);
+void kui_node_flag(KuiApp app, KuiNode node, int flag, bool on);
+double kui_node_x(KuiApp app, KuiNode node);
+double kui_node_y(KuiApp app, KuiNode node);
+/* Viewport Y after ancestor scrolling and before transforms; unlike kui_node_y this is not unscrolled. */
+double kui_node_viewport_y(KuiApp app, KuiNode node);
+double kui_node_w(KuiApp app, KuiNode node);
+double kui_node_h(KuiApp app, KuiNode node);
+double kui_node_max_scroll_x(KuiApp app, KuiNode node);
+double kui_node_max_scroll_y(KuiApp app, KuiNode node);
+/* Scrolls the containers above a node so that the node's bottom edge meets their visible bottom,
+ * as a browser's scrollIntoView(false) does. The next layout clamps the offset to the range. */
+void kui_scroll_into_view(KuiApp app, KuiNode node);
+void kui_frame_end(KuiApp app);
+
+/* Events. Poll returns false when the timeout expires with no event. A negative
+ * timeout waits for the next event with no deadline; pass it only when no timer
+ * is pending. */
+bool kui_event_poll(KuiApp app, double timeout_ms);
+bool kui_event_is(KuiApp app, int kind);
+bool kui_event_msg_is(KuiApp app, int msg_id);
+/* True when this event activated kui_event_node, even with no message ID. */
+bool kui_event_activated(KuiApp app);
+KuiNode kui_event_node(KuiApp app);
+/* Focus before the current press applied its default action. */
+KuiNode kui_event_press_focus(KuiApp app);
+int kui_event_msg(KuiApp app);
+double kui_event_x(KuiApp app);
+double kui_event_y(KuiApp app);
+double kui_event_dx(KuiApp app);
+/* A scroll event in pixels the content moves (positive: right and down, toward the start).
+ * Precise is true for trackpads and other pixel devices, false for wheel notches, which a
+ * scroller animates. Phase and momentum: 0 none, 1 began, 2 changed, 3 ended, 4 may begin. */
+/* The pointer location remains available when event x/y carry wheel deltas. */
+double kui_pointer_x(KuiApp app);
+double kui_pointer_y(KuiApp app);
+double kui_event_scroll_px(KuiApp app);
+double kui_event_scroll_py(KuiApp app);
+bool kui_event_scroll_precise(KuiApp app);
+int kui_event_scroll_phase(KuiApp app);
+int kui_event_scroll_momentum(KuiApp app);
+double kui_event_dy(KuiApp app);
+double kui_event_scale(KuiApp app);
+void *kui_event_data(KuiApp app);
+void kui_app_post(KuiApp app, int msg, void *data);
+/* Repeating coalescing timer on the app event loop. interval_ms must be finite and positive.
+ * Returns a nonzero id, or zero for invalid input or a full 32-slot table. */
+int kui_app_timer_every(KuiApp app, double interval_ms, int msg);
+void kui_app_timer_cancel(KuiApp app, int timer_id);
+/* Blocks until an event, due timer or posted work is available. */
+bool kui_app_wait_event(KuiApp app);
+/* Posts `msg` as an adjustment of a slider: +1 to increment, -1 to decrement (assistive
+ * technology's increment and decrement actions). kui_event_step reads it back; it is 0 for
+ * every other event. */
+void kui_app_post_step(KuiApp app, int msg, int step);
+int kui_event_step(KuiApp app);
+int kui_event_timer(KuiApp app);
+int kui_event_missed(KuiApp app);
+void kui_app_shortcut(KuiApp app, int key, int mods, int msg);
+bool kui_app_key(KuiApp app, int key, int mods);
+typedef void (*KuiKeyHandler)(KuiApp app, int key, int mods);
+void kui_app_set_key_handler(KuiApp app, KuiKeyHandler handler);
+bool kui_open_url(KuiApp app, const char *url);
+/* Seconds east of UTC for the local zone right now, daylight time included. */
+int kui_local_utc_offset(void);
+/* Reads a file into the app as text, replacing any text read before: an app uses it for its own
+ * data files (a manifest, a playlist, a notes file) as it uses paths for images. The framework
+ * reads the text back with kui_text_file_length and kui_text_file_byte, so no C string crosses
+ * to Kestrel. */
+#define KUI_TEXT_FILE_MAX (16u * 1024u * 1024u)
+bool kui_text_file_load(KuiApp app, const char *path);
+/* Writes a UTF-8 text file for an attachment copy or exported data. The app supplies its own
+ * destination; the call replaces that file, returns false on I/O failure and never opens a picker. */
+bool kui_text_file_save(KuiApp app, const char *path, const char *text);
+int kui_text_file_length(KuiApp app);
+/* The byte at index, or -1 past the end. */
+int kui_text_file_byte(KuiApp app, int index);
+bool kui_clipboard_set(const char *text);
+const char *kui_clipboard_get(void);
+void kui_app_multi_pointer(KuiApp app, bool enabled);
+uint32_t kui_app_event_pointer_id(KuiApp app);
+void kui_app_touch_down(KuiApp app, double x, double y);
+void kui_app_touch_move(KuiApp app, double x, double y);
+void kui_app_touch_up(KuiApp app, double x, double y);
+void kui_app_touch2_down(KuiApp app, double x, double y);
+void kui_app_touch2_move(KuiApp app, double x, double y);
+void kui_app_touch2_up(KuiApp app, double x, double y);
+int kui_event_key(KuiApp app);
+int kui_event_mods(KuiApp app);
+int kui_event_clicks(KuiApp app);
+bool kui_event_primary(KuiApp app);
+bool kui_event_shift(KuiApp app);
+/* UTF-8 byte position of the IME caret within event_text. */
+int kui_event_preedit_caret(KuiApp app);
+int kui_event_text_len(KuiApp app);
+int kui_event_text_byte(KuiApp app, int index);
+
+/* Custom fonts. kui_font_load reads a TTF, OTF or TTC file into face slot KUI_FONT_SLOT_FIRST + n,
+ * for n below KUI_FONT_SLOT_COUNT. weight and italic are the ones the file's @font-face rule
+ * declares. Text whose font family is KUI_FONT_FAMILY_CUSTOM + slot draws from that face, or from
+ * the sans face while the file has not loaded. Load faces before the first frame. Returns false when
+ * the slot is out of range or the file does not open as a font. */
+#define KUI_FONT_SLOT_FIRST 17
+#define KUI_FONT_SLOT_COUNT 23
+#define KUI_FONT_FAMILY_CUSTOM 100
+bool kui_font_load(KuiApp app, int slot, const char *path, int weight, bool italic);
+
+/* Family 6 is the platform's rounded UI face, SF Pro Rounded on Apple platforms. Where that face is
+ * absent it draws from the platform UI face, family 4. */
+#define KUI_FONT_FAMILY_SYSTEM_ROUNDED 6
+
+/* Width in pixels of one unwrapped line of text in a font family. family takes the numbers that text
+ * nodes take: 0 to 6 for the built-in families, KUI_FONT_FAMILY_CUSTOM + slot for a loaded file. weight
+ * and italic are the face's own, so a layout can size a label exactly as it will be drawn. */
+double kui_text_line_width(KuiApp app, const char *text, int size, int family, int weight, bool italic);
+
+/* Text oracle. */
+int kui_text_index_at(KuiApp app, KuiNode node, double x, double y);
+double kui_text_caret_x(KuiApp app, KuiNode node, int index);
+double kui_text_caret_y(KuiApp app, KuiNode node, int index);
+double kui_text_caret_h(KuiApp app, KuiNode node, int index);
+int kui_text_range_rect_count(KuiApp app, KuiNode node, int start, int end);
+double kui_text_range_rect_x(KuiApp app, int index);
+double kui_text_range_rect_y(KuiApp app, int index);
+double kui_text_range_rect_w(KuiApp app, int index);
+double kui_text_range_rect_h(KuiApp app, int index);
+int kui_clipboard_set_text(KuiApp app, const char *text);
+int kui_clipboard_get_text(KuiApp app);
+int kui_clipboard_text_len(KuiApp app);
+int kui_clipboard_text_byte(KuiApp app, int index);
+int kui_text_direction(KuiApp app, const char *text);
+typedef int64_t KuiDb;
+KuiDb kui_db_open(const char *path);
+/* Use an environment override, an isolated in-memory DB for headless runs,
+ * or the platform's application preferences directory. */
+KuiDb kui_db_open_app(const char *name, const char *override_env);
+/* Snapshot one UTF-8 value once; byte reads remain stable until the next read
+ * on this connection or close, including across writes to the database. */
+int kui_db_read_text(KuiDb db, const char *key);
+int kui_db_read_byte(KuiDb db, int index);
+void kui_db_close(KuiDb db);
+int kui_db_exec(KuiDb db, const char *sql);
+int kui_db_put_int(KuiDb db, const char *key, int value);
+int kui_db_get_int(KuiDb db, const char *key, int fallback);
+int kui_db_put_text(KuiDb db, const char *key, const char *value);
+int kui_db_get_text_len(KuiDb db, const char *key);
+int kui_db_get_text_byte(KuiDb db, const char *key, int index);
+int kui_db_query(KuiDb db, const char *sql);
+int kui_db_query_columns(KuiDb db);
+const char *kui_db_query_text(KuiDb db, int row, int column);
+int kui_db_query_text_len(KuiDb db, int row, int column);
+int kui_db_query_text_byte(KuiDb db, int row, int column, int index);
+/* An integer cell is read as 64 bits, so a yyyymmddhhmm stamp reads back exactly.
+ * A missing row or column, or a value that is not an integer, reads as 0. */
+int64_t kui_db_query_int(KuiDb db, int row, int column);
+int kui_db_open_default(const char *path);
+void kui_db_close_default(void);
+int kui_db_exec_default(const char *sql);
+int kui_db_put_int_default(const char *key, int value);
+int kui_db_get_int_default(const char *key, int fallback);
+int kui_db_put_text_default(const char *key, const char *value);
+int kui_db_get_text_len_default(const char *key);
+int kui_db_get_text_byte_default(const char *key, int index);
+int kui_audio_play_wav(const char *path);
+int kui_audio_play(const char *path);
+void kui_audio_stop(void);
+int kui_audio_queued(void);
+bool kui_audio_playing(void);
+/* Run a Git command in `dir`; output remains available until the next call. */
+int kui_ts_highlight(const char *source);
+int kui_ts_token_count(void);
+int kui_ts_token_start(double index);
+int kui_ts_token_length(double index);
+int kui_ts_token_kind(double index);
+
+bool kui_lsp_start(KuiApp app);
+int kui_lsp_command(KuiApp app, int kind);
+int kui_lsp_pump(KuiApp app, const char *node_key);
+int kui_lsp_output_length(void);
+int kui_lsp_output_byte(int index);
+void kui_lsp_stop(KuiApp app);
+
+void kui_app_set_light_theme(KuiApp app, bool enabled);
+void kui_app_set_light_adapt(KuiApp app, bool enabled);
+/* Native window chrome. Colors are 0xRRGGBBAA. */
+void kui_app_set_chrome(KuiApp app, int titlebar_visible, uint32_t bar_color, uint32_t text_color);
+/* How the window's title bar relates to the app's own pixels. Overlay (the default) lets the app
+ * draw under the traffic lights; Standard keeps the platform's title bar above the content, so
+ * ordinary layouts never collide with those controls. */
+#define KUI_TITLEBAR_OVERLAY 0
+#define KUI_TITLEBAR_STANDARD 1
+void kui_app_set_titlebar_style(KuiApp app, int style);
+int kui_app_titlebar_style(KuiApp app);
+/* Puts the standard window buttons on a line of the app's own title bar: the first
+ * button's centre, the shared centre line, and the distance between centres. */
+void kui_app_set_window_buttons(KuiApp app, double first_x, double center_y, double spacing);
+/* Starts one helper program with the app and stops it when the app is destroyed. The
+ * command runs under /bin/sh; the helper lives in its own process group so stopping it
+ * reaches anything it started. Returns the process id, or 0 when it could not start. */
+int kui_child_start(KuiApp app, const char *command);
+void kui_child_stop(KuiApp app);
+void kui_app_set_app_icon(KuiApp app, const char *path);
+/* The system's appearance setting: 0 unknown, 1 light, 2 dark. It can change while the app runs. */
+int kui_app_system_theme(KuiApp app);
+/* True on Apple platforms, where MOD_PRIMARY is Command: for showing shortcuts as ⌘N, not Ctrl+N. */
+bool kui_platform_apple_keys(void);
+
+/* Native scrolling. Asks, for this frame, that the platform's own scroll view drive the KUI_SCROLL
+ * node with this key: NSScrollView on macOS, UIScrollView on iOS, with their momentum, rubber
+ * banding and scroll bars. Returns false where the platform has none (and headless), so the app
+ * scrolls the node itself. While it returns true, read the node's offset each frame with
+ * kui_native_scroll_offset and draw that offset; a different scrollY the app sets moves the scroll
+ * view there. The app's loop wakes whenever the scroll view moves. */
+/* Input timing, for resampling scroll input to the display as browsers do. Both are milliseconds on
+ * one clock: when the platform saw the current event, and now. Headless runs use the app clock. */
+double kui_event_time_ms(KuiApp app);
+double kui_frame_time_ms(KuiApp app);
+
+#define KUI_NATIVE_SCROLL_INDICATOR 1
+/* Stops at the edges instead of rubber-banding past them, as an inner scroller on a web page does
+ * in Chromium. Momentum and tracking stay the platform's. */
+#define KUI_NATIVE_SCROLL_NO_BOUNCE 2
+bool kui_native_scroll(KuiApp app, const char *key, int flags);
+/* The vertical offset of a native scroll region, past its edges while it rubber-bands; 0 if none. */
+double kui_native_scroll_offset(KuiApp app, const char *key);
+
+bool kui_pty_start(KuiApp app, const char *command, int cols, int rows);
+int kui_pty_write(KuiApp app, const char *data);
+int kui_pty_resize(KuiApp app, int cols, int rows);
+int kui_pty_pump(KuiApp app, const char *out_key, const char *color_key, const char *size_key);
+int kui_pty_output_length(void);
+int kui_pty_output_byte(int index);
+int kui_pty_cols(void);
+int kui_pty_rows(void);
+uint32_t kui_pty_color(void);
+void kui_pty_stop(KuiApp app);
+
+int kui_git_run(KuiApp app, const char *dir, const char *command, const char *node_key);
+
+bool kui_camera_start(KuiApp app, int width, int height);
+bool kui_camera_update(KuiApp app, const char *path);
+bool kui_camera_active(void);
+void kui_camera_stop(KuiApp app);
+int kui_audio_import(const char *path);
+int kui_audio_import_length(int field);
+int kui_audio_import_byte(int field, int index);
+void kui_node_selection(KuiApp app, KuiNode node, int start, int end);
+void kui_node_caret(KuiApp app, KuiNode node, int index, bool visible);
+void kui_node_preedit(KuiApp app, KuiNode node, const char *text, int caret);
+void kui_node_secure(KuiApp app, KuiNode node, bool secure);
+
+/* Animation. Tick advances every active animation by dt_ms. */
+#define KUI_ANIM_ONCE 0
+#define KUI_ANIM_LOOP 1
+#define KUI_ANIM_PINGPONG 2
+#define KUI_EASE_LINEAR 0
+#define KUI_EASE_OUT 1
+#define KUI_EASE_IN 2
+#define KUI_EASE_IN_OUT 3
+#define KUI_EASE_CSS 4
+#define KUI_EASE_CSS_IN 5
+#define KUI_EASE_CSS_OUT 6
+#define KUI_EASE_CSS_IN_OUT 7
+void kui_node_animate(KuiApp app, KuiNode node, int prop, double from, double to,
+                      double duration_ms, int repeat);
+void kui_node_animate_eased(KuiApp app, KuiNode node, int prop, double from, double to,
+                            double duration_ms, int repeat, int easing);
+void kui_node_transition(KuiApp app, KuiNode node, int prop, double to,
+                         double duration_ms, int easing);
+void kui_node_keyframes(KuiApp app, KuiNode node, int prop, const double *values, int count,
+                        double duration_ms, int repeat, int easing);
+void kui_node_keyframes_color(KuiApp app, KuiNode node, int prop, const double *values, int count,
+                              double duration_ms, int repeat, int easing);
+
+/* The offset slots a timing array reserves. A keyframe track may hold any number of stops; one
+ * with more stops than this reserves one offset slot per stop, and its segments follow them. */
+#define KUI_TIMING_OFFSET_SLOTS 16
+
+/* CSS-timed keyframes. `timing` is read by index; a missing entry takes the value in brackets:
+ *   KUI_TIMING_DELAY              delay in ms, negative starts part-way through [0]
+ *   KUI_TIMING_ITERATIONS         iteration count, negative for infinite [1]
+ *   KUI_TIMING_DIRECTION          KUI_DIRECTION_* flags [0]
+ *   KUI_TIMING_FILL               KUI_FILL_* flags [0]
+ *   KUI_TIMING_PAUSED             1 holds the run at its start [0]
+ *   KUI_TIMING_OFFSETS + i        position of stop i along one iteration, 0 to 1 [evenly spaced]
+ *   KUI_TIMING_SEGMENTS + 7 * s   for segment s (a track of n > KUI_TIMING_OFFSET_SLOTS stops starts
+ *                                 its segments at KUI_TIMING_OFFSETS + n instead): easing (KUI_EASE_*, 8 cubic-bezier, 9 steps) [0],
+ *                                 steps [1], jump mode (0 end, 1 start, 2 none, 3 both) [0], and
+ *                                 the four cubic-bezier values [0]. */
+#define KUI_DIRECTION_REVERSE 1
+#define KUI_DIRECTION_ALTERNATE 2
+#define KUI_FILL_BACKWARDS 1
+#define KUI_FILL_FORWARDS 2
+#define KUI_TIMING_DELAY 0
+#define KUI_TIMING_ITERATIONS 1
+#define KUI_TIMING_DIRECTION 2
+#define KUI_TIMING_FILL 3
+#define KUI_TIMING_PAUSED 4
+#define KUI_TIMING_OFFSETS 5
+#define KUI_TIMING_SEGMENTS (KUI_TIMING_OFFSETS + KUI_TIMING_OFFSET_SLOTS)
+void kui_node_keyframes_timed(KuiApp app, KuiNode node, int prop, const double *values, int count,
+                              double duration_ms, const double *timing, int timing_count);
+void kui_node_keyframes_color_timed(KuiApp app, KuiNode node, int prop, const double *values, int count,
+                                    double duration_ms, const double *timing, int timing_count);
+void kui_node_cancel_animation(KuiApp app, KuiNode node, int prop);
+bool kui_node_animating(KuiApp app, KuiNode node, int prop);
+/* Advances the clock by dt_ms. A loop that never calls this has its clock advanced by kui_app_wait_frame, in real time. */
+void kui_app_tick(KuiApp app, double dt_ms);
+bool kui_app_set_fullscreen(KuiApp app, bool fullscreen);
+bool kui_app_set_present_mode(KuiApp app, int mode);
+int kui_app_present_mode(KuiApp app);
+int kui_app_refresh_rate(KuiApp app);
+double kui_app_frame_interval(KuiApp app);
+bool kui_app_set_target_hz(KuiApp app, int hz);
+int kui_app_target_hz(KuiApp app);
+void kui_app_wait_frame(KuiApp app);
+bool kui_app_animating(KuiApp app);
+bool kui_app_reduced_motion(KuiApp app);
+void kui_app_set_reduced_motion(KuiApp app, bool enabled);
+void kui_app_set_line_height_rounding(KuiApp app, bool enabled);
+/* Monotonic milliseconds, independent of the manually advanced animation clock. */
+double kui_app_time(KuiApp app);
+void kui_app_set_safe_area(KuiApp app, double top, double right, double bottom, double left);
+double kui_app_safe_top(KuiApp app);
+double kui_app_safe_right(KuiApp app);
+double kui_app_safe_bottom(KuiApp app);
+double kui_app_safe_left(KuiApp app);
+int kui_mock_stream(const char *prompt, char *out, int capacity);
+int kui_mock_token_count(const char *text);
+const char *kui_version(void);
+bool kui_node_focus_visible(KuiApp app, KuiNode node);
+void kui_clear_focus(KuiApp app);
+void kui_focus(KuiApp app, KuiNode node);
+KuiNode kui_focused(KuiApp app);
+/* The node's kind (KUI_BOX, KUI_INPUT, ...), so a framework can decide which nodes edit text. */
+int kui_node_kind(KuiApp app, KuiNode node);
+KuiNode kui_focus_next(KuiApp app, int direction);
+bool kui_focus_scope_push(KuiApp app, KuiNode root);
+bool kui_focus_scope_pop(KuiApp app);
+int kui_focus_scope_depth(KuiApp app);
+bool kui_node_is_focused(KuiApp app, KuiNode node);
+bool kui_node_is_hovered(KuiApp app, const char *key);
+/* Whether the node is in its hovered *state*, which for a scoped node means the pointer is anywhere in
+ * its scope — the question `kui_node_is_hovered` does not answer, since that one walks the pointer's own
+ * chain. Pair it with `kui_node_hover_except` to test the nearer rule that overrides a scope. */
+bool kui_node_hover_state(KuiApp app, KuiNode node);
+bool kui_node_is_pressed(KuiApp app, const char *key);
+void kui_node_tooltip(KuiApp app, KuiNode node, const char *text);
+void kui_node_hover_scope(KuiApp app, KuiNode node, const char *key);
+/* HTML `<label for>`: a press on this node, or inside it, focuses the node with this key. */
+void kui_node_label_for(KuiApp app, KuiNode node, const char *key);
+/* Turns the node's hover state off while the pointer is over the node keyed `key`. */
+void kui_node_hover_except(KuiApp app, KuiNode node, const char *key);
+void kui_node_focus_scope(KuiApp app, KuiNode node, const char *key);
+void kui_node_active_scope(KuiApp app, KuiNode node, const char *key);
+KuiNode kui_hit_test_node(KuiApp app, double x, double y);
+
+typedef struct KuiDom KuiDom;
+typedef struct KuiJs KuiJs;
+typedef struct KuiDomNode KuiDomNode;
+
+/* Bind a Kestrel text/button node key to a retained DOM node. The frame copies
+ * the DOM textContent into the node before layout. */
+bool kui_node_bind_dom_text(KuiApp app, const char *key, KuiDomNode *node);
+/* Reconcile keyed native parentage with the retained DOM tree after a frame is
+ * built and before layout. Currently handles moves of existing keyed nodes. */
+bool kui_dom_sync_native(KuiApp app, KuiDom *dom);
+bool kui_dom_sync_focus(KuiApp app, KuiDom *dom);
+void kui_app_bind_dom(KuiApp app, KuiDom *dom);
+void kui_dom_focus_from_native(KuiApp app, KuiDom *dom);
+bool kui_dom_focused_text_input(KuiApp app, KuiDom *dom, KuiJs *js);
+bool kui_dom_focused_backspace(KuiApp app, KuiDom *dom, KuiJs *js);
+bool kui_dom_focused_preedit(KuiApp app, KuiDom *dom, KuiJs *js);
+bool kui_dom_focused_commit(KuiApp app, KuiDom *dom, KuiJs *js);
+bool kui_dom_dispatch_click(KuiApp app, KuiDom *dom, KuiJs *js);
+void kui_node_cursor_image(KuiApp app, KuiNode node, const char *path,
+                           double hotspot_x, double hotspot_y);
+bool kui_dom_dispatch_click_event(KuiApp app, KuiDom *dom, KuiJs *js);
+void kui_js_set_event_pointer(KuiJs *js, double x, double y, int button, int mods);
+void kui_js_set_event_key(KuiJs *js, const char *key, int code, bool repeat, int mods);
+bool kui_dom_dispatch_key_event(KuiApp app, KuiDom *dom, KuiJs *js, const char *type);
+bool kui_js_last_default_prevented(KuiJs *js);
+bool kui_dom_append_event_text(KuiDom *dom, KuiDomNode *node, KuiApp app);
+bool kui_node_bind_dom_style(KuiApp app, KuiDom *dom, const char *key,
+                             KuiDomNode *node, const char *css_property, int property);
+bool kui_node_bind_dom_style_transition(KuiApp app, KuiDom *dom, const char *key,
+                                        KuiDomNode *node, const char *css_property,
+                                        int property, double duration_ms, int easing);
+void kui_node_clear_dom_bindings(KuiApp app);
+
+/* Native application menu. macOS uses NSMenu; other platforms return false
+ * until their menu adapters land. */
+bool kui_native_menu_add(KuiApp app, const char *menu, const char *item,
+                         int key, int mods, int msg);
+void kui_native_menu_clear(KuiApp app);
+
+#define KUI_NATIVE_POPUP_MENU 1
+#define KUI_NATIVE_ALERT 2
+#define KUI_NATIVE_PICKER 3
+#define KUI_NATIVE_TOGGLE 4
+#define KUI_NATIVE_LIST 5
+#define KUI_NATIVE_TABS 6
+#define KUI_NATIVE_NOTIFICATION 7
+#define KUI_NATIVE_SHEET 8
+#define KUI_NATIVE_GLASS 9
+#define KUI_NATIVE_BUTTON 10
+#define KUI_NATIVE_DATE_PICKER 11
+#define KUI_NATIVE_SWITCH 12
+
+/* Modes for kui_native_date_picker: DATE picks a calendar day, TIME a wall-clock time, DATE_TIME both. */
+#define KUI_DATE_PICKER_DATE 0
+#define KUI_DATE_PICKER_TIME 1
+#define KUI_DATE_PICKER_DATE_TIME 2
+
+#define KUI_WINDOW_MATERIAL_NONE 0
+#define KUI_WINDOW_MATERIAL_MICA 1
+#define KUI_WINDOW_MATERIAL_ACRYLIC 2
+#define KUI_WINDOW_MATERIAL_TABBED 3
+
+#define KUI_HAPTIC_LIGHT 1
+#define KUI_HAPTIC_MEDIUM 2
+#define KUI_HAPTIC_HEAVY 3
+#define KUI_HAPTIC_SUCCESS 4
+#define KUI_HAPTIC_WARNING 5
+#define KUI_HAPTIC_ERROR 6
+bool kui_native_control_available(KuiApp app, int control);
+int kui_native_popup_menu(KuiApp app, const char *items, int x, int y);
+int kui_native_color(KuiApp app, unsigned int initial);
+int kui_native_alert(KuiApp app, const char *title, const char *message, const char *buttons);
+int kui_native_picker(KuiApp app, const char *title, const char *items, int initial);
+int kui_native_toggle(KuiApp app, const char *title, const char *message, int initial);
+int kui_native_list(KuiApp app, const char *title, const char *items, int initial);
+int kui_native_tabs(KuiApp app, const char *title, const char *items, int initial);
+bool kui_native_notify(KuiApp app, const char *title, const char *body);
+bool kui_native_sheet(KuiApp app, const char *title, const char *body);
+bool kui_native_glass(KuiApp app, const char *title, const char *body);
+bool kui_native_glass_styled(KuiApp app, const char *title, const char *body,
+                             int style, uint32_t tint, double corner_radius, bool interactive);
+bool kui_native_glass_cluster(KuiApp app, const char *first, const char *second,
+                              int style, uint32_t tint, double corner_radius, double spacing);
+bool kui_native_window_material(KuiApp app, int material);
+int kui_native_glass_selection(KuiApp app);
+bool kui_native_tabbar_show(KuiApp app, const char *items, int selected);
+void kui_native_tabbar_hide(KuiApp app);
+int kui_native_tabbar_height(KuiApp app);
+/* A platform button drawn over the layout node named by key. Each frame it takes that node's
+ * position and size, and a tap posts msg as a worker event. A non-empty symbol is an SF Symbol name
+ * and draws that icon. An empty symbol makes a text button titled label. style 0 is clear glass: an
+ * icon keeps the system glyph colour and ignores tint, and a title takes tint. style 1 is a prominent
+ * capsule filled with tint, with a white glyph or title. Returns false where there is no native
+ * button, when the symbol is unknown, or when a text button has no label; the caller draws its own.
+ * Call it between kui_frame_begin and kui_frame_end. */
+bool kui_native_button(KuiApp app, const char *key, const char *symbol, const char *label,
+                       int style, uint32_t tint, int msg);
+/* A native glass capsule containing icon buttons over the named layout node. symbols and labels
+ * are newline-separated lists of equal length (1 to 8). Button i posts first_msg+i. Returns false
+ * when unavailable or invalid so the caller can draw its own controls. Request each frame. */
+bool kui_native_button_group(KuiApp app, const char *key, const char *symbols,
+                             const char *labels, int first_msg);
+/* A native wheel date or time picker over the layout node named by key, sized to that node. A date is
+ * yyyymmdd and a time is hhmm (0 to 2359), read in the Gregorian calendar and the device's local time
+ * zone. Pass 0 for the part the mode does not use. Each frame the app passes the value it wants. The
+ * picker moves to that value only when it differs from the value passed last frame, so a spin the user
+ * has made is not undone by an unchanged frame. A user change posts msg as a worker event; read the new
+ * value with kui_native_date_value or kui_native_time_value. Wheels need about 216 points of height.
+ * Returns false, with kui_native_error set, for an unknown mode, an invalid date or time, a local time
+ * that does not exist on that day, or a platform with no native picker. Call it between kui_frame_begin
+ * and kui_frame_end. */
+bool kui_native_date_picker(KuiApp app, const char *key, int mode, int date, int time, int msg);
+/* The day the picker shows, as yyyymmdd, or -1 when key names no picker or its mode has no day. */
+int kui_native_date_value(KuiApp app, const char *key);
+/* The time the picker shows, as hhmm, or -1 when key names no picker or its mode has no time. */
+int kui_native_time_value(KuiApp app, const char *key);
+/* A native on/off switch, centred on the layout node named by key. The switch keeps its platform size and
+ * ignores the node's size. Each frame the app passes the state it wants. The switch moves to that state only
+ * when the passed state differs from the one passed last frame, so a tap the user has made is not undone by an
+ * unchanged frame. A user change posts msg as a worker event. Returns false, with kui_native_error set, for a
+ * key with no node, in headless mode, or on a platform with no native switch. Call it between kui_frame_begin
+ * and kui_frame_end. */
+bool kui_native_switch(KuiApp app, const char *key, bool on, int msg);
+bool kui_native_haptic(KuiApp app, int style);
+const char *kui_native_error(KuiApp app);
+
+/* Native biometry: Touch ID on macOS, Face ID/Touch ID on iOS. Other
+ * platforms report unavailable until their adapters land. */
+#define KUI_BIOMETRY_NONE 0
+#define KUI_BIOMETRY_TOUCH_ID 1
+#define KUI_BIOMETRY_FACE_ID 2
+#define KUI_BIOMETRY_IDLE 0
+#define KUI_BIOMETRY_PENDING 1
+#define KUI_BIOMETRY_SUCCESS 2
+#define KUI_BIOMETRY_FAILED 3
+#define KUI_BIOMETRY_UNAVAILABLE 4
+
+int kui_biometry_kind(void);
+bool kui_biometry_available(void);
+bool kui_biometry_request(KuiApp app, const char *reason);
+int kui_biometry_state(KuiApp app);
+const char *kui_biometry_error(KuiApp app);
+
+/* Headless evidence and scripted input. */
+int kui_script(KuiApp app, const char *path);
+int kui_snapshot(KuiApp app, const char *path);
+int kui_tree_json(KuiApp app, const char *path);
+
+/* HTTP. kui_http_request sends a request in the background and returns its id, or 0. headers
+ * holds "Name: value" lines separated by newlines; body may be NULL. With save_path the body is
+ * written to that file (only on a 2xx status) instead of kept in memory. When the response is
+ * complete the app receives a worker event with message msg; kui_event_http gives the request id.
+ * The status is -1 while the request runs, 0 when the network failed, else the HTTP status. Free
+ * every request once read. Headless runs never reach the network unless KUI_HTTP_LIVE is set. */
+int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers,
+                     const char *body, const char *save_path, int msg);
+int kui_event_http(KuiApp app);
+int kui_http_status(KuiApp app, int id);
+int kui_http_length(KuiApp app, int id);
+int kui_http_byte(KuiApp app, int id, int index);
+void kui_http_free(KuiApp app, int id);
+void kui_http_shutdown(KuiApp app);
+
+/* Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with
+ * reply_html and posts msg. The request target ("/callback?code=...") is then readable. */
+bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html);
+int kui_loopback_length(KuiApp app);
+int kui_loopback_byte(KuiApp app, int index);
+void kui_loopback_stop(KuiApp app);
+/* A per-app cache folder (created on first use, ending in a slash), read byte by byte; -1 past the end. */
+int kui_cache_dir_byte(const char *app_name, int index);
+/* Persistent per-app data folder ending in a slash, with a documents subfolder. KUI_DATA_DIR
+ * replaces the platform preference path for isolated tests. -1 past the path end. */
+int kui_data_dir_byte(const char *app_name, int index);
+/* An image's accent tone for a header gradient (RGBA), darkened for white text; grey if unreadable. */
+/* A named image with three consecutive 256-entry RGB lookup tables.
+ * Refer to the result by its lut: key. Histogram 0 is luma, 1..3 are RGB. */
+bool kui_image_lookup_source(KuiApp app, int slot, const char *path);
+bool kui_image_lookup(KuiApp app, int slot, const double *values, int count);
+int kui_image_bin(KuiApp app, const char *key, int channel, int bin);
+void kui_image_lookup_release(KuiApp app, const char *key);
+int kui_node_message(KuiApp app, KuiNode node);
+uint32_t kui_image_accent_color(const char *path);
+/* One byte from the operating system's cryptographic random generator, or -1. */
+int kui_secure_random_byte(void);
+
+/* Wake the event loop after a worker posts a message. */
+void kui_wake(KuiApp app);
+void kui_gpu_wait(KuiApp app);
+int kui_draw_call_count(KuiApp app);
+uint32_t kui_oklch(double lightness, double chroma, double hue, double alpha);
+unsigned long long kui_render_allocations(KuiApp app);
+double kui_last_layout_ms(KuiApp app);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

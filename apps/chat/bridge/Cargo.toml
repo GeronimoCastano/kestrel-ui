@@ -1,0 +1,25 @@
+[package]
+name = "kestrel-chat-bridge"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+description = "Links Kestrel Chat to a WhatsApp account as a companion device. Unofficial; not affiliated with WhatsApp or Meta."
+
+[workspace]
+
+[dependencies]
+whatsapp-rust = { version = "0.9", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "tokio-native", "ring"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs", "net", "io-util", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+qrcode = { version = "0.14", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+base64 = "0.22"
+bytes = "1"
+
+[profile.release]
+strip = true
+lto = "thin"

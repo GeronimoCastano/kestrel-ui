@@ -1,0 +1,265 @@
+// The chats on this computer: one SQLite file for the linked account and another for the demo.
+import kui.db.{Database, openDatabaseOrNone, validDatabase, execDatabase, getTextDatabase, putTextDatabase, queryDatabase,
+    queryIntDatabase, queryTextDatabase}
+import kui.ui.{replaceAll}
+import apps.chat.state.{ChatState, Chat, Message, Reaction, Hit, Person, copyOf, titleOf, summary, isGroup, PAGE_ARCHIVE, PAGE_SENT, FILTER_UNREAD,
+    FILTER_GROUPS, phoneOf}
+
+public function openStore(demo : Bool) : Database with Effects {
+    let db := if demo then openDatabaseOrNone("chat-demo", "CHAT_DEMO_DB") else openDatabaseOrNone("chat", "CHAT_DB")
+    if validDatabase(db) {
+        for (sql in ["PRAGMA journal_mode=WAL",
+                     "CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value)",
+                     "CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0, draft TEXT NOT NULL DEFAULT '')",
+                     "CREATE TABLE IF NOT EXISTS people(id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', push TEXT NOT NULL DEFAULT '')",
+                     "CREATE TABLE IF NOT EXISTS pictures(id TEXT PRIMARY KEY, path TEXT NOT NULL DEFAULT '', day INTEGER NOT NULL DEFAULT 0)",
+                     "CREATE TABLE IF NOT EXISTS messages(chat TEXT NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL DEFAULT '', key TEXT NOT NULL DEFAULT '', me INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'text', text TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, secs INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, lat TEXT NOT NULL DEFAULT '', lon TEXT NOT NULL DEFAULT '', raw TEXT NOT NULL DEFAULT '', thumb TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '', forwarded INTEGER NOT NULL DEFAULT 0, quoteId TEXT NOT NULL DEFAULT '', quoteFrom TEXT NOT NULL DEFAULT '', quoteText TEXT NOT NULL DEFAULT '', state INTEGER NOT NULL DEFAULT 1, starred INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', PRIMARY KEY(chat, id))",
+                     "CREATE INDEX IF NOT EXISTS messages_at ON messages(chat, at)",
+                     "CREATE INDEX IF NOT EXISTS messages_starred ON messages(at) WHERE starred=1",
+                     "CREATE TABLE IF NOT EXISTS reactions(chat TEXT NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL, me INTEGER NOT NULL DEFAULT 0, emoji TEXT NOT NULL, PRIMARY KEY(chat, id, sender))"]) {
+            let _ok := execDatabase(db, sql)
+        }
+    }
+    db
+}
+
+// Text as an SQL literal. A NUL would end the statement early, and no message needs one.
+public function q(text : String) : String = "'" + replaceAll(replaceAll(text, "\u0000", ""), "'", "''") + "'"
+
+public function sql(db : Database, statement : String) : Bool with Effects = execDatabase(db, statement)
+
+public function begin(db : Database) : void with Effects { let _ok := execDatabase(db, "BEGIN IMMEDIATE") }
+public function commit(db : Database) : Bool with Effects {
+    if execDatabase(db, "COMMIT") { return true }
+    let _undone := execDatabase(db, "ROLLBACK")
+    false
+}
+
+public function setting(db : Database, key : String, fallback : String = "") : String with Effects {
+    let value := match getTextDatabase(db, key) { Error(_) => "", text => text }
+    if value == "" then copyOf(fallback) else value
+}
+public function keep(db : Database, key : String, value : String) : void with Effects { let _ok := putTextDatabase(db, key, value) }
+
+function cell(db : Database, row : Int, column : Int) : String with Effects = match queryTextDatabase(db, row, column) { Error(_) => "", text => text }
+function number(db : Database, row : Int, column : Int) : Int with Effects = match queryIntDatabase(db, row, column) { Error(_) => 0, n => n }
+
+public function count(db : Database, statement : String) : Int with Effects =
+    if queryDatabase(db, statement) > 0 then number(db, 0, 0) else 0
+
+public function oneText(db : Database, statement : String) : String with Effects =
+    if queryDatabase(db, statement) > 0 then cell(db, 0, 0) else ""
+
+// A LIKE pattern that finds `text` anywhere.
+function containing(text : String) : String =
+    q("%" + replaceAll(replaceAll(replaceAll(text, "\\", "\\\\"), "%", "\\%"), "_", "\\_") + "%") + " ESCAPE '\\'"
+
+const CHAT_COLUMNS : String = "c.id, c.name, COALESCE(p.name,''), COALESCE(p.push,''), c.unread, c.archived, c.pinned, c.muted, COALESCE(f.path,''), COALESCE(m.at, c.at) AS stamp, COALESCE(m.kind,''), substr(COALESCE(m.text,''),1,160), COALESCE(m.name,''), COALESCE(m.me,0), COALESCE(m.state,1), COALESCE(m.sender,''), COALESCE(s.name,''), COALESCE(s.push,''), c.draft"
+const CHAT_TABLES : String = " FROM chats c LEFT JOIN people p ON p.id=c.id LEFT JOIN pictures f ON f.id=c.id LEFT JOIN messages m ON m.rowid=(SELECT rowid FROM messages WHERE chat=c.id ORDER BY at DESC, rowid DESC LIMIT 1) LEFT JOIN people s ON s.id=m.sender "
+
+function readChat(db : Database, i : Int) : Chat with Effects {
+    let mut chat := Chat(cell(db, i, 0))
+    let group := isGroup(chat.id)
+    let name := if cell(db, i, 1) != "" && group then cell(db, i, 1) else cell(db, i, 2)
+    let push := if cell(db, i, 3) != "" then cell(db, i, 3) else cell(db, i, 1)
+    chat.title = titleOf(name, push, chat.id)
+    chat.saved = name != ""
+    chat.unread = number(db, i, 4)
+    chat.archived = number(db, i, 5) == 1
+    chat.pinned = number(db, i, 6) == 1
+    chat.muted = number(db, i, 7) == 1
+    chat.picture = cell(db, i, 8)
+    chat.at = number(db, i, 9)
+    let kind := cell(db, i, 10)
+    chat.previewMe = number(db, i, 13) == 1
+    chat.previewState = number(db, i, 14)
+    let line := if kind == "" then "" else summary(kind, cell(db, i, 11), cell(db, i, 12))
+    chat.preview = if group && !chat.previewMe && line != "" then titleOf(cell(db, i, 16), cell(db, i, 17), cell(db, i, 15)).split(" ").at(0) + ": " + line else line
+    chat.draft = cell(db, i, 18)
+    chat
+}
+
+// The chats for the current page, filter and search, newest first.
+public function loadChats(mut state : ChatState) : void with Effects {
+    let db := state.db
+    let query := state.search.value.trim()
+    let mut test := if query != "" then f"(c.name LIKE {containing(query)} OR p.name LIKE {containing(query)} OR p.push LIKE {containing(query)} OR (c.id LIKE {containing(query)} AND c.id LIKE '%@s.whatsapp.net'))"
+                    else if state.page == PAGE_ARCHIVE then "c.archived=1" else "c.archived=0"
+    if query == "" && state.page != PAGE_ARCHIVE {
+        if state.filter == FILTER_UNREAD { test = test + f" AND (c.unread>0 OR c.id={q(state.active)})" }
+        if state.filter == FILTER_GROUPS { test = test + " AND c.id LIKE '%@g.us'" }
+    }
+    let rows := queryDatabase(db, "SELECT " + CHAT_COLUMNS + CHAT_TABLES + f"WHERE {test} AND (COALESCE(m.at, c.at)>0 OR c.id={q(state.active)}) ORDER BY c.pinned DESC, stamp DESC LIMIT {state.chatLimit}")
+    let mut chats : Array[Chat] := Array.empty()
+    for (i in range(rows.max(0))) { chats.append(readChat(db, i)) }
+    state.chats = chats
+    state.unreadChats = count(db, "SELECT COUNT(*) FROM chats WHERE unread>0 AND archived=0")
+    if query != "" { loadHits(state, f"m.text LIKE {containing(query)} AND m.kind<>'revoked'", 60) }
+}
+
+public function loadChat(db : Database, id : String) : Chat with Effects {
+    if queryDatabase(db, "SELECT " + CHAT_COLUMNS + CHAT_TABLES + f"WHERE c.id={q(id)}") > 0 { return readChat(db, 0) }
+    let mut chat := Chat(copyOf(id))
+    chat.title = titleOf("", "", id)
+    chat
+}
+
+public function loadHits(mut state : ChatState, test : String, limit : Int) : void with Effects {
+    let db := state.db
+    let rows := queryDatabase(db, "SELECT m.chat, m.id, c.name, COALESCE(p.name,''), COALESCE(p.push,''), COALESCE(f.path,''), m.at, m.kind, substr(m.text,1,400), m.name, m.me, m.sender, COALESCE(s.name,''), COALESCE(s.push,'') FROM messages m JOIN chats c ON c.id=m.chat LEFT JOIN people p ON p.id=m.chat LEFT JOIN pictures f ON f.id=m.chat LEFT JOIN people s ON s.id=m.sender " + f"WHERE {test} ORDER BY m.at DESC, m.rowid DESC LIMIT {limit}")
+    let mut hits : Array[Hit] := Array.empty()
+    for (i in range(rows.max(0))) {
+        let chat := cell(db, i, 0)
+        let group := isGroup(chat)
+        let title := titleOf(if group then cell(db, i, 2) else cell(db, i, 3), if group then "" else cell(db, i, 4), chat)
+        let who := if number(db, i, 10) == 1 then "You" else if group then titleOf(cell(db, i, 12), cell(db, i, 13), cell(db, i, 11)) else ""
+        hits.append(Hit(copyOf(chat), cell(db, i, 1), title, cell(db, i, 5), number(db, i, 6), summary(cell(db, i, 7), cell(db, i, 8), cell(db, i, 9)), who))
+    }
+    state.hits = hits
+}
+
+// The messages listed under Starred or Sent.
+public function loadPage(mut state : ChatState) : void with Effects {
+    loadHits(state, if state.page == PAGE_SENT then "m.me=1 AND m.kind<>'revoked'" else "m.starred=1", 120)
+}
+
+const MESSAGE_COLUMNS : String = "m.id, m.sender, m.key, m.me, m.at, m.kind, m.text, m.name, m.mime, m.size, m.w, m.h, m.secs, m.pages, m.lat, m.lon, m.raw, m.thumb, m.path, m.forwarded, m.quoteId, m.quoteFrom, m.quoteText, m.state, m.starred, m.edited, COALESCE(s.name,''), COALESCE(s.push,''), COALESCE(r.name,''), COALESCE(r.push,''), m.error, m.quoteFrom<>'' AND (m.quoteFrom=(SELECT value FROM kv WHERE key='me') OR EXISTS(SELECT 1 FROM messages o WHERE o.chat=m.chat AND o.id=m.quoteId AND o.me=1))"
+const MESSAGE_TABLES : String = " FROM messages m LEFT JOIN people s ON s.id=m.sender LEFT JOIN people r ON r.id=m.quoteFrom "
+
+function readMessage(db : Database, i : Int, chat : String) : Message with Effects {
+    let mut m := Message(cell(db, i, 0), copyOf(chat))
+    m.sender = cell(db, i, 1)
+    m.key = cell(db, i, 2)
+    m.me = number(db, i, 3) == 1
+    m.at = number(db, i, 4)
+    m.kind = cell(db, i, 5)
+    m.text = cell(db, i, 6)
+    m.name = cell(db, i, 7)
+    m.mime = cell(db, i, 8)
+    m.size = number(db, i, 9)
+    m.w = number(db, i, 10)
+    m.h = number(db, i, 11)
+    m.secs = number(db, i, 12)
+    m.pages = number(db, i, 13)
+    m.lat = cell(db, i, 14)
+    m.lon = cell(db, i, 15)
+    m.raw = cell(db, i, 16)
+    m.thumb = cell(db, i, 17)
+    m.path = cell(db, i, 18)
+    m.forwarded = number(db, i, 19) == 1
+    m.quoteId = cell(db, i, 20)
+    m.quoteFrom = cell(db, i, 21)
+    m.quoteText = cell(db, i, 22)
+    m.state = number(db, i, 23)
+    m.starred = number(db, i, 24) == 1
+    m.edited = number(db, i, 25) == 1
+    m.senderName = titleOf(cell(db, i, 26), cell(db, i, 27), m.sender)
+    m.quoteName = if m.quoteFrom == "" then "" else if number(db, i, 31) == 1 then "You" else titleOf(cell(db, i, 28), cell(db, i, 29), m.quoteFrom)
+    m.error = cell(db, i, 30)
+    m
+}
+
+// Loads the newest `threadLimit` messages of the open chat, oldest first.
+public function loadThread(mut state : ChatState) : void with Effects {
+    let db := state.db
+    let chat := copyOf(state.active)
+    if chat == "" { state.thread = Array.empty(); return }
+    let rows := queryDatabase(db, "SELECT " + MESSAGE_COLUMNS + MESSAGE_TABLES + f"WHERE m.chat={q(chat)} ORDER BY m.at DESC, m.rowid DESC LIMIT {state.threadLimit}")
+    let n := rows.max(0)
+    let mut thread : Array[Message] := Array.empty()
+    for (i in range(n)) { thread.append(readMessage(db, n - 1 - i, chat)) }
+    state.threadWhole = n < state.threadLimit
+    if n > 0 {
+        let oldest := thread[0].at
+        let marks := queryDatabase(db, f"SELECT r.id, r.sender, r.me, r.emoji FROM reactions r JOIN messages m ON m.chat=r.chat AND m.id=r.id WHERE r.chat={q(chat)} AND m.at>={oldest} ORDER BY r.rowid")
+        for (i in range(marks.max(0))) {
+            let id := cell(db, i, 0)
+            let reaction := Reaction(cell(db, i, 1), number(db, i, 2) == 1, cell(db, i, 3))
+            for (j in range(n)) { if thread[j].id == id { thread[j].reactions.append(reaction); break } }
+        }
+    }
+    state.thread = thread
+}
+
+public function loadMessage(db : Database, chat : String, id : String) : Message with Effects =
+    if queryDatabase(db, "SELECT " + MESSAGE_COLUMNS + MESSAGE_TABLES + f"WHERE m.chat={q(chat)} AND m.id={q(id)}") > 0 then readMessage(db, 0, chat) else Message("", copyOf(chat))
+
+// Our own messages that never left this computer, oldest first.
+public function loadWaiting(db : Database) : Array[Message] with Effects {
+    let out : Array[Message] := Array.empty()
+    let rows := queryDatabase(db, "SELECT m.chat, m.id FROM messages m WHERE m.me=1 AND m.state=0 ORDER BY m.at, m.rowid LIMIT 40")
+    let chats : Array[String] := Array.empty()
+    let ids : Array[String] := Array.empty()
+    for (i in range(rows.max(0))) { chats.append(cell(db, i, 0)); ids.append(cell(db, i, 1)) }
+    for (i in range(ids.length())) { out.append(loadMessage(db, chats[i], ids[i])) }
+    out
+}
+
+// People to start a chat with, and groups too when forwarding: by name, then by number.
+public function findPeople(db : Database, query : String, groups : Bool, me : String) : Array[Person] with Effects {
+    let like := containing(query.trim())
+    let mut test := if query.trim() == "" then "1=1" else f"(x.name LIKE {like} OR x.push LIKE {like} OR x.id LIKE {like})"
+    if !groups { test = test + " AND x.id NOT LIKE '%@g.us'" }
+    let rows := queryDatabase(db, "SELECT x.id, x.name, x.push, COALESCE(f.path,'') FROM (SELECT p.id AS id, p.name AS name, p.push AS push FROM people p LEFT JOIN chats c ON c.id=p.id WHERE p.name<>'' OR c.id IS NOT NULL" +
+        f" UNION SELECT id, name, '' FROM chats WHERE id LIKE '%@g.us') x LEFT JOIN pictures f ON f.id=x.id WHERE {test} AND x.id<>{q(me)} AND x.id NOT LIKE '%@lid'" +
+        " ORDER BY CASE WHEN x.name='' THEN 1 ELSE 0 END, x.name COLLATE NOCASE, x.push COLLATE NOCASE LIMIT 80")
+    let out : Array[Person] := Array.empty()
+    for (i in range(rows.max(0))) {
+        let id := cell(db, i, 0)
+        out.append(Person(copyOf(id), titleOf(cell(db, i, 1), cell(db, i, 2), id), cell(db, i, 3), false))
+    }
+    out
+}
+
+public function personOf(db : Database, id : String, admin : Bool) : Person with Effects {
+    let rows := queryDatabase(db, f"SELECT COALESCE((SELECT name FROM people WHERE id={q(id)}),''), COALESCE((SELECT push FROM people WHERE id={q(id)}),''), COALESCE((SELECT path FROM pictures WHERE id={q(id)}),'')")
+    if rows < 1 { return Person(copyOf(id), phoneOf(id), "", admin) }
+    Person(copyOf(id), titleOf(cell(db, 0, 0), cell(db, 0, 1), id), cell(db, 0, 2), admin)
+}
+
+public function ensureChat(db : Database, id : String) : void with Effects { let _ok := execDatabase(db, f"INSERT OR IGNORE INTO chats(id) VALUES({q(id)})") }
+
+function bit(value : Bool) : Int = if value then 1 else 0
+
+// Stores a message, or fills in what an earlier copy of it was missing.
+public function saveMessage(db : Database, m : Message) : Bool with Effects {
+    ensureChat(db, m.chat)
+    execDatabase(db, "INSERT INTO messages(chat,id,sender,key,me,at,kind,text,name,mime,size,w,h,secs,pages,lat,lon,raw,thumb,path,forwarded,quoteId,quoteFrom,quoteText,state,starred) VALUES(" +
+        f"{q(m.chat)},{q(m.id)},{q(m.sender)},{q(m.key)},{bit(m.me)},{m.at},{q(m.kind)},{q(m.text)},{q(m.name)},{q(m.mime)},{m.size},{m.w},{m.h},{m.secs},{m.pages}," +
+        f"{q(m.lat)},{q(m.lon)},{q(m.raw)},{q(m.thumb)},{q(m.path)},{bit(m.forwarded)},{q(m.quoteId)},{q(m.quoteFrom)},{q(m.quoteText)},{m.state},{bit(m.starred)})" +
+        " ON CONFLICT(chat,id) DO UPDATE SET state=MAX(state,excluded.state), starred=MAX(starred,excluded.starred), key=CASE WHEN key='' THEN excluded.key ELSE key END," +
+        " raw=CASE WHEN raw='' THEN excluded.raw ELSE raw END, thumb=CASE WHEN thumb='' THEN excluded.thumb ELSE thumb END," +
+        " text=CASE WHEN kind='waiting' THEN excluded.text ELSE text END, name=CASE WHEN kind='waiting' THEN excluded.name ELSE name END," +
+        " mime=CASE WHEN kind='waiting' THEN excluded.mime ELSE mime END, size=MAX(size,excluded.size), w=MAX(w,excluded.w), h=MAX(h,excluded.h), secs=MAX(secs,excluded.secs)," +
+        " kind=CASE WHEN kind='waiting' THEN excluded.kind ELSE kind END")
+}
+
+public function react(db : Database, chat : String, id : String, sender : String, me : Bool, emoji : String) : void with Effects {
+    // Our own reaction has one row however our id was written.
+    let test := if me then "me=1" else f"sender={q(sender)}"
+    let _gone := execDatabase(db, f"DELETE FROM reactions WHERE chat={q(chat)} AND id={q(id)} AND {test}")
+    if emoji != "" { let _ok := execDatabase(db, f"INSERT OR REPLACE INTO reactions(chat,id,sender,me,emoji) VALUES({q(chat)},{q(id)},{q(sender)},{bit(me)},{q(emoji)})") }
+}
+
+// Moves everything known about a hidden id to the phone number it turned out to be.
+public function mergePeople(db : Database, from : String, to : String) : void with Effects {
+    let known := count(db, f"SELECT COUNT(*) FROM chats WHERE id={q(from)}") > 0
+    if known { ensureChat(db, to) }
+    for (statement in [
+        f"UPDATE OR IGNORE messages SET chat={q(to)} WHERE chat={q(from)}", f"DELETE FROM messages WHERE chat={q(from)}",
+        f"UPDATE messages SET sender={q(to)} WHERE sender={q(from)}", f"UPDATE messages SET quoteFrom={q(to)} WHERE quoteFrom={q(from)}",
+        f"UPDATE OR IGNORE reactions SET chat={q(to)} WHERE chat={q(from)}", f"DELETE FROM reactions WHERE chat={q(from)}",
+        f"UPDATE OR IGNORE reactions SET sender={q(to)} WHERE sender={q(from)}", f"DELETE FROM reactions WHERE sender={q(from)}",
+        f"UPDATE chats SET unread=unread+COALESCE((SELECT unread FROM chats WHERE id={q(from)}),0), at=MAX(at,COALESCE((SELECT at FROM chats WHERE id={q(from)}),0)) WHERE id={q(to)}",
+        f"DELETE FROM chats WHERE id={q(from)}",
+        f"INSERT OR IGNORE INTO people(id) SELECT {q(to)} WHERE EXISTS(SELECT 1 FROM people WHERE id={q(from)})",
+        f"UPDATE people SET name=CASE WHEN name='' THEN COALESCE((SELECT name FROM people WHERE id={q(from)}),'') ELSE name END, push=CASE WHEN push='' THEN COALESCE((SELECT push FROM people WHERE id={q(from)}),'') ELSE push END WHERE id={q(to)}",
+        f"DELETE FROM people WHERE id={q(from)}"]) { let _ok := execDatabase(db, statement) }
+}
+
+public function eraseAll(db : Database) : void with Effects {
+    for (table in ["reactions", "messages", "chats", "people", "pictures", "kv"]) { let _ok := execDatabase(db, f"DELETE FROM {table}") }
+    // The write-ahead log still holds the old pages until it is folded in.
+    let _log := execDatabase(db, "PRAGMA wal_checkpoint(TRUNCATE)")
+    let _size := execDatabase(db, "VACUUM")
+}

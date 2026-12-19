@@ -1,0 +1,393 @@
+// A slider's interaction model, separate from how an app draws its rail and thumb.
+//
+// The app draws the bar from value() and gives the bar's node the message it
+// passes to applyEvent. A press inside the bar starts a drag, a move follows the
+// pointer, and the release ends it. Assistive technology's increment and
+// decrement arrive as that same message with a step, and move one notch (or
+// stepSize, 5% by default, when the slider has no notches), so a VoiceOver user
+// changes the same model the pointer does.
+//
+// The value is a fraction in [0, 1]. A press is found by walking the event node's
+// ancestors, not by reading the message: a pointer press carries no message, so
+// keying off eventMsg would never start a drag.
+
+import kui.session.{AppRef, eventIs, eventStep, eventMsg, eventX, eventY, eventNode,
+    focusKey, nodeFind, nodeX, nodeTop, nodeWidth, nodeHeight, nodeIsNull, inside}
+
+// Clamps to [0, 1] and, with notches, rounds to the nearest notch. The last notch
+// is the largest whole step that fits, so a track the step does not divide evenly
+// stops short of its end, as a browser's range input does.
+function snapFraction(value : double, notches : double) : double {
+    let clamped := if value < 0.0 then 0.0 else if value > 1.0 then 1.0 else value
+    if notches <= 0.0 { return clamped }
+    (clamped * notches).round().min(notches.floor()) / notches
+}
+
+/// `Slider` is the interaction model for a one-dimensional slider whose value is a fraction from 0
+/// to 1.
+///
+/// ## Discussion
+/// It tracks press, drag, release and accessibility steps while the app draws its own rail from
+/// `value()`. A press inside the bar node starts a drag and jumps the value to the pointer, unless
+/// it lands within `thumbRadius` of the current thumb; moves follow the pointer and a release ends
+/// the drag. An accessibility increment or decrement carrying the bar message changes one notch, or
+/// `stepSize` when `notches` is zero. Press hit-testing uses the node named by `key`, while
+/// fraction geometry uses the `rail` node, which defaults to `key`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.slider.Slider.applyEvent`
+/// - `kui.widgets.slider`
+public class Slider {
+    /// `key` is the stable lookup key of the slider press target and default rail node.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final key : String
+    /// `label` is the caller-supplied accessible label stored by the model; the model does not paint
+    /// it.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final label : String
+    /// `notches` is the number of discrete whole steps the value snaps to; zero disables snapping and
+    /// makes accessibility steps use `stepSize`.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final notches : double
+    // The distance from each end of the rail to the centre of the thumb, so a
+    // thumb of width 2 * inset sits inside the track. Zero means the thumb's
+    // centre travels the full rail and overhangs the ends.
+    /// `inset` is the distance in logical points from each rail end to the thumb-centre travel limit;
+    /// zero lets the thumb centre travel the full rail and overhang the ends.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final inset : double
+    // A vertical rail runs from the bottom (0) to the top (1), like a horizontal
+    // range input turned a quarter turn counter-clockwise.
+    /// `vertical` selects a vertical rail whose value runs from the bottom (0) to the top (1); false
+    /// uses left-to-right horizontal geometry.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final vertical : Bool
+    // A press within this radius of the current thumb keeps its value until the
+    // first move, as a range input's thumb does; a press on the track jumps at once.
+    // Zero means the whole rail is a track press.
+    /// `thumbRadius` is the radius in logical points within which a press on the thumb is held instead
+    /// of jumping; zero treats every press as a track press.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final thumbRadius : double
+    // The accessibility increment: one notch, or this fraction when there are none.
+    /// `stepSize` is the fraction added per accessibility increment when `notches` is zero or negative.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final stepSize : double
+    private var rail : String
+    private var fraction : double
+    private var active : Bool
+    private var started : Bool
+    private var finished : Bool
+    private var stepped : Bool
+
+    /// `new` creates a slider model with an initial `value` snapped to `notches` and no active drag.
+    ///
+    /// ## Discussion
+    /// The initial value is clamped to 0 to 1 and, with positive `notches`, rounded to the nearest
+    /// whole notch. `rail` defaults to `key` when empty. Drag state starts idle and `began()`,
+    /// `ended()` and `adjusted()` are false until events arrive.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Stable nonempty lookup key of the node that accepts a press and the default rail node; empty finds no node. |
+    /// | `label` | `String` | required | Caller-supplied accessible label stored unchanged; may be empty. |
+    /// | `value` | `double` | `0.0` | Initial fraction; clamped to 0 to 1 and snapped to the nearest notch when `notches > 0`. |
+    /// | `notches` | `double` | `0.0` | Number of discrete whole steps; zero or negative disables snapping and uses `stepSize` for accessibility steps. |
+    /// | `inset` | `double` | `0.0` | Logical points subtracted from both rail ends for thumb-centre travel; `0.0` uses the full rail. Negative values are not rejected and enlarge the span. |
+    /// | `rail` | `String` | `""` | Lookup key of the node whose width, height and origin define the rail; empty falls back to `key`. |
+    /// | `stepSize` | `double` | `0.05` | Fraction added per accessibility increment when `notches` is `0`; not validated at construction. |
+    /// | `vertical` | `Bool` | `false` | False uses horizontal left-to-right geometry; true uses vertical bottom-to-top geometry. |
+    /// | `thumbRadius` | `double` | `0.0` | Logical-point radius around the thumb centre in which a press is held instead of jumping; zero or negative disables thumb-grab detection. |
+    ///
+    /// ## Return value
+    /// A `Slider` with the clamped and snapped initial value.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.value`
+    /// - `kui.slider.Slider.applyEvent`
+    new(key : String, label : String, value : double = 0.0, notches : double = 0.0,
+        inset : double = 0.0, rail : String = "", stepSize : double = 0.05,
+        vertical : Bool = false, thumbRadius : double = 0.0) {
+        this.key = key
+        this.label = label
+        this.notches = notches
+        this.inset = inset
+        this.vertical = vertical
+        this.thumbRadius = thumbRadius
+        this.stepSize = stepSize
+        this.rail = if rail == "" then key else rail
+        this.fraction = snapFraction(value, notches)
+        this.active = false
+        this.started = false
+        this.finished = false
+        this.stepped = false
+    }
+
+    /// `value` returns the current slider fraction, always within 0 to 1 after clamping and snapping.
+    ///
+    /// ## Return value
+    /// A `double` in `[0.0, 1.0]` representing the current fraction.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.setValue`
+    /// - `kui.slider.Slider.fractionAt`
+    public function value() : double = this.fraction
+    /// `dragging` reports whether a pointer press has started an active drag that has not yet ended.
+    ///
+    /// ## Return value
+    /// True between a press inside the slider and the release, blur, pointer cancel or drag end;
+    /// otherwise false.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.began`
+    /// - `kui.slider.Slider.ended`
+    /// - `kui.slider.Slider.applyEvent`
+    public function dragging() : Bool = this.active
+    // True for the one event that started or ended a drag, so an app can preview
+    // during the drag and commit once on the release.
+    /// `began` reports whether the most recent `applyEvent` started a drag.
+    ///
+    /// ## Discussion
+    /// It stays true until the next `applyEvent` call resets the one-event flag. A press within
+    /// `thumbRadius` of the thumb still starts the drag, so `began()` is true even when the value did
+    /// not change yet.
+    ///
+    /// ## Return value
+    /// True for the event that started the current drag; false otherwise.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.ended`
+    /// - `kui.slider.Slider.adjusted`
+    /// - `kui.slider.Slider.dragging`
+    public function began() : Bool = this.started
+    /// `ended` reports whether the most recent `applyEvent` finished an active drag.
+    ///
+    /// ## Discussion
+    /// It is set on a pointer release (event 3) that ends an active drag; blur and pointer-cancel end
+    /// the drag without setting this flag.
+    ///
+    /// ## Return value
+    /// True for the release event that finished the drag; false otherwise.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.began`
+    /// - `kui.slider.Slider.dragging`
+    /// - `kui.slider.Slider.applyEvent`
+    public function ended() : Bool = this.finished
+    // True when this event was an accessibility increment or decrement.
+    /// `adjusted` reports whether the most recent event was an accessibility increment or decrement for
+    /// this slider.
+    ///
+    /// ## Return value
+    /// True when `applyEvent` processed a non-zero accessibility step whose event message matched the
+    /// slider bar message; false otherwise.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.applyEvent`
+    /// - `kui.slider.Slider.began`
+    public function adjusted() : Bool = this.stepped
+
+    /// `setValue` validates, clamps and snaps a new fraction and reports whether it changed the current
+    /// value.
+    ///
+    /// ## Discussion
+    /// A non-finite value (`NaN` or infinity) is rejected with an `Error`. A finite value is clamped to
+    /// 0 to 1; with positive `notches`, it rounds `clamped * notches` to the nearest integer, caps the
+    /// result at `floor(notches)`, then divides by `notches`. The current fraction is updated even when
+    /// the value is unchanged.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `value` | `double` | required | Fraction to apply; must be finite. Clamped to 0 to 1, then snapped to the nearest notch when `notches > 0`. |
+    ///
+    /// ## Return value
+    /// `Bool` is true when the snapped, clamped result differs from the previous fraction; false when
+    /// it is unchanged.
+    ///
+    /// ## Errors
+    /// Returns `Error("Slider value must be finite")` when `value` is `NaN` or infinite.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.value`
+    /// - `kui.slider.Slider.fractionAt`
+    /// - `kui.slider.Slider.applyEvent`
+    public mut function setValue(value : double) : Bool or Error {
+        if !value.isFinite() { return Error("Slider value must be finite") }
+        let next := snapFraction(value, this.notches)
+        let changed := next != this.fraction
+        this.fraction = next
+        changed
+    }
+
+    // The fraction under a pointer at x on the rail.
+    /// `fractionAt` converts a pointer position on the rail to a clamped 0-to-1 fraction without
+    /// snapping to notches.
+    ///
+    /// ## Discussion
+    /// On a horizontal slider only `x` is used: it maps from the rail left origin plus `inset` across
+    /// `width - 2*inset`. On a vertical slider `x` is ignored and the event's current y coordinate maps
+    /// from the bottom up. If the rail node cannot be found or the span after insets is non-positive,
+    /// the current fraction is returned unchanged.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | required | The live app session used to read the rail node and event coordinates. |
+    /// | `x` | `Int` | required | Pointer x coordinate in logical points; ignored for a vertical slider. |
+    ///
+    /// ## Return value
+    /// The clamped fraction in `[0.0, 1.0]`, or the current fraction when the rail node is missing or
+    /// has no positive span after insets.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.applyEvent`
+    /// - `kui.slider.Slider.setValue`
+    public function fractionAt(app : AppRef, x : Int) : double with Effects =
+        if this.vertical then this.fractionAtY(app, eventY(app))
+        else this.fractionAtX(app, x)
+
+    private function fractionAtX(app : AppRef, x : Int) : double with Effects {
+        let bar := nodeFind(app, this.rail)
+        if nodeIsNull(bar) { return this.fraction }
+        let span := nodeWidth(app, bar) - 2.0 * this.inset
+        if span <= 0.0 { return this.fraction }
+        ((x.toDouble() - nodeX(app, bar) - this.inset) / span).max(0.0).min(1.0)
+    }
+
+    private function fractionAtY(app : AppRef, y : Int) : double with Effects {
+        let bar := nodeFind(app, this.rail)
+        if nodeIsNull(bar) { return this.fraction }
+        let span := nodeHeight(app, bar) - 2.0 * this.inset
+        if span <= 0.0 { return this.fraction }
+        ((nodeTop(app, bar) + nodeHeight(app, bar) - this.inset - y.toDouble()) / span).max(0.0).min(1.0)
+    }
+
+    private function onThumb(app : AppRef, x : Int, y : Int) : Bool with Effects {
+        if this.thumbRadius <= 0.0 { return false }
+        let bar := nodeFind(app, this.rail)
+        if nodeIsNull(bar) { return false }
+        let span := (if this.vertical then nodeHeight(app, bar) else nodeWidth(app, bar)) - 2.0 * this.inset
+        if span <= 0.0 { return false }
+        let centre := if this.vertical then
+                nodeTop(app, bar) + nodeHeight(app, bar) - this.inset - this.fraction * span
+            else
+                nodeX(app, bar) + this.inset + this.fraction * span
+        let cross := if this.vertical then
+                nodeX(app, bar) + nodeWidth(app, bar) * 0.5
+            else
+                nodeTop(app, bar) + nodeHeight(app, bar) * 0.5
+        let along := if this.vertical then y.toDouble() else x.toDouble()
+        let away := if this.vertical then x.toDouble() else y.toDouble()
+        ((along - centre) * (along - centre) + (away - cross) * (away - cross)) <= this.thumbRadius * this.thumbRadius
+    }
+
+    // Call once per event, before the app's own message dispatch. The message is
+    // the bar's own, so an accessibility step on another control is ignored.
+    /// `applyEvent` advances the slider model from one input event and reports whether the value
+    /// changed.
+    ///
+    /// ## Discussion
+    /// Call once per event before the app's own message dispatch. It resets the one-event `began`,
+    /// `ended` and `adjusted` flags, then handles accessibility steps, pointer press/move/release, and
+    /// drag cancellation on blur or pointer cancel (events 10 and 23). A press (event 2) inside the
+    /// node named by `key` starts a drag: pressing within `thumbRadius` of the current thumb leaves the
+    /// value unchanged until the first move, otherwise it jumps to `fractionAt`. While dragging, a
+    /// pointer move (1) or release (3) updates the value from the pointer; a release ends the drag. An
+    /// accessibility step is handled when its message equals `msg`: one step is one notch when `notches
+    /// > 0`, otherwise `stepSize`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | required | The live app session providing event data, node geometry and focus. |
+    /// | `msg` | `Int` | required | The slider bar's own message ID; only accessibility steps whose event message equals this value are handled. `0` ignores steps. |
+    ///
+    /// ## Return value
+    /// `Bool` is true when this event changed `value()` through `setValue`; false when the event was
+    /// ignored, changed nothing, or only pressed on the thumb.
+    ///
+    /// ## Errors
+    /// Propagates any `Error` from `setValue` when the computed target fraction is not finite (for
+    /// example `NaN` or infinity).
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.slider.Slider.fractionAt`
+    /// - `kui.slider.Slider.setValue`
+    /// - `kui.slider.Slider.value`
+    public mut function applyEvent(app : AppRef, msg : Int) : Bool or Error with Effects {
+        this.started = false
+        this.finished = false
+        this.stepped = false
+        let step := eventStep(app)
+        if step != 0 && msg != 0 && eventMsg(app) == msg {
+            let unit := if this.notches > 0.0 then 1.0 / this.notches else this.stepSize
+            this.stepped = true
+            return this.setValue(this.fraction + unit * step.toDouble())
+        }
+        if eventIs(app, 2) && inside(app, eventNode(app), nodeFind(app, this.key)) {
+            this.active = true
+            this.started = true
+            let _ := focusKey(app, this.key)
+            if this.onThumb(app, eventX(app), eventY(app)) { return false }
+            return this.setValue(this.fractionAt(app, eventX(app)))
+        }
+        if this.active {
+            if eventIs(app, 1) || eventIs(app, 3) {
+                let changed := this.setValue(this.fractionAt(app, eventX(app)))?
+                if eventIs(app, 3) {
+                    this.active = false
+                    this.finished = true
+                }
+                return changed
+            }
+            if eventIs(app, 10) || eventIs(app, 23) { this.active = false }
+        }
+        false
+    }
+}

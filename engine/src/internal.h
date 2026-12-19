@@ -1,0 +1,1859 @@
+#ifndef KUI_INTERNAL_H
+#define KUI_INTERNAL_H
+
+#include "kui/kui.h"
+
+#include <SDL3/SDL.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+
+#define KUI_MAX_NODES 2048
+#define KUI_TEXT_CAP 1024
+#define KUI_KEY_CAP 64
+#define KUI_ROLE_CAP 32
+/* Font face slots. 5 mono, 6 sans, 7 serif, 8 platform UI, 9 serif italic, 10 sans italic,
+ * 15 monospace (Menlo on macOS, as Chromium resolves ui-monospace), 16 its bold (Menlo Bold, the
+ * second face of Menlo.ttc). Slots 11 to 14 hold the system fonts that cover a codepoint no loaded
+ * face maps. Slots KUI_FONT_SLOT_FIRST up to the end of the custom range hold the custom faces of
+ * @font-face rules. The slot after them, KUI_FACE_SYSTEM_ROUNDED, holds the platform rounded UI
+ * face, so no custom slot can reach it. */
+#define KUI_FACE_MONO_BOLD 16
+#define KUI_FACE_SYSTEM_ROUNDED (KUI_FONT_SLOT_FIRST + KUI_FONT_SLOT_COUNT)
+/* The platform colour emoji font, loaded on first use. It has its own slot so the four generic
+ * fallback slots can fill with script fonts without hiding the emoji. */
+#define KUI_FACE_COLOR_EMOJI (KUI_FACE_SYSTEM_ROUNDED + 1)
+#define KUI_FACE_SANS_BOLD (KUI_FACE_COLOR_EMOJI + 1)
+#define KUI_FACE_COUNT (KUI_FACE_SANS_BOLD + 1)
+#define KUI_SYSTEM_FACE_BASE 11
+#define KUI_SYSTEM_FACE_COUNT 4
+#define KUI_LABEL_CAP 160
+#define KUI_EVENT_TEXT_CAP 256
+#define KUI_TEXT_CACHE_CAP 512
+#define KUI_MAX_LINES KUI_TEXT_CAP
+
+/* Floats beside a text node. Each side has the width of the float's margin box and the bottom of
+ * that box, measured from the top of the text node. Zero means no float on that side. */
+typedef struct KuiWrap {
+    float left;
+    float left_bottom;
+    float right;
+    float right_bottom;
+} KuiWrap;
+
+/* A background paint the app registered: a text description of CSS gradient layers that the
+ * engine rasterizes into a texture and tiles over the node. */
+typedef struct KuiPaint {
+    uint64_t hash;
+    char *spec;
+    int tile_width;   /* CSS px, from the spec's tile line */
+    int tile_height;
+    bool repeat;
+    bool parsed;
+    double offset_x;   /* CSS px: CSS background-position, the point the tiling starts from */
+    double offset_y;
+} KuiPaint;
+
+/* A scope a node named before the scope's node was built this frame. kind: 0 hover, 1 focus, 2 active. */
+typedef struct KuiPendingScope {
+    int node;
+    int kind;
+    char key[KUI_KEY_CAP];
+} KuiPendingScope;
+
+/* A box shadow layer past the third. KuiStyle keeps layers one to three as separate fields; the
+ * rest live in the app's per-frame shadow arena. */
+typedef struct KuiShadowLayer {
+    uint32_t color;
+    double x;
+    double y;
+    double blur;
+    double spread;
+    bool inset;
+    /* KUI_SHADOW_WHEN_*: a layer that `:hover` or `:focus` adds paints only in that state. */
+    int when;
+    /* How far a state layer is in, 0 to 1, as the node's shadow transition eases it from `none`. */
+    float gate;
+} KuiShadowLayer;
+
+typedef struct KuiStyle {
+    double width;
+    double height;
+    double min_width;
+    double min_height;
+    double max_width;
+    double max_height;
+    double hover_width_percent, mixed_width_percent;
+    bool has_hover_width_percent;
+    double width_percent;
+    bool has_width_percent;
+    double height_percent;
+    bool has_height_percent;
+    double min_width_percent;
+    bool has_min_width_percent;
+    double min_height_percent;
+    bool has_min_height_percent;
+    double max_width_percent;
+    bool has_max_width_percent;
+    double max_height_percent;
+    bool has_max_height_percent;
+    double padding[4];
+    bool explicit_left, explicit_right;
+    double margin[4];
+    double gap;
+    double row_gap;
+    double column_gap;
+    double flex_grow;
+    double flex_shrink;
+    double flex_basis;
+    double aspect_ratio;
+    double left;
+    double top;
+    double translate_x;
+    double translate_y;
+    double visual_scale;
+    double rotate;
+    /* CSS matrix() and perspective, in the transform-origin frame: a, b, c, d, e, f, then the
+     * perspective row px, py. All zero when the node has none. */
+    double matrix[8];
+    double transform_origin_x;
+    double transform_origin_y;
+    double transform_origin_x_px;
+    double transform_origin_y_px;
+    double right;
+    double bottom;
+    int flex_wrap;
+    int position;
+    int align_self;
+    int justify_self;
+    int align_items;
+    int align_content;
+    int box_sizing;
+    int italic;
+    float transition_bezier[4];
+    int transition_steps;
+    int transition_steps_jump;
+    uint32_t text_shadow_color;
+    float text_shadow_x;
+    float text_shadow_y;
+    float text_shadow_blur;
+    uint32_t text_shadow2_color;
+    float text_shadow2_x;
+    float text_shadow2_y;
+    float text_shadow2_blur;
+    int flex_direction;
+    float radius_percent_x;
+    float radius_percent_y;
+    int gradient_radial_ellipse;
+    int gradient_radial_size;
+    int justify_content;
+    int text_align;
+    int white_space;
+    int text_overflow;
+    int cursor;
+    int active_cursor;
+    int drag_cursor;
+    int z_index;
+    int overflow_wrap;
+    int word_break;
+    /* A quiet scrollbar on a vertical scroll container (KUI_SCROLLBAR_*) and the colour of its thumb. */
+    int scrollbar;
+    uint32_t scrollbar_color;
+    int text_decoration;
+    uint32_t decoration_color;
+    double decoration_thickness;
+    double decoration_offset;
+    int decoration_style;
+    int border_style;
+    int border_side_style[4];
+    double outline_width;
+    uint32_t outline_color;
+    double outline_offset;
+    int outline_style;
+    double border[4];
+    double radius[4];
+    double opacity;
+    int font_family;
+    double hover_opacity;
+    double active_opacity;
+    double hover_radius;
+    double active_radius;
+    bool has_hover_opacity;
+    bool has_active_opacity;
+    bool has_hover_radius;
+    bool has_active_radius;
+    double hover_width;
+    double active_width;
+    double hover_height;
+    double active_height;
+    double hover_padding;
+    double active_padding;
+    double hover_margin;
+    double active_margin;
+    bool has_hover_width;
+    bool has_active_width;
+    bool has_hover_height;
+    bool has_active_height;
+    bool has_hover_padding;
+    bool has_active_padding;
+    bool has_hover_margin;
+    bool has_active_margin;
+    double hover_translate_x;
+    double active_translate_x;
+    double hover_translate_y;
+    double active_translate_y;
+    bool has_hover_translate_x;
+    bool has_active_translate_x;
+    bool has_hover_translate_y;
+    bool has_active_translate_y;
+    double hover_rotate;
+    double active_rotate;
+    double hover_visual_scale;
+    double active_visual_scale;
+    double hover_flex_basis;
+    double active_flex_basis;
+    bool has_hover_rotate;
+    bool has_active_rotate;
+    bool has_hover_visual_scale;
+    double start_opacity;
+    double start_visual_scale;
+    double start_dx;
+    double start_dy;
+    bool has_start_opacity;
+    bool has_start_visual_scale;
+    bool has_active_visual_scale;
+    bool has_hover_flex_basis;
+    bool has_active_flex_basis;
+    double hover_padding_side[4];
+    double active_padding_side[4];
+    double hover_margin_side[4];
+    double active_margin_side[4];
+    bool has_hover_padding_side[4];
+    /* `input:focus ~ label { padding }`: the padding while the focus scope holds focus. */
+    double focus_padding_side[4];
+    bool has_focus_padding_side[4], has_focus_width, has_focus_border_width;
+    float focus_width, focus_border_width;
+    /* `input:focus ~ label { transform: translateY(-50%) }`: a translate in per cent of the node's height. */
+    double focus_translate_y_percent;
+    bool has_focus_translate_y_percent;
+    bool has_active_padding_side[4];
+    bool has_hover_margin_side[4];
+    bool has_active_margin_side[4];
+    double hover_min_width;
+    double active_min_width;
+    double hover_min_height;
+    double active_min_height;
+    double hover_max_width;
+    double active_max_width;
+    double hover_max_height;
+    double active_max_height;
+    bool has_hover_min_width;
+    bool has_active_min_width;
+    bool has_hover_min_height;
+    bool has_active_min_height;
+    bool has_hover_max_width;
+    bool has_active_max_width;
+    bool has_hover_max_height;
+    bool has_active_max_height;
+    uint32_t hover_shadow_color;
+    uint32_t active_shadow_color;
+    double hover_shadow_x;
+    double active_shadow_x;
+    double hover_shadow_y;
+    double active_shadow_y;
+    double hover_shadow_blur;
+    double active_shadow_blur;
+    double hover_shadow_spread;
+    double active_shadow_spread;
+    int hover_scope_plus_one;  /* 0: hover follows the node itself; else the scope node index + 1 */
+    int hover_except_plus_one; /* hover is off while the pointer is in this node (index + 1), 0: unset */
+    int focus_scope_plus_one;  /* 0: focus follows the node itself; else the scope node index + 1 */
+    bool has_focus_rotate;
+    double focus_rotate;
+    double focus_ms;
+    int focus_easing;
+    double image_brightness, svg_dash_phase;
+    double rotate_y, hover_rotate_y, skew_x, hover_skew_x;
+    bool has_hover_rotate_y, has_hover_skew_x, backface_hidden, backface_culled, focus_or_filled, shadow_outside;
+    /* CSS `perspective` on this box, in px; 0 is none. A descendant's rotateY is viewed from this
+     * distance through the box's centre, so the near edge grows and the far edge shrinks. */
+    double perspective;
+    /* This frame's rotateY when an ancestor's perspective projects it (layout builds the projection),
+     * so the orthographic cos squeeze is not applied to the scale. */
+    double rotate_y_now;
+    bool rotate_y_projected;
+    /* CSS 3D: rotateX in radians, translateZ in px, and `transform-style: preserve-3d`. */
+    double rotate_x, translate_z;
+    bool vertical_lr;
+    float hover_rotate_x, text_paint_x, text_stroke_width;
+    bool has_hover_rotate_x, has_active_rotate_x, has_hover_translate_z, has_active_translate_z;
+    bool has_3d_transform, translate_z_first, rotate_x_first;
+    float active_rotate_x, hover_translate_z, active_translate_z;
+    double base_rotate_x, base_translate_z, base_skew_x;
+    bool preserve_3d;
+    /* Inline SVG stroke dashes: four lengths then the offset, and how many lengths; 0 is none. */
+    double svg_dash[5];
+    int svg_dash_count;
+    bool svg_offset_set, svg_stroke_set;
+    /* The transform components an animation sets this frame (active, or filling): its value wins
+     * over a :hover, :active or :focus value, as animations sit above author rules in the cascade. */
+    unsigned char animation_applies;
+    /* The author's translate x, y, rotation and scale under those animations: the transitions keep
+     * their own clock beneath the animation, as CSS runs both, and take over where it ends. */
+    double anim_rest[4];
+    /* CSS filter: grayscale(), 0 to 1, and this frame's value composed with the ancestors'. */
+    double grayscale, grayscale_now;
+    bool transition_on_hover;
+    bool transition_on_press;
+    uint32_t outline_color_base;   /* the author's outline colour */
+    bool file_picker, animation_replaces_transform;
+    uint32_t focus_visible_outline_color;
+    uint32_t active_outline_color; /* 0: none */
+    bool transition_filter;
+    int accent_paint; /* 1: fill, 2: border, in the system accent (accent-color: auto) */
+    double transition_ms_declared; /* the duration a hover-only transition restores while hovered */
+    uint32_t focus_text_color;
+    int hover_decoration, text_transform;
+    float linear_stops[48];
+    int linear_count;
+    double scale_x;              /* 1 by default; negative mirrors, as a rotateY past 90 deg does */
+    double scale_y;
+    double hover_scale_x, hover_scale_y;
+    double active_scale_x, active_scale_y;
+    bool has_hover_scale_x, has_hover_scale_y;
+    bool has_active_scale_x, has_active_scale_y;
+    int active_scope_plus_one; /* 0: press follows the node itself; else the scope node index + 1 */
+    bool has_hover_shadow;
+    bool has_active_shadow;
+    double shadow_y;
+    double shadow_x;
+    double shadow_blur;
+    double shadow_spread;
+    bool shadow_inset;
+    uint32_t shadow2_color;
+    double shadow2_x;
+    double shadow2_y;
+    double shadow2_blur;
+    double shadow2_spread;
+    bool shadow2_inset;
+    uint32_t shadow3_color;
+    double shadow3_x;
+    double shadow3_y;
+    double shadow3_blur;
+    double shadow3_spread;
+    bool shadow3_inset;
+    /* Layers past the third: shadow_count records from shadow_first in the app's shadow arena. */
+    int shadow_first;
+    int shadow_count;
+    int shadow_page; /* the first layer the KUI_PROP_SHADOW_LAYER_BASE ids address */
+    bool shadow_gates_stepped; /* the transition pass set each state layer's gate this frame */
+    double font_size;
+    int font_weight;
+    double line_height;
+    double letter_spacing;
+    bool tabular_nums;
+    double word_spacing;
+    double text_indent;
+    double text_end_reserve;
+    uint32_t fill;
+    uint32_t hover_fill;
+    uint32_t hover_border_color;
+    uint32_t hover_text_color;
+    bool has_hover_border_color;
+    bool has_hover_text_color;
+    bool transition_fill;
+    bool transition_opacity;
+    bool transition_radius;
+    bool transition_layout;
+    bool transition_shadow;
+    bool transition_transform;
+    bool transition_basis;
+    bool no_pointer_events;
+    bool pointer_events_auto; /* explicit `auto` under an ancestor's `none` */
+    bool hover_pointer_events;
+    /* `visibility: hidden`, and the hover rule that makes it visible again. */
+    bool visibility_hidden;
+    bool hover_visible;
+    /* An SVG part's CSS `transform` replaces the element's transform attribute. */
+    bool svg_css_transform;
+    /* `.scope:hover .node { z-index: n }`: the stacking order while the hover scope is hovered. */
+    bool has_hover_z_index;
+    int hover_z_index;
+    bool hover_elsewhere;
+    double hover_elsewhere_scale;   /* 0 when unset */
+    double hover_filter_blur;
+    bool has_hover_filter_blur, has_hover_brightness, has_active_brightness, local_translate_x, scaled_translation;
+    float hover_brightness, active_brightness, brightness_delta;
+    double hover_elsewhere_blur;    /* 0 when unset */
+    double filter_blur_base;        /* the author's blur, restored when elsewhere is off */
+    double filter_shadow_base_x, filter_shadow_base_y; /* the author's drop-shadow offset */
+    double hover_filter_shadow_x, hover_filter_shadow_y;
+    bool has_hover_filter_shadow;
+    double paint_shift_x, paint_shift_y; /* background-position added to the paint's own */
+    bool has_filter_blur_base;
+    double focus_translate_x, focus_translate_y;
+    bool has_focus_translate_x, has_focus_translate_y;
+    double focus_scale;
+    float focus_opacity;
+    bool has_focus_opacity, has_focus_scale;
+    unsigned int hover_self_fill;
+    unsigned int hover_self_border;
+    uint32_t active_fill;
+    uint32_t active_border_color;
+    uint32_t active_text_color;
+    bool has_active_border_color;
+    bool has_active_text_color;
+    uint32_t hover_border_side_color[4];  /* left, top, right, bottom */
+    uint32_t active_border_side_color[4];
+    bool has_hover_border_side[4];
+    bool has_active_border_side[4];
+    uint32_t text_color;
+    uint32_t border_color;
+    uint32_t border_side_color[4];
+    uint32_t shadow_color;
+    uint32_t gradient_a;
+    uint32_t gradient_b;
+    uint32_t gradient_c;
+    uint32_t gradient_d;
+    uint32_t focus_fill;
+    uint32_t focus_border_color;
+    uint32_t placeholder_color;
+    uint32_t focus_placeholder_color;
+    bool has_focus_placeholder_color;
+    int input_type;
+    int input_capitalization;
+    int input_autocorrect;
+    int input_android_type;
+    double gutter_width;                 /* multiline inputs: line-number gutter width, 0 for none */
+    uint32_t gutter_fill;
+    uint32_t gutter_text;
+    double focus_radius;
+    uint32_t focus_visible_fill;         /* :focus-visible fill, shown when the focus is visible */
+    uint32_t focus_visible_border_color;
+    double focus_visible_radius;         /* negative means unset */
+    double gradient_c_pos;
+    double gradient_d_pos;
+    double gradient_center_x;
+    double gradient_center_y;
+    int gradient_mode;
+    int mix_blend_mode;
+    double gradient_angle;
+    double gradient_period; /* repeating gradients: CSS px, or degrees for conic; 0 is off */
+    int mask_mode;          /* 1 applies the alpha ramp below to the box's own paint */
+    double mask_angle;      /* CSS degrees, as gradient_angle */
+    double mask_start;      /* ramp fractions along the mask line: alpha 0 at start, */
+    double mask_peak;       /* 1 at peak, 0 at end */
+    double mask_end;
+    double transition_ms;
+    double transition_delay_ms;
+    double hover_transition_delay_ms;
+    double fill_transition_ms;
+    bool has_fill_transition_ms;
+    double hover_letter_spacing;
+    bool has_hover_letter_spacing;
+    bool has_hover_transition_delay;
+    int transition_easing;
+    int image_fit;
+    double image_position_x;
+    double image_position_y;
+    /* CSS background tiling: 0 no-repeat, 1 repeat, 2 repeat-x, 3 repeat-y,
+     * 4 space, 5 round, 6-15 mixed per-axis space/round pairs. The tile is
+     * rasterized at tile size and the fragment shader wraps or spaces UVs. */
+    int image_repeat;
+    double image_tile_width;
+    double image_tile_height;
+    double image_offset_x;
+    double image_offset_y;
+    /* Percent insets are of the containing block; percent translates are of the box.
+     * NAN left_percent or top_percent is unset. */
+    double left_percent;
+    double top_percent;
+    double translate_x_percent;
+    double translate_y_percent;
+    /* display: block, so the vertical margins of its children collapse. */
+    bool block_flow;
+    /* The block's font size and line-height: the minimum line box of its text, a CSS strut.
+     * Zero when there is none. */
+    double strut_size;
+    double strut_line_height;
+    /* Paint-only offsets are excluded from the Yoga input hash. */
+    double scroll_x;
+    double scroll_y;
+    /* clip-path: inset() edges in CSS pixels. has_clip_inset distinguishes an
+     * explicit inset(0) from a node that never set the property. */
+    double clip_inset[4];
+    bool has_clip_inset;
+    /* clip-path: circle() centre and radius in CSS pixels. */
+    double clip_circle[3];
+    bool has_clip_circle;
+    /* True when `clip` is a clip-path circle mapped to the scalar radius. */
+    bool clip_path_clip;
+    char cursor_image[256];
+    double cursor_hotspot_x;
+    double cursor_hotspot_y;
+    KuiWrap wrap;
+    /* backdrop-filter: blur radius in CSS px (0 for none). The saturate factor applies only when
+     * has_backdrop_saturate is set. */
+    double backdrop_blur;
+    double backdrop_saturate;
+    bool has_backdrop_saturate;
+    /* backdrop-filter colour matrix, row-major 3x3 then the offset (KUI_PROP_BACKDROP_MATRIX_BASE). */
+    double backdrop_matrix[12];
+    bool has_backdrop_matrix;
+    /* filter: blur() and drop-shadow(). A zero blur or a zero shadow alpha has no effect. */
+    double filter_blur;
+    double filter_shadow_x;
+    double filter_shadow_y;
+    double filter_shadow_blur;
+    uint32_t filter_shadow_color;
+    double filter_shadow2_x;
+    double filter_shadow2_y;
+    double filter_shadow2_blur;
+    uint32_t filter_shadow2_color;
+} KuiStyle;
+
+typedef struct KuiSvgEntry { char path[512]; void *image; } KuiSvgEntry;
+/* An inline SVG document the app draws, parsed once and kept for its lifetime. */
+typedef struct KuiTintedMarkupRec {
+    uint64_t key;
+    char *markup;
+} KuiTintedMarkupRec;
+
+typedef struct KuiSvgDocument {
+    uint64_t hash;
+    char *markup;
+    void *image;   /* NSVGimage* once parsed */
+    double width;
+    double height;
+    uint64_t last_frame; /* last frame that touched this inline document */
+} KuiSvgDocument;
+typedef struct KuiAppRec KuiAppRec;
+
+/* A rotation and uniform scale, followed by a translation. */
+/* A two-dimensional projective transform of a node's plane:
+ *   x' = (a*x + c*y + tx) / w,   y' = (b*x + d*y + ty) / w,   w = px*x + py*y + 1.
+ * Affine transforms (translate, rotate, scale, skew, matrix()) have px = py = 0. Perspective
+ * transforms (perspective() with rotateX/rotateY) set the row. A zeroed record is the identity,
+ * the state before layout and for a node that never received a matrix. */
+typedef struct KuiTransform {
+    double a, b, c, d, tx, ty, px, py;
+} KuiTransform;
+
+static inline bool kui_transform_is_identity(KuiTransform t) {
+    bool linear = (t.a == 1.0 && t.d == 1.0 && t.b == 0.0 && t.c == 0.0) ||
+                  (t.a == 0.0 && t.b == 0.0 && t.c == 0.0 && t.d == 0.0);
+    return linear && t.tx == 0.0 && t.ty == 0.0 && t.px == 0.0 && t.py == 0.0;
+}
+
+typedef struct KuiNodeRec {
+    bool used;
+    int generation;
+    int kind;
+    int parent;
+    int first_child;
+    int next_sibling;
+    int last_child;
+    int sibling_ordinal;
+    uint64_t identity_hash;
+    int msg;
+    int class_id;
+    char key[KUI_KEY_CAP];
+    char text[KUI_TEXT_CAP];
+    char tooltip[128];
+    char role[KUI_ROLE_CAP];
+    char label[KUI_LABEL_CAP];
+    char hint[KUI_LABEL_CAP];
+    float render_clip[4];
+    int render_clip_chain;
+    char image_path[512];
+    /* A content hash for an inline SVG document; zero draws image_path instead. */
+    uint64_t image_document;
+    /* A content hash for a background paint; zero leaves the fill colour and gradient. */
+    uint64_t paint;
+    /* 1-based SVG filter id attached to this node, or zero. */
+    int svg_filter;
+    void *owner;
+    void *layout;
+    double vector_points[8];
+    int vector_kind;
+    int path_first;
+    int path_last;
+    int path_count;
+    /* x/y are viewport coordinates. Adding these restores layout coordinates. */
+    double ancestor_scroll_x;
+    double ancestor_scroll_y;
+    /* The vertical shift that apply_sticky pinned this box by. The scroll range takes it
+     * back, since a pinned box does not change where the content ends. */
+    double sticky_dy;
+    KuiStyle style;
+    double x;
+    double y;
+    double w;
+    double h;
+    bool transform_collapsed;
+    KuiTransform transform;
+    double content_w;
+    double content_h;
+    bool disabled;
+    bool hidden;
+    bool focused;
+    bool selected;
+    bool clip;
+    int selection_start;
+    int selection_end;
+    int caret_index;
+    bool caret_visible;
+    bool secure;
+    bool multiline;
+    bool placeholder;
+    bool no_focus_ring;
+    bool allow_discrete;
+    bool selectable; /* CSS user-select: text, for this node and the text inside it */
+    bool inert; /* drawn while it animates out of view, but takes no input */
+    char preedit[256];
+    int preedit_caret;
+    /* Inline spans of the text: the frame's span arena holds span_count of them from span_first. */
+    int span_first;
+    int span_count;
+} KuiNodeRec;
+
+typedef struct KuiMeasureCache {
+    bool used;
+    unsigned long long hash;
+    int size;
+    int font_weight;
+    double letter_spacing;
+    bool tabular_nums;
+    double word_spacing;
+    double text_indent;
+    double text_end_reserve;
+    char text[KUI_TEXT_CAP];
+    double max_width;
+    double line_height;
+    double strut_size;
+    double strut_line_height;
+    double width;
+    double height;
+    int white_space;
+    int overflow_wrap;
+    int word_break;
+    int font_face;
+    int cursor;
+    double scale;
+} KuiMeasureCache;
+
+/* The easing of one keyframe segment for timed keyframes (kui_node_keyframes_timed). */
+typedef struct KuiSegmentEase {
+    int easing;
+    int steps;
+    int jump;
+    float bezier[4];
+} KuiSegmentEase;
+
+typedef struct KuiAnim {
+    bool active;
+    int node;
+    int prop;
+    double from;
+    double to;
+    double start;
+    double duration;
+    int repeat;
+    int easing;
+    /* The stop arrays share one block, sized to the longest track the slot has held and kept when
+     * the slot is reused. */
+    double *stops;
+    int stop_count;
+    uint32_t *color_stops;
+    bool color_anim;
+    /* CSS timing. Only timed animations read these; the classic fields above serve the other entry points. */
+    bool timed;
+    double base;          /* the property before the animation, handed back when a run without forwards fill ends */
+    double delay;         /* ms before the first iteration; negative starts part-way through */
+    double iterations;    /* iteration count; negative means infinite */
+    int direction;        /* KUI_DIRECTION_* flags */
+    int fill;             /* KUI_FILL_* flags */
+    bool paused;          /* held at the start of the first iteration */
+    double *offsets;          /* stop positions along one iteration, from 0 to 1 */
+    KuiSegmentEase *segments; /* stop_count - 1 */
+    void *stop_block;
+    int stop_capacity;
+    /* A completed forwards fill survives rebuilds without requesting frames. */
+    uint64_t held_identity;
+} KuiAnim;
+
+#define KUI_MAX_DOM_BINDINGS 512
+
+typedef struct KuiDom KuiDom;
+
+typedef struct KuiDomTextBinding {
+    char key[128];
+    KuiDomNode *node;
+} KuiDomTextBinding;
+
+typedef struct KuiDomStyleBinding {
+    char key[128];
+    KuiDomNode *node;
+    KuiDom *dom;
+    char css_property[32];
+    int property;
+    double duration_ms;
+    int easing;
+    bool initialized;
+    double last_number;
+} KuiDomStyleBinding;
+#define KUI_FOCUS_SCOPE_LIMIT 16
+
+typedef struct KuiFocusScope {
+    uint64_t root_identity;
+    uint64_t restore_identity;
+} KuiFocusScope;
+
+#define KUI_SCROLL_STORE_CAP 64
+
+/* The offset the engine holds for one scroll container. */
+typedef struct KuiScrollEntry {
+    bool used;
+    uint64_t identity;
+    double x;
+    double y;
+    /* The offset the app set on the last frame. A different value from the app replaces x and y. */
+    double app_x;
+    double app_y;
+    unsigned long long seen; /* the last frame that laid the container out */
+} KuiScrollEntry;
+
+typedef struct KuiScriptEvent {
+    int kind;
+    double x;
+    double y;
+    int key;
+    int mods;
+    double dx;   /* scroll events: the wheel deltas, as a wheel event reports them */
+    double dy;
+    double px;   /* scroll events: optional pixel deltas, phase and momentum phase */
+    double py;
+    int phase;
+    int momentum;
+    int pointer; /* scripted pointer identity: 0 is the mouse, positive values are independent fingers */
+    bool precise;
+    char text[KUI_EVENT_TEXT_CAP];
+} KuiScriptEvent;
+
+/* What a wheel or trackpad scroll did, in the terms NSScrollView and browsers scroll by.
+ * px/py are pixels the content moves (positive: right and down, toward the start). Phases:
+ * 0 none, 1 began, 2 changed, 3 ended, 4 may begin (fingers rest on the trackpad). */
+typedef struct KuiWheel {
+    double px;
+    double py;
+    bool precise;
+    int phase;
+    int momentum;
+    /* Where the pointer was, in window points, when the platform knows it better than SDL:
+     * a scroll can reach a window in the background while SDL still holds an old position. */
+    bool has_point;
+    double x;
+    double y;
+} KuiWheel;
+
+#define KUI_USER_WHEEL_PHASE 0x4B57
+
+typedef struct KuiGlyph {
+    double raster_scale;
+    int subpixel_x;
+    unsigned char light_level;
+    bool used;
+    bool colored;
+    int size;
+    int font_weight;
+    int italic;
+    /* A text-shadow mask: the glyph blurred by blur_q / 4 CSS px, 0 for the plain glyph. */
+    int blur_q;
+    int face_index;
+    unsigned int glyph_id;
+    uint32_t codepoint;
+    float u0;
+    float v0;
+    float u1;
+    float v1;
+    int width;
+    int height;
+    int bearing_x;
+    int bearing_y;
+    float advance;
+    int atlas_x;
+    int atlas_y;
+} KuiGlyph;
+
+/* Each node has one box transition slot per animated property. app.c uses slots 2 and 3 for the width
+ * and height, 4 and 5 for the translate, 6 to 9 for the padding, 10 to 13 for the margin, 14 to 17 for
+ * the min and max sizes, 22 for the rotation, 23 for the scale, 24 for the flex basis, 26 to 29 for the
+ * insets, 30 to 33 for the percentage size and insets, and 34 and 35 for the percentage translate;
+ * render.c uses 18 to 21 for the shadow offsets, blur and spread, and 25 to mark the frame a node first
+ * draws, when its opacity starts from its starting style. A new property takes the next free
+ * number and raises this count to match. */
+#define KUI_BOX_TRANSITION_SLOTS 44
+
+typedef struct KuiBoxTransition {
+    float duration_factor;
+    double value;
+    double base;
+    double from;
+    double target;
+    double start;
+    bool active;
+    bool initialized;
+} KuiBoxTransition;
+
+/* What the engine keeps for each node index between frames: the layout cache, the geometry it was
+ * painted with, and its transition state. The table grows with the node count (kui_node_state),
+ * so a window pays for the nodes it builds rather than for KUI_MAX_NODES. */
+typedef struct KuiNodeState {
+    /* The node each layout transition state belongs to; see layout_identity_of in app.c. */
+    uint64_t layout_identity;
+    float previous_left;
+    bool has_previous_left;
+    /* The node each paint transition (fill, radius, opacity, shadow) belongs to. A node that
+     * takes over another's index starts fresh. */
+    uint64_t paint_identity;
+    /* Yoga's node, the layout last computed and the hashes that decide whether to recompute. */
+    void *yoga_node;
+    unsigned long long node_hash;
+    /* This frame's layout hash, computed once in layout_hash and reused by build_node. */
+    unsigned long long layout_scratch;
+    float cached_layout[4];
+    /* The geometry the node was painted with on the last frame. The pointer is tested against what
+     * is on screen, as a browser does: this frame's tree is laid out at its resting values before
+     * its hover and transition values are stepped, so its own geometry is not yet the painted one. */
+    uint64_t hit_identity;
+    KuiTransform hit_transform;
+    double hit_rect[4];
+    int hit_z;
+    bool hit_collapsed; /* painted at scale(0), so it covers nothing */
+    /* The background fill's transition. */
+    uint32_t transition_color;
+    uint32_t transition_from;
+    uint32_t transition_target;
+    double transition_start;
+    bool transition_active;
+    /* Text ink follows its own transition, as CSS `color` does. */
+    bool text_tr_active;
+    bool text_tr_initialized;
+    uint32_t text_tr_value;
+    uint32_t text_tr_from;
+    uint32_t text_tr_target;
+    double text_tr_start;
+    bool shadow_color_active;
+    bool shadow_color_initialized;
+    uint32_t shadow_color_value;
+    uint32_t shadow_color_from;
+    uint32_t shadow_color_target;
+    double shadow_color_start;
+    double opacity_value;
+    double opacity_from;
+    double opacity_target;
+    double opacity_anim_ms; /* when a keyframe animation last wrote the opacity; -1 never */
+    double svg_dash_anim_ms; /* when a keyframe animation last wrote an SVG dash value; -1 never */
+    double opacity_start;
+    bool opacity_active;
+    bool opacity_initialized;
+    bool radius_active;
+    bool radius_initialized;
+    double radius_value[4];
+    double radius_from[4];
+    double radius_target[4];
+    double radius_start;
+    bool shown_before; /* the node at this index was drawn last frame */
+    bool exiting;      /* the node at this index is animating out after being hidden */
+    /* The node was painted since it took this index, so its @starting-style opacity has run. */
+    bool entered;
+    /* The image raster size the node asked for last frame; a change means it is resizing. */
+    int image_target_w, image_target_h;
+    /* KUI_BOX_TRANSITION_SLOTS box transitions, allocated the first time the node steps one: a
+     * node without a transition, or a shadow that changes on hover, holds none. NULL reads as
+     * every slot zero. */
+    KuiBoxTransition *box_transition;
+} KuiNodeState;
+
+
+#define KUI_SVG_FILTER_MAX_NODES 16
+#define KUI_SVG_MERGE_MAX 8
+/* SVG filter primitives parsed from the filter element attached to a node. */
+#define KUI_SVG_BLUR 0
+#define KUI_SVG_COLOR_MATRIX 1
+#define KUI_SVG_TURBULENCE 2
+#define KUI_SVG_DISPLACEMENT 3
+#define KUI_SVG_SPECULAR 4
+#define KUI_SVG_BLEND 5
+#define KUI_SVG_COMPOSITE 6
+#define KUI_SVG_MERGE 7
+
+typedef struct KuiSvgFilterNode {
+    int type;
+    int in_a, in_b;           /* -1 SourceGraphic, -2 SourceAlpha, or an earlier node */
+    double sigma_x, sigma_y, sigma_x_unit, sigma_y_unit; /* blur radii and whether each was percentages */
+    double matrix[20];       /* row-major 4x5 colour matrix in the filter colour space */
+    double frequency_x, frequency_y;
+    double octaves, seed;
+    int noise_type;          /* 0 fractalNoise, 1 turbulence */
+    double scale_x, scale_y;
+    int x_channel, y_channel; /* 0 R, 1 G, 2 B, 3 A */
+    double surface_scale, specular_constant, specular_exponent;
+    double light[3];         /* linear light colour */
+    double azimuth, elevation;
+    int blend_mode;          /* 0 normal, 1 multiply ... 15 luminosity (shader blend ids) */
+    double k[4];
+    int merge_count;
+    int merge_in[KUI_SVG_MERGE_MAX];
+    uint8_t *noise;          /* 256x5 RGBA8 permutation and gradient table for turbulence */
+    uint64_t noise_hash;
+} KuiSvgFilterNode;
+
+typedef struct KuiSvgFilter {
+    uint64_t hash;
+    char *markup;
+    double region[4];        /* x, y, width, height as fractions of the node's border box */
+    int count;
+    KuiSvgFilterNode nodes[KUI_SVG_FILTER_MAX_NODES];
+    int output_node;
+} KuiSvgFilter;
+
+/* Uniform parameters for one SVG filter pass (SDL fragment uniform slot 1). */
+typedef struct KuiSvgParams {
+    float matrix[20];
+    float a[4];
+    float b[4];
+    float c[4];
+    float d[4];
+    float color[4];
+} KuiSvgParams;
+
+typedef struct KuiQuad {
+    SDL_GPUTexture *texture;
+    float clip[4];
+    float x;
+    float y;
+    float w;
+    float h;
+    float u0;
+    float v0;
+    float u1;
+    float v1;
+    float color[4];
+    float color2[4];
+    float radii[4];
+    float border[4];
+    int kind;
+    float softness;
+    float gradient[2];
+    float points[8];
+    float xform[4];  /* a, b, c, d of the node's transform; all zero when it has none */
+    float xform2[4]; /* tx, ty, px, py */
+    float mask[8]; /* dir.xy, start, peak | end; zero dir means no mask */
+    int clip_chain;
+    int svg_filter;  /* filter-begin markers: 1-based registered filter id */
+} KuiQuad;
+
+/* Backdrop filters. A marker quad (KUI_QUAD_BACKDROP_FILTER) sits between a node's shadow and its
+ * fill and composites the blurred frame behind the node. KUI_QUAD_BACKDROP_BLUR is the blur pass
+ * that the GPU path draws itself; it never appears in the quad list. */
+#define KUI_QUAD_BACKDROP_BLUR 13
+#define KUI_QUAD_BACKDROP_FILTER 14
+/* Box average of the scene into a downsampled blur target. Like KUI_QUAD_BACKDROP_BLUR, never in the list. */
+#define KUI_QUAD_BACKDROP_DOWNSAMPLE 15
+/* Downsampled backdrop blurs run at factors 2, 4, 8, 16 and 32. Each factor owns two targets. */
+#define KUI_BACKDROP_LEVELS 5
+
+/* A filtered subtree is bracketed by KUI_QUAD_FILTER_BEGIN, which holds the blur and the drop-shadow, and
+ * KUI_QUAD_FILTER_END. Neither marker is drawn. The layer kinds run the device's passes over a span's
+ * layer; they never appear in the quad list. */
+#define KUI_QUAD_FILTER_BEGIN 16
+#define KUI_QUAD_FILTER_END 17
+#define KUI_QUAD_LAYER_BLUR 18
+#define KUI_QUAD_LAYER_COMPOSITE 19
+#define KUI_QUAD_LAYER_SHADOW 20
+#define KUI_QUAD_LAYER_DOWNSAMPLE 21
+#define KUI_QUAD_LAYER_BLEND 23
+/* SVG filter graph passes. */
+#define KUI_QUAD_SVG_SOURCE_LINEAR 24
+#define KUI_QUAD_SVG_SOURCE_ALPHA 25
+#define KUI_QUAD_SVG_MATRIX 26
+#define KUI_QUAD_SVG_TURBULENCE 27
+#define KUI_QUAD_SVG_DISPLACE 28
+#define KUI_QUAD_SVG_SPECULAR 29
+#define KUI_QUAD_SVG_BLEND 30
+#define KUI_QUAD_SVG_COMPOSITE 31
+#define KUI_QUAD_SVG_COPY 32
+#define KUI_QUAD_SVG_OUTPUT 33
+/* Filter spans nest at most this deep; each depth owns three layer targets. */
+#define KUI_FILTER_DEPTH 3
+/* Instances a span reserves after the frame's quads: downsample, two content blurs, the shadow's blur,
+ * the shadow and the composite. */
+#define KUI_FILTER_PASSES 20
+/* Per-depth filter texture slots: 0 content, 1..15 graph results and temporaries. */
+#define KUI_FILTER_SLOTS 16
+
+/* Rounded overflow clips around a quad, innermost last, laid out as the
+ * fragment shader's ClipChain uniform. Index 0 of app->clip_chains is the
+ * empty chain. */
+#define KUI_MAX_CLIP_DEPTH 8
+typedef struct KuiClipChain {
+    float count[4];
+    float rect[KUI_MAX_CLIP_DEPTH][4];
+    float radii[KUI_MAX_CLIP_DEPTH][4];
+    float xform[KUI_MAX_CLIP_DEPTH][4];  /* inverse of the linear part: a', b', c', d' */
+    float xform2[KUI_MAX_CLIP_DEPTH][4]; /* translation of the forward transform: tx, ty */
+} KuiClipChain;
+
+/* An image on the software path, which has no GPU device: the image cache holds one where it
+ * would hold a texture, and quads carry it in their texture field. Straight RGBA8. Only image.c
+ * creates and frees these, and only raster.c reads them. */
+typedef struct KuiSoftImage {
+    int width;
+    int height;
+    unsigned char *rgba;
+} KuiSoftImage;
+
+typedef struct KuiTextEntry {
+    bool used;
+    char *text;
+    int size;
+    int width;
+    int height;
+    SDL_Texture *texture;
+} KuiTextEntry;
+
+#define KUI_MAX_PATH_LINES 4096
+typedef struct KuiPathLine {
+    float points[5];
+    int next;
+} KuiPathLine;
+
+#define KUI_TEXT_SPAN_BOX_CAP (KUI_TEXT_SPAN_CAP * 4)
+#define KUI_TEXT_SPAN_ARENA_CAP 8192
+typedef struct KuiTextSpanBox {
+    int span;
+    double x0, x1, top, bottom;       /* the padded box */
+    double text_x0, text_x1;          /* the glyphs a decoration covers */
+    bool underline, strike;
+    double under_top, under_bottom;   /* the underline rule */
+    double strike_top, strike_bottom; /* the strikethrough rule */
+    uint32_t color;                   /* the run color the decorations take */
+} KuiTextSpanBox;
+/* Shaped text kept between frames, one entry per text node shown: room for a long list's rows. */
+#define KUI_TEXT_EMIT_SLOTS 1024
+#define KUI_MEASURE_CACHE_SLOTS 256
+
+typedef struct KuiTextEmitCache {
+    bool used;
+    char key[96];
+    unsigned long long hash;
+    int size;
+    int line_height;
+    int font_weight;
+    int white_space;
+    int text_align;
+    double width;
+    uint32_t color;
+    /* Where the node was when the quads were shaped. A later frame translates the cached quads
+     * by this delta, so scrolling text keeps its cache. */
+    double origin_x;
+    double origin_y;
+    KuiQuad *quads;
+    int count;
+} KuiTextEmitCache;
+
+struct KuiFilterSpan;
+
+typedef struct KuiAppRec {
+    SDL_Window *window;
+    SDL_Cursor *pointer_cursor;
+    SDL_Cursor *text_cursor;
+    SDL_GPUDevice *gpu;
+    SDL_GPUGraphicsPipeline *pipeline;
+    SDL_GPUGraphicsPipeline *pipeline_lite; /* fast program for plain quads; NULL off Metal */
+    double acquire_ms;   /* last frame: time spent waiting for a swapchain texture */
+    double fence_ms;     /* the part of it spent on the frames-in-flight fence */
+    Uint64 presented_ns; /* when the last frame was handed to the window */
+    Uint64 relieved_ns;  /* when freed memory was last handed back to the system */
+    bool relief_due;     /* freed memory has built up since then */
+    int burst_presents;  /* frames presented back to back since the last pause */
+    int atlas_uploads;   /* glyph atlas uploads since the last frame log line */
+    SDL_GPUBuffer *vbo;
+    SDL_GPUTransferBuffer *upload;
+    Uint32 vbo_capacity;
+    SDL_GPUTexture *gpu_target;
+    SDL_GPUTextureFormat gpu_format;
+    SDL_GPUTexture *atlas_texture;
+    /* Filter layers: per nesting depth, a content layer and two downsampled layers. */
+    SDL_GPUTexture *filter_textures[KUI_FILTER_DEPTH][KUI_FILTER_SLOTS];
+    int filter_sizes[KUI_FILTER_DEPTH][KUI_FILTER_SLOTS][2];
+    /* Lookup textures for feTurbulence gradient/permutation tables, cached by table hash. */
+    SDL_GPUTexture *svg_noise_textures[8];
+    SDL_GPUTransferBuffer *svg_noise_transfers[8];
+    uint64_t svg_noise_hashes[8];
+    int svg_noise_count;
+    struct KuiFilterSpan *filter_spans;
+    int filter_span_capacity;
+    int *filter_span_of;
+    int filter_span_of_capacity;
+    int *filter_stack;
+    int filter_stack_capacity;
+    SDL_GPUTexture *backdrop_textures[3]; /* scene, horizontal blur, vertical blur */
+    int backdrop_width;
+    int backdrop_height;
+    SDL_GPUTexture *backdrop_levels[KUI_BACKDROP_LEVELS][2];
+    int backdrop_level_width[KUI_BACKDROP_LEVELS];
+    int backdrop_level_height[KUI_BACKDROP_LEVELS];
+    SDL_Renderer *renderer;
+    SDL_Surface *soft_target;
+    /* The software renderer's frame: quads rasterized on the CPU (raster.c), then drawn as one
+     * streaming texture. */
+    SDL_Texture *soft_frame;
+    unsigned char *soft_pixels;
+    size_t soft_pixels_size;
+    bool software;
+    SDL_GPUSampler *sampler;
+    int atlas_width;
+    int atlas_height;
+    int atlas_shelf_x;
+    int atlas_shelf_y;
+    int atlas_shelf_height;
+    bool atlas_grow;
+    bool atlas_colored;     /* the GPU atlas holds colour, not just coverage */
+    bool atlas_wants_color; /* a colour glyph is waiting for that */
+    uint64_t atlas_reset_frame; /* when a full atlas last started over instead of growing */
+    struct KuiAtlasGlyph *atlas_staged; /* glyphs drawn since the last upload */
+    int atlas_staged_count, atlas_staged_capacity;
+    unsigned char *atlas_staging;       /* their pixels, one after another */
+    size_t atlas_staged_bytes, atlas_staging_size;
+    KuiGlyph *glyphs;
+    int glyph_count;
+    int glyph_capacity;
+    KuiQuad *quads;
+    int quad_count;
+    int quad_capacity;
+    KuiClipChain *clip_chains;
+    int clip_chain_count;
+    int clip_chain_capacity;
+    int active_clip_chain;
+    int instance_capacity;
+    int submitted_instances;
+    int present_mode;
+    int refresh_rate;
+    double last_present_ms;
+    int target_hz;
+    Uint64 frame_present_counter;
+    Uint64 frame_start_counter;
+    bool ready_written;
+    bool hold_done;
+    bool reduced_motion;
+    bool round_line_height;
+    char native_error[192];
+    int native_glass_selection;
+    bool dom_style_sync;
+    /* Apple adapters retain a per-app tab coordinator; released before window teardown. */
+    void *native_tabbar;
+    /* Retained Apple table of native buttons; released by kui_native_platform_buttons_clear. */
+    void *native_buttons;
+    /* Retained platform table of native scroll regions; released by kui_native_platform_scroll_clear. */
+    void *native_scrolls;
+    /* Retained UIKit table of native date pickers; released by kui_native_platform_date_pickers_clear. */
+    void *native_date_pickers;
+    /* Retained UIKit table of native switches; released by kui_native_platform_switches_clear. */
+    void *native_switches;
+    void *ios_accessibility; /* Retained UIKit overlay, released by accessibility_shutdown. */
+    int biometry_state;
+    char biometry_error[160];
+    int draw_calls;
+    unsigned long long render_allocs;
+    bool display_p3_blend;
+    bool headless;
+    /* The text caret blinks from the last time it moved or its text changed. */
+    int caret_blink_node;
+    int caret_blink_index;
+    size_t caret_blink_length;
+    uint64_t caret_blink_reset_ns;
+    bool caret_blink_drawn;
+    bool caret_blink_drawn_on;
+    bool light_theme;
+    bool light_adapt;
+    bool running;
+    bool owns_sdl;
+    /* The text of the last file loaded with kui_text_file_load. */
+    char *text_file;
+    int text_file_length;
+    bool text_input_multiline;
+    /* The text input properties last handed to the platform, so a focus change that alters them
+     * restarts the input session (new keyboard, new autofill behaviour). */
+    int text_input_type;
+    int text_input_capitalization;
+    int text_input_autocorrect;
+    bool gpu_window_claimed;
+    int width;
+    int height;
+    int titlebar_visible;
+    int titlebar_style;
+    int child_pid;
+    bool chrome_buttons_placed;
+    double chrome_button_x;
+    double chrome_button_y;
+    double chrome_button_gap;
+    uint32_t bar_color;
+    uint32_t bar_text_color;
+    char app_icon_path[512];
+    double scale;
+    double render_scale;
+    double text_line_height;
+    double text_strut_size;
+    double text_strut_line_height;
+    bool text_vertical;
+    double text_letter_spacing;
+    bool text_tabular_nums;
+    /* Set while a blurred text shadow emits: its glyphs come from blurred masks. Quarter CSS px. */
+    int text_blur_q;
+    uint32_t accent_rgba; /* the system accent, read once; 0 until then */
+    double text_raster_boost; /* >1 while emitting text inside a scaled-up box; see render.c */
+    int text_italic;
+    double text_word_spacing;
+    double text_indent;
+    double text_end_reserve;
+    int text_overflow_wrap;
+    int text_word_break;
+    int text_font_weight;
+    int text_face;
+    /* Spans of the node whose text is being shaped, in that text's coordinates. node_text_layout
+     * binds them and text_strut_enter clears them, so they never outlive their node. */
+    const KuiTextSpan *text_spans;
+    int text_span_count;
+    KuiTextSpanBox text_span_boxes[KUI_TEXT_SPAN_BOX_CAP];
+    int text_span_box_count;
+    /* Every node's spans for this frame: kui_node_text_span appends, kui_frame_begin resets. */
+    KuiTextSpan *text_span_arena; /* grown on demand up to KUI_TEXT_SPAN_ARENA_CAP */
+    int text_span_arena_count;
+    int text_span_arena_capacity;
+    /* Every node's box shadow layers past the third for this frame, grown on demand; a node's
+     * layers stay contiguous. kui_frame_begin resets the count. */
+    KuiShadowLayer *shadow_arena;
+    int shadow_arena_count;
+    int shadow_arena_capacity;
+    /* Scales the alpha of arena shadow layers while a fading group paints them preblended. */
+    double shadow_layer_alpha;
+    /* Hover, focus and active scopes that name a node later in the tree, as a CSS sibling
+     * selector (`button:active ~ span`) does: resolved when the frame ends. */
+    struct KuiPendingScope *pending_scopes;
+    int pending_scope_count;
+    int pending_scope_capacity;
+    /* Arena index + 1 of the span under the pointer and of the span under the press, in the node that
+     * holds it; 0 when none. Span colors read these for their hover and active colors. */
+    int hover_text_span;
+    int press_text_span;
+    double time_ms;
+    /* A loop that never calls kui_app_tick has its clock advanced as it waits for each frame, from the performance
+     * counter read here last. Once the app calls kui_app_tick, the clock is its own; see kui_clock_advance in app.c. */
+    Uint64 clock_counter;
+    bool clock_explicit;
+    /* Running animations, grown on demand and never capped: an app that animates nothing holds
+     * none, and scans stop at anim_count, the highest slot in use. */
+    KuiAnim *anims;
+    int anim_count;
+    int anim_capacity;
+    KuiDom *dom;
+    int16_t *native_key_slots;
+    /* `<label for>` links declared this frame and the last, grown on demand. */
+    struct KuiLabelFor { int node; uint64_t identity; unsigned long long frame; char key[KUI_KEY_CAP]; } *label_fors;
+    int label_for_count;
+    int label_for_capacity;
+    /* DOM bindings, grown on demand up to KUI_MAX_DOM_BINDINGS each. */
+    KuiDomTextBinding *dom_bindings;
+    int dom_binding_count;
+    int dom_binding_capacity;
+    KuiDomStyleBinding *dom_style_bindings;
+    int dom_style_binding_count;
+    int dom_style_binding_capacity;
+    /* Text measurements by content and style, a ring of up to KUI_MEASURE_CACHE_SLOTS entries:
+     * a chat screen measures hundreds of strings a frame, and a ring this size rarely thrashes.
+     * The ring's storage grows as it fills, so a window with little text keeps a few entries. */
+    KuiMeasureCache *measure_cache;
+    int measure_capacity;
+    int measure_next;
+    /* Shaped text by hash, open addressing over text_emit_capacity slots (a power of two). The
+     * table doubles, rehashing, once half full, up to KUI_TEXT_EMIT_SLOTS. */
+    KuiTextEmitCache *text_emit_cache;
+    int text_emit_capacity;
+    int text_emit_count;
+    int text_emit_next;
+    unsigned long long measure_hits;
+    unsigned long long measure_misses;
+    double layout_ms;
+    Uint64 input_event_tick;
+    bool input_pending;
+    /* True from the first event of a poll batch until a poll finds nothing queued. A live frame
+     * renders when the batch closes, so the events handled together share one frame. */
+    bool input_batch_open;
+    /* Offsets the engine holds for scroll containers, keyed by node identity. */
+    KuiScrollEntry scroll_store[KUI_SCROLL_STORE_CAP];
+    /* Until this time a native scroll view moved, so the loop keeps drawing at the display rate. */
+    Uint64 native_scroll_active_ns;
+    double input_latency_ms[1024];
+    int input_latency_count;
+    unsigned long long frame;
+    bool in_frame;
+    void *yoga_config;
+    unsigned long long layout_hash;
+    bool has_layout;
+    bool layout_scratch_valid;
+    /* How many node records the frame's clear covered; style is reset per node instead. */
+    int frame_cleared;
+
+    KuiNodeRec *nodes;
+    int node_capacity;
+    int node_count;
+    /* Per-node state kept between frames, by node index; see KuiNodeState and kui_node_state. */
+    KuiNodeState *node_state;
+    int node_state_capacity;
+    /* 3D rendering contexts. Allocated only while some node uses rotateX, translateZ or preserve-3d,
+     * so an app without 3D holds none: each node's full 4x4 matrix (row-major, CSS axes, +z toward
+     * the viewer) and the depth of its centre, which orders preserve-3d siblings back to front. */
+    struct KuiSpace3D { double m[16]; double depth; bool moved; } *space3d;
+    /* Transitions of values few nodes use (SVG dashes, grayscale), one entry per node and property,
+     * kept by identity so the motion survives rebuilds. Only the nodes that set them pay for it;
+     * the per-node slot table would charge every node. */
+    struct KuiSideTransition { uint64_t identity; int prop; unsigned long long seen; KuiBoxTransition slot; } *side_tr;
+    int side_count, side_capacity;
+    /* The grayscale amount stamped on each quad collected while a node paints. */
+    float quad_grayscale;
+    int space3d_capacity;
+    bool space3d_active;
+    int root;
+    KuiPathLine *path_lines; /* grown on demand up to KUI_MAX_PATH_LINES */
+    int path_count;
+    int path_capacity;
+    int hovered;
+    bool hovered_link; /* the pointer is over a span of a text node that carries a message */
+    int transition_extent; /* one past the highest node index that held transition state */
+    int hit_extent;
+    unsigned long long script_wait_frame;
+    unsigned long long script_wait_wake_frame;
+    double pointer_x;
+    double pointer_y;
+    bool pointer_present;
+    /* A drag of a quiet scrollbar thumb: the container's identity (0 when none), the pointer's y at the start,
+     * the offset and range it started from, and the thumb's travel in CSS pixels. */
+    uint64_t scroll_drag;
+    double scroll_drag_y;
+    double scroll_drag_offset;
+    double scroll_drag_range;
+    double scroll_drag_travel;
+    int pointer_delay_frames;
+
+    int press_node;
+    int focused;
+    bool focus_keyboard;   /* focus last moved by the keyboard, so :focus-visible applies */
+    bool focus_from_pointer;
+    uint64_t focus_identity;
+    uint64_t blur_identity;           /* what held focus when the window lost it, for its return */
+    char frame_focus_key[KUI_KEY_CAP]; /* the focused node's key while a frame rebuilds the tree */
+    uint64_t tab_origin;
+    uint64_t press_identity;
+    /* Identity of the node under the press point, found with the hover test when the press starts,
+     * so an active span stays on the text that was pressed even when that text takes no click. */
+    uint64_t press_text_identity;
+    KuiFocusScope focus_scopes[KUI_FOCUS_SCOPE_LIMIT];
+    int focus_scope_count;
+    bool safe_area_override;
+    double inset_top;
+    double inset_right;
+    double inset_bottom;
+    double inset_left;
+    KuiApp handle;
+    KuiKeyHandler key_handler;
+    double press_x;
+    double press_y;
+
+    int event_kind;
+    int event_node;
+    int event_press_focus;
+    int event_msg;
+    bool event_activated;
+    double event_x;
+    double event_y;
+    double event_dx;
+    double event_dy;
+    /* When the platform saw the event, on SDL's tick clock (ns); 0 for scripted and posted events. */
+    Uint64 event_ticks_ns;
+    /* When the accessibility tree was last handed to the platform, and the focus it carried. */
+    Uint64 ax_updated_ns;
+    int ax_focused;
+    int ax_node_count;
+    KuiWheel event_wheel;
+    bool touch_active;
+    bool context_click;
+    bool touch_long_sent;
+    double touch_start_x;
+    double touch_start_y;
+    Uint64 touch_start_ms;
+    bool touch2_active;
+    bool pinch_active;
+    double touch2_x;
+    double touch2_y;
+    double pinch_start_distance;
+    double event_scale;
+    SDL_Mutex *post_lock;
+    int post_msg[256];
+    int post_kind[256];
+    void *post_data[256];
+    int post_step[256];
+    int post_head;
+    int post_count;
+    /* Fixed-size event-loop timers; independent of UI frames and render surfaces. */
+    struct { int id; int msg; double due_ms; double interval_ms; bool active; } timers[32];
+    int next_timer_id;
+    bool agent;
+    int event_timer;
+    int event_missed;
+    void *event_data;
+    int event_step;
+    struct { int key; int mods; int msg; } shortcuts[32];
+    int shortcut_count;
+    Uint64 finger_primary;
+    Uint64 finger_secondary;
+    double primary_x;
+    double primary_y;
+    int event_key;
+    int event_mods;
+    uint32_t event_pointer_id;
+    /* Opt-in raw finger stream: each touch is an ordinary pointer event with its own identity. */
+    bool raw_fingers;
+    int raw_count;
+    Uint64 raw_ids[10];
+    double raw_sx[10];
+    double raw_sy[10];
+    int raw_down[10];
+    bool raw_moved[10];
+    char event_text[KUI_EVENT_TEXT_CAP];
+    int event_text_len;
+    int event_preedit_caret;
+
+    int text_result;
+    float range_rects[KUI_MAX_LINES][4];
+    int range_rect_count;
+    char clipboard[4096];
+    int clipboard_len;
+    double rect_x;
+    double rect_y;
+    double rect_w;
+    double rect_h;
+
+    FT_Library ft;
+    FT_Face faces[KUI_FACE_COUNT];
+    char font_path[1024];
+    void *face_data[KUI_FACE_COUNT];
+    void *hb_fonts[KUI_FACE_COUNT];
+    int face_sizes[KUI_FACE_COUNT];
+    int face_weights[KUI_FACE_COUNT];
+    void *face_variations[KUI_FACE_COUNT];
+    /* The file each face loaded from, and its face index within that file, for the platform's
+     * advances (text.c, apply_platform_advances). */
+    char face_path[KUI_FACE_COUNT][512];
+    int face_file_index[KUI_FACE_COUNT];
+    float face_embolden[KUI_FACE_COUNT];
+    /* The weight a face's file declares, and whether the face is italic. A static face is
+     * emboldened by the part of the requested weight its file does not supply. An italic face
+     * is not sheared again. */
+    int face_declared_weight[KUI_FACE_COUNT];
+    bool face_italic[KUI_FACE_COUNT];
+    int face_count;
+    char system_face_name[KUI_SYSTEM_FACE_COUNT][256];
+    struct KuiFallbackEntry { uint32_t cp; int face; } *system_fallback;
+    size_t system_fallback_count, system_fallback_capacity;
+    bool ft_ready;
+    unsigned char *atlas_pixels; /* the whole atlas, for the software renderer; NULL on a GPU */
+    struct KuiLookup *lookups;
+    struct KuiImageEntry *images;
+    int image_count;
+    int image_capacity;
+    /* Parsed SVG documents, by path: an icon drawn at several sizes parses its file once. */
+    KuiSvgEntry svg_cache[48];
+    int svg_cache_count;
+    int svg_cache_next; /* round-robin eviction once the cache is full */
+    /* Inline SVG documents, by content hash. An app registers each document once. */
+    KuiSvgDocument *svg_documents;
+    /* Tinted markups, keyed by document hash and colour. */
+    struct KuiTintedMarkupRec *tinted_markups;
+    int tinted_count, tinted_capacity;
+    int svg_document_count;
+    int svg_document_capacity;
+    /* Background paints, by content hash. */
+    KuiPaint *paints;
+    int paint_count;
+    int paint_capacity;
+    /* Parsed SVG filters attached through kui_node_svg_filter, and their noise lookup textures. */
+    KuiSvgFilter *svg_filters;
+    int svg_filter_count, svg_filter_capacity;
+
+    KuiScriptEvent *script;   /* KUI_SCRIPT events, grown as the file is read */
+    int script_count;
+    int script_capacity;
+    /* Headless popup menus: answers a script queued with {"type":"menu","choose":label}, and the
+     * items of the last menu shown, which the tree dump reports. */
+    char menu_answers[16][128];
+    int menu_answer_count;
+    int menu_answer_next;
+    char last_popup[1024];
+    int script_pos;
+    int headless_frames;
+    /* The selection in non-editable text (input/selection.c). */
+    char text_sel_key[KUI_KEY_CAP];
+    int text_sel_node;
+    uint64_t text_sel_hash;
+    int text_sel_anchor;
+    int text_sel_caret;
+    int text_sel_unit; /* 0 character, 1 word, 2 paragraph */
+    int text_sel_unit_start;
+    int text_sel_unit_end;
+    bool text_sel_dragging;
+    char text_sel_copied[KUI_TEXT_CAP];
+    int pointer_clicks;
+    int event_clicks;
+    bool headless_dump_pending;
+    void *frame_pool; /* Apple: the autorelease pool drained at each frame start */
+} KuiAppRec;
+
+/* Layer k of a node's box shadow layers past the third. */
+static inline KuiShadowLayer *kui_shadow_layer(const KuiAppRec *app, const KuiStyle *s, int k) {
+    return &app->shadow_arena[s->shadow_first + k];
+}
+
+/* render.c: the theme's color mapping, for the colors the text layer paints itself. */
+uint32_t kui_theme_color(uint32_t color);
+
+/* text.c: the face slot a style's font_family index draws from. */
+uint64_t layout_identity_of(const KuiAppRec *app, int index);
+
+/* app.c: the state record of node index `index`, growing the table to hold it. Never NULL: if the
+ * table cannot grow, a scratch record stands in. Growth moves the table, so a pointer it returns
+ * is good until the next call with an index at or past node_state_capacity; kui_node grows the
+ * table as the tree is built, so during layout and paint every live index is already covered. */
+KuiNodeState *kui_node_state_grow(KuiAppRec *app, int index);
+static inline KuiNodeState *kui_node_state(const KuiAppRec *app, int index) {
+    if (index < app->node_state_capacity) return &app->node_state[index];
+    return kui_node_state_grow((KuiAppRec *)app, index);
+}
+/* The node's box transition slots, allocated on first use; NULL when they cannot be. */
+KuiBoxTransition *kui_node_box(KuiAppRec *app, int index);
+/* Whether any of the node's box transitions is running. */
+bool kui_node_box_active(const KuiAppRec *app, int index);
+/* Drops the node's box transition state, as zeroing every slot did, and its entered mark. */
+void kui_node_box_release(KuiAppRec *app, int index);
+/* Bytes the window holds in its record and its grown per-node tables (not fonts, images or GPU
+ * resources), for the memory tests. */
+size_t kui_app_footprint(const KuiAppRec *app);
+int kui_family_face(const KuiAppRec *app, int family);
+bool kui_hover_target(const KuiAppRec *app, int index);
+/* Whether `visibility` hides the node this frame: hidden and not shown by its hover rule. */
+bool kui_node_invisible(const KuiAppRec *app, int index);
+bool kui_focus_target(KuiAppRec *app, int index);
+bool kui_active_target(KuiAppRec *app, int index);
+int kui_drag_cursor(KuiAppRec *app);
+int kui_family_face_for(const KuiAppRec *app, int family, int italic);
+
+/* The system font the platform's text system picks for a codepoint the loaded faces lack
+ * (CoreText on Apple). Writes its file, its face index in that file and its PostScript name,
+ * and returns true only when that font maps the codepoint. Platforms without one return false. */
+bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity,
+                                int *face_index, char *postscript, size_t postscript_capacity);
+
+/* The advances the platform's text system gives a font file's glyphs, in px, at a 26.6 size and
+ * weight, for the face at face_index within the file. Only CoreText on Apple provides them;
+ * elsewhere this returns false and the font's own advances stand. */
+bool kui_platform_glyph_advances(const char *path, int face_index, int size64, int weight,
+                                 const uint32_t *glyphs, int count, double *advances);
+
+/* The box, in px relative to the pen on the baseline (y up), in which the platform's text system
+ * draws a glyph's image at a 26.6 size. CoreText scales fixed-strike color glyphs (Apple Color
+ * Emoji) on a curve: 1.25 em below 16 px, easing to 1 em at 24 px, sitting below the baseline.
+ * Returns false where the platform does not provide it; the strike's own metrics then stand. */
+/* Rasterizes a colour glyph with the platform text system at size64 (26.6 px) when
+ * FreeType cannot decode it. On success *pixels is a malloc'd premultiplied BGRA
+ * image the caller frees, with FreeType's bitmap_left/bitmap_top convention. */
+uint64_t kui_caret_blink_wait_ns(KuiAppRec *app);
+bool kui_caret_blink_due(KuiAppRec *app);
+/* Rasterizes one glyph with the platform text system. The phase is the horizontal subpixel
+ * offset in eighths of a device pixel, so a glyph lands where fractional pen positions put it. */
+bool kui_platform_glyph_image(const char *path, int face_index, int size64, uint32_t glyph, int phase,
+                              unsigned char **pixels, int *width, int *height, int *left, int *top);
+uint32_t kui_platform_accent_rgba(void);
+uint32_t kui_accent_rgba(KuiAppRec *app);
+bool kui_platform_glyph_box(const char *path, int face_index, int size64, uint32_t glyph,
+                            double *x, double *y, double *width, double *height);
+
+/* The file CoreText gives the platform's system UI font, the rounded design when rounded is set.
+ * Writes its path and returns true when the platform names one. Elsewhere this returns false. */
+bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacity);
+
+/* platform/sdl3.c */
+bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height, int flags);
+void kui_platform_close(KuiAppRec *app);
+bool kui_platform_poll(KuiAppRec *app, double timeout_ms);
+bool kui_shortcut_key(KuiAppRec *app, int key, int mods);
+void kui_dispatch_key_handler(KuiAppRec *app, int key, int mods);
+void kui_app_post_activation(KuiApp handle, int msg);
+void kui_text_line_breaks(const char *text, int length, char *breaks);
+void kui_accessibility_update(KuiAppRec *app);
+/* What assistive technology calls a node: its label, its text, or for a control without either the
+ * first name inside it. A secure field never gives its contents. The string belongs to the tree. */
+const char *kui_accessibility_name(const KuiAppRec *app, int index);
+/* False for a node that it, or anything it sits in, hides from assistive technology. */
+bool kui_accessibility_visible(const KuiAppRec *app, int index);
+/* The tree changed but was not rebuilt this frame; a platform that builds it on demand rebuilds it
+ * when a client next asks. */
+void kui_accessibility_mark_stale(KuiAppRec *app);
+void kui_accessibility_shutdown(KuiAppRec *app);
+bool kui_platform_script(KuiAppRec *app);
+bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event);
+void kui_platform_sync_text_input(KuiAppRec *app);
+/* The platform text input type for an engine input kind; secure hides the characters. */
+int kui_text_input_type(int kind, bool secure);
+/* The Android InputType for an engine input kind, or 0 for the platform default. */
+int kui_text_input_android_type(int kind, bool secure);
+/* True when the fast fragment program draws this quad exactly as the full one does. */
+bool kui_quad_is_lite(const KuiQuad *quad);
+void kui_platform_apply_chrome(KuiAppRec *app);
+#if defined(SDL_PLATFORM_IOS)
+void kui_uikit_detach_chrome(KuiAppRec *app);
+/* Each presented frame asks iOS for the panel's full rate. Without the request a ProMotion
+ * display shows Metal frames at 60 Hz however fast the app draws. */
+void kui_uikit_frame_presented(KuiAppRec *app);
+/* Waits for the next display-paced drawable; false when frames are not display-paced. */
+bool kui_uikit_wait_vsync(KuiAppRec *app);
+/* The time, on CACurrentMediaTime's clock, whose scroll offset the next frame shows; 0 if unknown. */
+double kui_uikit_frame_sample_time(void);
+#endif
+void kui_platform_order_window_back(KuiAppRec *app);
+void kui_platform_limit_drawables(KuiAppRec *app); /* macOS */
+void kui_platform_trim_drawables(KuiAppRec *app);  /* macOS */
+#if defined(__ANDROID__)
+/* Sends stdout and stderr to logcat (tag "kui"); Android otherwise discards them. */
+void kui_android_forward_stdio(void);
+#endif
+void kui_platform_sync_cursor(KuiAppRec *app);
+#if defined(__APPLE__)
+/* PNG bytes and pixel hotspot for AppKit's open/closed-hand cursor, so SDL can own the cursor. */
+unsigned char *kui_platform_apple_cursor_image(int requested, size_t *length, int *hot_x, int *hot_y);
+#endif
+void kui_platform_tooltip(KuiAppRec *app, const char *text);
+bool kui_platform_set_fullscreen(KuiAppRec *app, bool fullscreen);
+bool kui_native_platform_available(KuiAppRec *app, int control);
+int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y);
+int kui_native_platform_color(KuiAppRec *app, unsigned int initial);
+int kui_native_platform_alert(KuiAppRec *app, const char *title, const char *message,
+                              const char *buttons);
+int kui_native_platform_picker(KuiAppRec *app, const char *title, const char *items, int initial);
+int kui_native_platform_toggle(KuiAppRec *app, const char *title, const char *message, int initial);
+int kui_native_platform_list(KuiAppRec *app, const char *title, const char *items, int initial);
+int kui_native_platform_tabs(KuiAppRec *app, const char *title, const char *items, int initial);
+bool kui_native_platform_notify(KuiAppRec *app, const char *title, const char *body);
+bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *body);
+bool kui_native_platform_glass(KuiAppRec *app, const char *title, const char *body);
+bool kui_native_platform_glass_styled(KuiAppRec *app, const char *title, const char *body,
+                                      int style, uint32_t tint, double corner_radius, bool interactive);
+bool kui_native_platform_glass_cluster(KuiAppRec *app, const char *first, const char *second,
+                                       int style, uint32_t tint, double corner_radius, double spacing);
+bool kui_native_platform_window_material(KuiAppRec *app, int material);
+bool kui_native_platform_tabbar_show(KuiAppRec *app, const char *items, int selected);
+void kui_native_platform_tabbar_hide(KuiAppRec *app);
+int kui_native_platform_tabbar_height(KuiAppRec *app);
+bool kui_native_platform_button(KuiAppRec *app, const char *key, const char *symbol, const char *label,
+                                int style, uint32_t tint, int msg);
+#if defined(SDL_PLATFORM_MACOS)
+bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const char *symbols,
+                                      const char *labels, int first_msg);
+#endif
+void kui_native_platform_sync_buttons(KuiAppRec *app);
+/* Native scroll regions (scroll_macos.m, scroll_uikit.m, scroll_stub.c). prelayout runs before
+ * layout and notes offsets the app set itself; sync runs after it and places the scroll views. */
+bool kui_native_platform_scroll(KuiAppRec *app, const char *key, int flags);
+bool kui_native_platform_scroll_offset(KuiAppRec *app, const char *key, double *y);
+void kui_native_platform_scroll_prelayout(KuiAppRec *app);
+void kui_platform_update_refresh_rate(KuiAppRec *app);
+void kui_native_scroll_moved(KuiApp app);
+void kui_native_platform_scroll_sync(KuiAppRec *app);
+void kui_native_platform_scroll_clear(KuiAppRec *app);
+void kui_native_platform_buttons_clear(KuiAppRec *app);
+bool kui_native_platform_date_picker(KuiAppRec *app, const char *key, int mode, int date, int time, int msg);
+int kui_native_platform_date_value(KuiAppRec *app, const char *key);
+int kui_native_platform_time_value(KuiAppRec *app, const char *key);
+void kui_native_platform_sync_date_pickers(KuiAppRec *app);
+void kui_native_platform_date_pickers_clear(KuiAppRec *app);
+bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, int msg);
+void kui_native_platform_sync_switches(KuiAppRec *app);
+void kui_native_platform_commit(KuiAppRec *app);
+void kui_native_platform_present_with_transaction(KuiAppRec *app);
+void kui_native_platform_switches_clear(KuiAppRec *app);
+bool kui_native_platform_haptic(KuiAppRec *app, int style);
+bool kui_platform_primary_mods(int mods);
+int kui_resolve_primary_mods(int mods);
+uint32_t kui_platform_selection_color(KuiAppRec *app);
+/* Fills the details of the platform scroll event behind the SDL wheel event being handled
+ * (sdl_x and sdl_y are its deltas, both zero for a phase-only wake). False when the platform
+ * reports nothing beyond SDL's deltas. */
+bool kui_platform_wheel_take(KuiAppRec *app, double sdl_x, double sdl_y, KuiWheel *out);
+void kui_platform_present(KuiAppRec *app);
+void kui_platform_wake(KuiAppRec *app);
+
+/* text.c */
+bool kui_text_init(KuiAppRec *app);
+bool kui_text_init_fonts(KuiAppRec *app);
+bool kui_text_font_load(KuiAppRec *app, int slot, const char *path, int weight, bool italic);
+void kui_text_shutdown(KuiAppRec *app);
+void kui_text_measure(KuiAppRec *app, const char *text, int size, double *width, double *height);
+int kui_text_emit(KuiAppRec *app, const char *text, int size, double x, double y, uint32_t color,
+                  KuiQuad *out, int max_quads);
+void kui_text_measure_width(KuiAppRec *app, const char *text, int size, double max_width,
+                            double *width, double *height);
+double kui_text_node_line_box(KuiAppRec *app, const KuiNodeRec *node);
+void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double max_width,
+                                 double *width, double *height);
+int kui_text_emit_wrapped(KuiAppRec *app, const char *text, int size, double x, double y,
+                          double max_width, uint32_t color, KuiQuad *out, int max_quads);
+double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int family, int weight, bool italic);
+bool kui_text_is_rtl(const char *text);
+bool kui_text_flush(KuiAppRec *app, SDL_GPUCommandBuffer *command);
+bool kui_text_frame_begin(KuiAppRec *app); /* true when the atlas changed and every glyph quad is stale */
+double kui_text_caret_offset(KuiAppRec *app, const char *text, int size, int index);
+int kui_text_index_at_offset(KuiAppRec *app, const char *text, int size, double x);
+void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
+                         double *x, double *y, double *height);
+int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double y);
+int kui_text_node_ranges(KuiAppRec *app, const KuiNodeRec *node, int start, int end);
+int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
+                                   double *x, double *y, double *height);
+int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
+                       KuiQuad *out, int capacity);
+
+/* layout.c */
+void kui_layout(KuiAppRec *app);
+void kui_transform_point(KuiTransform transform, double *x, double *y);
+bool kui_transform_inverse(KuiTransform transform, double *x, double *y);
+void kui_transform_rect(KuiTransform transform, double rect[4]);
+/* The transform that applies `local` first and then `parent`. */
+KuiTransform kui_transform_compose(KuiTransform parent, KuiTransform local);
+void kui_layout_shutdown(KuiAppRec *app);
+
+/* gpu/device.c */
+bool kui_gpu_init(KuiAppRec *app);
+SDL_Rect kui_gpu_scissor(const float clip[4], float width, float height, int pixel_width, int pixel_height);
+void kui_gpu_shutdown(KuiAppRec *app);
+KuiAppRec *kui_internal_app(KuiApp handle);
+void kui_biometry_complete(KuiApp app, int state, const char *error);
+int kui_biometry_platform_kind(void);
+bool kui_biometry_platform_available(void);
+bool kui_biometry_platform_request(KuiApp app, const char *reason);
+bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item,
+                                  int key, int mods, int msg);
+void kui_native_menu_platform_clear(KuiApp app);
+bool kui_gpu_begin(KuiAppRec *app, SDL_GPUCommandBuffer **out_command);
+void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads, int count);
+bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface);
+
+/* render.c */
+void kui_render(KuiAppRec *app);
+bool kui_software_target(KuiAppRec *app);
+/* Draws quads into a straight-RGBA8 frame of width x height device pixels, as the GPU would. */
+void kui_raster_quads(KuiAppRec *app, unsigned char *pixels, int width, int height, const KuiQuad *quads, int count);
+int kui_render_collect(KuiAppRec *app);
+void kui_apply_box_transitions(KuiAppRec *app);
+
+/* image.c */
+bool kui_image_intrinsic_size(const char *path, double *width, double *height);
+/* The key a node's image is cached under: its file path, or "inline-svg:<hash>". */
+bool kui_node_image_key(const KuiNodeRec *node, char *out, size_t size);
+/* The inline document with this hash, or NULL. */
+KuiSvgDocument *kui_svg_document_find(KuiAppRec *app, uint64_t hash);
+/* Registers a document, or returns the one already registered with the same content. */
+KuiSvgDocument *kui_svg_document_register(KuiAppRec *app, uint64_t hash, const char *markup);
+/* Background paints. Register parses the tile line; find returns NULL for an unknown hash.
+ * kui_paint_pixels rasterizes one tile at the given pixel size. */
+KuiPaint *kui_paint_register(KuiAppRec *app, uint64_t hash, const char *spec);
+KuiPaint *kui_paint_find(KuiAppRec *app, uint64_t hash);
+void kui_paint_vertical_glyphs(KuiPaint *paint, KuiQuad *glyphs, int count, double origin, double extent);
+void kui_paint_glyphs(KuiPaint *paint, KuiQuad *glyphs, int count, double origin);
+unsigned char *kui_paint_pixels(KuiPaint *paint, int width, int height);
+void kui_paint_shutdown(KuiAppRec *app);
+/* SVG filters. Register parses once per markup; get returns NULL for an unknown 1-based id. */
+int kui_svg_filter_register(KuiAppRec *app, uint64_t hash, const char *markup);
+KuiSvgFilter *kui_svg_filter_get(KuiAppRec *app, int id);
+void kui_svg_filter_shutdown(KuiAppRec *app);
+/* exact: rasterise at the target size itself rather than on the coarse ladder a resizing image uses. */
+SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const char *path, int target_width,
+                              int target_height, bool exact, int *width, int *height);
+void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *height);
+void kui_image_invalidate(KuiAppRec *app, const char *path);
+void kui_image_trim(KuiAppRec *app, size_t budget);
+void kui_image_shutdown(KuiAppRec *app);
+
+/* headless.c */
+int kui_write_snapshot(KuiAppRec *app, const char *path);
+int kui_write_tree(KuiAppRec *app, const char *path);
+
+/* app.c, used by the platform event pump. */
+int kui_hit_test(KuiAppRec *app, double x, double y);
+int kui_hover_test(KuiAppRec *app, double x, double y);
+double kui_wheel_pixels(double ticks);
+bool kui_text_selectable(const KuiAppRec *app, int index);
+void kui_text_word_at(const char *text, int at, int *start, int *end);
+void kui_text_selection_clear(KuiAppRec *app);
+bool kui_text_selection_pointer_down(KuiAppRec *app, double x, double y, int clicks, int mods);
+bool kui_text_selection_pointer_move(KuiAppRec *app, double x, double y);
+void kui_text_selection_pointer_up(KuiAppRec *app, double x, double y);
+void kui_text_selection_resolve(KuiAppRec *app);
+bool kui_text_selection_range(const KuiAppRec *app, const KuiNodeRec *node, int *start, int *end);
+bool kui_text_selection_key(KuiAppRec *app, int key, bool primary);
+int kui_script_load(KuiAppRec *app, const char *path);
+KuiNode kui_node_handle(int index);
+
+/* input/focus.c */
+bool kui_focus_allowed(KuiAppRec *app, int index);
+bool kui_focus_visible(const KuiAppRec *app, int index);
+bool kui_focus_set_pointer(KuiAppRec *app, int index);
+bool kui_pointer_allowed(KuiAppRec *app, int index);
+/* The scale CSS applies to corner radii so adjacent ones fit inside the box. */
+double kui_corner_scale(const double radius[4], double w, double h);
+bool kui_focus_within_scope(KuiAppRec *app, int index);
+bool kui_pointer_on(const KuiAppRec *app, int index);
+uint64_t kui_node_identity(KuiAppRec *app, int index);
+/* Quiet scrollbars (app.c). The metrics are CSS-pixel rectangles {x, y, w, h} of the track and the thumb,
+ * with the scroll range, the offset and the thumb's travel. False when the container draws no thumb. */
+bool kui_scrollbar_metrics(KuiAppRec *app, int index, double track[4], double thumb[4], double *range,
+                           double *offset, double *travel);
+bool kui_scrollbar_shown(const KuiAppRec *app, int index);
+bool kui_scrollbar_active(KuiAppRec *app, int index);
+bool kui_scrollbar_press(KuiAppRec *app, double x, double y);
+bool kui_scrollbar_drag(KuiAppRec *app, double y);
+void kui_scrollbar_release(KuiAppRec *app);
+int kui_node_find_identity(KuiAppRec *app, uint64_t id);
+void kui_node_invalidate_identity(KuiAppRec *app, int index);
+void kui_node_change_kind(KuiAppRec *app, int index, int kind);
+bool kui_focus_set_rec(KuiAppRec *app, int index);
+void kui_press_focus(KuiAppRec *app, int hit);
+void kui_focus_window(KuiAppRec *app, bool active);
+bool kui_focus_key_held(KuiAppRec *app, const char *key);
+/* The click (a release on the pressed node) that a `<label for>` turns into focus on its field. */
+void kui_click_focus(KuiAppRec *app, int hit);
+int kui_label_target(KuiAppRec *app, int index);
+int kui_focus_step(KuiAppRec *app, int direction);
+int kui_focus_group_step(KuiAppRec *app, int direction);
+bool kui_focus_scope_push_rec(KuiAppRec *app, int index);
+bool kui_focus_scope_pop_rec(KuiAppRec *app);
+void kui_focus_frame_begin(KuiAppRec *app);
+void kui_focus_node_built(KuiAppRec *app, int index);
+void kui_focus_frame_end(KuiAppRec *app);
+
+/* Decodes an image stb_image can't (WebP and others) into malloc'd straight-alpha RGBA, or NULL. */
+unsigned char *kui_platform_decode_image(const char *path, int *width, int *height);
+unsigned char *kui_platform_decode_image_scaled(const char *path, int max_side, int *width, int *height);
+
+/* KUI_MOD_PRIMARY as the platform's command modifier: GUI on Apple platforms, CTRL elsewhere. */
+int kui_resolve_mods(int mods);
+
+#endif

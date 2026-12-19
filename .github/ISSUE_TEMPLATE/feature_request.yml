@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a framework, engine or tooling change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you solving?
+      description: Show the code or workflow that is awkward today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: For a public API or syntax change, include the other options and their tradeoffs.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [engine, framework, docs, tooling, platform, flagship app]
+    validations:
+      required: true

@@ -1,0 +1,22 @@
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.ui.{Node, column, button, text}
+
+class Counter {
+    public var count : Int
+    new() { this.count = 0 }
+}
+
+function view(s : Counter, mut ui : Ui[Counter]) : Node or Error {
+    let add := ui.on(t => { t.count += 1 })?
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 16.0,
+           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [
+        text(f"Count {s.count}", size = 42.0, textColor = 0xFFFFFFFF),
+        button("Add one", add, key = "add", width = 200.0, height = 70.0,
+               fontSize = 22.0, fillColor = 0xD0FF5AFF,
+               textColor = 0x0C0C11FF, radius = 35.0),
+    ])
+}
+
+run("KUI button", 420, 300, Counter(), view,
+    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF)?

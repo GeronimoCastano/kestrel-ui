@@ -1,0 +1,25 @@
+import kui.session.{beginSession, nativePicker, running, frame, poll, waitFrame, destroy}
+import kui.ui.{Node, column, text}
+
+let mut selected := 0
+
+public function view(choice : Int) : Node =
+    column(key = "ios-picker", width = 0.0, height = 0.0, grow = 1.0, gap = 12.0,
+           padding = 24.0, fillColor = 0x0B1020FF, children = [
+        text("iOS native picker", key = "title", size = 24.0, textColor = 0xFFFFFFFF),
+        text(match choice { 0 => "Notifications: All activity", 1 => "Notifications: Mentions",
+              _ => "Notifications: Nothing" },
+             key = "state", size = 16.0, textColor = 0xA5B4FCFF),
+    ])
+
+let app := beginSession("Kestrel iOS Picker", 390, 844)?
+match nativePicker(app, "Notifications", "All activity\nMentions\nNothing", 1) {
+    value => { selected = value },
+    _ => {},
+}
+while running(app) {
+    match frame(app, view(selected)) { RuntimeError.Io(message) => print(message), _ => {} }
+    while poll(app, 0.0) {}
+    waitFrame(app)
+}
+destroy(app)

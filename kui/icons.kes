@@ -1,0 +1,222 @@
+import kui.ui.{Node, image}
+
+// Local 24-unit paths remain vector strokes at every backing density.
+function points(name : String) : List[double] =
+    if name == "hash" then [10.0,3.0,8.0,21.0, 17.0,3.0,15.0,21.0, 4.0,9.0,21.0,9.0, 3.0,16.0,20.0,16.0]
+    else if name == "chevron" then [6.0,9.0,12.0,15.0, 12.0,15.0,18.0,9.0]
+    else if name == "plus" then [12.0,5.0,12.0,19.0, 5.0,12.0,19.0,12.0]
+    else if name == "expand" then [13.0,11.0,21.0,3.0, 16.5,3.0,21.0,3.0, 21.0,3.0,21.0,7.5,
+        11.0,13.0,3.0,21.0, 3.0,16.5,3.0,21.0, 3.0,21.0,7.5,21.0]
+    else if name == "close" then [6.0,6.0,18.0,18.0, 6.0,18.0,18.0,6.0]
+    else if name == "more" then [5.0,12.0,5.0,12.0, 12.0,12.0,12.0,12.0, 19.0,12.0,19.0,12.0]
+    else if name == "send" then [3.0,4.0,21.0,12.0, 21.0,12.0,3.0,20.0, 3.0,20.0,6.0,12.0, 6.0,12.0,21.0,12.0, 6.0,12.0,3.0,4.0]
+    else if name == "search" then [15.0,5.0,9.0,3.0, 9.0,3.0,4.0,7.0, 4.0,7.0,4.0,13.0, 4.0,13.0,9.0,17.0,
+        9.0,17.0,15.0,15.0, 15.0,15.0,17.0,10.0, 17.0,10.0,15.0,5.0, 16.0,16.0,21.0,21.0]
+    else if name == "speaker" then [3.0,9.0,7.0,9.0, 7.0,9.0,12.0,5.0, 12.0,5.0,12.0,19.0, 12.0,19.0,7.0,15.0,
+        7.0,15.0,3.0,15.0, 3.0,15.0,3.0,9.0, 16.0,8.0,18.0,12.0, 18.0,12.0,16.0,16.0, 19.0,5.0,22.0,12.0, 22.0,12.0,19.0,19.0]
+    else if name == "mic" then [9.0,5.0,12.0,3.0, 12.0,3.0,15.0,5.0, 15.0,5.0,15.0,12.0, 15.0,12.0,12.0,14.0,
+        12.0,14.0,9.0,12.0, 9.0,12.0,9.0,5.0, 6.0,10.0,6.0,13.0, 6.0,13.0,9.0,17.0, 9.0,17.0,15.0,17.0,
+        15.0,17.0,18.0,13.0, 18.0,13.0,18.0,10.0, 12.0,17.0,12.0,21.0, 9.0,21.0,15.0,21.0]
+    else if name == "headphones" then [4.0,14.0,4.0,10.0, 4.0,10.0,6.0,5.0, 6.0,5.0,12.0,3.0, 12.0,3.0,18.0,5.0,
+        18.0,5.0,20.0,10.0, 20.0,10.0,20.0,18.0, 20.0,18.0,16.0,18.0, 16.0,18.0,16.0,12.0,
+        16.0,12.0,20.0,12.0, 4.0,12.0,8.0,12.0, 8.0,12.0,8.0,18.0, 8.0,18.0,4.0,18.0, 4.0,18.0,4.0,14.0]
+    else if name == "users" then [8.0,4.0,5.0,6.0, 5.0,6.0,5.0,10.0, 5.0,10.0,8.0,12.0, 8.0,12.0,11.0,10.0,
+        11.0,10.0,11.0,6.0, 11.0,6.0,8.0,4.0, 2.0,21.0,3.0,16.0, 3.0,16.0,8.0,14.0, 8.0,14.0,13.0,16.0, 13.0,16.0,14.0,21.0,
+        16.0,5.0,19.0,7.0, 19.0,7.0,18.0,11.0, 17.0,14.0,21.0,17.0, 21.0,17.0,22.0,21.0]
+    else if name == "bell" then [5.0,17.0,7.0,14.0, 7.0,14.0,7.0,8.0, 7.0,8.0,9.0,4.0, 9.0,4.0,15.0,4.0,
+        15.0,4.0,17.0,8.0, 17.0,8.0,17.0,14.0, 17.0,14.0,19.0,17.0, 19.0,17.0,5.0,17.0, 10.0,21.0,14.0,21.0]
+    else if name == "pin" then [7.0,4.0,17.0,4.0, 8.0,4.0,8.0,10.0, 16.0,4.0,16.0,10.0, 8.0,10.0,5.0,14.0,
+        5.0,14.0,19.0,14.0, 19.0,14.0,16.0,10.0, 12.0,14.0,12.0,22.0]
+    else if name == "settings" then [9.0,3.0,15.0,3.0, 15.0,3.0,17.0,7.0, 17.0,7.0,21.0,9.0, 21.0,9.0,21.0,15.0,
+        21.0,15.0,17.0,17.0, 17.0,17.0,15.0,21.0, 15.0,21.0,9.0,21.0, 9.0,21.0,7.0,17.0, 7.0,17.0,3.0,15.0,
+        3.0,15.0,3.0,9.0, 3.0,9.0,7.0,7.0, 7.0,7.0,9.0,3.0, 9.0,9.0,15.0,9.0, 15.0,9.0,15.0,15.0, 15.0,15.0,9.0,15.0, 9.0,15.0,9.0,9.0]
+    else if name == "play" then [7.0,4.0,7.0,20.0, 7.0,20.0,19.0,12.0, 19.0,12.0,7.0,4.0]
+    else if name == "pause" then [8.0,4.0,8.0,20.0, 16.0,4.0,16.0,20.0]
+    else if name == "next" then [5.0,4.0,5.0,20.0, 5.0,20.0,16.0,12.0, 16.0,12.0,5.0,4.0, 19.0,4.0,19.0,20.0]
+    else if name == "prev" then [19.0,4.0,19.0,20.0, 19.0,20.0,8.0,12.0, 8.0,12.0,19.0,4.0, 5.0,4.0,5.0,20.0]
+    else if name == "heart" then [12.0,21.0,4.0,13.0, 4.0,13.0,3.0,7.0, 3.0,7.0,7.0,4.0, 7.0,4.0,12.0,7.0,
+        12.0,7.0,17.0,4.0, 17.0,4.0,21.0,7.0, 21.0,7.0,20.0,13.0, 20.0,13.0,12.0,21.0]
+    else if name == "filter" then [2.0,7.0,22.0,7.0, 4.0,12.0,20.0,12.0, 6.0,17.0,18.0,17.0]
+    else if name == "swap" then [2.6,6.2,21.4,6.2, 2.6,6.2,8.5,0.95, 2.6,6.2,8.5,11.35,
+        2.6,17.65,21.0,17.65, 21.0,17.65,14.9,12.2, 21.0,17.65,14.9,23.05]
+    else if name == "compose" then [11.0,5.0,4.0,5.0, 4.0,5.0,4.0,20.0, 4.0,20.0,19.0,20.0, 19.0,20.0,19.0,12.0,
+        8.0,16.0,16.5,7.5, 10.5,18.5,19.0,10.0, 8.0,16.0,10.5,18.5, 16.5,7.5,19.0,10.0]
+    else if name == "home" then [3.0,11.0,12.0,3.0, 12.0,3.0,21.0,11.0, 21.0,11.0,21.0,21.0, 21.0,21.0,3.0,21.0,
+        3.0,21.0,3.0,11.0, 9.0,21.0,9.0,14.0, 9.0,14.0,15.0,14.0, 15.0,14.0,15.0,21.0]
+    else if name == "library" then [4.0,4.0,8.0,4.0, 8.0,4.0,8.0,20.0, 8.0,20.0,4.0,20.0, 4.0,20.0,4.0,4.0,
+        11.0,4.0,15.0,4.0, 15.0,4.0,15.0,20.0, 15.0,20.0,11.0,20.0, 11.0,20.0,11.0,4.0,
+        18.0,4.0,22.0,4.0, 22.0,4.0,22.0,20.0, 22.0,20.0,18.0,20.0, 18.0,20.0,18.0,4.0]
+    else if name == "queue" then [4.0,6.0,20.0,6.0, 4.0,12.0,20.0,12.0, 4.0,18.0,14.0,18.0]
+    else if name == "repeat" then [5.0,7.0,19.0,7.0, 19.0,7.0,19.0,14.0, 19.0,14.0,5.0,14.0,
+        5.0,14.0,5.0,7.0, 3.0,10.0,5.0,7.0, 7.0,10.0,5.0,7.0, 19.0,17.0,17.0,14.0, 17.0,14.0,21.0,14.0]
+    else if name == "shuffle" then [3.0,6.0,7.0,6.0, 7.0,6.0,17.0,18.0, 17.0,18.0,21.0,18.0,
+        17.0,14.0,21.0,18.0,17.0,22.0, 3.0,18.0,7.0,18.0, 7.0,18.0,17.0,6.0, 17.0,6.0,21.0,6.0,
+        17.0,2.0,21.0,6.0,17.0,10.0]
+    else if name == "terminal" then [4.0,5.0,20.0,5.0, 20.0,5.0,20.0,19.0, 20.0,19.0,4.0,19.0, 4.0,19.0,4.0,5.0,
+        7.0,9.0,10.0,12.0, 10.0,12.0,7.0,15.0, 13.0,9.0,18.0,9.0, 13.0,15.0,18.0,15.0]
+    else if name == "file" then [6.0,3.0,14.0,3.0, 14.0,3.0,18.0,7.0, 18.0,7.0,18.0,21.0, 18.0,21.0,6.0,21.0,
+        6.0,21.0,6.0,3.0, 14.0,3.0,14.0,8.0, 14.0,8.0,18.0,8.0]
+    else if name == "edit" then [4.0,20.0,8.0,20.0, 8.0,20.0,20.0,8.0, 20.0,8.0,16.0,4.0, 16.0,4.0,4.0,16.0,
+        4.0,16.0,4.0,20.0, 14.0,6.0,18.0,10.0]
+    else if name == "git" then [7.0,6.0,7.0,18.0, 12.0,4.0,16.0,8.0, 16.0,8.0,16.0,12.0, 16.0,12.0,12.0,16.0,
+        12.0,16.0,8.0,12.0, 8.0,12.0,8.0,8.0, 8.0,8.0,12.0,4.0, 7.0,12.0,13.0,12.0]
+    else if name == "video" then [3.0,7.0,8.0,7.0, 8.0,7.0,12.0,3.0, 12.0,3.0,12.0,21.0, 12.0,21.0,8.0,17.0,
+        8.0,17.0,3.0,17.0, 3.0,17.0,3.0,7.0, 15.0,9.0,21.0,6.0, 21.0,6.0,21.0,18.0, 21.0,18.0,15.0,15.0]
+    else if name == "share" then [12.0,3.0,12.0,16.0, 8.0,7.0,12.0,3.0, 12.0,3.0,16.0,7.0,
+        5.0,12.0,3.0,12.0, 3.0,12.0,3.0,21.0, 3.0,21.0,21.0,21.0, 21.0,21.0,21.0,12.0, 21.0,12.0,19.0,12.0]
+    else if name == "phone" then [6.0,3.0,10.0,3.0, 10.0,3.0,12.0,9.0, 12.0,9.0,9.0,11.0, 9.0,11.0,12.0,16.0,
+        12.0,16.0,17.0,18.0, 17.0,18.0,19.0,15.0, 19.0,15.0,22.0,17.0, 22.0,17.0,20.0,21.0, 20.0,21.0,15.0,20.0,
+        15.0,20.0,7.0,12.0, 7.0,12.0,5.0,5.0, 5.0,5.0,6.0,3.0]
+    else if name == "calendar" then [4.0,5.0,20.0,5.0, 20.0,5.0,20.0,21.0, 20.0,21.0,4.0,21.0, 4.0,21.0,4.0,5.0,
+        4.0,10.0,20.0,10.0, 8.0,3.0,8.0,7.0, 16.0,3.0,16.0,7.0]
+    else if name == "chat" then [4.0,4.0,20.0,4.0, 20.0,4.0,20.0,17.0, 20.0,17.0,10.0,17.0, 10.0,17.0,4.0,21.0,
+        4.0,21.0,4.0,4.0, 8.0,9.0,16.0,9.0, 8.0,13.0,13.0,13.0]
+    else [5.0,7.0,9.0,5.0, 9.0,5.0,15.0,5.0, 15.0,5.0,19.0,7.0, 19.0,7.0,21.0,17.0,
+        21.0,17.0,16.0,19.0, 16.0,19.0,14.0,16.0, 14.0,16.0,10.0,16.0, 10.0,16.0,8.0,19.0,
+        8.0,19.0,3.0,17.0, 3.0,17.0,5.0,7.0, 8.0,11.0,8.0,12.0, 16.0,11.0,16.0,12.0]
+
+/// `icon` builds a vector stroke icon node from one of the built-in 24-unit path definitions.
+///
+/// ## Discussion
+/// The named glyph is looked up in the local path table and rendered as vector line segments, so
+/// it stays sharp at any backing density. Recognized names are `hash`, `chevron`, `plus`,
+/// `expand`, `close`, `more`, `send`, `search`, `speaker`, `mic`, `headphones`, `users`, `bell`,
+/// `pin`, `settings`, `play`, `pause`, `next`, `prev`, `heart`, `filter`, `swap`, `compose`,
+/// `home`, `library`, `queue`, `repeat`, `shuffle`, `terminal`, `file`, `edit`, `git`, `video`,
+/// `share`, `phone`, `calendar` and `chat`; any other name uses the built-in fallback glyph.
+/// Coordinates are scaled uniformly by `size / 24.0` and the stroke width is `1.8 * size / 24.0`
+/// logical points. The node has kind `12`, width and height equal to `size`, the given `key`,
+/// `fillColor = color` and the scaled path. The builder performs no error reporting; emission can
+/// still reject malformed path data or an out-of-range colour.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `name` | `String` | required | Built-in glyph name from the list above. An unknown name, including an empty string, selects the fallback path without failing. |
+/// | `key` | `String` | required | Stable node key for tests, preview lookup and the source map; empty means the node has no public identity. |
+/// | `size` | `double` | `20.0` | Width and height in logical points; also scales every path coordinate and the stroke. `0.0` produces a zero-size, zero-stroke node; negative values are not validated. |
+/// | `color` | `Int` | `0xB5BAC1FF` | Stroke/fill colour in `0xRRGGBBAA` order. Default is opaque light grey-blue; `0` is passed as unset/transparent rather than the default. |
+///
+/// ## Return value
+/// A `Node` of kind `12` containing the scaled vector path.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The path is drawn by the shared renderer on every
+/// platform with no native-control substitution.
+///
+/// ## See also
+/// - `kui.icons.iconButton`
+/// - `kui.icons.svgIcon`
+/// - `kui.ui.polygon`
+public function icon(name : String, key : String, size : double = 20.0, color : Int = 0xB5BAC1FF) : Node =
+    Node(12, key = key, width = size, height = size, fillColor = color,
+         path = points(name).map(value => value * size / 24.0).toList(), strokeWidth = 1.8 * size / 24.0)
+
+/// `iconButton` builds an accessible square button containing a built-in vector icon.
+///
+/// ## Discussion
+/// The result is a button node (kind `3`) with `msg = message`, `role = "button"`, `label` as its
+/// accessibility name, fixed radius `4.0` logical points, hover fill `0x404249FF` and active fill
+/// `0x45474EFF`. Its only child is `icon(name, f"{key}-icon")` built with the icon defaults: the
+/// glyph stays `20.0` logical points and uses the default grey-blue colour regardless of the
+/// button's `size`. Both the button and its icon keys derive from `key`; there is no validation
+/// of negative sizes or colours at construction.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `name` | `String` | required | Built-in vector glyph name passed to `icon`; an unknown name uses the fallback glyph. |
+/// | `label` | `String` | required | Accessibility label for the button, not visible text. Empty is accepted. |
+/// | `message` | `Int` | required | Integer message posted when activated; `0` means no message. |
+/// | `key` | `String` | required | Stable node key for the button, and prefix for the child icon key `"{key}-icon"`. Empty gives no public identity. |
+/// | `size` | `double` | `32.0` | Button width and height in logical points; the inner glyph is fixed at `20.0` points. `0.0` gives a zero-size button; negative is not validated. |
+///
+/// ## Return value
+/// A `Node` representing the icon button and its child icon.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The button is a portable node whose native styling
+/// follows the platform backend.
+///
+/// ## See also
+/// - `kui.icons.icon`
+/// - `kui.icons.svgIconButton`
+/// - `kui.actions.actionButton`
+/// - `kui.ui.button`
+public function iconButton(name : String, label : String, message : Int, key : String,
+                           size : double = 32.0) : Node =
+    Node(3, key = key, width = size, height = size, align = 2, justify = 2,
+         msg = message, role = "button", label = label, radius = 4.0,
+         hoverFillColor = 0x404249FF, activeFillColor = 0x45474EFF,
+         children = [icon(name, f"{key}-icon")])
+
+
+/// `svgIcon` builds an image node that loads a named SVG asset and tints it to one colour.
+///
+/// ## Discussion
+/// The node is produced by `kui.ui.image` with key `key`, path
+/// `"assets/icons/{name}.svg"`, width and height equal to `size`, and `tint` as the image tint.
+/// The path is resolved relative to the application's asset root when the image is drawn; the
+/// builder does not open or validate the file, so a missing asset is a render-time concern rather
+/// than a construction error. Passing `size = 0.0` asks the image constructor for intrinsic
+/// sizing on both axes.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `name` | `String` | required | Base file name, without extension, of the SVG under `assets/icons/`. Missing or empty names are not validated here. |
+/// | `key` | `String` | required | Stable node key for tests, preview lookup and the source map; empty means the node has no public identity. |
+/// | `size` | `double` | `20.0` | Width and height in logical points. `0.0` uses the image's intrinsic size; negative values are passed through without validation. |
+/// | `tint` | `Int` | `0xB5BAC1FF` | Tint colour in `0xRRGGBBAA` order applied to the SVG image. Default is opaque light grey-blue; `0` leaves the image untinted (opaque white). |
+///
+/// ## Return value
+/// A `Node` of the image kind configured to load the named SVG with the given size and tint.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. SVG decoding and tinting use the shared renderer on
+/// every platform.
+///
+/// ## See also
+/// - `kui.icons.icon`
+/// - `kui.icons.svgIconButton`
+/// - `kui.ui.image`
+public function svgIcon(name : String, key : String, size : double = 20.0, tint : Int = 0xB5BAC1FF) : Node =
+    image(key, f"assets/icons/{name}.svg", width = size, height = size, tint = tint)
+
+/// `svgIconButton` builds an accessible square button containing a tinted SVG icon.
+///
+/// ## Discussion
+/// Like `iconButton`, the result is a button node with `msg = message`, `role = "button"`,
+/// accessibility `label`, fixed radius `4.0` logical points, hover fill `0x404249FF` and active
+/// fill `0x45474EFF`. Its only child is `svgIcon(name, f"{key}-icon", size * 0.62, tint)`, so the
+/// icon is scaled to 62 percent of the button `size` and receives the supplied tint. The button
+/// and child keys derive from `key`. No argument is validated at construction.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `name` | `String` | required | Base name of the SVG asset under `assets/icons/`; missing files are not checked until render. |
+/// | `label` | `String` | required | Accessibility label for the button, not visible text. Empty is accepted. |
+/// | `message` | `Int` | required | Integer message posted when activated; `0` means no message. |
+/// | `key` | `String` | required | Stable node key for the button, and prefix for the child icon key `"{key}-icon"`. Empty gives no public identity. |
+/// | `size` | `double` | `32.0` | Button width and height in logical points; the inner SVG icon is `0.62 * size`. `0.0` yields a zero-size button and icon; negative is not validated. |
+/// | `tint` | `Int` | `0xB5BAC1FF` | SVG tint colour in `0xRRGGBBAA` order forwarded to `svgIcon`; default is opaque light grey-blue and `0` leaves the image untinted. |
+///
+/// ## Return value
+/// A `Node` representing the button with its child tinted SVG icon.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The button is a portable node whose native styling
+/// follows the platform backend.
+///
+/// ## See also
+/// - `kui.icons.svgIcon`
+/// - `kui.icons.iconButton`
+/// - `kui.actions.actionButton`
+/// - `kui.ui.button`
+public function svgIconButton(name : String, label : String, message : Int, key : String,
+                              size : double = 32.0, tint : Int = 0xB5BAC1FF) : Node =
+    Node(3, key = key, width = size, height = size, align = 2, justify = 2,
+         msg = message, role = "button", label = label, radius = 4.0,
+         hoverFillColor = 0x404249FF, activeFillColor = 0x45474EFF,
+         children = [svgIcon(name, f"{key}-icon", size * 0.62, tint)])

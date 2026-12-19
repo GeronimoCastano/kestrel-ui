@@ -1,0 +1,70 @@
+import std.test.{assertEq}
+import kui.stylevalues.{color, frame, paint, flex, transition, placement, dimensions, edges, pixels, state,
+    translate, scale, compose, withBox, withPaint, withFlex, withTransition, withPlacement, overrideState, FlexDirection}
+import kui.div.{Style, State, Shadow, styledButton, div, styledBox}
+import std.units.{duration}
+
+let blue := color("#6366F1")?
+let layout := frame(size = dimensions(width = pixels(120), height = pixels(40)), padding = edges(8, 16))?
+let paintValue := paint(blue, radius = 4)?
+let flexValue := flex(direction = FlexDirection.Row, gap = 6)
+let animation := transition(duration(200))
+let base := Style(box = layout, paint = paintValue, flex = flexValue, transition = animation)
+
+// Each composition keeps the other parts and leaves the base readable.
+let wider := withBox(base, frame(size = dimensions(width = pixels(200), height = pixels(40)))?)
+assertEq(wider.box.width, 200.0)
+assertEq(wider.paint.radius, 4.0)
+assertEq(wider.transition.ms, 200.0)
+assertEq(base.box.width, 120.0)
+
+let recolored := withPaint(base, paint(color("#4F46E5")?, radius = 12)?)
+assertEq(recolored.paint.fillColor, 0x4F46E5FF)
+assertEq(recolored.paint.radius, 12.0)
+assertEq(recolored.box.width, 120.0)
+assertEq(base.paint.fillColor, 0x6366F1FF)
+assertEq(base.paint.radius, 4.0)
+
+let laid := withFlex(recolored, flex(direction = FlexDirection.Column, gap = 10))
+assertEq(laid.flex.gap, 10.0)
+assertEq(laid.paint.radius, 12.0)
+
+let timed := withTransition(laid, transition(duration(50)))
+assertEq(timed.transition.ms, 50.0)
+assertEq(timed.flex.gap, 10.0)
+
+let placed := withPlacement(timed, placement(transform = compose(translate(2, 3), scale(2))))
+assertEq(placed.placement.translateX, 4.0)
+assertEq(placed.placement.visualScale, 2.0)
+assertEq(placed.transition.ms, 50.0)
+
+// Typed overrides: the override's set fields win, unset fields keep the base.
+let hoverBase := state(blue, radius = 12.0)?
+let lift := state(color("#4338CA")?, scale = 1.05)?
+let hover := overrideState(hoverBase, lift)
+assertEq(hover.fillColor, 0x4338CAFF)
+assertEq(hover.radius, 12.0)
+assertEq(hover.visualScale, 1.05)
+assertEq(hoverBase.fillColor, 0x6366F1FF)
+
+let shadowed := overrideState(hover, State(shadow = Shadow(color = 0x000000FF, blur = 4.0)))
+assertEq(shadowed.shadow.blur, 4.0)
+assertEq(shadowed.fillColor, 0x4338CAFF)
+let kept := overrideState(shadowed, State())
+assertEq(kept.shadow.blur, 4.0)
+
+// Composed styles and overrides pass through the primitive button API unchanged.
+let button := styledButton("Save", 5, placed, hover = hover)
+assertEq(button.hoverFillColor, 0x4338CAFF)
+assertEq(button.hoverRadius, 12.0)
+assertEq(button.hoverVisualScale, 1.05)
+assertEq(button.transitionMs, 50.0)
+assertEq(button.width, 120.0)
+
+// The same style and override work through the div and styledBox entry points.
+let panel := div(placed, hover = hover)
+assertEq(panel.hoverFillColor, 0x4338CAFF)
+let card := styledBox(placed, hover = hover)
+assertEq(card.hoverVisualScale, 1.05)
+
+print("style composition and state overrides passed")

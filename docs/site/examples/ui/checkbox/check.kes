@@ -1,0 +1,25 @@
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.bindings.{CheckboxBinding}
+import kui.session.{AppRef}
+import kui.ui.{Node, column, text}
+
+class Preferences {
+    public var notifications : CheckboxBinding
+    new() { this.notifications = CheckboxBinding("notifications", "Show notifications", false) }
+}
+
+function preferenceEvent(mut s : Preferences, app : AppRef) : Bool or Error with Effects =
+    s.notifications.applyEvent(app, 1)
+
+function view(s : Preferences, mut ui : Ui[Preferences]) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 18.0,
+           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [
+        text("Preferences", size = 26.0, textColor = 0xFFFFFFFF),
+        s.notifications.input(1),
+        text(if s.notifications.value() then "Notifications are on" else "Notifications are off",
+             size = 18.0, textColor = 0xD0FF5AFF),
+    ])
+
+run("KUI checkbox", 480, 300, Preferences(), view,
+    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF, onEvent = preferenceEvent)?

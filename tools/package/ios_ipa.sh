@@ -1,0 +1,105 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cd "$ROOT"
+KESTREL=${KESTREL:-../kestrel/target/release/kestrel}
+IOS_PLATFORM=${IOS_PLATFORM:-simulator}
+case "$IOS_PLATFORM" in
+    simulator)
+        DEFAULT_VCPKG="$HOME/vcpkg/installed/arm64-ios-simulator"
+        DEFAULT_SDL="third_party/cache/sdl3-ios-sim"
+        IOS_SDK=iphonesimulator
+        IOS_VERSION_FLAG="-mios-simulator-version-min=16.0"
+        ;;
+    device)
+        DEFAULT_VCPKG="$HOME/vcpkg/installed/arm64-ios"
+        DEFAULT_SDL="$DEFAULT_VCPKG/lib"
+        IOS_SDK=iphoneos
+        IOS_VERSION_FLAG="-miphoneos-version-min=16.0"
+        ;;
+    *) echo "unsupported IOS_PLATFORM=$IOS_PLATFORM (use simulator or device)" >&2; exit 2 ;;
+esac
+IOS_ENGINE_BUILD=${IOS_ENGINE_BUILD:-build/ios-engine-sim}
+V=${VCPKG_PREFIX:-$DEFAULT_VCPKG}
+SDL=${SDL_PREFIX:-$DEFAULT_SDL}
+SOURCE=${IOS_SOURCE:-apps/tempo/tempo.kes}
+NAME=${IOS_NAME:-KestrelMusic}
+BUNDLE=${IOS_BUNDLE:-com.geronimocastano.kestrelui.music}
+ICON_SOURCE=${IOS_ICON_SOURCE:-}
+OUT=${IOS_OUT:-build/ios}
+APP="$OUT/$NAME.app"
+mkdir -p "$OUT"
+cmake --build "$IOS_ENGINE_BUILD"
+
+if [ -n "${IOS_OBJC_SOURCE:-}" ]; then
+    COMPILE_SOURCE="$OUT/$NAME-ios.m"
+    cp "$IOS_OBJC_SOURCE" "$COMPILE_SOURCE"
+    OBJC_FLAGS=-fobjc-arc
+else
+LIBRARY_PATH="/opt/homebrew/lib:$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs" \
+    "$KESTREL" build --target ios --emit-c "$OUT/$NAME.c" --link kui --link kui_quickjs --link yogacore --link c++ \
+    --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
+    --link sqlite3 "$SOURCE" >/dev/null
+{ printf '#include <SDL3/SDL_main.h>\n'; cat "$OUT/$NAME.c"; } > "$OUT/$NAME-ios.c"
+
+    COMPILE_SOURCE="$OUT/$NAME-ios.c"
+    OBJC_FLAGS=
+fi
+
+rm -rf "$APP"
+# Only the assets this app loads (tools/package/assets.py); iOS supplies the script fallback faces.
+tools/package/copy_assets.sh "$SOURCE" "$APP"
+ICON_PLIST=""
+if [ -n "$ICON_SOURCE" ] && [ -f "$ICON_SOURCE" ]; then
+    for spec in 120:Icon-60@2x 152:Icon-76@2x 167:Icon-83.5@2x 180:Icon-60@3x 1024:Icon-1024; do
+        size=${spec%%:*}; name=${spec#*:}
+        sips -z "$size" "$size" "$ICON_SOURCE" --out "$APP/$name.png" >/dev/null 2>&1
+    done
+    ICON_PLIST='<key>CFBundleIconFiles</key><array><string>Icon-60</string><string>Icon-76</string><string>Icon-83.5</string><string>Icon-1024</string></array>'
+fi
+cat > "$APP/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>$NAME</string>
+<key>CFBundleIdentifier</key><string>$BUNDLE</string>
+<key>CFBundleName</key><string>$NAME</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>MinimumOSVersion</key><string>16.0</string>
+$ICON_PLIST
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>UIApplicationSupportsIndirectInputEvents</key><true/>
+<key>UIViewControllerBasedStatusBarAppearance</key><false/>
+<key>CADisableMinimumFrameDurationOnPhone</key><true/>
+<key>UILaunchScreen</key><dict/>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>UIRequiresFullScreen</key><true/>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string></array>
+</dict></plist>
+PLIST
+
+xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
+    -Ithird_party/cache/SDL3-3.4.20/include -I"$V/include" -I"$V/include/freetype2" \
+    -I"$V/include/harfbuzz" -I"$V/include/fribidi" -Iengine/include \
+    $OBJC_FLAGS -Iengine/src "$COMPILE_SOURCE" "$IOS_ENGINE_BUILD/libkui.a" \
+    "$IOS_ENGINE_BUILD/quickjs/libkui_quickjs.a" \
+    "$IOS_ENGINE_BUILD/yoga/libyogacore.a" "$SDL/libSDL3.a" \
+    "$V/lib/libharfbuzz.a" "$V/lib/libfreetype.a" "$V/lib/libfribidi.a" \
+    "$V/lib/libunibreak.a" "$V/lib/libsqlite3.a" "$V/lib/libpng16.a" \
+    "$V/lib/libbz2.a" "$V/lib/libbrotlidec.a" "$V/lib/libbrotlicommon.a" \
+    "$V/lib/libz.a" -lc++ -framework UIKit -framework UserNotifications -framework Metal -framework QuartzCore \
+    -framework CoreGraphics -framework CoreText -framework Foundation -framework CoreAudio -framework AVFoundation \
+    -framework GameController -framework CoreHaptics -framework CoreMotion -framework OpenGLES \
+    -framework CoreVideo -framework UniformTypeIdentifiers -framework CoreMedia \
+    -framework AudioToolbox -framework CoreFoundation -framework CoreBluetooth \
+    -o "$APP/$NAME"
+
+rm -rf "$OUT/Payload" "$OUT/$NAME.ipa"
+mkdir -p "$OUT/Payload"
+cp -R "$APP" "$OUT/Payload/"
+(cd "$OUT" && zip -qry "$NAME.ipa" Payload)
+(cd "$OUT" && shasum -a 256 "$NAME.ipa" > "$NAME.ipa.sha256")
+echo "built $OUT/$NAME.ipa"

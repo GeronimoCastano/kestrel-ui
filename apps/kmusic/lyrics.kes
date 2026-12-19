@@ -1,0 +1,154 @@
+// Synced lyrics: the LRC text LRCLIB serves and the line the player is on. Spotify's Web API has
+// no lyrics, so the words come from LRCLIB, an open lyrics library with timings and no sign-in.
+
+public const LYRIC_NONE : Int = 0          // nothing has been asked for
+public const LYRIC_LOADING : Int = 1       // the request is out
+public const LYRIC_SYNCED : Int = 2        // lines carry timings
+public const LYRIC_PLAIN : Int = 3         // words only, no timings
+public const LYRIC_INSTRUMENTAL : Int = 4  // there are no words to show
+public const LYRIC_MISSING : Int = 5       // LRCLIB has nothing for this track
+public const LYRIC_FAILED : Int = 6        // the request itself failed
+
+// One line of lyrics. A plain (unsynced) line carries timeMs -1.
+public class LyricLine {
+    public final timeMs : Int
+    public final text : String
+    new(timeMs : Int, text : String) {
+        this.timeMs = timeMs
+        this.text = text
+    }
+}
+
+// A string that outlives the temporary it came from.
+function own(text : String) : String = text + ""
+
+// The `index`th entry of a split, or "" past the end.
+function nth(parts : List[String], index : Int) : String {
+    let mut i := 0
+    for (part in parts) {
+        if i == index { return own(part) }
+        i += 1
+    }
+    ""
+}
+
+// "[01:23.45]" is 83450 ms; anything that is not a timestamp (an [ar:] or [offset:] tag)
+// answers -1.
+function tagMillis(tag : String) : Int {
+    let parts := tag.split(":")
+    if parts.length() != 2 { return -1 }
+    let minutes := match parseInt(nth(parts, 0)) { Error(_) => -1, n => n }
+    if minutes < 0 { return -1 }
+    let rest := nth(parts, 1)
+    let dot := rest.find(".")
+    let whole := if dot < 0 then rest else rest.byteSlice(0, dot)
+    let seconds := match parseInt(whole) { Error(_) => -1, n => n }
+    if seconds < 0 { return -1 }
+    let mut fraction := 0
+    if dot >= 0 {
+        let digits := rest.byteSlice(dot + 1, rest.byteLength())
+        let mut scale := 100
+        let mut i := 0
+        while i < digits.byteLength() && i < 3 {
+            let digit := match parseInt(digits.byteSlice(i, i + 1)) { Error(_) => 0, n => n }
+            fraction = fraction + digit * scale
+            scale = scale / 10
+            i += 1
+        }
+    }
+    minutes * 60000 + seconds * 1000 + fraction
+}
+
+// One LRC line: the leading [mm:ss.xx] tags, then the words. A line can carry more than one
+// tag (a repeated line). A tag with no words marks a break, drawn as a note.
+function pushLine(mut lines : Array[LyricLine], raw : String) : void {
+    let mut rest := own(raw)
+    let mut times : Array[Int] = Array.empty()
+    while rest.startsWith("[") {
+        let close := rest.find("]")
+        if close < 0 { break }
+        let millis := tagMillis(rest.byteSlice(1, close))
+        if millis >= 0 { times.append(millis) }
+        rest = rest.byteSlice(close + 1, rest.byteLength())
+    }
+    let trimmed := rest.trim()
+    let words := if trimmed == "" then "♪" else trimmed
+    for (millis in times) { lines.append(LyricLine(millis, own(words))) }
+}
+
+// Lines in time order: LRC is usually sorted, and this settles the rest.
+function sortLines(mut lines : Array[LyricLine]) : void {
+    let mut i := 1
+    while i < lines.length() {
+        let millis := lines[i].timeMs
+        let text := own(lines[i].text)
+        let mut j := i
+        while j > 0 && lines[j - 1].timeMs > millis {
+            lines[j] = LyricLine(lines[j - 1].timeMs, own(lines[j - 1].text))
+            j -= 1
+        }
+        lines[j] = LyricLine(millis, text)
+        i += 1
+    }
+}
+
+public function parseLrc(source : String) : Array[LyricLine] {
+    let mut lines : Array[LyricLine] = Array.empty()
+    for (raw in source.split("\n")) { pushLine(lines, raw) }
+    sortLines(lines)
+    // A break before the first words says nothing a pause does not.
+    if lines.length() == 1 && lines[0].text == "♪" { return Array.empty() }
+    lines
+}
+
+// Words without timings, one entry per non-empty line.
+public function parsePlain(source : String) : Array[LyricLine] {
+    let mut lines : Array[LyricLine] = Array.empty()
+    for (raw in source.split("\n")) {
+        let words := raw.trim()
+        if words != "" { lines.append(LyricLine(-1, own(words))) }
+    }
+    lines
+}
+
+// The last line whose time has come, or -1 before the first one.
+public function activeLine(lines : Array[LyricLine], progressMs : Int) : Int {
+    let mut found := -1
+    let mut i := 0
+    while i < lines.length() {
+        if lines[i].timeMs >= 0 && lines[i].timeMs <= progressMs { found = i } else if lines[i].timeMs >= 0 { break }
+        i += 1
+    }
+    found
+}
+
+// When the line after the player's position starts, or -1 when none is left.
+public function nextLineAt(lines : Array[LyricLine], progressMs : Int) : Int {
+    for (line in lines) { if line.timeMs > progressMs { return line.timeMs } }
+    -1
+}
+
+// A cover's colour, darkened until white words read clearly on it and lightened a little when it is
+// almost black, as 0xRRGGBBFF.
+public function lyricTint(accent : Int) : Int {
+    if accent == 0 { return LYRIC_TINT }
+    let r := ((accent >> 24) & 255).toDouble()
+    let g := ((accent >> 16) & 255).toDouble()
+    let b := ((accent >> 8) & 255).toDouble()
+    // Luminance with a square for the sRGB curve: close enough to pick a depth.
+    let light := (0.2126 * r * r + 0.7152 * g * g + 0.0722 * b * b) / 65025.0
+    let depth := (0.045 / light.max(0.0001)).sqrt().min(1.5)
+    (channel(r * depth) << 24) | (channel(g * depth) << 16) | (channel(b * depth) << 8) | 255
+}
+
+// White over the song's colour as one solid colour: a see-through white shows brighter where letters touch.
+public function lyricShade(tint : Int, shade : double) : Int {
+    let r := ((tint >> 24) & 255).toDouble()
+    let g := ((tint >> 16) & 255).toDouble()
+    let b := ((tint >> 8) & 255).toDouble()
+    (channel(r + (255.0 - r) * shade) << 24) | (channel(g + (255.0 - g) * shade) << 16) | (channel(b + (255.0 - b) * shade) << 8) | 255
+}
+
+public const LYRIC_TINT : Int = 0x2A2F3CFF
+
+function channel(value : double) : Int = match value.round().checkedToInt() { n => n.max(0).min(255), _ => 0 }

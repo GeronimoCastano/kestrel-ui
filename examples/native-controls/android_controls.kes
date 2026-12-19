@@ -1,0 +1,30 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeHaptic, notify, eventMsg}
+import kui.ui.{Node, column, text}
+
+let mut chosen := 0
+
+public function view(choice : Int) : Node =
+    column(key = "android-controls", width = 0.0, height = 0.0, grow = 1.0, gap = 12.0,
+           padding = 24.0, fillColor = 0x0B1020FF, children = [
+        text("Android native controls", key = "title", size = 26.0, textColor = 0xFFFFFFFF),
+        text(match choice { 0 => "Appearance: System", 1 => "Appearance: Light",
+               _ => "Appearance: Dark" },
+             key = "state", size = 16.0, textColor = 0xA5B4FCFF),
+    ])
+
+let app := beginSession("Kestrel Android controls", 390, 844, mode = 2)?
+let choice := nativePicker(app, "Appearance", "System\nLight\nDark", 0)?
+if choice >= 0 { chosen = choice }
+beginFrame(app)
+match render(app, view(chosen)) { RuntimeError.Io(message) => print(message), _ => {} }
+endFrame(app)
+while running(app) {
+    beginFrame(app)
+    match render(app, view(chosen)) { RuntimeError.Io(message) => print(message), _ => {} }
+    endFrame(app)
+    while poll(app, 0.0) {}
+    waitFrame(app)
+}
+destroy(app)

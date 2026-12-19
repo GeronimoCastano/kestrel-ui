@@ -1,0 +1,449 @@
+// What Kestrel Chat knows while it runs. Chats and messages live in the database; these classes
+// hold the part of it that is on screen.
+import kui.scroll.{Scroller}
+import kui.textedit.buffer.{TextBuffer}
+import kui.db.{Database}
+import std.datetime.{fromUnix, dayOfWeek, DateTime}
+
+public const PAGE_INBOX : Int = 0
+public const PAGE_STARRED : Int = 1
+public const PAGE_ARCHIVE : Int = 2
+public const PAGE_SENT : Int = 3
+public const PAGE_SETTINGS : Int = 4
+
+public const FILTER_ALL : Int = 0
+public const FILTER_UNREAD : Int = 1
+public const FILTER_GROUPS : Int = 2
+
+// The steps before the first chat. SETUP_OFF shows the chats.
+public const SETUP_OFF : Int = 0
+public const SETUP_WELCOME : Int = 1
+public const SETUP_CONSENT : Int = 2
+public const SETUP_LINK : Int = 3
+public const SETUP_SYNC : Int = 4
+
+// How far a message of ours got.
+public const STATE_FAILED : Int = -1
+public const STATE_WAITING : Int = 0
+public const STATE_SENT : Int = 1
+public const STATE_DELIVERED : Int = 2
+public const STATE_READ : Int = 3
+public const STATE_PLAYED : Int = 4
+
+public const OVERLAY_NONE : Int = 0
+public const OVERLAY_NEW : Int = 1
+public const OVERLAY_FORWARD : Int = 2
+public const OVERLAY_PHOTO : Int = 3
+public const OVERLAY_CONFIRM : Int = 4
+
+public const POP_NONE : Int = 0
+public const POP_MESSAGE : Int = 1
+public const POP_CHAT : Int = 2
+public const POP_EMOJI : Int = 3
+
+// What the confirm sheet is about.
+public const CONFIRM_REVOKE : Int = 1
+public const CONFIRM_UNLINK : Int = 2
+
+public record Reaction(sender : String, me : Bool, emoji : String)
+
+public class Message {
+    public var id : String
+    public var chat : String
+    public var sender : String
+    public var senderName : String
+    public var key : String          // the sender exactly as WhatsApp wrote it, for answers and receipts
+    public var me : Bool
+    public var at : Int
+    public var kind : String
+    public var text : String
+    public var name : String
+    public var mime : String
+    public var size : Int
+    public var w : Int
+    public var h : Int
+    public var secs : Int
+    public var pages : Int
+    public var lat : String
+    public var lon : String
+    public var raw : String
+    public var thumb : String
+    public var path : String
+    public var forwarded : Bool
+    public var quoteId : String
+    public var quoteFrom : String
+    public var quoteName : String
+    public var quoteText : String
+    public var state : Int
+    public var starred : Bool
+    public var edited : Bool
+    public var error : String
+    public var reactions : Array[Reaction]
+    new(id : String, chat : String) {
+        this.id = id
+        this.chat = chat
+        this.sender = ""
+        this.senderName = ""
+        this.key = ""
+        this.me = false
+        this.at = 0
+        this.kind = "text"
+        this.text = ""
+        this.name = ""
+        this.mime = ""
+        this.size = 0
+        this.w = 0
+        this.h = 0
+        this.secs = 0
+        this.pages = 0
+        this.lat = ""
+        this.lon = ""
+        this.raw = ""
+        this.thumb = ""
+        this.path = ""
+        this.forwarded = false
+        this.quoteId = ""
+        this.quoteFrom = ""
+        this.quoteName = ""
+        this.quoteText = ""
+        this.state = STATE_SENT
+        this.starred = false
+        this.edited = false
+        this.error = ""
+        this.reactions = Array.empty()
+    }
+}
+
+public class Chat {
+    public var id : String
+    public var title : String
+    public var saved : Bool          // a name from the address book, or a group's subject
+    public var unread : Int
+    public var archived : Bool
+    public var pinned : Bool
+    public var muted : Bool
+    public var picture : String
+    public var at : Int
+    public var preview : String
+    public var previewMe : Bool
+    public var previewState : Int
+    public var draft : String
+    new(id : String) {
+        this.id = id
+        this.title = ""
+        this.saved = false
+        this.unread = 0
+        this.archived = false
+        this.pinned = false
+        this.muted = false
+        this.picture = ""
+        this.at = 0
+        this.preview = ""
+        this.previewMe = false
+        this.previewState = STATE_SENT
+        this.draft = ""
+    }
+}
+
+// A message found by search, or listed under Starred or Sent.
+public record Hit(chat : String, id : String, title : String, picture : String, at : Int, text : String, who : String)
+
+public record Person(id : String, title : String, picture : String, admin : Bool)
+
+// Someone is typing or recording, until told otherwise or `until`.
+public record Typing(chat : String, name : String, recording : Bool, until : double)
+
+// What a running request is for, so its answer lands in the right place.
+public record Pending(request : Int, purpose : Int, key : String)
+
+// A message the demo still has to act on.
+public record Later(due : double, act : Int, chat : String, id : String, text : String)
+
+public class ChatState {
+    public var db : Database
+    public var demo : Bool
+    public var setup : Int
+    public var agreed : Bool
+    public var byPhone : Bool
+    public var phone : TextBuffer
+    // The connection, in the helper's words: "", unlinked, connecting, syncing, online, offline,
+    // loggedout, banned, outdated, replaced, expired or failed.
+    public var link : String
+    public var linkNote : String
+    public var linked : Bool
+    public var qr : String
+    public var code : String
+    public var progress : Int
+    public var meId : String
+    public var meName : String
+
+    public var dir : String
+    public var port : Int
+    public var token : String
+    public var cursor : Int
+    public var pending : Array[Pending]
+
+    public var page : Int
+    public var filter : Int
+    public var search : TextBuffer
+    public var chats : Array[Chat]
+    public var chatLimit : Int
+    public var chatsDue : Bool
+    public var hits : Array[Hit]
+    public var unreadChats : Int
+
+    public var active : String
+    public var chat : Chat
+    public var thread : Array[Message]
+    public var threadLimit : Int
+    public var threadWhole : Bool    // everything stored for this chat is loaded
+    public var threadDue : Bool
+    public var olderAsked : Bool
+    public var olderNone : Bool
+    public var jump : String         // a message to bring into view once it is drawn
+    public var jumpGlides : Bool     // slide there, as the chat was already open
+    public var enterFrom : double    // how far from its place a chat that opens starts, in points
+    public var switchedAt : double   // when the open chat last changed
+    public var switching : Bool      // it changed a moment ago: the selection travels to its row
+    public var flash : String
+    public var flashUntil : double
+    public var draft : TextBuffer
+    public var replyTo : String
+    public var editing : String
+    public var attachment : String
+    public var typing : Array[Typing]
+    public var typingSent : double
+    public var online : Bool
+    public var seenAt : Int
+    public var watching : String
+    public var details : Bool
+    public var people : Array[Person]
+    public var peopleFor : String
+    public var about : String
+    public var playing : String      // a recording that plays, or a file to open once it is here
+    public var sounding : Bool
+    public var loadingFiles : Array[String]
+    public var failedFiles : Array[String]
+    public var askedPictures : Array[String]
+
+    public var pop : Int
+    public var popX : Int
+    public var popY : Int
+    public var popId : String
+    public var actions : Array[Int]
+    public var reacting : String
+    public var overlay : Int
+    public var confirm : Int
+    public var finder : TextBuffer
+    public var found : Array[Person]
+    public var finding : Bool
+    public var forwarding : String
+    public var photo : String
+
+    public var notify : Bool
+    public var notifyText : Bool
+    public var receipts : Bool
+    public var returnSends : Bool
+    public var appearance : Int
+    public var sentId : String
+    public var textSize : Int
+    public var notice : String
+    public var noticeAt : double
+    public var alerts : Array[String]  // "title\nbody", handed to the system after events are stored
+
+    public var listOffset : double
+    public var listScroll : Scroller
+    public var listHeight : double
+    public var threadBack : double
+    public var threadScroll : Scroller
+    public var threadHeight : double
+    public var sideOffset : double
+    public var sideScroll : Scroller
+    public var sideHeight : double
+    public var draftHeight : double
+    public var nowSeconds : Int       // local wall clock, for "today" and "yesterday"
+    public var zone : Int
+    public var windowActive : Bool
+    public var later : Array[Later]
+
+    new(db : Database) {
+        this.db = db
+        this.demo = false
+        this.setup = SETUP_OFF
+        this.agreed = false
+        this.byPhone = false
+        this.phone = TextBuffer("")
+        this.link = ""
+        this.linkNote = ""
+        this.linked = false
+        this.qr = ""
+        this.code = ""
+        this.progress = 0
+        this.meId = ""
+        this.meName = ""
+        this.dir = ""
+        this.port = 0
+        this.token = ""
+        this.cursor = 0
+        this.pending = Array.empty()
+        this.page = PAGE_INBOX
+        this.filter = FILTER_ALL
+        this.search = TextBuffer("")
+        this.chats = Array.empty()
+        this.chatLimit = 80
+        this.chatsDue = true
+        this.hits = Array.empty()
+        this.unreadChats = 0
+        this.active = ""
+        this.chat = Chat("")
+        this.thread = Array.empty()
+        this.threadLimit = 60
+        this.threadWhole = false
+        this.threadDue = false
+        this.olderAsked = false
+        this.olderNone = false
+        this.jump = ""
+        this.jumpGlides = false
+        this.enterFrom = 0.0
+        this.switchedAt = -100000.0
+        this.switching = false
+        this.flash = ""
+        this.flashUntil = 0.0
+        this.draft = TextBuffer("")
+        this.replyTo = ""
+        this.editing = ""
+        this.attachment = ""
+        this.typing = Array.empty()
+        this.typingSent = 0.0
+        this.online = false
+        this.seenAt = 0
+        this.watching = ""
+        this.details = false
+        this.people = Array.empty()
+        this.peopleFor = ""
+        this.about = ""
+        this.playing = ""
+        this.sounding = false
+        this.loadingFiles = Array.empty()
+        this.failedFiles = Array.empty()
+        this.askedPictures = Array.empty()
+        this.pop = POP_NONE
+        this.popX = 0
+        this.popY = 0
+        this.popId = ""
+        this.actions = Array.empty()
+        this.reacting = ""
+        this.overlay = OVERLAY_NONE
+        this.confirm = 0
+        this.finder = TextBuffer("")
+        this.found = Array.empty()
+        this.finding = false
+        this.forwarding = ""
+        this.photo = ""
+        this.notify = true
+        this.notifyText = true
+        this.receipts = true
+        this.returnSends = true
+        this.appearance = 0
+        this.sentId = ""
+        this.textSize = 1
+        this.notice = ""
+        this.noticeAt = 0.0
+        this.alerts = Array.empty()
+        this.listOffset = 0.0
+        this.listScroll = Scroller()
+        this.listHeight = 0.0
+        this.threadBack = 0.0
+        this.threadScroll = Scroller()
+        this.threadHeight = 0.0
+        this.sideOffset = 0.0
+        this.sideScroll = Scroller()
+        this.sideHeight = 0.0
+        this.draftHeight = 20.0
+        this.nowSeconds = 0
+        this.zone = 0
+        this.windowActive = true
+        this.later = Array.empty()
+    }
+}
+
+public function copyOf(text : String) : String = text + ""
+
+public function show(mut state : ChatState, notice : String, nowMs : double) : void {
+    state.notice = notice
+    state.noticeAt = nowMs
+}
+
+public function isGroup(id : String) : Bool = id.endsWith("@g.us")
+
+// "15550100123@s.whatsapp.net" as "+15550100123".
+public function phoneOf(id : String) : String {
+    let cut := id.find("@")
+    let user := if cut < 0 then id else id.byteSlice(0, cut)
+    if id.endsWith("@s.whatsapp.net") then "+" + user else "Unknown number"
+}
+
+// What to call someone: the address book name, then the name they chose, then the number.
+public function titleOf(name : String, push : String, id : String) : String =
+    if name != "" then copyOf(name) else if push != "" then copyOf(push) else if isGroup(id) then "Group" else phoneOf(id)
+
+public function messageAt(state : ChatState, id : String) : Int {
+    for (i in range(state.thread.length())) { if state.thread[i].id == id { return i } }
+    -1
+}
+
+public function within(list : Array[String], value : String) : Bool {
+    for (item in list) { if item == value { return true } }
+    false
+}
+
+// One line standing for a message, in the chat list, a quote or a notification.
+public function summary(kind : String, text : String, name : String) : String {
+    if kind == "text" { return oneLine(text) }
+    if kind == "revoked" { return "This message was deleted" }
+    if kind == "waiting" { return "Waiting for this message" }
+    if kind == "once" { return "View once message" }
+    let label := if kind == "image" then "Photo" else if kind == "video" then "Video" else if kind == "gif" then "GIF"
+                 else if kind == "voice" then "Voice message" else if kind == "audio" then "Audio"
+                 else if kind == "sticker" then "Sticker" else if kind == "file" then (if name == "" then "Document" else copyOf(name))
+                 else if kind == "contact" then "Contact: " + name else if kind == "place" then "Location" else "Message"
+    if text != "" && kind != "place" then label + " · " + oneLine(text) else label
+}
+
+public function oneLine(text : String) : String =
+    if text.contains("\n") then text.split("\n").join(" ") else copyOf(text)
+
+// ---- time ----
+
+function two(value : Int) : String = f"{value:02d}"
+
+public function clock(at : Int, zone : Int) : String {
+    let t := fromUnix(at + zone)
+    f"{two(t.hour)}:{two(t.minute)}"
+}
+
+const DAYS : List[String] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+const MONTHS : List[String] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+// "Today", "Yesterday", "Monday", "18 December" or "18 December 2025".
+public function dayName(at : Int, zone : Int, nowLocal : Int) : String {
+    let ago := nowLocal / 86400 - (at + zone) / 86400
+    let t := fromUnix(at + zone)
+    if ago <= 0 then "Today" else if ago == 1 then "Yesterday" else if ago < 7 then copyOf(DAYS.at(dayOfWeek(t)))
+    else if t.year == fromUnix(nowLocal).year then f"{t.day} {MONTHS.at(t.month - 1)}" else f"{t.day} {MONTHS.at(t.month - 1)} {t.year}"
+}
+
+// The short form beside a chat: "09:41", "Yesterday", "Mon" or "18 Dec".
+public function stamp(at : Int, zone : Int, nowLocal : Int) : String {
+    if at <= 0 { return "" }
+    let ago := nowLocal / 86400 - (at + zone) / 86400
+    let t := fromUnix(at + zone)
+    if ago <= 0 then clock(at, zone) else if ago == 1 then "Yesterday" else if ago < 7 then DAYS.at(dayOfWeek(t)).byteSlice(0, 3)
+    else if t.year == fromUnix(nowLocal).year then f"{t.day} {MONTHS.at(t.month - 1).byteSlice(0, 3)}"
+    else f"{two(t.day)}/{two(t.month)}/{two(t.year % 100)}"
+}
+
+public function sizeText(bytes : Int) : String =
+    if bytes >= 1048576 then f"{bytes / 1048576}.{(bytes % 1048576) * 10 / 1048576} MB" else if bytes >= 1024 then f"{bytes / 1024} KB" else f"{bytes} bytes"
+
+public function duration(secs : Int) : String = f"{secs / 60}:{two(secs % 60)}"

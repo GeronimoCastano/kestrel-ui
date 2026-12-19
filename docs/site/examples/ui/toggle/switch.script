@@ -1,0 +1,6 @@
+{"type":"click","target":"toggle"}
+{"type":"wait","frames":10}
+{"type":"click","target":"toggle"}
+{"type":"wait","frames":10}
+{"type":"click","target":"toggle"}
+{"type":"wait","frames":10}

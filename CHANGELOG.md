@@ -1,0 +1,51 @@
+# Changelog
+
+## 1.0.0 (unreleased)
+
+Planned first public release.
+
+### Write apps
+
+- `kui.app` runs a Kestrel app from a state value, a view function and
+  inline handlers. `Ui.on` returns a message; `Ui.animate` eases a number.
+  `run` owns the window, redraws after a handler and releases the window at exit.
+- The UI layer has constructs for columns, rows, boxes, text, buttons, inputs,
+  scrolling, images, SVG, gradients, shadows, transitions, gestures and
+  accessibility labels. Typed style values cover lengths, colours, alignment,
+  cursor, borders and animation curves.
+- `kui.look` exposes the accent colour, radii, control height, navigation
+  and window material for the build platform.
+- Lists virtualise their rows. Routing, text editing, sliders, range sliders,
+  widgets, icons and SQLite helpers ship as framework modules.
+- The sample interfaces use Kestrel. Chat uses a separate Rust helper for
+  WhatsApp. Music connects to Spotify and looks up lyrics on LRCLIB.
+  Both apps include offline demos and remember your choice of system,
+  light or dark appearance.
+
+### Render and interact
+
+- A C11 engine owns the window, layout, text shaping, input, focus, animation
+  and accessibility tree. The public C ABI is the same on every target.
+- Render through Metal or D3D12 where available, SDL_GPU on other targets, or
+  the software rasteriser. Headless mode is deterministic for snapshots and
+  scripted input.
+- Text covers shaping, bidi, line breaking and fallback fonts. Native controls
+  use Liquid Glass on iOS and macOS, Material on Android and Mica on Windows.
+
+### Ship
+
+- Build and package for macOS, Windows, Linux, iOS and Android from one source.
+  A package carries only the assets its app loads.
+- The documentation site includes a getting-started tutorial, language and
+  platform guides and a generated reference for every public symbol.
+- The VS Code extension adds documentation completion, hover, signature help
+  and the Kestrel UI: Open Preview command.
+
+### Limits
+
+- macOS is the reference platform for v1. The other targets have their own
+  verification tables in the documentation.
+- The benchmark measures one 390 x 844 screen. It does not measure idle CPU,
+  input latency or scroll jank.
+- The first release documents these limits in the FAQ. They will shrink in
+  later releases.

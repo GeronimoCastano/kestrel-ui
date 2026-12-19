@@ -1,0 +1,97 @@
+KESTREL_BIN ?= $(shell test -x ../kestrel/target/release/kestrel && echo ../kestrel/target/release/kestrel || command -v kestrel)
+BUILD ?= build
+BREW_PREFIX ?= $(shell brew --prefix 2>/dev/null || echo /usr/local)
+ifeq ($(shell uname -s),Darwin)
+CXX_RUNTIME ?= c++
+else
+CXX_RUNTIME ?= stdc++
+endif
+PYTHON ?= python3
+LIB_PATH := $(abspath $(BUILD))/engine:$(abspath $(BUILD))/yoga:$(abspath $(BUILD))/third_party/quickjs:$(BREW_PREFIX)/lib
+KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME) --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi --link sqlite3 --link curl
+KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
+KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
+
+.PHONY: all engine test test.kui test.tools test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run verify clean docs.build docs.check docs.coverage docs.reference docs.examples
+
+all: engine
+
+engine:
+	@if [ ! -f $(BUILD)/build.ninja ]; then \
+		cmake -S . -B $(BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Release; \
+	fi
+	@if [ -f $(BUILD)/build.ninja ]; then \
+		ninja -C $(BUILD); \
+	else \
+		cmake --build $(BUILD); \
+	fi
+
+test: engine
+	ctest --test-dir $(BUILD) --output-on-failure
+
+test.kui: engine
+	$(KESTREL_RUN) tests/kui/stylevalues.kes
+	$(KESTREL_RUN) tests/kui/stylecompose.kes
+	$(KESTREL_RUN) tests/kui/controlbindings.kes
+	$(KESTREL_RUN) tests/kui/filterlayers.kes
+	$(KESTREL_RUN) tests/kui/scrollglide.kes
+	$(KESTREL_RUN) tests/kui/lyrics.kes
+	$(KESTREL_APP) tests/kui/textedit.kes -o $(BUILD)/test-textedit
+	./$(BUILD)/test-textedit
+	$(KESTREL_APP) tests/kui/slider.kes -o $(BUILD)/test-slider
+	./$(BUILD)/test-slider
+
+test.tools:
+	$(PYTHON) -m unittest discover -s tests/tools -q
+
+test.sanitize:
+	cmake -S . -B $(BUILD)/asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DKUI_SANITIZERS=ON
+	cmake --build $(BUILD)/asan
+	ctest --test-dir $(BUILD)/asan -L cpu --output-on-failure
+
+counter: engine
+	$(KESTREL_APP) docs/site/examples/getting-started/counter.kes -o $(BUILD)/counter
+
+app: engine
+	$(KESTREL_APP) apps/tempo/tempo.kes -o $(BUILD)/tempo
+
+app.chat: engine
+	$(KESTREL_APP) apps/chat/app.kes -o $(BUILD)/chat
+
+# The helper that links Chat to WhatsApp. Chat's demo runs without it.
+app.chat.bridge:
+	CARGO_TARGET_DIR="$(abspath $(BUILD))/chat-bridge" cargo build --release --locked --manifest-path apps/chat/bridge/Cargo.toml
+
+app.kmusic: engine
+	$(KESTREL_APP) apps/kmusic/app.kes -o $(BUILD)/kmusic
+
+apps.mac: app.chat app.kmusic
+	tools/package/macos_apps.sh
+
+run: counter
+	./$(BUILD)/counter
+
+verify: test test.kui
+
+clean:
+	rm -rf $(BUILD)
+
+docs.build:
+	mkdocs build --strict
+
+docs.check: docs.build
+	$(PYTHON) tools/docs/check_links.py site
+
+docs.coverage:
+	$(PYTHON) tools/doc_coverage.py
+	$(KESTREL_BIN) doc kui --root . --out docs/site/reference/kui --check
+	$(PYTHON) tools/docs/engine_reference.py --check
+
+# Writes the API reference pages from the source comments.
+docs.reference:
+	$(KESTREL_BIN) doc kui --root . --out docs/site/reference/kui
+	$(PYTHON) tools/docs/engine_reference.py
+
+docs.examples:
+	$(PYTHON) tools/docs/check_examples.py
+	$(PYTHON) tools/docs/render_examples.py --check

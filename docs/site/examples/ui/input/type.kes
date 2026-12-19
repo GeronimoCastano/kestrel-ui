@@ -1,0 +1,29 @@
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.bindings.{TextBinding}
+import kui.session.{AppRef}
+import kui.ui.{Node, column, text}
+
+class Notes {
+    public var query : TextBinding
+    new() { this.query = TextBinding("note-input", "Write a note") }
+}
+
+function notesEvent(mut s : Notes, app : AppRef) : Bool or Error with Effects =
+    s.query.applyEvent(app)
+
+function view(s : Notes, mut ui : Ui[Notes]) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 16.0,
+           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [
+        text("Write a note", size = 26.0, textColor = 0xFFFFFFFF),
+        s.query.input(width = 360.0, height = 54.0, fillColor = 0x1B1D24FF,
+                      textColor = 0xFFFFFFFF, fontSize = 18.0,
+                      borderColor = 0x4A4E58FF, borderWidth = 1.0, radius = 12.0,
+                      placeholderText = "Try typing here"),
+        text(if s.query.value().length() == 0 then "Nothing typed yet"
+             else f"You typed: {s.query.value()}",
+             size = 18.0, textColor = 0xD0FF5AFF),
+    ])
+
+run("KUI input", 480, 300, Notes(), view, barColor = 0x0C0C11FF,
+    textColor = 0xFFFFFFFF, onEvent = notesEvent)?

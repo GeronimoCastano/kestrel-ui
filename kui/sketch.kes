@@ -1,0 +1,603 @@
+// A small app runner for components: one Int of state, a view of that state, CSS-style
+// keyframe animations declared beside the view, and messages from clicks that change the state.
+//
+//     sketch("Burger", 400, 300, view, update = (state, msg) => state ^ msg)
+//
+// A Keyframes names the node it moves by key. The runner starts it the first frame it is
+// declared, keeps it running while the view keeps declaring it, and cancels it when the view
+// stops, as a browser does when an element stops matching the rule that animates it.
+import kui.ui.{Node}
+import kui.textedit.buffer.{TextBuffer}
+import kui.session.{nodeKeyIs, restoreInput, beginSession, running, poll, animating, headless, time,
+    editFocused, applyEditing, focusedNode,
+    tick, beginFrame, endFrame, render, waitFrame, destroy, eventActivated, eventMsg, nodeFind,
+    nodeIsNull, nodeKeyframesTimed, nodeKeyframesColorTimed, cancelAnimation, nodeIsPressed, nodeIsHovered,
+    nodeKeyCount, nodeKeyAt, nodeKeyFocused}
+
+/// `INFINITE` is the negative iteration count (`-1.0`) that makes a timed keyframe animation repeat
+/// forever.
+///
+/// ## Discussion
+/// Pass it as `iterations` to `keyframes` (its default) or store it in `Keyframes.timing`; the
+/// engine treats any negative iteration count as infinite.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.Keyframes`
+public const INFINITE : double = -1.0
+/// `EASE` is the CSS `ease` cubic-bezier `[0.25, 0.1, 0.25, 1.0]` for `keyframes` animations.
+///
+/// ## Discussion
+/// Pass it as `ease` to apply the curve to every segment of a keyframe track, or place four
+/// coordinates per segment in `eases` for per-segment easing. Each list holds `[x1, y1, x2, y2]`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.Keyframes`
+public const EASE : List[double] = [0.25, 0.1, 0.25, 1.0]
+/// `EASE_IN` is the CSS `ease-in` cubic-bezier `[0.42, 0.0, 1.0, 1.0]` for `keyframes` animations.
+///
+/// ## Discussion
+/// Pass it as `ease` to apply the curve to every segment of a keyframe track, or place four
+/// coordinates per segment in `eases` for per-segment easing. Each list holds `[x1, y1, x2, y2]`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.Keyframes`
+public const EASE_IN : List[double] = [0.42, 0.0, 1.0, 1.0]
+/// `EASE_OUT` is the CSS `ease-out` cubic-bezier `[0.0, 0.0, 0.58, 1.0]` for `keyframes`
+/// animations.
+///
+/// ## Discussion
+/// Pass it as `ease` to apply the curve to every segment of a keyframe track, or place four
+/// coordinates per segment in `eases` for per-segment easing. Each list holds `[x1, y1, x2, y2]`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.Keyframes`
+public const EASE_OUT : List[double] = [0.0, 0.0, 0.58, 1.0]
+/// `EASE_IN_OUT` is the CSS `ease-in-out` cubic-bezier `[0.42, 0.0, 0.58, 1.0]` for `keyframes`
+/// animations.
+///
+/// ## Discussion
+/// Pass it as `ease` to apply the curve to every segment of a keyframe track, or place four
+/// coordinates per segment in `eases` for per-segment easing. Each list holds `[x1, y1, x2, y2]`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.Keyframes`
+public const EASE_IN_OUT : List[double] = [0.42, 0.0, 0.58, 1.0]
+/// `LINEAR` is the linear cubic-bezier `[0.0, 0.0, 1.0, 1.0]` for `keyframes` animations.
+///
+/// ## Discussion
+/// Pass it as `ease` to apply the curve to every segment of a keyframe track, or place four
+/// coordinates per segment in `eases` for per-segment easing. Each list holds `[x1, y1, x2, y2]`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.Keyframes`
+public const LINEAR : List[double] = [0.0, 0.0, 1.0, 1.0]
+
+/// `Keyframes` holds one compiled CSS-style keyframe animation: a target key, property, stop values
+/// and the engine timing layout.
+///
+/// ## Discussion
+/// Instances are normally built with `keyframes`, which packs the convenience arguments into the
+/// engine timing array. `sketch` reads the fields to decide which node keys to start, hold or
+/// cancel each frame, and `whenPressed`, `whenHovered` and `whenFocused` gate when the animation is
+/// live. The class only stores its inputs; it does not validate them.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.sketch`
+public class Keyframes {
+    /// `key` is the lookup key of the node or class of nodes whose property the animation drives.
+    ///
+    /// ## Discussion
+    /// The sketch runner starts, holds and cancels the animation on every node carrying this key; an
+    /// empty key matches no node.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final key : String
+    /// `prop` is the numeric engine style-property id animated, such as `1` width, `29` opacity, `30`
+    /// scale or `40` fill.
+    ///
+    /// ## Discussion
+    /// The property uses the engine layout and paint property numbering; values are encoded in that
+    /// property's units.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final prop : Int
+    /// `values` are the keyframe stop values, at least two for a track the engine will start.
+    ///
+    /// ## Discussion
+    /// For a numeric property each stop is in the property units; when `color` is true each stop is a
+    /// `0xRRGGBBAA` colour.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final values : List[double]
+    /// `ms` is the duration of one iteration in milliseconds.
+    ///
+    /// ## Discussion
+    /// The engine ignores a track whose duration is zero or negative.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final ms : double
+    /// `timing` is the engine timing layout: delay, iterations, direction flags, fill flags, paused,
+    /// sixteen stop offsets and seven numbers per segment.
+    ///
+    /// ## Discussion
+    /// Normally produced by `keyframes`. The engine reads the array by index and uses its own defaults
+    /// for missing entries.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final timing : List[double]
+    /// `color` selects the colour keyframe path when true and numeric interpolation when false.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final color : Bool
+    // A one-shot that runs only while its node, or the node named by whenPressed, is pressed, as a
+    // CSS :active animation does.
+    /// `whilePressed` makes the animation live only while its trigger node is pressed, like a CSS
+    /// `:active` animation.
+    ///
+    /// ## Discussion
+    /// Use one iteration for a one-shot press effect; the trigger is `whenPressed`, or `key` when
+    /// `whenPressed` is empty.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final whilePressed : Bool
+    /// `whenPressed` is the node key whose press triggers a `whilePressed` animation; empty uses the
+    /// animation's own `key`.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final whenPressed : String
+    /// `whenHovered` is the node key that must be hovered for the animation to run; empty removes the
+    /// hover condition.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final whenHovered : String
+    // The node whose focus runs this animation (CSS `:focus`); empty means no focus condition.
+    /// `whenFocused` is the node key that must hold focus for the animation to run; empty removes the
+    /// focus condition.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final whenFocused : String
+    /// `new` stores a prebuilt keyframe animation without copying or validating its inputs.
+    ///
+    /// ## Discussion
+    /// Most callers should use `keyframes(...)`, which assembles a correct engine timing layout. This
+    /// constructor is public so a caller can supply a custom `timing` array; the engine reads it by
+    /// index and falls back to its defaults for missing entries.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Lookup key of the target node or class of nodes; empty matches no node. |
+    /// | `prop` | `Int` | required | Numeric engine style-property id to animate. |
+    /// | `values` | `List[double]` | required | Stop values in the property units; the engine needs at least two and ignores shorter tracks. Colour values use `0xRRGGBBAA` when `color` is true. |
+    /// | `ms` | `double` | required | Duration of one iteration in milliseconds; the engine ignores values at or below `0.0`. |
+    /// | `timing` | `List[double]` | required | Engine timing array: delay, iterations, direction and fill flags, paused, stop offsets, then per-segment easing data. Missing slots take engine defaults. |
+    /// | `color` | `Bool` | required | True runs the colour keyframe path using `0xRRGGBBAA` values; false interpolates a numeric property. |
+    /// | `whilePressed` | `Bool` | required | True gates the animation on the trigger node being pressed. |
+    /// | `whenPressed` | `String` | required | Node key whose press triggers `whilePressed`; empty uses `key`. |
+    /// | `whenHovered` | `String` | required | Node key that must be hovered for the animation to run; empty removes the condition. |
+    /// | `whenFocused` | `String` | required | Node key that must hold focus for the animation to run; empty removes the condition. |
+    ///
+    /// ## Return value
+    /// A `Keyframes` value holding the supplied fields unchanged.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.sketch.keyframes`
+    /// - `kui.sketch.sketch`
+    new(key : String, prop : Int, values : List[double], ms : double, timing : List[double], color : Bool,
+        whilePressed : Bool, whenPressed : String, whenHovered : String, whenFocused : String) {
+        this.key = key
+        this.prop = prop
+        this.values = values
+        this.ms = ms
+        this.timing = timing
+        this.color = color
+        this.whilePressed = whilePressed
+        this.whenPressed = whenPressed
+        this.whenHovered = whenHovered
+        this.whenFocused = whenFocused
+    }
+}
+
+// One CSS animation of one property. `at` places the stops along an iteration (CSS percentages
+// as fractions); empty spaces them evenly. `ease` is the cubic-bezier for every segment, CSS's
+// default `ease` when omitted. Colors are 0xRRGGBBAA and need `color = true`.
+// `whilePressed` makes it a one-shot :active animation: it starts when its node is pressed and is
+// cancelled when the press ends, so it runs once per press and leaves nothing behind.
+/// `keyframes` builds a timed CSS-style keyframe animation for one style property.
+///
+/// ## Discussion
+/// The animation targets every node whose key equals `key`. `sketch` starts it when the node is
+/// declared, keeps it while declared, and cancels it when no longer declared; trigger fields gate
+/// liveness. `delay`, `iterations`, direction and fill map to CSS animation timing. Colour tracks
+/// use `color = true` and `0xRRGGBBAA` values. No argument is validated here; the engine ignores
+/// tracks with fewer than two values or a non-positive `ms`, clamps stop offsets to 0 to 1 and
+/// makes them nondecreasing, and missing timing entries take engine defaults.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `key` | `String` | required | Lookup key of the target node or class of nodes; empty matches no node in the sketch runner. |
+/// | `prop` | `Int` | required | Numeric engine style-property id, for example `1` width, `2` height, `29` opacity, `30` scale or `40` fill. |
+/// | `values` | `List[double]` | required | Stop values in the property units, at least two for the engine to start the track; colours are `0xRRGGBBAA` when `color` is true. |
+/// | `ms` | `double` | required | Duration of one iteration in milliseconds; values at or below `0.0` start nothing. |
+/// | `delay` | `double` | `0.0` | Delay in milliseconds; `0.0` starts at once and a negative value starts part-way through the iteration. |
+/// | `iterations` | `double` | `INFINITE` | Number of iterations; negative means infinite, with `INFINITE` (`-1.0`) the default for a looping animation. |
+/// | `alternate` | `Bool` | `false` | When true, reverses direction on every other iteration (CSS `alternate`). |
+/// | `reverse` | `Bool` | `false` | When true, runs each iteration in reverse order (CSS `reverse`). |
+/// | `forwards` | `Bool` | `false` | When true, keeps the final keyframe value after the animation ends (CSS `forwards` fill). |
+/// | `backwards` | `Bool` | `false` | When true, applies the first keyframe during the delay before the animation starts (CSS `backwards` fill). |
+/// | `at` | `List[double]` | `[]` | Optional per-stop positions in 0 to 1 as fractions of one iteration; missing entries are spaced evenly. This builder passes them through; the engine clamps to 0 to 1 and enforces nondecreasing order. |
+/// | `ease` | `List[double]` | `EASE` | Four cubic-bezier coordinates `[x1, y1, x2, y2]` applied to every segment not covered by `eases`; default `EASE`. |
+/// | `color` | `Bool` | `false` | True runs the colour keyframe path and treats every value in `values` as `0xRRGGBBAA`; false animates a numeric style property. |
+/// | `whilePressed` | `Bool` | `false` | True makes it a one-shot press animation live only while its trigger node is pressed; typically pair with one iteration. |
+/// | `whenPressed` | `String` | `""` | Node key whose press triggers a `whilePressed` animation; empty uses the target `key`. |
+/// | `whenHovered` | `String` | `""` | Node key that must be hovered for the animation to run; empty removes the hover condition. |
+/// | `whenFocused` | `String` | `""` | Node key that must hold focus for the animation to run; empty removes the focus condition. |
+/// | `eases` | `List[double]` | `[]` | Flattened per-segment cubic-beziers, four numbers per segment; segment `s` uses entries `4*s` through `4*s+3` when all four exist, otherwise falls back to `ease`. Empty uses `ease` for all segments. |
+/// | `steps` | `List[double]` | `[]` | Per-segment discrete step counts; an entry of `1.0` or more makes that segment hold its start value to the next stop as CSS `steps(n, jump-end)`, otherwise the segment uses its cubic-bezier. Missing entries use the curve. |
+///
+/// ## Return value
+/// A `Keyframes` value with the packed timing layout.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.Keyframes`
+/// - `kui.sketch.sketch`
+/// - `kui.sketch.INFINITE`
+/// - `kui.sketch.EASE`
+public function keyframes(key : String, prop : Int, values : List[double], ms : double,
+                          delay : double = 0.0, iterations : double = INFINITE,
+                          alternate : Bool = false, reverse : Bool = false,
+                          forwards : Bool = false, backwards : Bool = false,
+                          at : List[double] = [], ease : List[double] = EASE,
+                          color : Bool = false, whilePressed : Bool = false,
+                          whenPressed : String = "", whenHovered : String = "",
+                          whenFocused : String = "", eases : List[double] = [],
+                          steps : List[double] = []) : Keyframes {
+    // The engine's timing layout: delay, iterations, direction, fill, paused, sixteen stop
+    // offsets (one per stop for a longer track), then seven numbers per segment (easing 8 is
+    // cubic-bezier, steps, jump, x1 y1 x2 y2).
+    let timing : Array[double] = Array.empty()
+    timing.append(delay)
+    timing.append(iterations)
+    timing.append((if reverse then 1.0 else 0.0) + (if alternate then 2.0 else 0.0))
+    timing.append((if backwards then 1.0 else 0.0) + (if forwards then 2.0 else 0.0))
+    timing.append(0.0)
+    let count := values.length()
+    for (i in range(if count > 16 then count else 16)) {
+        let even := if count > 1 && i < count then i.toDouble() / (count - 1).toDouble() else 1.0
+        timing.append(if i < at.length() then at.at(i) else even)
+    }
+    // Per-segment cubic-beziers, flattened four numbers per segment, when a CSS animation eases
+    // its segments differently (the loader arcs do); otherwise `ease` applies to every segment.
+    for (s in range(if count > 1 then count - 1 else 0)) {
+        if steps.length() > s && steps.at(s) >= 1.0 {
+            // A stepped segment holds its start value to the next stop, as CSS `steps(n, jump-end)`.
+            timing.append(9.0)
+            timing.append(steps.at(s))
+            timing.append(0.0)
+            for (_k in range(4)) { timing.append(0.0) }
+        } else {
+            timing.append(8.0)
+            timing.append(1.0)
+            timing.append(0.0)
+            if eases.length() >= s * 4 + 4 {
+                for (k in range(4)) { timing.append(eases.at(s * 4 + k)) }
+            } else {
+                for (e in ease) { timing.append(e) }
+            }
+        }
+    }
+    let out : List[double] = timing.toList()
+    Keyframes(key, prop, values, ms, out, color, whilePressed, whenPressed, whenHovered, whenFocused)
+}
+
+function signature(k : Keyframes) : String {
+    let mut text := f"{k.key}|{k.prop}|{k.ms}|{k.whenFocused}"
+    for (v in k.values) { text = text + f",{v}" }
+    for (v in k.timing) { text = text + f";{v}" }
+    text
+}
+
+function declaresSig(list : List[String], sig : String) : Bool {
+    for (one in list) { if one == sig { return true } }
+    false
+}
+
+function toArray(values : List[double]) : Array[double] {
+    let out : Array[double] = Array.empty()
+    for (v in values) { out.append(v) }
+    out
+}
+
+// A radio press selects its value. Re-selecting it leaves the group unchanged.
+/// `selectValue` returns the radio message as the next state, so re-selecting the current value is
+/// a no-op.
+///
+/// ## Discussion
+/// Typical radio groups use each radio's message as its value and pass `selectValue` as `sketch`'s
+/// `update` function; the returned state is exactly `message`, so selecting the already-active
+/// radio leaves `state` unchanged when `state == message`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `state` | `Int` | required | Current state value; accepted but not read by the implementation. |
+/// | `message` | `Int` | required | Message posted by the chosen radio; returned unchanged. Any `Int`, including `0`, is valid. |
+///
+/// ## Return value
+/// The `message` argument unchanged.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.toggle`
+/// - `kui.sketch.sketch`
+public function selectValue(state : Int, message : Int) : Int = message
+
+// Flips the bits of `message` in `state`: a click on a node with message 1 toggles bit 1.
+/// `toggle` adds `message` to `state` when `(state / message) % 2` is not `1`, and subtracts it
+/// otherwise.
+///
+/// ## Discussion
+/// For the intended nonnegative states and power-of-two message bits this flips that bit: a click
+/// on a node with message 1 toggles bit 1. It is arithmetic parity on `state / message`, not a
+/// general bitwise XOR of arbitrary `message` values. `message = 0` divides by zero and is not a
+/// valid toggle message.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `state` | `Int` | required | Current integer state; intended to be nonnegative and built from the message bits. The implementation reads it through integer division by `message`. |
+/// | `message` | `Int` | required | Message to toggle; must be nonzero. Negative values follow the same arithmetic but are not meaningful bit masks. |
+///
+/// ## Return value
+/// The updated state, `state + message` or `state - message`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.sketch.selectValue`
+/// - `kui.sketch.sketch`
+public function toggle(state : Int, message : Int) : Int =
+    if (state / message) % 2 == 1 then state - message else state + message
+
+// Only keyed inputs persist across rebuilds. Keep inactive values by key so a
+// new node occupying the old field's position cannot inherit its contents.
+class FieldValue {
+    public final key : String
+    public final value : String
+    public final secure : Bool
+    new(key : String, value : String, secure : Bool) {
+        this.key = key
+        this.value = value
+        this.secure = secure
+    }
+}
+
+function inputFields(tree : Node, previous : List[FieldValue]) : List[FieldValue] {
+    if tree.kind == 8 && tree.key != "" {
+        for (f in previous) {
+            if f.key == tree.key && f.secure == tree.secure { return [FieldValue(f.key, f.value, f.secure)] }
+        }
+        return [FieldValue(tree.key, tree.text, tree.secure)]
+    }
+    let mut result : List[FieldValue] = []
+    for (let child : Node in tree.children) { result = result + inputFields(child, previous) }
+    result
+}
+
+/// `sketch` runs a windowed state-machine app with a pure view and CSS-style keyframe animations
+/// until the window closes.
+///
+/// ## Discussion
+/// It creates a native session of `width` by `height` logical points with window title `title`,
+/// then loops: poll events; when an activation event carries a non-zero message, replace state with
+/// `update(state, message)`; rebuild `view(state)` and render it selectable; start, hold and cancel
+/// declared keyframe animations; advance time and wait for the next frame. `animations(state)` is
+/// consulted on the first frame and after a state change, and each returned track applies to every
+/// node whose key matches. Keyed input fields persist across rebuilds and the runner services
+/// focused editing and restores unfocused values. In headless mode the loop polls on a 16 ms
+/// cadence.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `title` | `String` | required | Window title passed to `beginSession`; any string, including empty. |
+/// | `width` | `Int` | required | Window width in logical points; must fit the native signed 32-bit range or session creation returns an `Error`. |
+/// | `height` | `Int` | required | Window height in logical points; must fit the native signed 32-bit range or session creation returns an `Error`. |
+/// | `view` | `(Int) -> Node` | required | Pure function returning the node tree for a state; called on each redraw, including every headless frame. |
+/// | `animations` | `(Int) -> List[Keyframes]` | `(s : Int) => []` | Function returning keyframe declarations for a state; called on the first frame and after a state change. The default returns no animations. |
+/// | `update` | `(Int, Int) -> Int` | `toggle` | Pure reducer `(state, message) -> next state`, called for an activation event whose message is non-zero; the default is `toggle`. |
+/// | `initial` | `Int` | `0` | Initial state before any message; `view(initial)` and `animations(initial)` are used on the first frame. |
+/// | `background` | `Int` | `0x00000000` | Window chrome bar colour in `0xRRGGBBAA`, passed to `beginSession` as `barColor`; the default is transparent. |
+///
+/// ## Return value
+/// `Bool` is `true` after the window closes and the session is destroyed. Returns an `Error`
+/// instead when session creation, editing, rendering or starting a timed animation fails.
+///
+/// ## Errors
+/// Propagates an `Error` from `beginSession` (for example an out-of-range width or height or failed
+/// native window creation), from `editFocused` while servicing an input, from `render`, or from
+/// `nodeKeyframesTimed` or `nodeKeyframesColorTimed` when starting a timed keyframe fails.
+///
+/// ## Availability
+/// All platforms supported by `kui.session`; headless mode uses deterministic timed frames.
+///
+/// ## See also
+/// - `kui.sketch.keyframes`
+/// - `kui.sketch.Keyframes`
+/// - `kui.sketch.toggle`
+/// - `kui.sketch.selectValue`
+/// - `kui.session.beginSession`
+public function sketch(title : String, width : Int, height : Int, view : (Int) -> Node,
+                       animations : (Int) -> List[Keyframes] = (s : Int) => [],
+                       update : (Int, Int) -> Int = toggle,
+                       initial : Int = 0, background : Int = 0x00000000) : Bool or Error with Effects {
+    let app := beginSession(title, width, height, barColor = background)?
+    let mut state := initial
+    let mut first := true
+    let mut lastTime := time(app)
+    let mut previousState := initial
+    let mut hasTrigger := false
+    let mut started : List[Keyframes] = []
+    let mut startedLive : List[String] = []
+    // Text editing: the runner owns one buffer and hands it the focused input's events, so typing
+    // works in any sketch without the view wiring editing itself.
+    let mut editBuffer := TextBuffer("")
+    let mut editNode : double = 0.0
+    let mut editKey := ""
+    let mut fields : List[FieldValue] = []
+    while running(app) {
+        let mut redraw := first
+        let mut wait := if first || animating(app) then 0.0 else if headless(app) then 16.0 else -1.0
+        while poll(app, wait) {
+            redraw = true
+            wait = 0.0
+            if eventActivated(app) && eventMsg(app) != 0 {
+                state = update(state, eventMsg(app))
+            }
+            let focusNode := focusedNode(app)
+            if focusNode.toDouble() != editNode || (editKey != "" && !nodeKeyIs(app, focusNode, editKey)) {
+                editNode = focusNode.toDouble()
+                editKey = ""
+                editBuffer = TextBuffer("")
+                for (field in fields) {
+                    if nodeKeyIs(app, focusNode, field.key) {
+                        editKey = field.key
+                        editBuffer = TextBuffer(field.value, secure = field.secure)
+                    }
+                }
+            }
+            let _edited := editFocused(app, editBuffer)?
+            if editKey != "" {
+                let mut next : List[FieldValue] = []
+                for (f in fields) {
+                    next = next + [if f.key == editKey then FieldValue(f.key, editBuffer.value, f.secure) else FieldValue(f.key, f.value, f.secure)]
+                }
+                fields = next
+            }
+        }
+        if !running(app) { break }
+        let receivedEvent := redraw
+        let active := animating(app)
+        let now := time(app)
+        if active { redraw = true }
+        if redraw || headless(app) {
+            // A frame is built in three steps so the animations land on this frame's tree:
+            // build the nodes, start or cancel what the view declares, advance the clock (which
+            // writes each running animation's value into the fresh nodes), then lay out and draw.
+            beginFrame(app)
+            let tree := view(state)
+            if first || state != previousState { fields = inputFields(tree, fields) }
+            // A sketch mirrors a web page, where text is selectable by default.
+            render(app, tree, selectable = true, defaultEasing = 4)?
+            for (f in fields) {
+                if f.key != editKey { restoreInput(app, f.key, f.value) }
+            }
+            // The rebuild just wrote the view's text over the field; put what was typed back.
+            applyEditing(app, editBuffer)
+            // A press animation only lives while its trigger is pressed: a press starts it, a
+            // release cancels it, exactly like a CSS :active animation. `live` carries the
+            // signatures that ran last frame, so a held animation is not restarted each frame.
+            // The declaration function is pure. Stable looping animations need no
+            // list construction, number formatting or matching on successive frames.
+            if first || state != previousState || (hasTrigger && receivedEvent) {
+                let declared := if first || state != previousState then animations(state) else started
+                let mut live : List[String] = []
+                hasTrigger = false
+                for (k in declared) {
+                    let trigger := if k.whenPressed == "" then k.key else k.whenPressed
+                    if k.whilePressed || k.whenHovered != "" || k.whenFocused != "" { hasTrigger = true }
+                    if (!k.whilePressed || nodeIsPressed(app, trigger)) &&
+                       (k.whenHovered == "" || nodeIsHovered(app, k.whenHovered)) &&
+                       (k.whenFocused == "" || nodeKeyFocused(app, k.whenFocused)) {
+                        live = live + [signature(k)]
+                    }
+                }
+                // A key can name a class of nodes, as a CSS rule does: start, hold and cancel the
+                // animation on every node that carries it, not only the first.
+                for (gone in started) {
+                    if !declaresSig(live, signature(gone)) && declaresSig(startedLive, signature(gone)) {
+                        let count := nodeKeyCount(app, gone.key)
+                        for (i in range(count)) {
+                            let node := nodeKeyAt(app, gone.key, i)
+                            if !nodeIsNull(node) { cancelAnimation(app, node, gone.prop) }
+                        }
+                    }
+                }
+                for (k in declared) {
+                    let sig := signature(k)
+                    if declaresSig(live, sig) && !declaresSig(startedLive, sig) {
+                        let count := nodeKeyCount(app, k.key)
+                        for (i in range(count)) {
+                            let node := nodeKeyAt(app, k.key, i)
+                            if !nodeIsNull(node) {
+                                if k.color { nodeKeyframesColorTimed(app, node, k.prop, toArray(k.values), k.ms, toArray(k.timing))? }
+                                else { nodeKeyframesTimed(app, node, k.prop, toArray(k.values), k.ms, toArray(k.timing))? }
+                            }
+                        }
+                    }
+                }
+                startedLive = live
+                started = declared
+                previousState = state
+            }
+            tick(app, now - lastTime)
+            endFrame(app)
+        }
+        lastTime = now
+        // Pace every frame, not only animated ones: the clock advances here, so a transition
+        // that starts on a click begins at the frame the click arrived, not at the last frame
+        // that happened to be animating.
+        waitFrame(app)
+        first = false
+    }
+    destroy(app)
+    true
+}

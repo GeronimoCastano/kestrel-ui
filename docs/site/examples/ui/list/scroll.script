@@ -1,0 +1,4 @@
+{"type":"scroll","x":240,"y":190,"dy":-120,"px":0,"py":-120,"precise":0}
+{"type":"wait","frames":12}
+{"type":"scroll","x":240,"y":190,"dy":120,"px":0,"py":120,"precise":0}
+{"type":"wait","frames":12}

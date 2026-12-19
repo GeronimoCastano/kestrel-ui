@@ -1,0 +1,487 @@
+// The demo library: made-up albums, artists and playlists with cover art drawn for this project,
+// so every part of Kestrel Music can be tried without an account. It fills the same state the
+// Spotify client does, and plays short local previews.
+import kui.session.{audioPlay, audioStop, audioPlaying}
+import apps.kmusic.spotify.{Item, Track, Device, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, emptyTrack}
+import kui.textedit.buffer.{TextBuffer}
+import apps.kmusic.state.{MusicState, Page, Playback, Shelf, Cover, DemoList, PAGE_HOME, PAGE_PLAYLIST, PAGE_ALBUM, PAGE_ARTIST, PAGE_LIKED, SETUP_OFF}
+
+const COVERS : Int = 12
+const PREVIEWS : Int = 8
+const PER_ALBUM : Int = 8
+
+const ALBUMS : List[String] = ["Shelf One", "Shelf Two", "Night Edition", "Field Notes", "Winter Set", "Green Room", "Roads",
+    "Blue Hour", "Paper Boats", "Sunday Static", "Low Season", "Glass Houses"]
+const ARTISTS : List[String] = ["Mara Vell", "The Lowlands", "Juno Park", "Orbit Club", "Tessa Ray", "Kite Season", "Dax Moreno",
+    "Pale Harbor"]
+const YEARS : List[String] = ["2026", "2025", "2026", "2025", "2024", "2026", "2025", "2024", "2023", "2025", "2022", "2024"]
+const SONGS : List[String] = [
+    "Harbor Lights", "Salt Air", "Slow Tide", "Lighthouse", "Low Water", "Foghorn", "Afterglow", "Harbor Lights (Reprise)",
+    "Paper Rooms", "Open Plan", "Second Floor", "Hallway", "Draft", "Corner Desk", "Window Seat", "Lights Out",
+    "Quiet Rivers", "Late Print", "Headline", "Copy Desk", "Margins", "Two Columns", "Press Run", "Morning Edition",
+    "Golden Hours", "Pencil", "Fence Posts", "Dry Grass", "Map Fold", "Creek", "Long Shadow", "Sketch",
+    "Northern Signals", "Frost", "Wool", "First Snow", "Radiator", "Short Days", "Candle", "Thaw",
+    "Velvet Gardens", "Greenhouse", "Understudy", "Cue", "Soft Curtain", "Fern", "Dressing Table", "Encore",
+    "Lantern Maps", "Mile Marker", "Service Road", "Passing Lane", "Gravel", "County Line", "Rest Stop", "Arrival",
+    "Echo Waves", "Dusk", "Pier", "Tide Table", "Blue Hour", "Ferry", "Anchor", "Last Boat",
+    "Fold", "Crease", "Afloat", "Pond", "Ripple", "Harbour Toy", "Drift", "Sink or Sail",
+    "Dial Tone", "Slow Sunday", "Static", "Porch Radio", "Weather Report", "Nap", "Kettle", "Evening News",
+    "Off Peak", "Empty Beach", "Closed Cafe", "Shutters", "One Umbrella", "Off Season", "Dune", "Reopening",
+    "Glass Houses", "Conservatory", "Pane", "Sun Trap", "Condensation", "Prism", "Hairline", "Clear"]
+
+function pick(list : List[String], index : Int) : String = list.at(index % list.length()) + ""
+
+function coverUrl(i : Int) : String = f"demo://cover-{i % COVERS}"
+function artistOf(album : Int) : Int = album % ARTISTS.length()
+
+// Track t of album a, by its number a * 8 + t.
+function demoTrack(state : MusicState, n : Int) : Track {
+    let album := n / PER_ALBUM
+    let artist := artistOf(album)
+    let id := f"t{n}"
+    let track := Track(id, f"demo:track:{id}", pick(SONGS, n), pick(ARTISTS, artist), f"{artist}", pick(ALBUMS, album), f"{album}",
+                       coverUrl(album), coverUrl(album), 128000 + (n * 37017) % 160000, false)
+    track.saved = likedIndex(state, id) >= 0
+    track
+}
+
+function trackNumber(id : String) : Int {
+    if id.byteLength() < 2 { return -1 }
+    match parseInt(id.byteSlice(1, id.byteLength())) { Error(_) => -1, n => if n >= 0 && n < ALBUMS.length() * PER_ALBUM then n else -1 }
+}
+
+function likedIndex(state : MusicState, id : String) : Int {
+    for (i in range(state.demoLiked.length())) { if state.demoLiked[i] == id { return i } }
+    -1
+}
+
+function copyTrack(t : Track) : Track {
+    let out := Track(t.id + "", t.uri + "", t.name + "", t.artists + "", t.artistId + "", t.album + "", t.albumId + "", t.image + "",
+                     t.imageSmall + "", t.durationMs, t.explicit)
+    out.saved = t.saved
+    out
+}
+
+function albumItem(i : Int) : Item {
+    let item := Item(KIND_ALBUM, f"{i}", f"demo:album:{i}", pick(ALBUMS, i), f"Album • {pick(ARTISTS, artistOf(i))}", coverUrl(i), pick(YEARS, i))
+    item.large = coverUrl(i)
+    item
+}
+
+function artistItem(i : Int) : Item {
+    let item := Item(KIND_ARTIST, f"{i}", f"demo:artist:{i}", pick(ARTISTS, i), "Artist", coverUrl(i))
+    item.large = coverUrl(i)
+    item
+}
+
+function listItem(list : DemoList, userName : String) : Item {
+    let art := if list.tracks.length() > 0 then list.tracks[0].image + "" else ""
+    let item := Item(KIND_PLAYLIST, list.id + "", f"demo:playlist:{list.id}", list.name + "", f"Playlist • {userName}", art, userName + "")
+    item.large = art + ""
+    item
+}
+
+function makeList(state : MusicState, id : String, name : String, description : String, numbers : List[Int]) : DemoList {
+    let list := DemoList(id, name, description)
+    for (n in numbers) { list.tracks.append(demoTrack(state, n)) }
+    list
+}
+
+public function startDemo(mut state : MusicState) : void {
+    state.demo = true
+    state.setup = SETUP_OFF
+    state.userName = "Demo listener"
+    state.userId = "demo"
+    for (i in range(COVERS)) {
+        let cover := Cover(coverUrl(i), f"assets/kmusic/fixture/cover-{i}.png")
+        cover.ready = true
+        cover.requested = true
+        state.covers.append(cover)
+    }
+    for (n in [0, 24, 48, 17, 33, 62]) { state.demoLiked.append(f"t{n}") }
+    state.likedCount = state.demoLiked.length()
+    state.demoLists.append(makeList(state, "p0", "Late shifts", "Slow synths and quiet rooms for the long way home.", [0, 16, 8, 32, 40, 48, 56, 2]))
+    state.demoLists.append(makeList(state, "p1", "Morning light", "Soft beginnings and open curtains.", [23, 41, 25, 66, 73, 90]))
+    state.demoLists.append(makeList(state, "p2", "Field notes", "Guitars, paper and the sound of outside.", [24, 26, 27, 30, 49, 52, 85]))
+    state.demoLists.append(makeList(state, "p3", "Sunday drive", "Wide roads and a full tank.", [48, 49, 50, 51, 53, 55, 28, 14]))
+    state.demoLists.append(makeList(state, "p4", "Rain window", "Slow drops and slower songs.", [34, 68, 57, 92, 14]))
+    state.demoLists.append(makeList(state, "p5", "Kitchen radio", "Warm songs for small rooms.", [75, 78, 72, 46, 10, 89]))
+    demoLibrary(state)
+    let titles := ["Recently played", "Your top artists", "Your favourite albums", "New releases for you"]
+    for (title in titles) { state.shelves.append(Shelf(title)) }
+    for (i in [3, 0, 5, 8, 2, 10, 7]) { state.shelves[0].cards.append(albumItem(i)) }
+    for (i in [0, 2, 4, 6, 1, 3, 5, 7]) { state.shelves[1].cards.append(artistItem(i)) }
+    for (i in [1, 6, 4, 9, 11, 0]) { state.shelves[2].cards.append(albumItem(i)) }
+    for (i in [2, 5, 0, 3, 9, 6]) { state.shelves[3].cards.append(albumItem(i)) }
+    for (n in [8, 16, 24, 32, 40, 48, 56]) { state.recentTracks.append(demoTrack(state, n)) }
+    state.devices.append(Device("demo-mac", "This computer", "Computer", true, 70, false))
+    state.devices.append(Device("demo-speaker", "Kitchen speaker", "Speaker", false, 40, false))
+    state.playback.deviceId = "demo-mac"
+    state.playback.deviceName = "This computer"
+    state.playback.volume = 70
+    state.playback.known = true
+    state.playback.active = true
+    // A track is ready in the player, paused, in the context of the first playlist.
+    for (t in state.demoLists[0].tracks) { state.demoQueue.append(copyTrack(t)) }
+    state.playback.track = copyTrack(state.demoQueue[0])
+    state.playback.contextUri = "demo:playlist:p0"
+    demoShowQueue(state)
+    state.page = Page(PAGE_HOME, "")
+    state.page.loading = false
+}
+
+// Playlists first, then albums and artists.
+public function demoLibrary(mut state : MusicState) : void {
+    state.library = Array.empty()
+    for (i in range(state.demoLists.length())) { state.library.append(listItem(state.demoLists[i], state.userName)) }
+    for (i in range(ALBUMS.length())) { if i != 10 && i != 11 { state.library.append(albumItem(i)) } }
+    for (i in range(ARTISTS.length())) { if i < 6 { state.library.append(artistItem(i)) } }
+    state.libraryLoaded = true
+}
+
+function listIndex(state : MusicState, id : String) : Int {
+    for (i in range(state.demoLists.length())) { if state.demoLists[i].id == id { return i } }
+    -1
+}
+
+function number(id : String) : Int = match parseInt(id) { Error(_) => 0, n => n }
+
+function fresh(state : MusicState, t : Track) : Track {
+    let out := copyTrack(t)
+    out.saved = likedIndex(state, t.id) >= 0
+    out
+}
+
+public function demoPage(mut state : MusicState) : void {
+    let kind := state.page.kind
+    let id := state.page.id + ""
+    state.page.loading = false
+    if kind == PAGE_PLAYLIST {
+        let at := listIndex(state, id)
+        if at < 0 { state.page.title = "Playlist not found"; return }
+        state.page.uri = f"demo:playlist:{id}"
+        state.page.title = state.demoLists[at].name + ""
+        state.page.kindLabel = "Playlist"
+        state.page.owner = state.userName + ""
+        state.page.description = state.demoLists[at].description + ""
+        for (i in range(state.demoLists[at].tracks.length())) { state.page.tracks.append(fresh(state, state.demoLists[at].tracks[i])) }
+        if state.page.tracks.length() > 0 { state.page.image = state.page.tracks[0].image + "" }
+    } else if kind == PAGE_ALBUM {
+        let album := number(id)
+        state.page.uri = f"demo:album:{id}"
+        state.page.title = pick(ALBUMS, album)
+        state.page.kindLabel = "Album"
+        state.page.owner = pick(ARTISTS, artistOf(album))
+        state.page.ownerId = f"{artistOf(album)}"
+        state.page.description = pick(YEARS, album)
+        state.page.detail = "Demo recording made for Kestrel Music."
+        state.page.image = coverUrl(album)
+        for (t in range(PER_ALBUM)) { state.page.tracks.append(demoTrack(state, album * PER_ALBUM + t)) }
+    } else if kind == PAGE_ARTIST {
+        let artist := number(id)
+        state.page.uri = f"demo:artist:{id}"
+        state.page.title = pick(ARTISTS, artist)
+        state.page.kindLabel = "Artist"
+        state.page.image = coverUrl(artist)
+        for (album in range(ALBUMS.length())) {
+            if artistOf(album) == artist {
+                state.page.related.append(albumItem(album))
+                for (t in range(4)) { state.page.tracks.append(demoTrack(state, album * PER_ALBUM + t)) }
+            }
+        }
+    } else if kind == PAGE_LIKED {
+        state.page.title = "Liked Songs"
+        state.page.kindLabel = "Playlist"
+        state.page.uri = "demo:collection"
+        for (i in range(state.demoLiked.length())) {
+            let n := trackNumber(state.demoLiked[i])
+            if n >= 0 { state.page.tracks.append(demoTrack(state, n)) }
+        }
+        state.page.followers = state.page.tracks.length()
+    }
+}
+
+public function demoSearch(mut state : MusicState, query : String) : void {
+    let q := query.trim().toLower()
+    state.searchTracks = Array.empty()
+    state.searchItems = Array.empty()
+    if q == "" { return }
+    for (n in range(ALBUMS.length() * PER_ALBUM)) {
+        let album := n / PER_ALBUM
+        let hit := pick(SONGS, n).toLower().contains(q) || pick(ALBUMS, album).toLower().contains(q) ||
+                   pick(ARTISTS, artistOf(album)).toLower().contains(q)
+        if hit && state.searchTracks.length() < 10 { state.searchTracks.append(demoTrack(state, n)) }
+    }
+    for (i in range(ARTISTS.length())) { if pick(ARTISTS, i).toLower().contains(q) { state.searchItems.append(artistItem(i)) } }
+    for (i in range(ALBUMS.length())) {
+        if pick(ALBUMS, i).toLower().contains(q) || pick(ARTISTS, artistOf(i)).toLower().contains(q) { state.searchItems.append(albumItem(i)) }
+    }
+    for (i in range(state.demoLists.length())) {
+        if state.demoLists[i].name.toLower().contains(q) { state.searchItems.append(listItem(state.demoLists[i], state.userName)) }
+    }
+}
+
+// ---- lyrics ----
+
+// Words written for the demo. A song takes two verses from here and repeats a chorus with its title.
+const VERSES : List[String] = [
+    "I left the porch light on for you", "The kettle sang an hour ago",
+    "Your coat still hangs behind the door", "And every street is quiet now",
+    "We drew a map on paper plates", "With all the places we would go",
+    "The radio was half asleep", "It hummed a song we used to know",
+    "There's salt along the window frame", "And morning folded on the chair",
+    "I counted every passing train", "And saved you half of all the air",
+    "You said the river knows the way", "It never has to ask the sea",
+    "So I have learned to take my time", "And let the evening come to me"]
+const HOOKS : List[String] = ["Stay until the colours change", "Hold it like a borrowed light", "Sing it slow and sing it low",
+    "Carry me the long way home"]
+
+function stamp(ms : Int) : String {
+    let pad := (n : Int) => if n < 10 then f"0{n}" else f"{n}"
+    f"[{pad(ms / 60000)}:{pad(ms % 60000 / 1000)}.{pad(ms % 1000 / 10)}]"
+}
+
+// LRC text for a demo song, spread over its length. The reprises have no words.
+public function demoLyrics(t : Track) : String {
+    let n := trackNumber(t.id).max(0)
+    if t.name.contains("Reprise") { return "" }
+    let lines : Array[String] = Array.empty()
+    for (part in range(2)) {
+        for (i in range(4)) { lines.append(pick(VERSES, n * 2 + part * 4 + i)) }
+        lines.append(f"Oh, {t.name.toLower()}")
+        lines.append(pick(HOOKS, n))
+        lines.append(f"Oh, {t.name.toLower()}, {t.name.toLower()}")
+        lines.append(pick(HOOKS, n + 1))
+        lines.append("")
+    }
+    let step := (t.durationMs - 14000) / lines.length()
+    let mut out := ""
+    for (i in range(lines.length())) { out = out + stamp(5000 + i * step) + lines[i] + "\n" }
+    out
+}
+
+// ---- playing ----
+
+function preview(state : MusicState) : void with Effects {
+    if !state.playback.playing || state.playback.volume == 0 { audioStop(); return }
+    let n := trackNumber(state.playback.track.id).max(0)
+    let _ := audioPlay(f"assets/kmusic/fixture/preview-{(n / PER_ALBUM + n) % PREVIEWS}.wav")
+}
+
+function start(mut state : MusicState, move track : Track, nowMs : double) : void with Effects {
+    state.playback.track = track
+    state.playback.progressMs = 0
+    state.lastProgressTime = nowMs
+    state.playback.playing = true
+    demoShowQueue(state)
+    preview(state)
+}
+
+// What plays next: added tracks, then the rest of the context.
+public function demoShowQueue(mut state : MusicState) : void {
+    let out : Array[Track] = Array.empty()
+    for (t in state.demoNext) { out.append(fresh(state, t)) }
+    for (i in range(state.demoQueue.length())) { if i > state.demoIndex { out.append(fresh(state, state.demoQueue[i])) } }
+    state.queue = out
+}
+
+public function demoPlay(mut state : MusicState, uri : String, offset : Int, nowMs : double) : void with Effects {
+    let parts := uri.split(":")
+    if parts.length() < 2 { return }
+    let kind := parts.at(1)
+    let id := if parts.length() > 2 then parts.at(2) else ""
+    let tracks : Array[Track] = Array.empty()
+    if kind == "album" { for (t in range(PER_ALBUM)) { tracks.append(demoTrack(state, number(id) * PER_ALBUM + t)) } }
+    else if kind == "artist" {
+        for (album in range(ALBUMS.length())) {
+            if artistOf(album) == number(id) { for (t in range(PER_ALBUM)) { tracks.append(demoTrack(state, album * PER_ALBUM + t)) } }
+        }
+    } else if kind == "playlist" {
+        let at := listIndex(state, id)
+        if at >= 0 { for (i in range(state.demoLists[at].tracks.length())) { tracks.append(fresh(state, state.demoLists[at].tracks[i])) } }
+    } else if kind == "collection" {
+        for (i in range(state.demoLiked.length())) {
+            let n := trackNumber(state.demoLiked[i])
+            if n >= 0 { tracks.append(demoTrack(state, n)) }
+        }
+    }
+    if tracks.length() == 0 { return }
+    state.demoQueue = tracks
+    state.demoIndex = offset.max(0).min(state.demoQueue.length() - 1)
+    state.playback.contextUri = uri + ""
+    let first := copyTrack(state.demoQueue[state.demoIndex])
+    start(state, first, nowMs)
+}
+
+public function demoPlayUris(mut state : MusicState, uris : List[String], offset : Int, nowMs : double) : void with Effects {
+    let tracks : Array[Track] = Array.empty()
+    for (uri in uris) {
+        let parts := uri.split(":")
+        let n := if parts.length() > 2 then trackNumber(parts.at(2)) else -1
+        if n >= 0 { tracks.append(demoTrack(state, n)) }
+    }
+    if tracks.length() == 0 { return }
+    state.demoQueue = tracks
+    state.demoIndex = offset.max(0).min(state.demoQueue.length() - 1)
+    state.playback.contextUri = ""
+    let first := copyTrack(state.demoQueue[state.demoIndex])
+    start(state, first, nowMs)
+}
+
+function settleProgress(mut state : MusicState, nowMs : double) : void {
+    if state.playback.playing {
+        let elapsed := match (nowMs - state.lastProgressTime).floor().checkedToInt() { n => n, _ => 0 }
+        state.playback.progressMs = (state.playback.progressMs + elapsed).min(state.playback.track.durationMs)
+    }
+    state.lastProgressTime = nowMs
+}
+
+public function demoToggle(mut state : MusicState, nowMs : double) : void with Effects {
+    if state.playback.track.id == "" { return }
+    settleProgress(state, nowMs)
+    state.playback.playing = !state.playback.playing
+    preview(state)
+}
+
+public function demoSeek(mut state : MusicState, ms : Int, nowMs : double) : void with Effects {
+    state.playback.progressMs = ms.max(0).min(state.playback.track.durationMs)
+    state.lastProgressTime = nowMs
+    preview(state)
+}
+
+public function demoVolume(mut state : MusicState, value : Int) : void with Effects {
+    let wasSilent := state.playback.volume == 0
+    state.playback.volume = value
+    if value == 0 || wasSilent { preview(state) }
+}
+
+public function demoSkip(mut state : MusicState, forward : Bool, nowMs : double, automatic : Bool = false) : void with Effects {
+    settleProgress(state, nowMs)
+    let wasPlaying := state.playback.playing
+    if !forward && state.playback.progressMs > 3000 { demoSeek(state, 0, nowMs); return }
+    if forward && state.demoNext.length() > 0 {
+        let first := copyTrack(state.demoNext[0])
+        let rest : Array[Track] = Array.empty()
+        for (i in range(state.demoNext.length())) { if i > 0 { rest.append(copyTrack(state.demoNext[i])) } }
+        state.demoNext = rest
+        start(state, first, nowMs)
+    } else {
+        let count := state.demoQueue.length()
+        if count == 0 { return }
+        if forward { state.demoHistory.append(copyTrack(state.playback.track)) }
+        let mut next := state.demoIndex + (if forward then 1 else -1)
+        if state.playback.shuffle && forward && count > 1 {
+            // Any other track: the clock is random enough for a demo.
+            let jump := match nowMs.floor().checkedToInt() { n => n, _ => 1 }
+            next = (state.demoIndex + 1 + jump % (count - 1)) % count
+        }
+        if next < 0 { demoSeek(state, 0, nowMs); return }
+        if next >= count {
+            if automatic && state.playback.repeat == 0 {
+                state.playback.playing = false
+                state.playback.progressMs = 0
+                state.demoIndex = 0
+                state.playback.track = copyTrack(state.demoQueue[0])
+                demoShowQueue(state)
+                audioStop()
+                return
+            }
+            next = 0
+        }
+        state.demoIndex = next
+        let track := copyTrack(state.demoQueue[next])
+        start(state, track, nowMs)
+    }
+    if !wasPlaying && !automatic { state.playback.playing = false; audioStop() }
+}
+
+// Advances the demo player: the next track when one ends, and the preview again while it lasts.
+public function demoTick(mut state : MusicState, nowMs : double) : void with Effects {
+    if !state.playback.playing { return }
+    let left := state.playback.track.durationMs - state.playback.progressMs
+    if nowMs - state.lastProgressTime >= left.toDouble() {
+        if state.playback.repeat == 2 { demoSeek(state, 0, nowMs) } else { demoSkip(state, true, nowMs, automatic = true) }
+        return
+    }
+    if state.playback.volume > 0 && !audioPlaying() { preview(state) }
+}
+
+// ---- the library ----
+
+public function demoQueueTrack(mut state : MusicState, uri : String) : void {
+    let parts := uri.split(":")
+    let n := if parts.length() > 2 then trackNumber(parts.at(2)) else -1
+    if n < 0 { return }
+    state.demoNext.append(demoTrack(state, n))
+    demoShowQueue(state)
+}
+
+public function demoSave(mut state : MusicState, id : String, saved : Bool) : void {
+    let kept : Array[String] = Array.empty()
+    if saved { kept.append(id + "") }
+    for (i in range(state.demoLiked.length())) { if state.demoLiked[i] != id { kept.append(state.demoLiked[i] + "") } }
+    state.demoLiked = kept
+}
+
+public function demoCreate(mut state : MusicState) : String {
+    let number := state.demoLists.length() + 1
+    let id := f"p{number}"
+    state.demoLists.append(DemoList(id, f"My Playlist #{number - 6}", ""))
+    let items : Array[Item] = Array.empty()
+    items.append(listItem(state.demoLists[number - 1], state.userName))
+    for (i in range(state.library.length())) {
+        let it := state.library[i]
+        let copy := Item(it.kind, it.id + "", it.uri + "", it.title + "", it.subtitle + "", it.image + "", it.owner + "")
+        copy.large = it.large + ""
+        items.append(copy)
+    }
+    state.library = items
+    id
+}
+
+public function demoAddTo(mut state : MusicState, playlistId : String, uri : String) : void {
+    let at := listIndex(state, playlistId)
+    let parts := uri.split(":")
+    let n := if parts.length() > 2 then trackNumber(parts.at(2)) else -1
+    if at < 0 || n < 0 { return }
+    state.demoLists[at].tracks.append(demoTrack(state, n))
+    if state.page.kind == PAGE_PLAYLIST && state.page.id == playlistId {
+        let keep := state.page.id + ""
+        state.page = Page(PAGE_PLAYLIST, keep)
+        demoPage(state)
+    }
+}
+
+// Empties everything the demo filled in, before a real account loads.
+public function leaveDemo(mut state : MusicState) : void with Effects {
+    audioStop()
+    state.demo = false
+    state.demoQueue = Array.empty()
+    state.demoIndex = 0
+    state.demoNext = Array.empty()
+    state.demoLiked = Array.empty()
+    state.demoLists = Array.empty()
+    state.demoHistory = Array.empty()
+    state.library = Array.empty()
+    state.libraryLoaded = false
+    state.likedCount = 0
+    state.recentTracks = Array.empty()
+    state.shelves = Array.empty()
+    state.searchTracks = Array.empty()
+    state.searchItems = Array.empty()
+    state.searchQuery = ""
+    state.search = TextBuffer("")
+    state.queue = Array.empty()
+    state.devices = Array.empty()
+    state.covers = Array.empty()
+    state.historyKinds = Array.empty()
+    state.historyIds = Array.empty()
+    state.futureKinds = Array.empty()
+    state.futureIds = Array.empty()
+    state.playback = Playback()
+    state.userName = ""
+    state.userId = ""
+    state.userImage = ""
+    state.page = Page(PAGE_HOME, "")
+    state.mainOffset = 0.0
+}

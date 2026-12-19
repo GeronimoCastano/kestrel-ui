@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#ff819b"/><stop offset=".48" stop-color="#e22a95"/><stop offset="1" stop-color="#6327db"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".1" cy=".35" r=".79">
+      <stop stop-color="#ff6c38"/><stop offset="1" stop-color="#ff6c38" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".65"/><stop offset=".5" stop-color="white" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#5209aa" stop-opacity=".4"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x2=".25" y2="1">
+      <stop stop-color="white"/><stop offset=".65" stop-color="#fffaff"/><stop offset="1" stop-color="#e6edff"/>
+    </linearGradient>
+    <filter id="shadow" x="-35%" y="-35%" width="170%" height="180%">
+      <feGaussianBlur stdDeviation="19"/>
+    </filter>
+    <path id="base" d="M512 100H370C178 100 100 178 100 370V654C100 846 178 924 370 924H654C846 924 924 846 924 654V370C924 178 846 100 654 100Z"/>
+    <path id="mark" d="M367 382Q367 336 411 324L688 244Q748 227 748 288V603C748 668 703 704 637 711C530 722 517 597 621 573L670 562V401L445 466V677C445 744 397 780 330 786C226 795 213 672 315 648L367 636Z"/>
+  </defs>
+  <use xlink:href="#base" fill="url(#tile)"/>
+  <use xlink:href="#base" fill="url(#light)" stroke="url(#rim)" stroke-width="6"/>
+  <use xlink:href="#mark" y="23" fill="#5209aa" opacity=".58" filter="url(#shadow)"/>
+  <use xlink:href="#mark" y="7" fill="#d2d7ff"/>
+  <use xlink:href="#mark" fill="url(#porcelain)" stroke="white" stroke-width="4"/>
+</svg>

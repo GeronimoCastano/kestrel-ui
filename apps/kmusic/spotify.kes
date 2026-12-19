@@ -1,0 +1,333 @@
+// The Spotify Web API: sign-in with PKCE (RFC 7636) through a loopback redirect, and the JSON
+// shapes this client reads. Playback runs on a Spotify Connect device; this app is its remote.
+import std.json.{Json, parse}
+import std.encoding.{percentEncode}
+
+public const REDIRECT_PORT : Int = 43821
+public const REDIRECT_URI : String = "http://127.0.0.1:43821/callback"
+public const ACCOUNTS : String = "https://accounts.spotify.com"
+public const API : String = "https://api.spotify.com/v1"
+public const SCOPES : String = "user-read-private user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played user-top-read user-follow-read user-follow-modify"
+
+// ---- PKCE ----
+
+const B64URL : String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+// One unreserved character per secure random byte; 256 is 4 * 64, so each is uniform.
+public function verifierFrom(bytes : List[Int]) : String =
+    bytes.map(b => B64URL.byteSlice(b % 64, b % 64 + 1)).join("")
+
+function hexNibble(b : Int) : Int = if b >= 97 then b - 87 else b - 48
+
+// base64url without padding, of the bytes a hex string spells.
+public function base64UrlOfHex(hex : String) : String {
+    let bytes : Array[Int] = Array.empty()
+    let mut i := 0
+    while i + 1 < hex.byteLength() {
+        bytes.append(hexNibble(hex.byteAt(i)) * 16 + hexNibble(hex.byteAt(i + 1)))
+        i += 2
+    }
+    let parts : Array[String] = Array.empty()
+    let mut at := 0
+    while at < bytes.length() {
+        let a := bytes[at]
+        let b := if at + 1 < bytes.length() then bytes[at + 1] else 0
+        let c := if at + 2 < bytes.length() then bytes[at + 2] else 0
+        let n := (a << 16) | (b << 8) | c
+        parts.append(B64URL.byteSlice((n >> 18) & 63, ((n >> 18) & 63) + 1))
+        parts.append(B64URL.byteSlice((n >> 12) & 63, ((n >> 12) & 63) + 1))
+        if at + 1 < bytes.length() { parts.append(B64URL.byteSlice((n >> 6) & 63, ((n >> 6) & 63) + 1)) }
+        if at + 2 < bytes.length() { parts.append(B64URL.byteSlice(n & 63, (n & 63) + 1)) }
+        at += 3
+    }
+    parts.join("")
+}
+
+public function authorizeUrl(clientId : String, challenge : String, state : String) : String =
+    f"{ACCOUNTS}/authorize?response_type=code&client_id={clientId}&scope={percentEncode(SCOPES)}" +
+    f"&redirect_uri={percentEncode(REDIRECT_URI)}&code_challenge_method=S256&code_challenge={challenge}&state={state}"
+
+public function tokenBody(clientId : String, code : String, verifier : String) : String =
+    f"grant_type=authorization_code&code={percentEncode(code)}&redirect_uri={percentEncode(REDIRECT_URI)}" +
+    f"&client_id={clientId}&code_verifier={verifier}"
+
+public function refreshBody(clientId : String, refreshToken : String) : String =
+    f"grant_type=refresh_token&refresh_token={percentEncode(refreshToken)}&client_id={clientId}"
+
+// A Client ID is 32 lowercase hexadecimal characters, as the developer dashboard shows it.
+public function validClientId(value : String) : Bool {
+    if value.byteLength() != 32 { return false }
+    for (i in range(32)) {
+        let b := value.byteAt(i)
+        if !(b >= 48 && b <= 57 || b >= 97 && b <= 102) { return false }
+    }
+    true
+}
+
+// The value of one query parameter in "/callback?code=...&state=...", or "".
+public function queryValue(target : String, name : String) : String {
+    let question := target.find("?")
+    if question < 0 { return "" }
+    let query := target.byteSlice(question + 1, target.byteLength())
+    for (pair in query.split("&")) {
+        let equals := pair.find("=")
+        if equals > 0 && pair.byteSlice(0, equals) == name {
+            return pair.byteSlice(equals + 1, pair.byteLength())
+        }
+    }
+    ""
+}
+
+public function authHeaders(token : String) : String = f"Authorization: Bearer {token}"
+public function jsonHeaders(token : String) : String = f"Authorization: Bearer {token}\nContent-Type: application/json"
+
+// ---- JSON access ----
+
+public function field(value : Json, name : String) : Json {
+    match value {
+        JObject(fields) => {
+            for (entry in fields) {
+                let (key, item) := entry
+                if key == name { return item }
+            }
+            Json.JNull
+        },
+        _ => Json.JNull,
+    }
+}
+
+public function at(value : Json, path : List[String]) : Json {
+    let mut current := value
+    for (name in path) { current = field(current, name) }
+    current
+}
+
+public function str(value : Json) : String {
+    match value {
+        JString(s) => s,
+        _ => "",
+    }
+}
+
+public function num(value : Json) : double {
+    match value {
+        JNumber(n) => n,
+        _ => 0.0,
+    }
+}
+
+public function int(value : Json) : Int = match num(value).round().checkedToInt() { n => n, _ => 0 }
+
+public function flag(value : Json) : Bool {
+    match value {
+        JBool(b) => b,
+        _ => false,
+    }
+}
+
+public function items(value : Json) : List[Json] {
+    match value {
+        JArray(list) => list,
+        _ => [],
+    }
+}
+
+public function firstOf(list : List[Json]) : Json {
+    for (item in list) { return item }
+    Json.JNull
+}
+
+public function isNull(value : Json) : Bool {
+    match value {
+        JNull => true,
+        _ => false,
+    }
+}
+
+// The URL of the smallest image at least `size` pixels wide, else the largest.
+public function imageUrl(images : Json, size : Int) : String {
+    let list := items(images)
+    let mut best := ""
+    let mut bestWidth := 0
+    for (image in list) {
+        let width := int(field(image, "width"))
+        let url := str(field(image, "url"))
+        if best == "" { best = url; bestWidth = width; continue }
+        // Spotify lists images largest first; width 0 means unknown.
+        if width >= size && (width < bestWidth || bestWidth < size) { best = url; bestWidth = width }
+    }
+    best
+}
+
+public function artistNames(artists : Json) : String = items(artists).map(a => str(field(a, "name"))).join(", ")
+
+// ---- the shapes the views draw ----
+
+public const KIND_TRACK : Int = 0
+public const KIND_ALBUM : Int = 1
+public const KIND_PLAYLIST : Int = 2
+public const KIND_ARTIST : Int = 3
+public const KIND_SHOW : Int = 4
+public const KIND_LIKED : Int = 5
+
+// A card or library row: a playlist, an album, an artist or a show.
+public class Item {
+    public final kind : Int
+    public final id : String
+    public final uri : String
+    public final title : String
+    public final subtitle : String
+    public final image : String
+    public final owner : String
+    // A 640 px version for art drawn large (cards, tiles); image is the 300 px one for rows.
+    public var large : String
+    public var pinned : Bool
+    new(kind : Int, id : String, uri : String, title : String, subtitle : String, image : String, owner : String = "") {
+        this.kind = kind
+        this.id = id
+        this.uri = uri
+        this.title = title
+        this.subtitle = subtitle
+        this.image = image
+        this.owner = owner
+        this.large = ""
+        this.pinned = false
+    }
+}
+
+public function copyItem(item : Item) : Item {
+    let out := Item(item.kind, item.id + "", item.uri + "", item.title + "", item.subtitle + "", item.image + "", item.owner + "")
+    out.pinned = item.pinned
+    out.large = item.large + ""
+    out
+}
+
+public class Track {
+    public final id : String
+    public final uri : String
+    public final name : String
+    public final artists : String
+    public final artistId : String
+    public final album : String
+    public final albumId : String
+    public final image : String
+    public final imageSmall : String
+    public final durationMs : Int
+    public final explicit : Bool
+    public final addedAt : String
+    public var saved : Bool
+    new(id : String, uri : String, name : String, artists : String, artistId : String, album : String, albumId : String,
+        image : String, imageSmall : String, durationMs : Int, explicit : Bool, addedAt : String = "") {
+        this.id = id
+        this.uri = uri
+        this.name = name
+        this.artists = artists
+        this.artistId = artistId
+        this.album = album
+        this.albumId = albumId
+        this.image = image
+        this.imageSmall = imageSmall
+        this.durationMs = durationMs
+        this.explicit = explicit
+        this.addedAt = addedAt
+        this.saved = false
+    }
+}
+
+public function emptyTrack() : Track = Track("", "", "", "", "", "", "", "", "", 0, false)
+
+// A track object; `album` overrides the album when the JSON has none (an album's track list).
+public function parseTrack(value : Json, albumName : String = "", albumId : String = "", albumImages : Json = Json.JNull, addedAt : String = "") : Track {
+    let album := field(value, "album")
+    let images := if isNull(album) then albumImages else field(album, "images")
+    let artists := field(value, "artists")
+    let firstArtist := items(artists)
+    Track(str(field(value, "id")), str(field(value, "uri")), str(field(value, "name")), artistNames(artists),
+          str(field(firstOf(firstArtist), "id")),
+          if isNull(album) then albumName else str(field(album, "name")),
+          if isNull(album) then albumId else str(field(album, "id")),
+          imageUrl(images, 640), imageUrl(images, 64), int(field(value, "duration_ms")),
+          flag(field(value, "explicit")), addedAt)
+}
+
+public function parseItem(value : Json) : Item {
+    let item := parseItemOnly(value)
+    let images := if str(field(value, "type")) == "track" || isNull(field(value, "images")) then at(value, ["album", "images"])
+                  else field(value, "images")
+    item.large = imageUrl(images, 640)
+    item
+}
+
+function parseItemOnly(value : Json) : Item {
+    let kind := str(field(value, "type"))
+    let images := field(value, "images")
+    if kind == "playlist" {
+        let owner := str(at(value, ["owner", "display_name"]))
+        return Item(KIND_PLAYLIST, str(field(value, "id")), str(field(value, "uri")), str(field(value, "name")),
+                    f"Playlist • {owner}", imageUrl(images, 300), owner)
+    }
+    if kind == "album" {
+        let year := str(field(value, "release_date")).byteSlice(0, 4)
+        let albumType := str(field(value, "album_type"))
+        let label := if albumType == "single" then "Single" else if albumType == "compilation" then "Compilation" else "Album"
+        return Item(KIND_ALBUM, str(field(value, "id")), str(field(value, "uri")), str(field(value, "name")),
+                    f"{label} • {artistNames(field(value, "artists"))}", imageUrl(images, 300), year)
+    }
+    if kind == "artist" {
+        return Item(KIND_ARTIST, str(field(value, "id")), str(field(value, "uri")), str(field(value, "name")), "Artist",
+                    imageUrl(images, 300))
+    }
+    if kind == "show" {
+        return Item(KIND_SHOW, str(field(value, "id")), str(field(value, "uri")), str(field(value, "name")),
+                    f"Podcast • {str(field(value, "publisher"))}", imageUrl(images, 300))
+    }
+    Item(KIND_TRACK, str(field(value, "id")), str(field(value, "uri")), str(field(value, "name")),
+         artistNames(field(value, "artists")), imageUrl(at(value, ["album", "images"]), 300))
+}
+
+public class Device {
+    public final id : String
+    public final name : String
+    public final kind : String
+    public final active : Bool
+    public final volume : Int
+    public final restricted : Bool
+    new(id : String, name : String, kind : String, active : Bool, volume : Int, restricted : Bool) {
+        this.id = id
+        this.name = name
+        this.kind = kind
+        this.active = active
+        this.volume = volume
+        this.restricted = restricted
+    }
+}
+
+public function parseDevice(value : Json) : Device =
+    Device(str(field(value, "id")), str(field(value, "name")), str(field(value, "type")),
+           flag(field(value, "is_active")), int(field(value, "volume_percent")), flag(field(value, "is_restricted")))
+
+public function parseJson(text : String) : Json {
+    match parse(text) {
+        Error(_) => Json.JNull,
+        value => value,
+    }
+}
+
+public function formatDuration(ms : Int) : String {
+    let total := (ms / 1000).max(0)
+    let seconds := total % 60
+    let minutes := total / 60
+    if minutes >= 60 {
+        let hours := minutes / 60
+        let rest := minutes % 60
+        return f"{hours}:{if rest < 10 then "0" else ""}{rest}:{if seconds < 10 then "0" else ""}{seconds}"
+    }
+    f"{minutes}:{if seconds < 10 then "0" else ""}{seconds}"
+}
+
+// "1 hr 23 min" or "45 min 10 sec", as Spotify sums a list.
+public function formatTotal(ms : Int) : String {
+    let minutes := ms / 60000
+    if minutes >= 60 { return f"{minutes / 60} hr {minutes % 60} min" }
+    f"{minutes} min {(ms / 1000) % 60} sec"
+}

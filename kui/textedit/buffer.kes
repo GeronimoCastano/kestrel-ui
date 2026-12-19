@@ -1,0 +1,705 @@
+// The app owns committed text and undo history. Positions use UTF-8 byte
+// offsets, matching the engine oracle; cursor movement uses Unicode graphemes.
+
+function boundary(text : String, requested : Int) : Int {
+    let target := requested.max(0).min(text.byteLength())
+    let mut at := 0
+    while at < target {
+        let next := text.nextGraphemeBoundary(at)
+        if next > target { return at }
+        at = next
+    }
+    at
+}
+
+function previousBoundary(text : String, position : Int) : Int {
+    let mut previous := 0
+    let mut at := 0
+    while at < position {
+        previous = at
+        at = text.nextGraphemeBoundary(at)
+    }
+    previous
+}
+
+/// A mutable UTF-8 text model with a selection, IME preedit, undo/redo history and a byte limit.
+///
+/// ## Discussion
+/// Positions are UTF-8 byte offsets, matching the engine oracle. Cursor motion and
+/// `select` snap to Unicode grapheme boundaries; the word and paragraph helpers
+/// also work in byte offsets, and the paragraph helpers use a newline byte (10)
+/// as the separator. The buffer keeps at most `maxBytes` UTF-8 bytes and at most
+/// 64 undo snapshots. A `secure` buffer disables copying and undo/redo.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public class TextBuffer {
+    /// The committed UTF-8 text; the editing functions keep its byte length within `maxBytes`.
+    public var value : String
+    /// The selection anchor as a UTF-8 byte offset; equals `caret` when there is no selection.
+    public var anchor : Int
+    /// The caret as a UTF-8 byte offset into `value`.
+    public var caret : Int
+    /// The uncommitted IME composition text; empty when no composition is active.
+    public var preedit : String
+    /// The caret inside `preedit` as a UTF-8 byte offset.
+    public var preeditCaret : Int
+    /// Whether a pointer selection drag is in progress.
+    public var dragging : Bool
+    /// Whether the buffer is secure, disabling copying, undo and redo.
+    public final secure : Bool
+    /// The maximum UTF-8 byte length of `value`, clamped to `0...1023` at construction.
+    public final maxBytes : Int
+    /// The number of snapshots currently on the undo stack, at most 64.
+    public var undoCount : Int
+    /// The number of snapshots currently on the redo stack, at most 64.
+    public var redoCount : Int
+    /// The text snapshots on the undo stack, indexed from oldest to newest.
+    public var undoText : Array[String]
+    /// The selection anchors paired with `undoText`.
+    public var undoAnchor : Array[Int]
+    /// The selection carets paired with `undoText`.
+    public var undoCaret : Array[Int]
+    /// The text snapshots on the redo stack, indexed from oldest to newest.
+    public var redoText : Array[String]
+    /// The selection anchors paired with `redoText`.
+    public var redoAnchor : Array[Int]
+    /// The selection carets paired with `redoText`.
+    public var redoCaret : Array[Int]
+
+    /// Creates a buffer holding the initial text, with the caret at the end and empty history.
+    ///
+    /// ## Discussion
+    /// The initial text is truncated at a grapheme boundary so it fits `maxBytes`;
+    /// `anchor` and `caret` start at its byte length. `maxBytes` is clamped to
+    /// `0...1023`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `initial` | `String` | Required | Initial committed text; cut at a grapheme boundary to fit `maxBytes`. |
+    /// | `secure` | `Bool` | `false` | When `true`, copying, undo and redo stay disabled. |
+    /// | `maxBytes` | `Int` | `1023` | Maximum size of `value` in UTF-8 bytes; clamped to `0...1023`. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    new(initial : String, secure : Bool = false, maxBytes : Int = 1023) {
+        this.maxBytes = maxBytes.max(0).min(1023)
+        this.value = initial.byteSlice(0, boundary(initial, this.maxBytes))
+        this.anchor = this.value.byteLength()
+        this.caret = this.anchor
+        this.preedit = ""
+        this.preeditCaret = 0
+        this.dragging = false
+        this.secure = secure
+        this.undoCount = 0
+        this.redoCount = 0
+        this.undoText = Array(64, "")
+        this.undoAnchor = Array(64, 0)
+        this.undoCaret = Array(64, 0)
+        this.redoText = Array(64, "")
+        this.redoAnchor = Array(64, 0)
+        this.redoCaret = Array(64, 0)
+    }
+}
+
+/// Clears the active IME composition text and its caret.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place; committed text and selection are untouched. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function cancelPreedit(mut buffer : TextBuffer) : void {
+    buffer.preedit = ""
+    buffer.preeditCaret = 0
+}
+
+/// Sets the selection to the given anchor and caret, snapping both to text bounds and grapheme boundaries.
+///
+/// ## Discussion
+/// Both byte offsets are clamped to `0...value.byteLength()` and moved down to
+/// the start of the containing grapheme. The order is not normalized: `anchor`
+/// may be after `caret`. Active preedit text is cancelled.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `anchor` | `Int` | Required | Selection anchor in UTF-8 bytes; clamped to the text and snapped down to a grapheme boundary. |
+/// | `caret` | `Int` | Required | Selection caret in UTF-8 bytes; clamped to the text and snapped down to a grapheme boundary. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function select(mut buffer : TextBuffer, anchor : Int, caret : Int) : void {
+    buffer.anchor = boundary(buffer.value, anchor)
+    buffer.caret = boundary(buffer.value, caret)
+    cancelPreedit(buffer)
+}
+
+/// Moves the caret one grapheme to the left, optionally extending the selection.
+///
+/// ## Discussion
+/// With `extend` false an existing selection collapses to its left edge; otherwise
+/// the caret steps to the previous grapheme boundary. At the start of the text it
+/// stays at offset 0. The selection update cancels preedit.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `extend` | `Bool` | `false` | `true` keeps `anchor` and extends the selection to the new caret; `false` collapses the selection. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function moveLeft(mut buffer : TextBuffer, extend : Bool = false) : void {
+    let next := if !extend && buffer.anchor != buffer.caret then buffer.anchor.min(buffer.caret)
+                else previousBoundary(buffer.value, buffer.caret)
+    select(buffer, if extend then buffer.anchor else next, next)
+}
+
+/// Moves the caret one grapheme to the right, optionally extending the selection.
+///
+/// ## Discussion
+/// With `extend` false an existing selection collapses to its right edge; otherwise
+/// the caret steps to the next grapheme boundary. At the end of the text it stays
+/// at `value.byteLength()`. The selection update cancels preedit.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `extend` | `Bool` | `false` | `true` keeps `anchor` and extends the selection to the new caret; `false` collapses the selection. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function moveRight(mut buffer : TextBuffer, extend : Bool = false) : void {
+    let next := if !extend && buffer.anchor != buffer.caret then buffer.anchor.max(buffer.caret)
+                else buffer.value.nextGraphemeBoundary(buffer.caret)
+    select(buffer, if extend then buffer.anchor else next, next)
+}
+
+/// Returns the selected text, or an empty string for a secure buffer or an empty selection.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to read; it is not modified. |
+///
+/// ## Return value
+/// The selected UTF-8 text between the lesser and greater of `anchor` and `caret`; empty when `secure` is true or nothing is selected.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function copySelection(buffer : TextBuffer) : String =
+    if buffer.secure then ""
+    else buffer.value.byteSlice(buffer.anchor.min(buffer.caret), buffer.anchor.max(buffer.caret))
+
+function saveUndo(mut buffer : TextBuffer) : void {
+    if buffer.secure { return }
+    if buffer.undoCount == 64 {
+        let mut i := 0
+        while i < 63 {
+            buffer.undoText[i] = buffer.undoText[i + 1]
+            buffer.undoAnchor[i] = buffer.undoAnchor[i + 1]
+            buffer.undoCaret[i] = buffer.undoCaret[i + 1]
+            i = i + 1
+        }
+        buffer.undoCount = 63
+    }
+    let at := buffer.undoCount
+    buffer.undoText[at] = buffer.value
+    buffer.undoAnchor[at] = buffer.anchor
+    buffer.undoCaret[at] = buffer.caret
+    buffer.undoCount = at + 1
+}
+
+function replaceSpan(mut buffer : TextBuffer, start : Int, end : Int, text : String) : Bool {
+    let remaining := buffer.value.byteLength() - (end - start)
+    if text.byteLength() > buffer.maxBytes - remaining { return false }
+    let next := buffer.value.byteSlice(0, start) + text +
+                buffer.value.byteSlice(end, buffer.value.byteLength())
+    if next != buffer.value {
+        saveUndo(buffer)
+        for (i in range(buffer.redoCount)) { buffer.redoText[i] = "" }
+        buffer.redoCount = 0
+        buffer.value = next
+    }
+    // Inserting a combining mark can join the following character. Snap to a
+    // valid grapheme boundary in the result before accepting another command.
+    let requested := start + text.byteLength()
+    let floor := boundary(buffer.value, requested)
+    let position := if floor == requested then floor else buffer.value.nextGraphemeBoundary(floor)
+    buffer.anchor = position
+    buffer.caret = position
+    cancelPreedit(buffer)
+    true
+}
+
+/// Replaces the selection, or inserts at the caret, when the result fits the byte limit.
+///
+/// ## Discussion
+/// The replaced span runs from `min(anchor, caret)` to `max(anchor, caret)`, or is
+/// an insertion at the caret when they are equal. On success the caret and anchor
+/// move to the first grapheme boundary at or after the end of the inserted text,
+/// preedit is cancelled, and the previous value is pushed onto the undo stack
+/// unless the buffer is secure. A changed value clears the redo stack. When the
+/// result would exceed `maxBytes`, the buffer is left unchanged.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to edit in place. |
+/// | `text` | `String` | Required | Text to insert; its UTF-8 byte length counts toward `maxBytes`. |
+///
+/// ## Return value
+/// `true` when the text fits and the edit is applied; `false` when it would make `value` longer than `maxBytes` bytes, leaving the buffer unchanged.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function insert(mut buffer : TextBuffer, text : String) : Bool =
+    replaceSpan(buffer, buffer.anchor.min(buffer.caret), buffer.anchor.max(buffer.caret), text)
+
+/// Deletes the selection, or the grapheme before the caret when there is no selection.
+///
+/// ## Discussion
+/// At offset 0 without a selection it does nothing. The deletion uses the same
+/// undo, redo and preedit handling as `insert`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to edit in place. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function backspace(mut buffer : TextBuffer) : void {
+    if buffer.anchor != buffer.caret {
+        let changed := insert(buffer, "")
+    } else if buffer.caret > 0 {
+        let changed := replaceSpan(buffer, previousBoundary(buffer.value, buffer.caret), buffer.caret, "")
+    }
+}
+
+/// Deletes the selection, or the grapheme after the caret when there is no selection.
+///
+/// ## Discussion
+/// At the end of the text without a selection it does nothing. The deletion uses
+/// the same undo, redo and preedit handling as `insert`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to edit in place. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function deleteForward(mut buffer : TextBuffer) : void {
+    if buffer.anchor != buffer.caret {
+        let changed := insert(buffer, "")
+    } else if buffer.caret < buffer.value.byteLength() {
+        let changed := replaceSpan(buffer, buffer.caret, buffer.value.nextGraphemeBoundary(buffer.caret), "")
+    }
+}
+
+/// Restores the most recent undo snapshot and moves the current state onto the redo stack.
+///
+/// ## Discussion
+/// Cancels preedit first. Does nothing when the buffer is secure or the undo stack
+/// is empty. The snapshot restores `value`, `anchor` and `caret` together.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function undo(mut buffer : TextBuffer) : void {
+    cancelPreedit(buffer)
+    if buffer.secure || buffer.undoCount == 0 { return }
+    let at := buffer.redoCount
+    buffer.redoText[at] = buffer.value
+    buffer.redoAnchor[at] = buffer.anchor
+    buffer.redoCaret[at] = buffer.caret
+    buffer.redoCount = at + 1
+    buffer.undoCount = buffer.undoCount - 1
+    let from := buffer.undoCount
+    buffer.value = buffer.undoText[from]
+    buffer.anchor = buffer.undoAnchor[from]
+    buffer.caret = buffer.undoCaret[from]
+    buffer.undoText[from] = ""
+}
+
+/// Restores the newest redo snapshot after saving the current state for undo.
+///
+/// ## Discussion
+/// Cancels preedit first. Does nothing when the buffer is secure or the redo stack
+/// is empty. The current `value`, `anchor` and `caret` are saved to the undo stack
+/// before the redo snapshot is restored.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function redo(mut buffer : TextBuffer) : void {
+    cancelPreedit(buffer)
+    if buffer.secure || buffer.redoCount == 0 { return }
+    saveUndo(buffer)
+    buffer.redoCount = buffer.redoCount - 1
+    let from := buffer.redoCount
+    buffer.value = buffer.redoText[from]
+    buffer.anchor = buffer.redoAnchor[from]
+    buffer.caret = buffer.redoCaret[from]
+    buffer.redoText[from] = ""
+}
+
+/// Replaces the IME composition text and its caret.
+///
+/// ## Discussion
+/// `text` is truncated to at most `min(maxBytes, 255)` UTF-8 bytes at a grapheme
+/// boundary, and `caret` is clamped to the resulting preedit and snapped to a
+/// grapheme boundary. The committed `value` is not changed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `text` | `String` | Required | Composition text; truncated at a grapheme boundary to `min(maxBytes, 255)` UTF-8 bytes. |
+/// | `caret` | `Int` | Required | Caret offset in UTF-8 bytes into `text`; clamped to `preedit` and snapped to a grapheme boundary. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function setPreedit(mut buffer : TextBuffer, text : String, caret : Int) : void {
+    buffer.preedit = text.byteSlice(0, boundary(text, buffer.maxBytes.min(255)))
+    buffer.preeditCaret = boundary(buffer.preedit, caret)
+}
+
+/// Cancels the active composition and inserts the committed text.
+///
+/// ## Discussion
+/// The buffer's `preedit` and `preeditCaret` are cleared first, then `text` is
+/// inserted through `insert` with the usual undo, redo and byte-limit rules.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `text` | `String` | Required | Committed UTF-8 text; its byte length counts toward `maxBytes`. |
+///
+/// ## Return value
+/// `true` when `text` fits and is inserted; `false` when it would exceed `maxBytes`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function commitPreedit(mut buffer : TextBuffer, text : String) : Bool {
+    cancelPreedit(buffer)
+    insert(buffer, text)
+}
+
+// Word and paragraph motion, as NSTextView moves with Option and Control. A word is a run
+// of letters, digits, underscores and non-ASCII characters. An apostrophe between two
+// letters ("don't") stays inside the word.
+function wordByte(text : String, at : Int) : Bool {
+    let c := text.byteAt(at)
+    if c >= 128 || c == 95 { return true }
+    if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { return true }
+    if c == 39 && at > 0 && at + 1 < text.byteLength() {
+        return wordByte(text, at - 1) && text.byteAt(at - 1) != 39 &&
+               wordByte(text, at + 1) && text.byteAt(at + 1) != 39
+    }
+    false
+}
+
+// The start of the word before `position`, skipping the spaces and punctuation in between.
+/// Returns the UTF-8 byte offset of the start of the word before a position.
+///
+/// ## Discussion
+/// A word is a run of ASCII letters, digits, underscores and non-ASCII bytes; an
+/// apostrophe between two word characters stays inside the word. Non-word
+/// characters between `position` and that word are skipped. The result is snapped
+/// to a grapheme boundary and is `0` when no word precedes the position.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `text` | `String` | Required | The text to search; it is not modified. |
+/// | `position` | `Int` | Required | Starting UTF-8 byte offset; values above the text clamp to its length and negative values yield `0`. |
+///
+/// ## Return value
+/// The word's start as a UTF-8 byte offset, or `0` when no word is before `position`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function previousWordStart(text : String, position : Int) : Int {
+    let mut at := position.min(text.byteLength())
+    while at > 0 && !wordByte(text, at - 1) { at = at - 1 }
+    while at > 0 && wordByte(text, at - 1) { at = at - 1 }
+    boundary(text, at)
+}
+
+// The end of the word after `position`.
+/// Returns the UTF-8 byte offset of the end of the next word at or after a position.
+///
+/// ## Discussion
+/// A word is a run of ASCII letters, digits, underscores and non-ASCII bytes; an
+/// apostrophe between two word characters stays inside the word. Non-word
+/// characters before that word are skipped. The result is snapped to a grapheme
+/// boundary and is `text.byteLength()` when no word follows.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `text` | `String` | Required | The text to search; it is not modified. |
+/// | `position` | `Int` | Required | Starting UTF-8 byte offset; negative values start at `0`, and values past the end return the text length. |
+///
+/// ## Return value
+/// The word's end as a UTF-8 byte offset, or `text.byteLength()` when no word follows `position`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function nextWordEnd(text : String, position : Int) : Int {
+    let length := text.byteLength()
+    let mut at := position.max(0)
+    while at < length && !wordByte(text, at) { at = at + 1 }
+    while at < length && wordByte(text, at) { at = at + 1 }
+    boundary(text, at)
+}
+
+// The word (or the run of other characters) around `position`, for a double click.
+/// Returns the start of the word or non-word run around a position, for double-click selection.
+///
+/// ## Discussion
+/// The run keeps to the same word/non-word class as the byte at `position` and
+/// stops at a newline (byte 10). Positions below 0 use offset 0 and positions at
+/// or past the end use the last byte. Empty text returns 0. The result is snapped
+/// to a grapheme boundary.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `text` | `String` | Required | The text to inspect; it is not modified. |
+/// | `position` | `Int` | Required | UTF-8 byte offset within the text; negative values use offset 0 and values past the end use the last byte. |
+///
+/// ## Return value
+/// The run's start as a UTF-8 byte offset, or `0` for empty text.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function wordStartAt(text : String, position : Int) : Int {
+    let length := text.byteLength()
+    if length == 0 { return 0 }
+    let at := position.max(0).min(length - 1)
+    let inWord := wordByte(text, at)
+    let mut start := at
+    while start > 0 && wordByte(text, start - 1) == inWord && text.byteAt(start - 1) != 10 { start = start - 1 }
+    boundary(text, start)
+}
+
+/// Returns the end of the word or non-word run around a position, for double-click selection.
+///
+/// ## Discussion
+/// The run keeps to the same word/non-word class as the byte at `position` and
+/// stops at a newline (byte 10). Positions below 0 use offset 0 and positions at
+/// or past the end use the last byte. Empty text returns 0. The result is snapped
+/// to a grapheme boundary.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `text` | `String` | Required | The text to inspect; it is not modified. |
+/// | `position` | `Int` | Required | UTF-8 byte offset within the text; negative values use offset 0 and values past the end use the last byte. |
+///
+/// ## Return value
+/// The run's end as a UTF-8 byte offset, or `0` for empty text.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function wordEndAt(text : String, position : Int) : Int {
+    let length := text.byteLength()
+    if length == 0 { return 0 }
+    let at := position.max(0).min(length - 1)
+    let inWord := wordByte(text, at)
+    let mut end := at
+    while end < length && wordByte(text, end) == inWord && text.byteAt(end) != 10 { end = end + 1 }
+    boundary(text, end)
+}
+
+/// Returns the UTF-8 byte offset of the start of the paragraph containing a position.
+///
+/// ## Discussion
+/// Scans backward from `min(position, text.byteLength())` to just after the
+/// previous newline (byte 10), or to 0. The result is not snapped to a grapheme
+/// boundary.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `text` | `String` | Required | The text to inspect; it is not modified. |
+/// | `position` | `Int` | Required | UTF-8 byte offset; clamped to the text length at the top, while a negative value is returned unchanged. |
+///
+/// ## Return value
+/// The UTF-8 byte offset just after the preceding newline, or `0`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function paragraphStart(text : String, position : Int) : Int {
+    let mut at := position.min(text.byteLength())
+    while at > 0 && text.byteAt(at - 1) != 10 { at = at - 1 }
+    at
+}
+
+/// Returns the UTF-8 byte offset of the end of the paragraph containing a position.
+///
+/// ## Discussion
+/// Scans forward from `max(position, 0)` to the next newline (byte 10) or the end
+/// of the text; the newline is not included. The result is not snapped to a
+/// grapheme boundary.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `text` | `String` | Required | The text to inspect; it is not modified. |
+/// | `position` | `Int` | Required | UTF-8 byte offset; negative values start at `0`, and values past the text length return the text length. |
+///
+/// ## Return value
+/// The UTF-8 byte offset of the next newline, or the text length.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function paragraphEnd(text : String, position : Int) : Int {
+    let length := text.byteLength()
+    let mut at := position.max(0)
+    while at < length && text.byteAt(at) != 10 { at = at + 1 }
+    at
+}
+
+// Moves the caret, or extends the selection, to `target`.
+/// Moves the caret to a target, optionally extending the selection.
+///
+/// ## Discussion
+/// Delegates to `select`: the target is clamped to the text and snapped to a
+/// grapheme boundary. With `extend` false the anchor moves too; with `extend`
+/// true the current anchor is kept.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `target` | `Int` | Required | New caret UTF-8 byte offset; clamped to `0...value.byteLength()` and snapped down to a grapheme boundary. |
+/// | `extend` | `Bool` | `false` | `true` keeps `anchor` and extends the selection; `false` collapses it at the target. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function moveTo(mut buffer : TextBuffer, target : Int, extend : Bool = false) : void {
+    select(buffer, if extend then buffer.anchor else target, target)
+}
+
+// Deletes from the caret to `target`, or the selection when there is one.
+/// Deletes from the caret to a target, or deletes the selection when one exists.
+///
+/// ## Discussion
+/// With a non-empty selection, the selection is deleted and `target` is ignored.
+/// Otherwise the span between `target` and the caret is deleted, from the lesser
+/// to the greater byte offset. The deletion follows `insert` rules for history
+/// and preedit.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to edit in place. |
+/// | `target` | `Int` | Required | UTF-8 byte offset to delete to from the caret; must lie on a UTF-8 character boundary in `0...value.byteLength()` or the byte slice traps (no clamping here). |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function deleteTo(mut buffer : TextBuffer, target : Int) : void {
+    if buffer.anchor != buffer.caret {
+        let changed := insert(buffer, "")
+        return
+    }
+    let from := target.min(buffer.caret)
+    let to := target.max(buffer.caret)
+    if from != to { let changed := replaceSpan(buffer, from, to, "") }
+}
+
+/// Moves the caret to the start of the previous word, optionally extending the selection.
+///
+/// ## Discussion
+/// Starts from the left edge of the selection when not extending, or from the caret
+/// when extending, and moves to `previousWordStart`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `extend` | `Bool` | `false` | `true` keeps `anchor` and extends the selection; `false` collapses it at the new caret. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function moveWordLeft(mut buffer : TextBuffer, extend : Bool = false) : void {
+    let from := if extend then buffer.caret else buffer.anchor.min(buffer.caret)
+    moveTo(buffer, previousWordStart(buffer.value, from), extend)
+}
+
+/// Moves the caret to the end of the next word, optionally extending the selection.
+///
+/// ## Discussion
+/// Starts from the right edge of the selection when not extending, or from the
+/// caret when extending, and moves to `nextWordEnd`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | Required | The buffer to update in place. |
+/// | `extend` | `Bool` | `false` | `true` keeps `anchor` and extends the selection; `false` collapses it at the new caret. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function moveWordRight(mut buffer : TextBuffer, extend : Bool = false) : void {
+    let from := if extend then buffer.caret else buffer.anchor.max(buffer.caret)
+    moveTo(buffer, nextWordEnd(buffer.value, from), extend)
+}

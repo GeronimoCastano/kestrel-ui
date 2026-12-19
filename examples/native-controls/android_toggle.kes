@@ -1,0 +1,26 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeHaptic, notify, eventMsg}
+import kui.ui.{Node, column, text}
+
+let mut enabled := false
+
+public function view(on : Bool) : Node =
+    column(key = "android-toggle", width = 0.0, height = 0.0, grow = 1.0, gap = 12.0,
+           padding = 24.0, fillColor = 0x0B1020FF, children = [
+        text("Android Material switch", key = "title", size = 24.0, textColor = 0xFFFFFFFF),
+        text(if on then "Enabled: on" else "Enabled: off",
+             key = "state", size = 16.0, textColor = 0xA5B4FCFF),
+    ])
+
+let app := beginSession("Kestrel Android Toggle", 390, 844, mode = 2)?
+let result := nativeToggle(app, "Preferences", "Enable native haptics", 1)?
+if result >= 0 { enabled = result == 1 }
+while running(app) {
+    beginFrame(app)
+    match render(app, view(enabled)) { RuntimeError.Io(message) => print(message), _ => {} }
+    endFrame(app)
+    while poll(app, 0.0) {}
+    waitFrame(app)
+}
+destroy(app)

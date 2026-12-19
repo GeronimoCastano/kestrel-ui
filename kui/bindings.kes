@@ -1,0 +1,593 @@
+// A durable two-way text binding. Its existing TextBuffer owns selection, undo
+// and IME state instead of recreating a plain string on each render.
+import kui.session.{AppRef, NodeRef, focused, focusKey, nodeFind, editInput, eventActivated, eventMsg, eventNode, eventIs, EventKind, eventX, eventKey, nodeIsNull, nodeParent, nodeKeyIs, nodeWidth, nodeLeft}
+import kui.textedit.buffer.{TextBuffer}
+import kui.textedit.input.{textEditor}
+import kui.ui.{Node, KIND_BUTTON, column, row, text, button}
+import kui.widgets.{checkbox, slider}
+
+/// A durable two-way binding for a text field, keeping selection, undo and IME state in a `TextBuffer`.
+///
+/// ## Discussion
+/// Create the binding once with a stable key, build its editor with `input` while
+/// constructing the view, and call `applyEvent` for every application event;
+/// `value` reads the committed text. `setValue` is an explicit model replacement
+/// and resets the buffer's undo history. The binding remembers focus from the
+/// last applied event and passes it to `input`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public class TextBinding {
+    /// The stable, nonempty key that identifies the rendered text node.
+    public final key : String
+    /// The accessible label of the text field.
+    public final label : String
+    private var buffer : TextBuffer
+    private var hasFocus : Bool
+
+    /// Creates a text binding with an empty undo history around the initial value.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Stable, nonempty node key. |
+    /// | `label` | `String` | Required | Accessible label shown for the field. |
+    /// | `value` | `String` | `""` | Initial committed text; truncated at a grapheme boundary to the default 1023-byte buffer limit. |
+    /// | `secure` | `Bool` | `false` | When `true`, the buffer disables copying, undo and redo. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    new(key : String, label : String, value : String = "", secure : Bool = false) {
+        this.key = key
+        this.label = label
+        this.buffer = TextBuffer(value, secure = secure)
+        this.hasFocus = false
+    }
+
+    /// Returns the committed text of the binding.
+    ///
+    /// ## Return value
+    /// The buffer's current UTF-8 text.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function value() : String = this.buffer.value
+
+    // Explicit model replacement cancels composition and resets undo history.
+    // Ordinary native input takes the editing path below instead.
+    /// Replaces the model value, cancelling composition and resetting undo history.
+    ///
+    /// ## Discussion
+    /// Creates a fresh `TextBuffer` with the existing `secure` and `maxBytes`
+    /// settings, so previous undo and redo snapshots and any preedit are lost.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `value` | `String` | Required | New committed text; truncated at a grapheme boundary to the buffer's existing `maxBytes`. |
+    ///
+    /// ## Return value
+    /// `void`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function setValue(value : String) : void {
+        this.buffer = TextBuffer(value, secure = this.buffer.secure, maxBytes = this.buffer.maxBytes)
+    }
+
+    /// Builds the text editor node for the binding's current value, selection and focus state.
+    ///
+    /// ## Discussion
+    /// The node uses the binding's `TextBuffer`, so its text, selection, preedit
+    /// and secure flag come from the buffer; the remembered focus decides whether
+    /// the selection and caret are shown. Pass the arguments through from the
+    /// view on every frame.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | `280` | Logical points; passed to the editor node, values at or below zero are not validated here. |
+    /// | `height` | `double` | `44` | Logical points; passed to the editor node, values at or below zero are not validated here. |
+    /// | `multiline` | `Bool` | `false` | `true` allows line breaks; `false` is a single-line field. |
+    /// | `fillColor` | `Int` | `0x383A40FF` | Colour in `0xRRGGBBAA`; `0` leaves the fill unset. |
+    /// | `textColor` | `Int` | `0xDBDEE1FF` | Colour in `0xRRGGBBAA`; `0` keeps the state colour. |
+    /// | `fontSize` | `double` | `16.0` | Logical points; zero or negative values are not validated here. |
+    /// | `borderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the border colour unset. |
+    /// | `borderWidth` | `double` | `0.0` | Logical points; `0.0` draws no border and negative values are not validated here. |
+    /// | `radius` | `double` | `8.0` | Corner radius in logical points; negative values are not validated here. |
+    /// | `placeholderText` | `String` | `""` | Placeholder text; an empty string uses the binding's label. |
+    /// | `placeholderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the placeholder colour unset. |
+    /// | `focusRing` | `Bool` | `true` | `true` draws the focus ring when the field is focused. |
+    ///
+    /// ## Return value
+    /// A new text input `Node` for this binding.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function input(width : double = 280, height : double = 44,
+        multiline : Bool = false, fillColor : Int = 0x383A40FF,
+        textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0,
+        borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "",
+        placeholderColor : Int = 0, focusRing : Bool = true) : Node =
+        textEditor(this.buffer, this.key, this.label, focused = this.hasFocus,
+                   width = width, height = height, multiline = multiline,
+                   fillColor = fillColor, textColor = textColor, fontSize = fontSize,
+                   borderColor = borderColor, borderWidth = borderWidth, radius = radius,
+                   placeholderText = placeholderText, placeholderColor = placeholderColor,
+                   focusRing = focusRing)
+
+    // Call from Application.onEvent; every event updates selection and focus.
+    /// Applies the current frame's event to the buffer and updates the binding's focus state.
+    ///
+    /// ## Discussion
+    /// Call from `Application.onEvent` for every frame. Editing input is handled by
+    /// `editInput` using the node stored under `key`; selection, typing, IME, pointer
+    /// drags and focus are updated even when the returned value is false.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | Required | The running application whose current event is handled. |
+    ///
+    /// ## Return value
+    /// `true` when the event changed the text, selection, drag or preedit state; otherwise `false`.
+    ///
+    /// ## Errors
+    /// Propagates any error from `editInput`, including invalid UTF-8 in event text or a caret offset outside the native int range.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function applyEvent(app : AppRef) : Bool or Error with Effects {
+        let changed := editInput(app, nodeFind(app, this.key), this.buffer)?
+        this.hasFocus = focused(app, this.key)
+        changed
+    }
+}
+
+// Each binding owns its model. A stable key identifies the rendered control;
+// a positive message ID is supplied by the application (or its action registry).
+function eventWithin(app : AppRef, key : String) : Bool with Effects {
+    let mut node := eventNode(app)
+    while !nodeIsNull(node) {
+        if nodeKeyIs(app, node, key) { return true }
+        node = nodeParent(app, node)
+    }
+    false
+}
+
+/// A durable two-way binding for a checkbox's boolean state.
+///
+/// ## Discussion
+/// Build the checkbox with `input` using a message ID from `ui.on`, then call
+/// `applyEvent` on each event. An activation with that message inside the
+/// checkbox's node subtree toggles `value` and returns true.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public class CheckboxBinding {
+    /// The stable, nonempty key that identifies the rendered checkbox node.
+    public final key : String
+    /// The visible label of the checkbox.
+    public final label : String
+    private var checked : Bool
+
+    /// Creates a checkbox binding with the given key, label and initial state.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Stable, nonempty node key. |
+    /// | `label` | `String` | Required | Visible label of the checkbox. |
+    /// | `value` | `Bool` | `false` | Initial checked state. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    new(key : String, label : String, value : Bool = false) {
+        this.key = key
+        this.label = label
+        this.checked = value
+    }
+
+    /// Returns whether the checkbox is currently checked.
+    ///
+    /// ## Return value
+    /// `true` when checked; otherwise `false`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function value() : Bool = this.checked
+    /// Sets the checked state directly.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `value` | `Bool` | Required | New checked state. |
+    ///
+    /// ## Return value
+    /// `void`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function setValue(value : Bool) : void { this.checked = value }
+    /// Builds the checkbox node with the current state, label and message ID.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `msg` | `Int` | Required | Message ID posted when the checkbox is activated; `0` posts no message. |
+    ///
+    /// ## Return value
+    /// A new checkbox `Node`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function input(msg : Int) : Node = checkbox(this.label, this.checked, msg, key = this.key)
+    /// Toggles the checked state.
+    ///
+    /// ## Return value
+    /// Always `true`, reporting that the state changed.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function activate() : Bool { this.checked = !this.checked; true }
+    /// Toggles the checkbox when the current event activates this binding's control.
+    ///
+    /// ## Discussion
+    /// Matches `eventActivated(app)`, `eventMsg(app) == msg` and an event node inside
+    /// the subtree whose key is `key`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | Required | The running application whose current event is handled. |
+    /// | `msg` | `Int` | Required | Message ID the checkbox was built with; `0` posts no message. |
+    ///
+    /// ## Return value
+    /// `true` when the checkbox toggled; otherwise `false`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function applyEvent(app : AppRef, msg : Int) : Bool with Effects {
+        if eventActivated(app) && eventMsg(app) == msg && eventWithin(app, this.key) {
+            return this.activate()
+        }
+        false
+    }
+}
+
+// Clamp a fraction to [0, 1] and, with notches, round it to the nearest notch.
+// The last notch is the largest whole step that fits, so a track that the step
+// does not divide evenly stops short of its end, as a browser's range does.
+function snapFraction(value : double, notches : double) : double {
+    let clamped := if value < 0.0 then 0.0 else if value > 1.0 then 1.0 else value
+    if notches <= 0.0 { return clamped }
+    min(round(clamped * notches), floor(notches)) / notches
+}
+
+// The slider's value is a normalized fraction in [0, 1]. Model changes and
+// pointer/keyboard changes share the same clamp, snap and validation path.
+//
+// notches is the number of steps across the track (0 for a continuous slider).
+// inset is the distance from each end of the track to the centre of the thumb,
+// so a thumb of width 2 * inset sits inside the track and the pointer lands on its centre.
+/// A durable two-way binding for a slider whose value is a normalized fraction in `0...1`.
+///
+/// ## Discussion
+/// Model changes and pointer or keyboard changes share `setValue`'s clamping,
+/// notch snapping and finite-number validation. Use `notches` for a stepped
+/// slider and `inset` to keep the thumb inside the track. Build the control with
+/// `input` using a message ID, then call `applyEvent` for every event.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public class SliderBinding {
+    /// The stable, nonempty key that identifies the rendered slider node.
+    public final key : String
+    /// The visible label of the slider.
+    public final label : String
+    /// The number of equal steps across the track, or `0.0` for a continuous slider.
+    public final notches : double
+    /// The distance in logical points from each end of the track to the centre of the thumb.
+    public final inset : double
+    private var fraction : double
+    private var dragging : Bool
+
+    /// Creates a slider binding at a fraction, snapped to its notches.
+    ///
+    /// ## Discussion
+    /// `value` is clamped to `0...1` and snapped to the nearest notch when
+    /// `notches` is positive. The binding starts not dragging.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Stable, nonempty node key. |
+    /// | `label` | `String` | Required | Visible label of the slider. |
+    /// | `value` | `double` | `0.0` | Initial fraction in `0...1`; clamped to `0...1` and snapped to the nearest notch. |
+    /// | `notches` | `double` | `0.0` | Number of steps across the track; `0` or less is continuous. The last notch is the largest whole step that fits, so a step that does not divide the track evenly stops short of 1. |
+    /// | `inset` | `double` | `0.0` | Logical points from each track end to the thumb centre; negative values are used as given and widen the usable span. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    new(key : String, label : String, value : double = 0.0, notches : double = 0.0, inset : double = 0.0) {
+        this.key = key
+        this.label = label
+        this.notches = notches
+        this.inset = inset
+        this.fraction = snapFraction(value, notches)
+        this.dragging = false
+    }
+
+    /// Returns the current slider fraction.
+    ///
+    /// ## Return value
+    /// The normalized value in `0...1`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function value() : double = this.fraction
+    /// Sets the slider fraction, snapping it to the nearest notch when notched.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `value` | `double` | Required | New fraction; finite values are clamped to `0...1` and snapped. NaN and infinity return an `Error`. |
+    ///
+    /// ## Return value
+    /// `true` when the resulting fraction differs from the previous value; otherwise `false`.
+    ///
+    /// ## Errors
+    /// Returns `Error("Slider value must be finite")` when `value` is NaN or infinite.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function setValue(value : double) : Bool or Error {
+        if !value.isFinite() { return Error("Slider value must be finite") }
+        let next := snapFraction(value, this.notches)
+        let changed := next != this.fraction
+        this.fraction = next
+        changed
+    }
+
+    /// Builds the slider node with the current fraction, label and message ID.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `msg` | `Int` | Required | Message ID posted by the slider; `0` posts no message. |
+    ///
+    /// ## Return value
+    /// A new slider `Node`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function input(msg : Int) : Node = slider(this.fraction, this.label, msg, key = this.key)
+    /// Applies keyboard and pointer input to the slider.
+    ///
+    /// ## Discussion
+    /// When the slider is focused, Left/Down and Right/Up change the fraction by
+    /// one notch, or 0.05 for a continuous slider; Home sets 0, End sets 1, PageUp
+    /// adds 0.1 and PageDown subtracts 0.1. A pointer press inside the key's
+    /// subtree starts a drag and focuses the slider; press, move and release map
+    /// the pointer x on the `{key}-rail` node to a fraction, using `inset` at each
+    /// end. Blur clears dragging. The result reports whether `setValue` changed
+    /// the fraction.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | Required | The running application whose current event is handled. |
+    /// | `msg` | `Int` | Required | Message ID passed to the slider node. |
+    ///
+    /// ## Return value
+    /// `true` when the event changed the fraction; otherwise `false`.
+    ///
+    /// ## Errors
+    /// Propagates any error from `setValue`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function applyEvent(app : AppRef, msg : Int) : Bool or Error with Effects {
+        if eventIs(app, EventKind.KeyDown) && focused(app, this.key) {
+            // Arrow keys move one notch, or 5% of a continuous track.
+            let unit := if this.notches > 0.0 then 1.0 / this.notches else 0.05
+            let key := eventKey(app)
+            if key == 1073741904 || key == 1073741905 { return this.setValue(this.fraction - unit) }
+            if key == 1073741903 || key == 1073741906 { return this.setValue(this.fraction + unit) }
+            if key == 1073741898 { return this.setValue(0.0) }
+            if key == 1073741901 { return this.setValue(1.0) }
+            if key == 1073741899 { return this.setValue(this.fraction + 0.1) }
+            if key == 1073741902 { return this.setValue(this.fraction - 0.1) }
+        }
+        if eventIs(app, EventKind.Blur) { this.dragging = false }
+        let down := eventIs(app, EventKind.PointerDown)
+        let up := eventIs(app, EventKind.PointerUp)
+        if down {
+            // The hit node is the slider itself: its parts draw no press, so a press on the rail
+            // hits the slider. A press anywhere in the slider starts a drag.
+            this.dragging = eventWithin(app, this.key)
+            if this.dragging { let _ := focusKey(app, this.key) }
+        }
+        if this.dragging && (down || up || eventIs(app, EventKind.PointerMove)) {
+            if up { this.dragging = false }
+            let rail := nodeFind(app, f"{this.key}-rail")
+            if nodeIsNull(rail) { this.dragging = false; return false }
+            let span := nodeWidth(app, rail) - 2.0 * this.inset
+            if span > 0.0 {
+                return this.setValue((eventX(app).toDouble() - nodeLeft(app, rail) - this.inset) / span)
+            }
+        }
+        false
+    }
+}
+
+/// A durable two-way binding for a select menu whose selection is an option index or `None`.
+///
+/// ## Discussion
+/// `input` renders a combobox trigger and, while expanded, a listbox of option
+/// buttons with derived keys under `key`. `applyEvent` toggles on trigger
+/// activation, selects an activated option, and closes on Escape. A selected
+/// option shows its title in the trigger; `None` shows the binding's label.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public class SelectBinding {
+    /// The stable, nonempty key that identifies the rendered select node.
+    public final key : String
+    /// The label shown when no option is selected, and the accessible name of the trigger.
+    public final label : String
+    /// The option titles in display order.
+    public final options : List[String]
+    private var selected : Option[Int]
+    private var open : Bool
+
+    /// Creates a closed select binding with no selected option.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Stable, nonempty node key. |
+    /// | `label` | `String` | Required | Label shown when no option is selected and accessible name of the trigger. |
+    /// | `options` | `List[String]` | Required | Option titles in display order; their indexes are the values this binding stores. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    new(key : String, label : String, options : List[String]) {
+        this.key = key
+        this.label = label
+        this.options = options
+        this.selected = None
+        this.open = false
+    }
+
+    /// Returns the selected option index, or `None`.
+    ///
+    /// ## Return value
+    /// `Some(index)` for the selected option; `None` when nothing is selected.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function value() : Option[Int] = this.selected
+    /// Returns whether the option list is currently expanded.
+    ///
+    /// ## Return value
+    /// `true` while the list is open; otherwise `false`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function expanded() : Bool = this.open
+    /// Opens the option list when closed and closes it when open.
+    ///
+    /// ## Return value
+    /// `void`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function toggle() : void { this.open = !this.open }
+    /// Selects an option by index and closes the list.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `index` | `Int` | Required | Zero-based index into `options`; values below 0 or at least `options.length()` return an error. |
+    ///
+    /// ## Return value
+    /// `true` when the selected index changed; `false` when it was already selected.
+    ///
+    /// ## Errors
+    /// Returns `Error("Selection index outside options")` when `index` is negative or not below `options.length()`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function setValue(index : Int) : Bool or Error {
+        if index < 0 || index >= this.options.length() { return Error("Selection index outside options") }
+        let changed := this.selected != Some(index)
+        this.selected = Some(index)
+        this.open = false
+        changed
+    }
+    /// Clears the selection and closes the list.
+    ///
+    /// ## Return value
+    /// `void`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function clear() : void { this.selected = None; this.open = false }
+
+    /// Builds the select control for the current selection and expansion state.
+    ///
+    /// ## Discussion
+    /// The trigger has key `{key}-trigger`, role `combobox` and the selected
+    /// option's title (or the binding's label). While expanded, the returned column
+    /// also contains a listbox with key `{key}-options` and one option button per
+    /// title (`{key}-option-{i}`, role `option`). Every button posts `msg`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `msg` | `Int` | Required | Message ID posted by the trigger and every option; `0` posts no message. |
+    ///
+    /// ## Return value
+    /// A new column `Node` containing the trigger, plus the option list when expanded.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public function input(msg : Int) : Node {
+        let title := match this.selected { Some(i) => this.options.at(i), None => this.label }
+        let trigger := Node(KIND_BUTTON, text = title, msg = msg, key = f"{this.key}-trigger", role = "combobox", label = this.label, width = 240.0, height = 40.0, padding = 10.0)
+        if !this.open { return column(key = this.key, children = [trigger]) }
+        column(key = this.key, children = [
+            trigger,
+            column(key = f"{this.key}-options", role = "listbox", children =
+                range(this.options.length()).map(i => Node(KIND_BUTTON, text = this.options.at(i), msg = msg,
+                    key = f"{this.key}-option-{i}", role = "option", label = this.options.at(i), selected = this.selected == Some(i), width = 240.0, height = 40.0, padding = 10.0)).toList())
+        ])
+    }
+
+    // The return value reports a model or expansion change, so a caller can
+    // redraw after opening the menu even though the selection is unchanged.
+    /// Applies a trigger toggle, option selection or Escape close to the select.
+    ///
+    /// ## Discussion
+    /// While open, a KeyDown Escape closes the list and returns true. An activation
+    /// with `eventMsg(app) == msg` inside the trigger subtree toggles the list;
+    /// inside an option subtree while open it selects that option. The result
+    /// reports a model or expansion change so a caller can redraw after opening
+    /// the menu even though the selection is unchanged.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | Required | The running application whose current event is handled. |
+    /// | `msg` | `Int` | Required | Message ID passed to the trigger and option buttons. |
+    ///
+    /// ## Return value
+    /// `true` when the selection or expansion changed; otherwise `false`.
+    ///
+    /// ## Errors
+    /// Propagates any error from `setValue` if the chosen option index is out of range.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function applyEvent(app : AppRef, msg : Int) : Bool or Error with Effects {
+        if eventIs(app, EventKind.KeyDown) && eventKey(app) == 27 && this.open {
+            this.open = false
+            return true
+        }
+        if !eventActivated(app) || eventMsg(app) != msg { return false }
+        if eventWithin(app, f"{this.key}-trigger") {
+            this.toggle()
+            return true
+        }
+        if this.open {
+            for (i in range(this.options.length())) {
+                if eventWithin(app, f"{this.key}-option-{i}") {
+                    let _ := this.setValue(i)?
+                    return true
+                }
+            }
+        }
+        false
+    }
+}

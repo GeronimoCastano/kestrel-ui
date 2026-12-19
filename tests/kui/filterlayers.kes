@@ -1,0 +1,23 @@
+import std.test.{assertEq}
+import kui.ui.{box, column, row}
+
+let layer := box(filterBlur = 6.0, filterShadowX = 2.0, filterShadowY = 4.0, filterShadowBlur = 8.0,
+    filterShadowColor = 0x00000080)
+assertEq(layer.filterBlur, 6.0)
+assertEq(layer.filterShadowX, 2.0)
+assertEq(layer.filterShadowY, 4.0)
+assertEq(layer.filterShadowBlur, 8.0)
+assertEq(layer.filterShadowColor, 0x00000080)
+
+let plain := box()
+assertEq(plain.filterBlur, 0.0)
+assertEq(plain.filterShadowColor, 0)
+
+let grouped := column([], filterBlur = 3.0)
+assertEq(grouped.filterBlur, 3.0)
+assertEq(grouped.filterShadowColor, 0)
+
+let rowed := row([], filterShadowX = 1.0, filterShadowColor = 0x7F000080)
+assertEq(rowed.filterShadowX, 1.0)
+assertEq(rowed.filterShadowColor, 0x7F000080)
+print("filter layers passed")

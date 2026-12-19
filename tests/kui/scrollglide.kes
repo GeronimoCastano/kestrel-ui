@@ -1,0 +1,44 @@
+// The glide an app starts itself: it runs to its end, stays in range and gives way to the reader.
+import kui.scroll.{Scroller, scrollBounds, scrollBy, scrollGlideTo, scrollMoving, scrollPosition, scrollStep, scrollTo}
+import std.test.{assertEq}
+
+let mut s := Scroller()
+scrollBounds(s, 2000.0, 500.0)
+scrollGlideTo(s, 900.0)
+assertEq(scrollMoving(s), true)
+let mut last := 0.0
+let mut frames := 0
+while scrollMoving(s) && frames < 200 {
+    let _ := scrollStep(s, 16.0)
+    assertEq(scrollPosition(s) >= last, true)
+    last = scrollPosition(s)
+    frames += 1
+}
+assertEq(scrollPosition(s), 900.0)
+// From 260 to 560 ms, whatever the distance.
+assertEq(frames >= 16 && frames <= 36, true)
+
+// Past the end it stops at the end.
+scrollGlideTo(s, 5000.0, 100.0)
+for (_i in range(10)) { let _ := scrollStep(s, 16.0) }
+assertEq(scrollPosition(s), 1500.0)
+
+// A new target takes over from where the content is.
+scrollGlideTo(s, 0.0, 200.0)
+for (_i in range(5)) { let _ := scrollStep(s, 16.0) }
+let here := scrollPosition(s)
+scrollGlideTo(s, 1500.0, 200.0)
+let _first := scrollStep(s, 1.0)
+assertEq((scrollPosition(s) - here).abs() < 20.0, true)
+
+// The reader's own scrolling, or a position the app sets, ends it.
+scrollBy(s, 0.0, true, 1)
+assertEq(s.gliding, false)
+scrollGlideTo(s, 0.0)
+scrollTo(s, 700.0)
+assertEq(s.gliding, false)
+assertEq(scrollPosition(s), 700.0)
+
+// A target the content is already at starts nothing.
+scrollGlideTo(s, 700.0)
+assertEq(s.gliding, false)

@@ -1,0 +1,438 @@
+// Talking to the helper that holds the WhatsApp connection (apps/chat/bridge). It runs only while
+// this app does, listens on this computer alone, and every request carries the token it wrote to a
+// file only this user can read. Events arrive through one request that the helper keeps open.
+import kui.session.{AppRef, startChild, stopChild, httpRequest, httpStatus, httpText, httpFree, secureRandomByte, time}
+import kui.db.{Database}
+import std.fs.{exists, readFile, remove}
+import std.process
+import std.json.{Json}
+import std.time.{now}
+import apps.chat.json.{parseJson, str, int, flag, items, texts, holds, pair, pairFlag, pairInt, quoted, object}
+import apps.chat.state.{ChatState, Message, Chat, Person, Typing, Pending, Reaction, copyOf, show, isGroup, titleOf, summary, messageAt, within, SETUP_OFF, SETUP_LINK,
+    SETUP_SYNC, SETUP_WELCOME, STATE_FAILED, STATE_WAITING, STATE_SENT, PAGE_INBOX, PAGE_ARCHIVE, OVERLAY_NONE, OVERLAY_NEW}
+import apps.chat.store.{sql, q, begin, commit, keep, setting, count, oneText, saveMessage, react, mergePeople, ensureChat, loadMessage, loadWaiting, personOf}
+
+public const MSG_HTTP : Int = 90000
+
+const P_EVENTS : Int = 1
+const P_QUIET : Int = 2      // failing is not worth mentioning
+const P_PLAIN : Int = 3      // failing is shown
+const P_PICTURE : Int = 4
+const P_GROUP : Int = 5
+const P_FIND : Int = 6
+const P_LINK : Int = 7
+
+public function unixNow() : Int with Effects = match now().floor().checkedToInt() { n => n, _ => 0 }
+
+// Starts the helper. Nothing calls this before the user has agreed to connect.
+public function startHelper(app : AppRef, mut state : ChatState) : void with Effects {
+    let file := state.dir + "bridge.json"
+    if exists(file) { match remove(file) { _ => {} } }
+    state.port = 0
+    state.cursor = 0
+    state.link = "starting"
+    let given := match process.env("CHAT_BRIDGE") { Some(path) => path, None => "" }
+    // The helper sits beside the app's own program; a build from source has it under build/.
+    let _pid := startChild(app, "umask 077; mkdir -p " + shell(state.dir) + "; " +
+        "SELF=$(readlink /proc/$PPID/exe 2>/dev/null || ps -o comm= -p $PPID); " +
+        "for helper in " + shell(given) + " \"$(dirname \"$SELF\")/kestrel-chat-bridge\" \"build/chat-bridge/release/kestrel-chat-bridge\"; do " +
+        "[ -x \"$helper\" ] && [ -f \"$helper\" ] && exec \"$helper\" " + shell(state.dir) + " 2>>" + shell(state.dir + "bridge.log") + "; done; exit 127")
+}
+
+function shell(text : String) : String = "'" + text.split("'").join("'\\''") + "'"
+
+// Reads where the helper listens, once it has written it. True when it is ready.
+public function findHelper(app : AppRef, mut state : ChatState) : Bool or Error with Effects {
+    let file := state.dir + "bridge.json"
+    if state.port != 0 || !exists(file) { return false }
+    let json := parseJson(match readFile(file) { Error(_) => "", text => text })
+    let port := int(json, "port")
+    let token := str(json, "token")
+    if port == 0 || token == "" { return false }
+    state.port = port
+    state.token = token
+    listen(app, state)?
+    true
+}
+
+function listen(app : AppRef, mut state : ChatState) : void or Error with Effects {
+    request(app, state, "GET", f"events?after={state.cursor}", "", P_EVENTS, "")?
+}
+
+function request(app : AppRef, mut state : ChatState, method : String, path : String, body : String, purpose : Int, key : String) : void or Error with Effects {
+    if state.port == 0 { return }
+    let id := httpRequest(app, method, f"http://127.0.0.1:{state.port}/{path}", headers = f"X-Kestrel-Token: {state.token}\nContent-Type: application/json", body = body, msg = MSG_HTTP)?
+    if id > 0 { state.pending.append(Pending(id, purpose, copyOf(key))) }
+    return
+}
+
+// Whether requests about chats can be answered right now.
+public function reachable(state : ChatState) : Bool = !state.demo && state.port != 0 && state.link == "online"
+
+function ask(app : AppRef, mut state : ChatState, name : String, pairs : List[String], purpose : Int = 3, key : String = "") : void or Error with Effects {
+    request(app, state, "POST", name, object(pairs), purpose, key)?
+}
+
+// ---- asking ----
+
+public function askLink(app : AppRef, mut state : ChatState, phone : String) : void or Error with Effects {
+    state.qr = ""
+    state.code = ""
+    state.linkNote = ""
+    state.link = "connecting"
+    ask(app, state, "link", if phone == "" then [] else [pair("phone", phone)], P_LINK)?
+}
+public function askCancel(app : AppRef, mut state : ChatState) : void or Error with Effects { ask(app, state, "cancel", [], P_QUIET)? }
+public function askUnlink(app : AppRef, mut state : ChatState) : void or Error with Effects { ask(app, state, "unlink", [], P_QUIET)? }
+
+public function askPicture(app : AppRef, mut state : ChatState, id : String) : void or Error with Effects {
+    ask(app, state, "picture", [pair("id", id)], P_PICTURE, id)?
+}
+public function askGroup(app : AppRef, mut state : ChatState, chat : String) : void or Error with Effects {
+    ask(app, state, "group", [pair("chat", chat)], P_GROUP, chat)?
+}
+public function askFind(app : AppRef, mut state : ChatState, phone : String) : void or Error with Effects {
+    state.finding = true
+    ask(app, state, "find", [pair("phone", phone)], P_FIND)?
+}
+public function askFlag(app : AppRef, mut state : ChatState, name : String, chat : String, on : Bool) : void or Error with Effects {
+    if reachable(state) { ask(app, state, name, [pair("chat", chat), pairFlag("on", on)])? }
+}
+public function askHere(app : AppRef, mut state : ChatState, on : Bool) : void or Error with Effects {
+    if reachable(state) { ask(app, state, "here", [pairFlag("on", on)], P_QUIET)? }
+}
+public function askWatch(app : AppRef, mut state : ChatState, chat : String) : void or Error with Effects {
+    if reachable(state) { ask(app, state, "watch", [pair("chat", chat)], P_QUIET)? }
+}
+public function askTyping(app : AppRef, mut state : ChatState, chat : String, on : Bool) : void or Error with Effects {
+    if reachable(state) { ask(app, state, "typing", [pair("chat", chat), pairFlag("on", on)], P_QUIET)? }
+}
+public function askOlder(app : AppRef, mut state : ChatState, m : Message) : void or Error with Effects {
+    ask(app, state, "older", [pair("chat", m.chat), pair("id", m.id), pairFlag("me", m.me), pairInt("at", m.at)], P_QUIET)?
+}
+
+function names(m : Message) : List[String] = [pair("chat", m.chat), pair("id", m.id), pair("key", m.key), pairFlag("me", m.me)]
+
+public function askReact(app : AppRef, mut state : ChatState, m : Message, emoji : String) : void or Error with Effects {
+    if reachable(state) { ask(app, state, "react", names(m) + [pair("emoji", emoji)])? }
+}
+public function askRevoke(app : AppRef, mut state : ChatState, m : Message) : void or Error with Effects { if reachable(state) { ask(app, state, "revoke", names(m))? } }
+public function askEdit(app : AppRef, mut state : ChatState, m : Message, text : String) : void or Error with Effects {
+    if reachable(state) { ask(app, state, "edit", names(m) + [pair("text", text)])? }
+}
+public function askStar(app : AppRef, mut state : ChatState, m : Message, on : Bool) : void or Error with Effects {
+    if reachable(state) { ask(app, state, "star", names(m) + [pairFlag("on", on)])? }
+}
+public function askFile(app : AppRef, mut state : ChatState, m : Message) : void or Error with Effects {
+    state.loadingFiles.append(copyOf(m.id))
+    ask(app, state, "download", [pair("id", m.id), pair("raw", m.raw)], P_QUIET)?
+}
+
+// Hands a stored message over for sending. The message keeps its id, so handing it over twice
+// cannot send it twice.
+public function askSend(app : AppRef, mut state : ChatState, m : Message) : void or Error with Effects {
+    if !reachable(state) { return }
+    let base := [pair("chat", m.chat), pair("id", m.id)]
+    let mut quote : List[String] := []
+    if m.quoteId != "" {
+        let original := loadMessage(state.db, m.chat, m.quoteId)
+        let raw := if original.raw == "" then [] else [pair("quoteRaw", original.raw)]
+        quote = [pair("quoteId", m.quoteId), pair("quoteKey", if original.key != "" then original.key else m.quoteFrom), pair("quoteText", m.quoteText)] + raw
+    }
+    if m.forwarded { ask(app, state, "forward", base + [pair("text", m.text), pair("raw", m.raw)])? }
+    else if m.kind == "text" { ask(app, state, "send", base + [pair("text", m.text)] + quote)? }
+    else { ask(app, state, "file", base + [pair("path", m.path), pair("caption", m.text)] + quote)? }
+}
+
+// Marks the open chat read here, on the phone and, if the user shares that, for the sender.
+public function markRead(app : AppRef, mut state : ChatState, chat : String) : void or Error with Effects {
+    let unread := count(state.db, f"SELECT unread FROM chats WHERE id={q(chat)}")
+    if unread == 0 { return }
+    let _ok := sql(state.db, f"UPDATE chats SET unread=0 WHERE id={q(chat)}")
+    state.chatsDue = true
+    if !reachable(state) { return }
+    let list : Array[String] := Array.empty()
+    for (i in range(state.thread.length())) {
+        let m := state.thread[state.thread.length() - 1 - i]
+        if !m.me && m.chat == chat && list.length() < unread.min(50) { list.append(object([pair("id", m.id), pair("key", m.key)])) }
+    }
+    ask(app, state, "read", [pair("chat", chat), pairFlag("tell", state.receipts), "\"messages\":[" + list.join(",") + "]"], P_QUIET)?
+}
+
+const HEX : String = "0123456789ABCDEF"
+
+// A message id in the form WhatsApp Web makes them.
+public function newId() : String with Effects {
+    let parts : Array[String] := Array.empty()
+    for (_i in range(9)) {
+        let b := secureRandomByte()
+        parts.append(HEX.byteSlice(b / 16, b / 16 + 1) + HEX.byteSlice(b % 16, b % 16 + 1))
+    }
+    "3EB0" + parts.join("")
+}
+
+// ---- answers ----
+
+// Takes one finished request. Events are stored before the next request tells the helper to
+// forget them.
+public function onAnswer(app : AppRef, mut state : ChatState, id : Int, nowMs : double) : void or Error with Effects {
+    let mut purpose := 0
+    let mut key := ""
+    let mut rest : Array[Pending] := Array.empty()
+    for (p in state.pending) {
+        if p.request == id { purpose = p.purpose; key = copyOf(p.key) } else { rest.append(p) }
+    }
+    state.pending = rest
+    let status := httpStatus(app, id)?
+    let body := match httpText(app, id) { Error(_) => "", text => text }
+    httpFree(app, id)?
+    if purpose == 0 { return }
+    let json := parseJson(body)
+    if purpose == P_EVENTS {
+        if status == 200 {
+            begin(state.db)
+            for (event in items(json, "events")) { take(app, state, event, nowMs)? }
+            if commit(state.db) { state.cursor = state.cursor.max(int(json, "next")) }
+            if state.port != 0 { listen(app, state)? }
+        } else if state.port != 0 {
+            // The helper is gone. The main loop starts it again.
+            state.port = 0
+            state.link = "stopped"
+        }
+        return
+    }
+    let error := if status == 200 then "" else if str(json, "error") != "" then str(json, "error") else "WhatsApp did not answer"
+    if purpose == P_FIND {
+        state.finding = false
+        if error != "" { show(state, error, nowMs) }
+        else if state.overlay == OVERLAY_NEW {
+            let found := str(json, "id")
+            ensureChat(state.db, found)
+            state.jump = ""
+            state.overlay = OVERLAY_NONE
+            state.active = found
+            state.page = PAGE_INBOX
+            state.threadDue = true
+            state.chatsDue = true
+        }
+    }
+    if purpose == P_PICTURE && error == "" {
+        let _ok := sql(state.db, f"INSERT OR REPLACE INTO pictures(id,path,day) VALUES({q(key)},{q(str(json, "path"))},{unixNow() / 86400})")
+        if str(json, "path") != "" { state.chatsDue = true; if key == state.active { state.threadDue = true } }
+    }
+    if purpose == P_GROUP && error == "" && key == state.active {
+        let people : Array[Person] := Array.empty()
+        for (entry in items(json, "people")) { people.append(personOf(state.db, str(entry, "id"), flag(entry, "admin"))) }
+        state.people = people
+        state.peopleFor = key
+        state.about = str(json, "about")
+    }
+    if purpose == P_LINK && error != "" { state.link = "failed"; state.linkNote = error }
+    if purpose == P_PLAIN && error != "" { show(state, error, nowMs) }
+    return
+}
+
+// Applies one event to the database and to what is on screen.
+function take(app : AppRef, mut state : ChatState, event : Json, nowMs : double) : void or Error with Effects {
+    let db := state.db
+    let kind := str(event, "e")
+    let chat := str(event, "chat")
+    let id := str(event, "id")
+    if kind == "message" { takeMessage(state, event, nowMs); return }
+    if kind == "receipt" {
+        let ids := texts(event, "ids").map(one => q(one)).join(",")
+        if ids != "" { let _ok := sql(db, f"UPDATE messages SET state=MAX(state,{int(event, "state")}), error='' WHERE chat={q(chat)} AND me=1 AND id IN ({ids})") }
+        changed(state, chat)
+        return
+    }
+    if kind == "sent" {
+        let raw := str(event, "raw")
+        let _ok := sql(db, f"UPDATE messages SET state=MAX(state,{STATE_SENT}), error='', raw=CASE WHEN {q(raw)}='' THEN raw ELSE {q(raw)} END WHERE chat={q(chat)} AND id={q(id)}")
+        changed(state, chat)
+        return
+    }
+    if kind == "unsent" {
+        let _ok := sql(db, f"UPDATE messages SET state={STATE_FAILED}, error={q(str(event, "error"))} WHERE chat={q(chat)} AND id={q(id)} AND state=0")
+        changed(state, chat)
+        return
+    }
+    if kind == "saved" || kind == "unsaved" {
+        let mut left : Array[String] := Array.empty()
+        for (one in state.loadingFiles) { if one != id { left.append(copyOf(one)) } }
+        state.loadingFiles = left
+        if kind == "saved" { let _ok := sql(db, f"UPDATE messages SET path={q(str(event, "path"))} WHERE id={q(id)}") }
+        else {
+            state.failedFiles.append(copyOf(id))
+            if state.playing == id || state.photo == id { show(state, str(event, "error"), nowMs); state.playing = ""; state.photo = "" }
+        }
+        state.threadDue = true
+        return
+    }
+    if kind == "reaction" {
+        react(db, chat, id, str(event, "from"), flag(event, "me"), str(event, "emoji"))
+        changed(state, chat)
+        return
+    }
+    if kind == "edited" {
+        let _ok := sql(db, f"UPDATE messages SET text={q(str(event, "text"))}, edited=1 WHERE chat={q(chat)} AND id={q(id)} AND kind<>'revoked'")
+        changed(state, chat)
+        return
+    }
+    if kind == "revoked" {
+        revoke(db, chat, id)
+        changed(state, chat)
+        return
+    }
+    if kind == "hidden" { let _ok := sql(db, f"DELETE FROM messages WHERE chat={q(chat)} AND id={q(id)}"); changed(state, chat); return }
+    if kind == "star" { let _ok := sql(db, f"UPDATE messages SET starred={if flag(event, "on") then 1 else 0} WHERE chat={q(chat)} AND id={q(id)}"); changed(state, chat); return }
+    if kind == "flag" {
+        let name := str(event, "flag")
+        let on := flag(event, "on")
+        ensureChat(db, chat)
+        if name == "unread" { let _ok := sql(db, f"UPDATE chats SET unread={if on then "MAX(unread,1)" else "0"} WHERE id={q(chat)}") }
+        else if name == "archived" || name == "pinned" || name == "muted" { let _ok := sql(db, f"UPDATE chats SET {name}={if on then 1 else 0} WHERE id={q(chat)}") }
+        changed(state, chat)
+        return
+    }
+    if kind == "chat" {
+        ensureChat(db, id)
+        let name := str(event, "name")
+        if name != "" { let _ok := sql(db, f"UPDATE chats SET name={q(name)} WHERE id={q(id)}") }
+        if holds(event, "at") {
+            let _ok := sql(db, f"UPDATE chats SET at=MAX(at,{int(event, "at")}), unread={int(event, "unread")}, archived={if flag(event, "archived") then 1 else 0}, pinned={if flag(event, "pinned") then 1 else 0}, muted={if flag(event, "muted") then 1 else 0} WHERE id={q(id)}")
+        }
+        if holds(event, "older") && id == state.active {
+            state.olderAsked = false
+            if int(event, "older") == 0 { state.olderNone = true } else { state.threadLimit += 60 }
+        }
+        changed(state, id)
+        return
+    }
+    if kind == "contact" {
+        let _row := sql(db, f"INSERT OR IGNORE INTO people(id) VALUES({q(id)})")
+        if holds(event, "name") { let _ok := sql(db, f"UPDATE people SET name={q(str(event, "name"))} WHERE id={q(id)}") }
+        if str(event, "push") != "" { let _ok := sql(db, f"UPDATE people SET push={q(str(event, "push"))} WHERE id={q(id)}") }
+        changed(state, id)
+        return
+    }
+    if kind == "picture" { let _ok := sql(db, f"UPDATE pictures SET day=0 WHERE id={q(id)}"); return }
+    if kind == "same" {
+        let to := str(event, "to")
+        mergePeople(db, str(event, "from"), to)
+        if state.active == str(event, "from") { state.active = to }
+        changed(state, to)
+        return
+    }
+    if kind == "typing" {
+        let who := str(event, "from")
+        let mut left : Array[Typing] := Array.empty()
+        for (one in state.typing) { if one.chat != chat && one.until > nowMs { left.append(one) } }
+        if str(event, "doing") != "" {
+            let person := personOf(db, who, false)
+            left.append(Typing(copyOf(chat), if isGroup(chat) then copyOf(person.title) else "", str(event, "doing") == "recording", nowMs + 20000.0))
+        }
+        state.typing = left
+        return
+    }
+    if kind == "presence" {
+        if id == state.active { state.online = flag(event, "online"); state.seenAt = int(event, "seen") }
+        return
+    }
+    if kind == "me" {
+        state.meId = id
+        if str(event, "name") != "" { state.meName = str(event, "name") }
+        keep(db, "me", state.meId)
+        keep(db, "name", state.meName)
+        return
+    }
+    if kind == "qr" { state.qr = str(event, "path"); state.link = "waiting"; return }
+    if kind == "code" { state.code = str(event, "code"); state.link = "waiting"; return }
+    if kind == "progress" { state.progress = int(event, "percent"); state.chatsDue = true; return }
+    if kind == "status" { takeStatus(app, state, str(event, "state"), str(event, "detail"))? }
+}
+
+function takeStatus(app : AppRef, mut state : ChatState, now : String, detail : String) : void or Error with Effects {
+    // While a code is on screen, "connecting" and "offline" are part of waiting for the phone.
+    if state.link == "waiting" && (now == "offline" || now == "connecting") { return }
+    state.link = copyOf(now)
+    state.linkNote = copyOf(detail)
+    if now == "syncing" || now == "online" {
+        state.qr = ""
+        state.code = ""
+        if !state.linked { state.linked = true; keep(state.db, "linked", "1") }
+        if state.setup == SETUP_LINK { state.setup = SETUP_SYNC; state.progress = 0 }
+    }
+    if now == "online" {
+        for (m in loadWaiting(state.db)) { askSend(app, state, m)? }
+        askHere(app, state, state.windowActive)?
+        state.watching = ""
+    }
+    if now == "loggedout" { state.linked = false; keep(state.db, "linked", "0") }
+    return
+}
+
+public function revoke(db : Database, chat : String, id : String) : void with Effects {
+    let _ok := sql(db, f"UPDATE messages SET kind='revoked', text='', name='', raw='', thumb='', path='', quoteId='', quoteText='', starred=0 WHERE chat={q(chat)} AND id={q(id)}")
+    let _gone := sql(db, f"DELETE FROM reactions WHERE chat={q(chat)} AND id={q(id)}")
+}
+
+public function changed(mut state : ChatState, chat : String) : void {
+    state.chatsDue = true
+    if chat == state.active { state.threadDue = true }
+}
+
+function takeMessage(mut state : ChatState, event : Json, nowMs : double) : void with Effects {
+    let db := state.db
+    let chat := str(event, "chat")
+    let id := str(event, "id")
+    if chat == "" || id == "" { return }
+    let live := flag(event, "live")
+    let fresh := !live || count(db, f"SELECT COUNT(*) FROM messages WHERE chat={q(chat)} AND id={q(id)}") == 0
+    let mut m := Message(copyOf(id), copyOf(chat))
+    m.sender = str(event, "from")
+    m.key = str(event, "key")
+    m.me = flag(event, "me")
+    m.at = int(event, "at")
+    m.kind = str(event, "kind")
+    m.text = str(event, "text")
+    m.name = str(event, "name")
+    m.mime = str(event, "mime")
+    m.size = int(event, "size")
+    m.w = int(event, "w")
+    m.h = int(event, "h")
+    m.secs = int(event, "secs")
+    m.pages = int(event, "pages")
+    m.lat = str(event, "lat")
+    m.lon = str(event, "lon")
+    m.raw = str(event, "raw")
+    m.thumb = str(event, "thumb")
+    m.forwarded = flag(event, "forwarded")
+    m.quoteId = str(event, "quoteId")
+    m.quoteFrom = str(event, "quoteFrom")
+    m.quoteText = str(event, "quoteText")
+    m.state = if live then STATE_SENT else int(event, "state")
+    m.starred = flag(event, "starred")
+    let _ok := saveMessage(db, m)
+    let push := str(event, "push")
+    if push != "" && !m.me {
+        let _row := sql(db, f"INSERT INTO people(id,push) VALUES({q(m.sender)},{q(push)}) ON CONFLICT(id) DO UPDATE SET push=excluded.push")
+    }
+    for (entry in items(event, "reactions")) { react(db, chat, id, str(entry, "from"), flag(entry, "me"), str(entry, "emoji")) }
+    if live && fresh {
+        let mut left : Array[Typing] := Array.empty()
+        for (one in state.typing) { if one.chat != chat { left.append(one) } }
+        state.typing = left
+        if m.me { let _read := sql(db, f"UPDATE chats SET unread=0 WHERE id={q(chat)}") }
+        else {
+            let _more := sql(db, f"UPDATE chats SET unread=unread+1 WHERE id={q(chat)}")
+            let quiet := state.windowActive && state.active == chat || count(db, f"SELECT muted FROM chats WHERE id={q(chat)}") == 1
+            if !quiet && state.notify {
+                let who := personOf(db, m.sender, false)
+                let group := if isGroup(chat) then oneText(db, f"SELECT name FROM chats WHERE id={q(chat)}") else ""
+                let line := if state.notifyText then summary(m.kind, m.text, m.name) else "New message"
+                state.alerts.append((if group == "" then copyOf(who.title) else who.title + " in " + group) + "\n" + line)
+            }
+        }
+    }
+    changed(state, chat)
+}

@@ -1,0 +1,42 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, waitFrame, poll, destroy, nativeGlassCluster, nativeGlassSelection, nativeAvailable, NATIVE_GLASS}
+import kui.ui.{Node, text}
+
+let app := beginSession("Kestrel Liquid Glass cluster (macOS)", 520, 640)?
+let glassAvailable := nativeAvailable(app, NATIVE_GLASS)?
+let mut first := true
+let mut shown := false
+let mut chosen := -1
+
+while running(app) {
+    let status := if chosen < 0 then "Choice pending" else f"Choice: {chosen}"
+    let scene := Node(1, key = "glass-root", width = 520.0, height = 640.0,
+        padding = 24.0, paddingTop = 84.0, gap = 12.0,
+        fillColor = 0x0B1020FF, children = [
+            text("Native glass cluster", key = "title", size = 24.0, textColor = 0xFFFFFFFF),
+            text(status, key = "state", size = 15.0, textColor = 0xA5B4FCFF),
+            text("Two choices share one NSGlassEffectContainerView.",
+                 key = "body", size = 13.0, textColor = 0x94A3B8FF),
+            Node(2, key = "backdrop", height = 380.0, gap = 12.0, children = [
+                Node(3, key = "violet", grow = 1.0, height = 380.0, radius = 24.0,
+                     fillColor = 0x7C3AEDFF),
+                Node(3, key = "cyan", grow = 1.0, height = 380.0, radius = 24.0,
+                     fillColor = 0x0EA5E9FF),
+            ]),
+        ])
+    beginFrame(app)
+    render(app, scene)?
+    endFrame(app)
+    waitFrame(app)
+    while poll(app, 0.0) {}
+    if first {
+        print("kestrel glass cluster: first frame")
+        if glassAvailable {
+            shown = nativeGlassCluster(app, "Approve", "Later", 0, 0x3322D3EE, 26.0, 12.0)?
+        }
+        print(f"kestrel glass cluster: native={shown}")
+        first = false
+    }
+    if shown {
+        chosen = nativeGlassSelection(app)
+    }
+}

@@ -1,0 +1,3409 @@
+---
+hide:
+  - toc
+---
+
+# C functions
+
+The 405 functions in the public headers, with the comments from the source.
+Read [C ABI](c-abi.md) first for handles, strings and ownership.
+
+<!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
+
+## App and window
+
+### `kui_app_animating`
+
+```c
+bool kui_app_animating(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_bind_dom`
+
+```c
+void kui_app_bind_dom(KuiApp app, KuiDom *dom);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_create`
+
+```c
+KuiApp kui_app_create(const char *title, int width, int height, int flags);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_create_agent`
+
+```c
+KuiApp kui_app_create_agent(const char *name);
+```
+
+A windowless event-driven process: no window, renderer, GPU or font atlas.
+
+Declared in `kui.h`.
+
+### `kui_app_create_with_font`
+
+```c
+KuiApp kui_app_create_with_font(const char *title, int width, int height, int flags, const char *font);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_destroy`
+
+```c
+void kui_app_destroy(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_event_pointer_id`
+
+```c
+uint32_t kui_app_event_pointer_id(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_frame_interval`
+
+```c
+double kui_app_frame_interval(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_from_value`
+
+```c
+KuiApp kui_app_from_value(int64_t value);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_headless`
+
+```c
+bool kui_app_headless(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_height`
+
+```c
+int kui_app_height(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_is_agent`
+
+```c
+bool kui_app_is_agent(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_key`
+
+```c
+bool kui_app_key(KuiApp app, int key, int mods);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_multi_pointer`
+
+```c
+void kui_app_multi_pointer(KuiApp app, bool enabled);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_native_window`
+
+```c
+void *kui_app_native_window(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_post`
+
+```c
+void kui_app_post(KuiApp app, int msg, void *data);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_post_step`
+
+```c
+void kui_app_post_step(KuiApp app, int msg, int step);
+```
+
+Posts `msg` as an adjustment of a slider: +1 to increment, -1 to decrement (assistive technology's increment and decrement actions). kui\_event\_step reads it back; it is 0 for every other event.
+
+Declared in `kui.h`.
+
+### `kui_app_present_mode`
+
+```c
+int kui_app_present_mode(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_reduced_motion`
+
+```c
+bool kui_app_reduced_motion(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_refresh_rate`
+
+```c
+int kui_app_refresh_rate(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_running`
+
+```c
+bool kui_app_running(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_safe_bottom`
+
+```c
+double kui_app_safe_bottom(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_safe_left`
+
+```c
+double kui_app_safe_left(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_safe_right`
+
+```c
+double kui_app_safe_right(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_safe_top`
+
+```c
+double kui_app_safe_top(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_scale`
+
+```c
+double kui_app_scale(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_app_icon`
+
+```c
+void kui_app_set_app_icon(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_chrome`
+
+```c
+void kui_app_set_chrome(KuiApp app, int titlebar_visible, uint32_t bar_color, uint32_t text_color);
+```
+
+Native window chrome. Colors are 0xRRGGBBAA.
+
+Declared in `kui.h`.
+
+### `kui_app_set_fullscreen`
+
+```c
+bool kui_app_set_fullscreen(KuiApp app, bool fullscreen);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_key_handler`
+
+```c
+void kui_app_set_key_handler(KuiApp app, KuiKeyHandler handler);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_light_adapt`
+
+```c
+void kui_app_set_light_adapt(KuiApp app, bool enabled);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_light_theme`
+
+```c
+void kui_app_set_light_theme(KuiApp app, bool enabled);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_line_height_rounding`
+
+```c
+void kui_app_set_line_height_rounding(KuiApp app, bool enabled);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_present_mode`
+
+```c
+bool kui_app_set_present_mode(KuiApp app, int mode);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_reduced_motion`
+
+```c
+void kui_app_set_reduced_motion(KuiApp app, bool enabled);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_safe_area`
+
+```c
+void kui_app_set_safe_area(KuiApp app, double top, double right, double bottom, double left);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_target_hz`
+
+```c
+bool kui_app_set_target_hz(KuiApp app, int hz);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_titlebar_style`
+
+```c
+void kui_app_set_titlebar_style(KuiApp app, int style);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_set_window_buttons`
+
+```c
+void kui_app_set_window_buttons(KuiApp app, double first_x, double center_y, double spacing);
+```
+
+Puts the standard window buttons on a line of the app's own title bar: the first button's centre, the shared centre line, and the distance between centres.
+
+Declared in `kui.h`.
+
+### `kui_app_shortcut`
+
+```c
+void kui_app_shortcut(KuiApp app, int key, int mods, int msg);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_stop`
+
+```c
+void kui_app_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_system_theme`
+
+```c
+int kui_app_system_theme(KuiApp app);
+```
+
+The system's appearance setting: 0 unknown, 1 light, 2 dark. It can change while the app runs.
+
+Declared in `kui.h`.
+
+### `kui_app_target_hz`
+
+```c
+int kui_app_target_hz(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_tick`
+
+```c
+void kui_app_tick(KuiApp app, double dt_ms);
+```
+
+Advances the clock by dt\_ms. A loop that never calls this has its clock advanced by kui\_app\_wait\_frame, in real time.
+
+Declared in `kui.h`.
+
+### `kui_app_time`
+
+```c
+double kui_app_time(KuiApp app);
+```
+
+Monotonic milliseconds, independent of the manually advanced animation clock.
+
+Declared in `kui.h`.
+
+### `kui_app_timer_cancel`
+
+```c
+void kui_app_timer_cancel(KuiApp app, int timer_id);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_timer_every`
+
+```c
+int kui_app_timer_every(KuiApp app, double interval_ms, int msg);
+```
+
+Repeating coalescing timer on the app event loop. interval\_ms must be finite and positive. Returns a nonzero id, or zero for invalid input or a full 32-slot table.
+
+Declared in `kui.h`.
+
+### `kui_app_titlebar_style`
+
+```c
+int kui_app_titlebar_style(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_touch2_down`
+
+```c
+void kui_app_touch2_down(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_touch2_move`
+
+```c
+void kui_app_touch2_move(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_touch2_up`
+
+```c
+void kui_app_touch2_up(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_touch_down`
+
+```c
+void kui_app_touch_down(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_touch_move`
+
+```c
+void kui_app_touch_move(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_touch_up`
+
+```c
+void kui_app_touch_up(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_wait_event`
+
+```c
+bool kui_app_wait_event(KuiApp app);
+```
+
+Blocks until an event, due timer or posted work is available.
+
+Declared in `kui.h`.
+
+### `kui_app_wait_frame`
+
+```c
+void kui_app_wait_frame(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_width`
+
+```c
+int kui_app_width(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+## Nodes
+
+### `kui_node`
+
+```c
+KuiNode kui_node(KuiApp app, int kind, KuiNode parent, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_active_scope`
+
+```c
+void kui_node_active_scope(KuiApp app, KuiNode node, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_animate`
+
+```c
+void kui_node_animate(KuiApp app, KuiNode node, int prop, double from, double to, double duration_ms, int repeat);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_animate_eased`
+
+```c
+void kui_node_animate_eased(KuiApp app, KuiNode node, int prop, double from, double to, double duration_ms, int repeat, int easing);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_animating`
+
+```c
+bool kui_node_animating(KuiApp app, KuiNode node, int prop);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_at`
+
+```c
+KuiNode kui_node_at(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_bind_dom_style`
+
+```c
+bool kui_node_bind_dom_style(KuiApp app, KuiDom *dom, const char *key, KuiDomNode *node, const char *css_property, int property);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_bind_dom_style_transition`
+
+```c
+bool kui_node_bind_dom_style_transition(KuiApp app, KuiDom *dom, const char *key, KuiDomNode *node, const char *css_property, int property, double duration_ms, int easing);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_bind_dom_text`
+
+```c
+bool kui_node_bind_dom_text(KuiApp app, const char *key, KuiDomNode *node);
+```
+
+Bind a Kestrel text/button node key to a retained DOM node. The frame copies the DOM textContent into the node before layout.
+
+Declared in `kui.h`.
+
+### `kui_node_cancel_animation`
+
+```c
+void kui_node_cancel_animation(KuiApp app, KuiNode node, int prop);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_caret`
+
+```c
+void kui_node_caret(KuiApp app, KuiNode node, int index, bool visible);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_class`
+
+```c
+void kui_node_class(KuiApp app, KuiNode node, int class_id);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_clear_dom_bindings`
+
+```c
+void kui_node_clear_dom_bindings(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_color`
+
+```c
+void kui_node_color(KuiApp app, KuiNode node, int prop, uint32_t rgba);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_contains`
+
+```c
+bool kui_node_contains(KuiApp app, KuiNode node, double x, double y);
+```
+
+True when (x, y) lies inside the node's own box, including parts no child covers. kui\_node\_at returns the nearest interactive node instead, which can be an ancestor of the node being asked about.
+
+Declared in `kui.h`.
+
+### `kui_node_cursor_image`
+
+```c
+void kui_node_cursor_image(KuiApp app, KuiNode node, const char *path, double hotspot_x, double hotspot_y);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_f32`
+
+```c
+void kui_node_f32(KuiApp app, KuiNode node, int prop, double value);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_find`
+
+```c
+KuiNode kui_node_find(KuiApp app, const char *key);
+```
+
+Finds a unique nonempty key in the current tree; ambiguous keys return 0.
+
+Declared in `kui.h`.
+
+### `kui_node_flag`
+
+```c
+void kui_node_flag(KuiApp app, KuiNode node, int flag, bool on);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_focus_scope`
+
+```c
+void kui_node_focus_scope(KuiApp app, KuiNode node, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_focus_visible`
+
+```c
+bool kui_node_focus_visible(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_from_value`
+
+```c
+KuiNode kui_node_from_value(int64_t value);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_get_f32`
+
+```c
+double kui_node_get_f32(KuiApp app, KuiNode node, int prop);
+```
+
+Reads back a numeric property a node was given, which is how a test checks that a property reached the style at all. Ancestor-style properties such as focus scopes are not reported here.
+
+Declared in `kui.h`.
+
+### `kui_node_h`
+
+```c
+double kui_node_h(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_hint`
+
+```c
+void kui_node_hint(KuiApp app, KuiNode node, const char *hint);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_hover_except`
+
+```c
+void kui_node_hover_except(KuiApp app, KuiNode node, const char *key);
+```
+
+Turns the node's hover state off while the pointer is over the node keyed `key`.
+
+Declared in `kui.h`.
+
+### `kui_node_hover_scope`
+
+```c
+void kui_node_hover_scope(KuiApp app, KuiNode node, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_hover_state`
+
+```c
+bool kui_node_hover_state(KuiApp app, KuiNode node);
+```
+
+Whether the node is in its hovered \*state\*, which for a scoped node means the pointer is anywhere in its scope — the question `kui\_node\_is\_hovered` does not answer, since that one walks the pointer's own chain. Pair it with `kui\_node\_hover\_except` to test the nearer rule that overrides a scope.
+
+Declared in `kui.h`.
+
+### `kui_node_i32`
+
+```c
+void kui_node_i32(KuiApp app, KuiNode node, int prop, int value);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_image`
+
+```c
+void kui_node_image(KuiApp app, KuiNode node, const char *path, int fit);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_is_focused`
+
+```c
+bool kui_node_is_focused(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_is_hovered`
+
+```c
+bool kui_node_is_hovered(KuiApp app, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_is_pressed`
+
+```c
+bool kui_node_is_pressed(KuiApp app, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_key_at`
+
+```c
+KuiNode kui_node_key_at(KuiApp app, const char *key, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_key_count`
+
+```c
+int kui_node_key_count(KuiApp app, const char *key);
+```
+
+Every node whose key is `key`, in tree order. A CSS rule applies to the whole class of elements that match it, so a key can name that set where kui\_node\_find answers only a single node: `count` gives the size and `index` (0..count-1) the node. A key no node carries counts zero.
+
+Declared in `kui.h`.
+
+### `kui_node_key_focused`
+
+```c
+bool kui_node_key_focused(KuiApp app, const char *key);
+```
+
+Whether any node with this key is focused: the `:focus` question asked of a key's whole set.
+
+Declared in `kui.h`.
+
+### `kui_node_key_is`
+
+```c
+bool kui_node_key_is(KuiApp app, KuiNode node, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_key_text`
+
+```c
+const char *kui_node_key_text(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_keyframes`
+
+```c
+void kui_node_keyframes(KuiApp app, KuiNode node, int prop, const double *values, int count, double duration_ms, int repeat, int easing);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_keyframes_color`
+
+```c
+void kui_node_keyframes_color(KuiApp app, KuiNode node, int prop, const double *values, int count, double duration_ms, int repeat, int easing);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_keyframes_color_timed`
+
+```c
+void kui_node_keyframes_color_timed(KuiApp app, KuiNode node, int prop, const double *values, int count, double duration_ms, const double *timing, int timing_count);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_keyframes_timed`
+
+```c
+void kui_node_keyframes_timed(KuiApp app, KuiNode node, int prop, const double *values, int count, double duration_ms, const double *timing, int timing_count);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_kind`
+
+```c
+int kui_node_kind(KuiApp app, KuiNode node);
+```
+
+The node's kind (KUI\_BOX, KUI\_INPUT, ...), so a framework can decide which nodes edit text.
+
+Declared in `kui.h`.
+
+### `kui_node_label`
+
+```c
+void kui_node_label(KuiApp app, KuiNode node, const char *label);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_label_for`
+
+```c
+void kui_node_label_for(KuiApp app, KuiNode node, const char *key);
+```
+
+HTML `\<label for>`: a press on this node, or inside it, focuses the node with this key.
+
+Declared in `kui.h`.
+
+### `kui_node_max_scroll_x`
+
+```c
+double kui_node_max_scroll_x(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_max_scroll_y`
+
+```c
+double kui_node_max_scroll_y(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_message`
+
+```c
+int kui_node_message(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_msg`
+
+```c
+void kui_node_msg(KuiApp app, KuiNode node, int msg_id);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_paint`
+
+```c
+void kui_node_paint(KuiApp app, KuiNode node, const char *spec);
+```
+
+Paints a CSS gradient stack over the node's border box, under its border and children. The spec is the text format documented in engine/src/paint.c: a tile line, then one line per gradient layer with any number of stops. Returns 0 stops or a bad spec by painting nothing.
+
+Declared in `kui.h`.
+
+### `kui_node_parent`
+
+```c
+KuiNode kui_node_parent(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_path_line`
+
+```c
+bool kui_node_path_line(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double radius);
+```
+
+Local strokes share one retained node and a bounded per-frame arena.
+
+Declared in `kui.h`.
+
+### `kui_node_preedit`
+
+```c
+void kui_node_preedit(KuiApp app, KuiNode node, const char *text, int caret);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_reparent`
+
+```c
+bool kui_node_reparent(KuiApp app, KuiNode child, KuiNode new_parent);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_role`
+
+```c
+void kui_node_role(KuiApp app, KuiNode node, const char *role);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_secure`
+
+```c
+void kui_node_secure(KuiApp app, KuiNode node, bool secure);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_selection`
+
+```c
+void kui_node_selection(KuiApp app, KuiNode node, int start, int end);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_svg`
+
+```c
+void kui_node_svg(KuiApp app, KuiNode node, const char *markup, int fit);
+```
+
+Draws an SVG document held in memory. The engine parses and caches it by content, so the markup has no size limit and an icon reused by many nodes is parsed once. `fit` is KUI\_PROP\_IMAGE\_FIT.
+
+Declared in `kui.h`.
+
+### `kui_node_svg_color`
+
+```c
+void kui_node_svg_color(KuiApp app, KuiNode node, const char *markup, unsigned int color, int fit);
+```
+
+The same, with `currentColor` replaced by colour. The substitution is cached per document and colour, so a view that rebuilds its tree every frame does not rewrite multi-kilobyte markup — that cost 284 ms a frame on ten 3.8 KB icons before it was cached.
+
+Declared in `kui.h`.
+
+### `kui_node_svg_filter`
+
+```c
+void kui_node_svg_filter(KuiApp app, KuiNode node, const char *markup);
+```
+
+Attach an SVG filter element (or an SVG document carrying one) to the node.
+
+Declared in `kui.h`.
+
+### `kui_node_text`
+
+```c
+void kui_node_text(KuiApp app, KuiNode node, const char *utf8);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_text_span`
+
+```c
+void kui_node_text_span(KuiApp app, KuiNode node, const KuiTextSpan *span);
+```
+
+Appends a span to the node's text. Spans beyond KUI\_TEXT\_SPAN\_CAP are dropped.
+
+Declared in `kui.h`.
+
+### `kui_node_tooltip`
+
+```c
+void kui_node_tooltip(KuiApp app, KuiNode node, const char *text);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_transition`
+
+```c
+void kui_node_transition(KuiApp app, KuiNode node, int prop, double to, double duration_ms, int easing);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_transitioning`
+
+```c
+bool kui_node_transitioning(KuiApp app, KuiNode node);
+```
+
+Whether a box transition still moves the node. A caller that keeps native controls on screen until a slide ends asks this each frame; the answer is the state after the last transition pass.
+
+Declared in `kui.h`.
+
+### `kui_node_triangle`
+
+```c
+void kui_node_triangle(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double x2, double y2);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_value`
+
+```c
+int64_t kui_node_value(KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_vector`
+
+```c
+void kui_node_vector(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double radius);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_viewport_y`
+
+```c
+double kui_node_viewport_y(KuiApp app, KuiNode node);
+```
+
+Viewport Y after ancestor scrolling and before transforms; unlike kui\_node\_y this is not unscrolled.
+
+Declared in `kui.h`.
+
+### `kui_node_w`
+
+```c
+double kui_node_w(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_x`
+
+```c
+double kui_node_x(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_node_y`
+
+```c
+double kui_node_y(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+## Events
+
+### `kui_event_activated`
+
+```c
+bool kui_event_activated(KuiApp app);
+```
+
+True when this event activated kui\_event\_node, even with no message ID.
+
+Declared in `kui.h`.
+
+### `kui_event_clicks`
+
+```c
+int kui_event_clicks(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_data`
+
+```c
+void *kui_event_data(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_dx`
+
+```c
+double kui_event_dx(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_dy`
+
+```c
+double kui_event_dy(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_http`
+
+```c
+int kui_event_http(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_is`
+
+```c
+bool kui_event_is(KuiApp app, int kind);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_key`
+
+```c
+int kui_event_key(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_missed`
+
+```c
+int kui_event_missed(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_mods`
+
+```c
+int kui_event_mods(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_msg`
+
+```c
+int kui_event_msg(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_msg_is`
+
+```c
+bool kui_event_msg_is(KuiApp app, int msg_id);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_node`
+
+```c
+KuiNode kui_event_node(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_poll`
+
+```c
+bool kui_event_poll(KuiApp app, double timeout_ms);
+```
+
+Events. Poll returns false when the timeout expires with no event. A negative timeout waits for the next event with no deadline; pass it only when no timer is pending.
+
+Declared in `kui.h`.
+
+### `kui_event_preedit_caret`
+
+```c
+int kui_event_preedit_caret(KuiApp app);
+```
+
+UTF-8 byte position of the IME caret within event\_text.
+
+Declared in `kui.h`.
+
+### `kui_event_press_focus`
+
+```c
+KuiNode kui_event_press_focus(KuiApp app);
+```
+
+Focus before the current press applied its default action.
+
+Declared in `kui.h`.
+
+### `kui_event_primary`
+
+```c
+bool kui_event_primary(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_scale`
+
+```c
+double kui_event_scale(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_scroll_momentum`
+
+```c
+int kui_event_scroll_momentum(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_scroll_phase`
+
+```c
+int kui_event_scroll_phase(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_scroll_precise`
+
+```c
+bool kui_event_scroll_precise(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_scroll_px`
+
+```c
+double kui_event_scroll_px(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_scroll_py`
+
+```c
+double kui_event_scroll_py(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_shift`
+
+```c
+bool kui_event_shift(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_step`
+
+```c
+int kui_event_step(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_text_byte`
+
+```c
+int kui_event_text_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_text_len`
+
+```c
+int kui_event_text_len(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_time_ms`
+
+```c
+double kui_event_time_ms(KuiApp app);
+```
+
+Input timing, for resampling scroll input to the display as browsers do. Both are milliseconds on one clock: when the platform saw the current event, and now. Headless runs use the app clock.
+
+Declared in `kui.h`.
+
+### `kui_event_timer`
+
+```c
+int kui_event_timer(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_x`
+
+```c
+double kui_event_x(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_y`
+
+```c
+double kui_event_y(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+## Native controls
+
+### `kui_native_alert`
+
+```c
+int kui_native_alert(KuiApp app, const char *title, const char *message, const char *buttons);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_button`
+
+```c
+bool kui_native_button(KuiApp app, const char *key, const char *symbol, const char *label, int style, uint32_t tint, int msg);
+```
+
+A platform button drawn over the layout node named by key. Each frame it takes that node's position and size, and a tap posts msg as a worker event. A non-empty symbol is an SF Symbol name and draws that icon. An empty symbol makes a text button titled label. style 0 is clear glass: an icon keeps the system glyph colour and ignores tint, and a title takes tint. style 1 is a prominent capsule filled with tint, with a white glyph or title. Returns false where there is no native button, when the symbol is unknown, or when a text button has no label; the caller draws its own. Call it between kui\_frame\_begin and kui\_frame\_end.
+
+Declared in `kui.h`.
+
+### `kui_native_button_group`
+
+```c
+bool kui_native_button_group(KuiApp app, const char *key, const char *symbols, const char *labels, int first_msg);
+```
+
+A native glass capsule containing icon buttons over the named layout node. symbols and labels are newline-separated lists of equal length (1 to 8). Button i posts first\_msg+i. Returns false when unavailable or invalid so the caller can draw its own controls. Request each frame.
+
+Declared in `kui.h`.
+
+### `kui_native_color`
+
+```c
+int kui_native_color(KuiApp app, unsigned int initial);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_control_available`
+
+```c
+bool kui_native_control_available(KuiApp app, int control);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_date_picker`
+
+```c
+bool kui_native_date_picker(KuiApp app, const char *key, int mode, int date, int time, int msg);
+```
+
+A native wheel date or time picker over the layout node named by key, sized to that node. A date is yyyymmdd and a time is hhmm (0 to 2359), read in the Gregorian calendar and the device's local time zone. Pass 0 for the part the mode does not use. Each frame the app passes the value it wants. The picker moves to that value only when it differs from the value passed last frame, so a spin the user has made is not undone by an unchanged frame. A user change posts msg as a worker event; read the new value with kui\_native\_date\_value or kui\_native\_time\_value. Wheels need about 216 points of height. Returns false, with kui\_native\_error set, for an unknown mode, an invalid date or time, a local time that does not exist on that day, or a platform with no native picker. Call it between kui\_frame\_begin and kui\_frame\_end.
+
+Declared in `kui.h`.
+
+### `kui_native_date_value`
+
+```c
+int kui_native_date_value(KuiApp app, const char *key);
+```
+
+The day the picker shows, as yyyymmdd, or -1 when key names no picker or its mode has no day.
+
+Declared in `kui.h`.
+
+### `kui_native_error`
+
+```c
+const char *kui_native_error(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_glass`
+
+```c
+bool kui_native_glass(KuiApp app, const char *title, const char *body);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_glass_cluster`
+
+```c
+bool kui_native_glass_cluster(KuiApp app, const char *first, const char *second, int style, uint32_t tint, double corner_radius, double spacing);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_glass_selection`
+
+```c
+int kui_native_glass_selection(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_glass_styled`
+
+```c
+bool kui_native_glass_styled(KuiApp app, const char *title, const char *body, int style, uint32_t tint, double corner_radius, bool interactive);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_haptic`
+
+```c
+bool kui_native_haptic(KuiApp app, int style);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_list`
+
+```c
+int kui_native_list(KuiApp app, const char *title, const char *items, int initial);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_menu_add`
+
+```c
+bool kui_native_menu_add(KuiApp app, const char *menu, const char *item, int key, int mods, int msg);
+```
+
+Native application menu. macOS uses NSMenu; other platforms return false until their menu adapters land.
+
+Declared in `kui.h`.
+
+### `kui_native_menu_clear`
+
+```c
+void kui_native_menu_clear(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_notify`
+
+```c
+bool kui_native_notify(KuiApp app, const char *title, const char *body);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_picker`
+
+```c
+int kui_native_picker(KuiApp app, const char *title, const char *items, int initial);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_popup_menu`
+
+```c
+int kui_native_popup_menu(KuiApp app, const char *items, int x, int y);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_scroll`
+
+```c
+bool kui_native_scroll(KuiApp app, const char *key, int flags);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_scroll_offset`
+
+```c
+double kui_native_scroll_offset(KuiApp app, const char *key);
+```
+
+The vertical offset of a native scroll region, past its edges while it rubber-bands; 0 if none.
+
+Declared in `kui.h`.
+
+### `kui_native_sheet`
+
+```c
+bool kui_native_sheet(KuiApp app, const char *title, const char *body);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_switch`
+
+```c
+bool kui_native_switch(KuiApp app, const char *key, bool on, int msg);
+```
+
+A native on/off switch, centred on the layout node named by key. The switch keeps its platform size and ignores the node's size. Each frame the app passes the state it wants. The switch moves to that state only when the passed state differs from the one passed last frame, so a tap the user has made is not undone by an unchanged frame. A user change posts msg as a worker event. Returns false, with kui\_native\_error set, for a key with no node, in headless mode, or on a platform with no native switch. Call it between kui\_frame\_begin and kui\_frame\_end.
+
+Declared in `kui.h`.
+
+### `kui_native_tabbar_height`
+
+```c
+int kui_native_tabbar_height(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_tabbar_hide`
+
+```c
+void kui_native_tabbar_hide(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_tabbar_show`
+
+```c
+bool kui_native_tabbar_show(KuiApp app, const char *items, int selected);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_tabs`
+
+```c
+int kui_native_tabs(KuiApp app, const char *title, const char *items, int initial);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_time_value`
+
+```c
+int kui_native_time_value(KuiApp app, const char *key);
+```
+
+The time the picker shows, as hhmm, or -1 when key names no picker or its mode has no time.
+
+Declared in `kui.h`.
+
+### `kui_native_toggle`
+
+```c
+int kui_native_toggle(KuiApp app, const char *title, const char *message, int initial);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_window_material`
+
+```c
+bool kui_native_window_material(KuiApp app, int material);
+```
+
+Declared in `kui.h`.
+
+## Database
+
+### `kui_db_close`
+
+```c
+void kui_db_close(KuiDb db);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_close_default`
+
+```c
+void kui_db_close_default(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_exec`
+
+```c
+int kui_db_exec(KuiDb db, const char *sql);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_exec_default`
+
+```c
+int kui_db_exec_default(const char *sql);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_from_value`
+
+```c
+KuiDb kui_db_from_value(int64_t value);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_get_int`
+
+```c
+int kui_db_get_int(KuiDb db, const char *key, int fallback);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_get_int_default`
+
+```c
+int kui_db_get_int_default(const char *key, int fallback);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_get_text_byte`
+
+```c
+int kui_db_get_text_byte(KuiDb db, const char *key, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_get_text_byte_default`
+
+```c
+int kui_db_get_text_byte_default(const char *key, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_get_text_len`
+
+```c
+int kui_db_get_text_len(KuiDb db, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_get_text_len_default`
+
+```c
+int kui_db_get_text_len_default(const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_open`
+
+```c
+KuiDb kui_db_open(const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_open_app`
+
+```c
+KuiDb kui_db_open_app(const char *name, const char *override_env);
+```
+
+Use an environment override, an isolated in-memory DB for headless runs, or the platform's application preferences directory.
+
+Declared in `kui.h`.
+
+### `kui_db_open_default`
+
+```c
+int kui_db_open_default(const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_put_int`
+
+```c
+int kui_db_put_int(KuiDb db, const char *key, int value);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_put_int_default`
+
+```c
+int kui_db_put_int_default(const char *key, int value);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_put_text`
+
+```c
+int kui_db_put_text(KuiDb db, const char *key, const char *value);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_put_text_default`
+
+```c
+int kui_db_put_text_default(const char *key, const char *value);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_query`
+
+```c
+int kui_db_query(KuiDb db, const char *sql);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_query_columns`
+
+```c
+int kui_db_query_columns(KuiDb db);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_query_int`
+
+```c
+int64_t kui_db_query_int(KuiDb db, int row, int column);
+```
+
+An integer cell is read as 64 bits, so a yyyymmddhhmm stamp reads back exactly. A missing row or column, or a value that is not an integer, reads as 0.
+
+Declared in `kui.h`.
+
+### `kui_db_query_text`
+
+```c
+const char *kui_db_query_text(KuiDb db, int row, int column);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_query_text_byte`
+
+```c
+int kui_db_query_text_byte(KuiDb db, int row, int column, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_query_text_len`
+
+```c
+int kui_db_query_text_len(KuiDb db, int row, int column);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_read_byte`
+
+```c
+int kui_db_read_byte(KuiDb db, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_read_text`
+
+```c
+int kui_db_read_text(KuiDb db, const char *key);
+```
+
+Snapshot one UTF-8 value once; byte reads remain stable until the next read on this connection or close, including across writes to the database.
+
+Declared in `kui.h`.
+
+### `kui_db_value`
+
+```c
+int64_t kui_db_value(KuiDb db);
+```
+
+Declared in `kui.h`.
+
+## DOM and CSSOM
+
+### `kui_dom_add_rule`
+
+```c
+bool kui_dom_add_rule(KuiDom *dom, const char *selector, const char *property, const char *value);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_append`
+
+```c
+bool kui_dom_append(KuiDom *dom, KuiDomNode *parent, KuiDomNode *child);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_append_event_text`
+
+```c
+bool kui_dom_append_event_text(KuiDom *dom, KuiDomNode *node, KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_append_text`
+
+```c
+bool kui_dom_append_text(KuiDom *dom, KuiDomNode *node, const char *utf8);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_attribute`
+
+```c
+const char *kui_dom_attribute(KuiDomNode *node, const char *name);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_attribute_count`
+
+```c
+int kui_dom_attribute_count(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_attribute_name`
+
+```c
+const char *kui_dom_attribute_name(KuiDomNode *node, int index);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_attribute_value`
+
+```c
+const char *kui_dom_attribute_value(KuiDomNode *node, int index);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_backspace`
+
+```c
+bool kui_dom_backspace(KuiDom *dom, KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_class_add`
+
+```c
+bool kui_dom_class_add(KuiDom *dom, KuiDomNode *node, const char *name);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_class_contains`
+
+```c
+bool kui_dom_class_contains(KuiDomNode *node, const char *name);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_class_remove`
+
+```c
+bool kui_dom_class_remove(KuiDom *dom, KuiDomNode *node, const char *name);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_class_toggle`
+
+```c
+bool kui_dom_class_toggle(KuiDom *dom, KuiDomNode *node, const char *name);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_clear_focus`
+
+```c
+void kui_dom_clear_focus(KuiDom *dom, KuiDomNode *keep);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_computed`
+
+```c
+const char *kui_dom_computed(KuiDom *dom, KuiDomNode *node, const char *property);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_contains`
+
+```c
+bool kui_dom_contains(KuiDomNode *root, KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_copy_text`
+
+```c
+size_t kui_dom_copy_text(KuiDomNode *node, char *buffer, size_t capacity);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_create`
+
+```c
+KuiDom *kui_dom_create(void);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_destroy`
+
+```c
+void kui_dom_destroy(KuiDom *dom);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_dispatch_click`
+
+```c
+bool kui_dom_dispatch_click(KuiApp app, KuiDom *dom, KuiJs *js);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_dispatch_click_event`
+
+```c
+bool kui_dom_dispatch_click_event(KuiApp app, KuiDom *dom, KuiJs *js);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_dispatch_key_event`
+
+```c
+bool kui_dom_dispatch_key_event(KuiApp app, KuiDom *dom, KuiJs *js, const char *type);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_element`
+
+```c
+KuiDomNode *kui_dom_element(KuiDom *dom, const char *tag);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_find_key`
+
+```c
+KuiDomNode *kui_dom_find_key(KuiDom *dom, const char *key);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_first_child`
+
+```c
+KuiDomNode *kui_dom_first_child(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_focus_from_native`
+
+```c
+void kui_dom_focus_from_native(KuiApp app, KuiDom *dom);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_focused_backspace`
+
+```c
+bool kui_dom_focused_backspace(KuiApp app, KuiDom *dom, KuiJs *js);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_focused_commit`
+
+```c
+bool kui_dom_focused_commit(KuiApp app, KuiDom *dom, KuiJs *js);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_focused_preedit`
+
+```c
+bool kui_dom_focused_preedit(KuiApp app, KuiDom *dom, KuiJs *js);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_focused_text_input`
+
+```c
+bool kui_dom_focused_text_input(KuiApp app, KuiDom *dom, KuiJs *js);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_has_attribute`
+
+```c
+bool kui_dom_has_attribute(KuiDomNode *node, const char *name);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_has_declaration`
+
+```c
+bool kui_dom_has_declaration(KuiDom *dom, KuiDomNode *node, const char *property);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_insert_before`
+
+```c
+bool kui_dom_insert_before(KuiDom *dom, KuiDomNode *parent, KuiDomNode *child, KuiDomNode *reference);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_is_text`
+
+```c
+bool kui_dom_is_text(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_matches_selector`
+
+```c
+int kui_dom_matches_selector(KuiDomNode *node, const char *selector, int *specificity);
+```
+
+Supported selector subset: tag, .class, #id and compound forms such as "button.primary#save". Descendant combinators are intentionally absent.
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_next_sibling`
+
+```c
+KuiDomNode *kui_dom_next_sibling(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_node_index`
+
+```c
+int kui_dom_node_index(KuiDom *dom, KuiDomNode *node);
+```
+
+Stable for the document lifetime, including while detached. Foreign nodes return -1.
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_parent`
+
+```c
+KuiDomNode *kui_dom_parent(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_query`
+
+```c
+KuiDomNode *kui_dom_query(KuiDom *dom, KuiDomNode *root, const char *selector);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_remove`
+
+```c
+bool kui_dom_remove(KuiDom *dom, KuiDomNode *child);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_remove_attribute`
+
+```c
+bool kui_dom_remove_attribute(KuiDom *dom, KuiDomNode *node, const char *name);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_root`
+
+```c
+KuiDomNode *kui_dom_root(KuiDom *dom);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_set_attribute`
+
+```c
+bool kui_dom_set_attribute(KuiDom *dom, KuiDomNode *node, const char *name, const char *value);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_set_inline`
+
+```c
+bool kui_dom_set_inline(KuiDom *dom, KuiDomNode *node, const char *property, const char *value);
+```
+
+Inline declarations participate in the cascade with the highest priority.
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_set_mutation_hook`
+
+```c
+void kui_dom_set_mutation_hook(KuiDom *dom, KuiDomMutationHook hook, void *opaque);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_set_state`
+
+```c
+bool kui_dom_set_state(KuiDom *dom, KuiDomNode *node, const char *state, bool on);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_set_text`
+
+```c
+bool kui_dom_set_text(KuiDom *dom, KuiDomNode *node, const char *text);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_state`
+
+```c
+bool kui_dom_state(KuiDomNode *node, const char *state);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_sync_focus`
+
+```c
+bool kui_dom_sync_focus(KuiApp app, KuiDom *dom);
+```
+
+Declared in `kui.h`.
+
+### `kui_dom_sync_native`
+
+```c
+bool kui_dom_sync_native(KuiApp app, KuiDom *dom);
+```
+
+Reconcile keyed native parentage with the retained DOM tree after a frame is built and before layout. Currently handles moves of existing keyed nodes.
+
+Declared in `kui.h`.
+
+### `kui_dom_tag`
+
+```c
+const char *kui_dom_tag(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_text`
+
+```c
+KuiDomNode *kui_dom_text(KuiDom *dom, const char *text);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_text_length`
+
+```c
+size_t kui_dom_text_length(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_text_value`
+
+```c
+const char *kui_dom_text_value(KuiDomNode *node);
+```
+
+Declared in `kui_dom.h`.
+
+### `kui_dom_version`
+
+```c
+unsigned long long kui_dom_version(KuiDom *dom);
+```
+
+Declared in `kui_dom.h`.
+
+## QuickJS host
+
+### `kui_js_console`
+
+```c
+const char *kui_js_console(KuiJs *js);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_create`
+
+```c
+KuiJs *kui_js_create(KuiDom *dom);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_destroy`
+
+```c
+void kui_js_destroy(KuiJs *js);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_dispatch`
+
+```c
+bool kui_js_dispatch(KuiJs *js, KuiDomNode *node, const char *event_type);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_error`
+
+```c
+const char *kui_js_error(KuiJs *js);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_eval`
+
+```c
+bool kui_js_eval(KuiJs *js, const char *source, const char *filename, char *error, size_t error_capacity);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_eval_int`
+
+```c
+int kui_js_eval_int(KuiJs *js, const char *source, int fallback);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_eval_simple`
+
+```c
+bool kui_js_eval_simple(KuiJs *js, const char *source);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_last_default_prevented`
+
+```c
+bool kui_js_last_default_prevented(KuiJs *js);
+```
+
+Declared in `kui.h`.
+
+### `kui_js_last_default_prevented`
+
+```c
+bool kui_js_last_default_prevented(KuiJs *js);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_result`
+
+```c
+const char *kui_js_result(KuiJs *js);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_set_event_key`
+
+```c
+void kui_js_set_event_key(KuiJs *js, const char *key, int code, bool repeat, int mods);
+```
+
+Declared in `kui.h`.
+
+### `kui_js_set_event_key`
+
+```c
+void kui_js_set_event_key(KuiJs *js, const char *key, int code, bool repeat, int mods);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_set_event_pointer`
+
+```c
+void kui_js_set_event_pointer(KuiJs *js, double x, double y, int button, int mods);
+```
+
+Declared in `kui.h`.
+
+### `kui_js_set_event_pointer`
+
+```c
+void kui_js_set_event_pointer(KuiJs *js, double x, double y, int button, int mods);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_set_step_budget`
+
+```c
+void kui_js_set_step_budget(KuiJs *js, int steps);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_set_storage_from_env`
+
+```c
+void kui_js_set_storage_from_env(KuiJs *js);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_set_storage_path`
+
+```c
+void kui_js_set_storage_path(KuiJs *js, const char *path);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_set_viewport`
+
+```c
+void kui_js_set_viewport(KuiJs *js, int width, int height, double pixel_ratio);
+```
+
+Declared in `kui_js.h`.
+
+### `kui_js_tick`
+
+```c
+void kui_js_tick(KuiJs *js, double delta_ms);
+```
+
+Advance one host frame by delta\_ms. Run ready timer tasks, then the animation-frame callbacks selected for this frame, then idle callbacks.
+
+Declared in `kui_js.h`.
+
+## Workers
+
+### `kui_worker_join`
+
+```c
+void kui_worker_join(KuiWorker worker);
+```
+
+Declared in `kui_worker.h`.
+
+### `kui_worker_running`
+
+```c
+bool kui_worker_running(KuiWorker worker);
+```
+
+Declared in `kui_worker.h`.
+
+### `kui_worker_start`
+
+```c
+KuiWorker kui_worker_start(KuiWorkerFn fn, void *user);
+```
+
+Declared in `kui_worker.h`.
+
+## Audio
+
+### `kui_audio_import`
+
+```c
+int kui_audio_import(const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_audio_import_byte`
+
+```c
+int kui_audio_import_byte(int field, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_audio_import_length`
+
+```c
+int kui_audio_import_length(int field);
+```
+
+Declared in `kui.h`.
+
+### `kui_audio_play`
+
+```c
+int kui_audio_play(const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_audio_play_wav`
+
+```c
+int kui_audio_play_wav(const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_audio_playing`
+
+```c
+bool kui_audio_playing(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_audio_queued`
+
+```c
+int kui_audio_queued(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_audio_stop`
+
+```c
+void kui_audio_stop(void);
+```
+
+Declared in `kui.h`.
+
+## HTTP
+
+### `kui_http_byte`
+
+```c
+int kui_http_byte(KuiApp app, int id, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_http_free`
+
+```c
+void kui_http_free(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_http_length`
+
+```c
+int kui_http_length(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_http_request`
+
+```c
+int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, int msg);
+```
+
+HTTP. kui\_http\_request sends a request in the background and returns its id, or 0. headers holds "Name: value" lines separated by newlines; body may be NULL. With save\_path the body is written to that file (only on a 2xx status) instead of kept in memory. When the response is complete the app receives a worker event with message msg; kui\_event\_http gives the request id. The status is -1 while the request runs, 0 when the network failed, else the HTTP status. Free every request once read. Headless runs never reach the network unless KUI\_HTTP\_LIVE is set.
+
+Declared in `kui.h`.
+
+### `kui_http_shutdown`
+
+```c
+void kui_http_shutdown(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_http_status`
+
+```c
+int kui_http_status(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
+## Clipboard
+
+### `kui_clipboard_get`
+
+```c
+const char *kui_clipboard_get(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_clipboard_get_text`
+
+```c
+int kui_clipboard_get_text(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_clipboard_set`
+
+```c
+bool kui_clipboard_set(const char *text);
+```
+
+Declared in `kui.h`.
+
+### `kui_clipboard_set_text`
+
+```c
+int kui_clipboard_set_text(KuiApp app, const char *text);
+```
+
+Declared in `kui.h`.
+
+### `kui_clipboard_text_byte`
+
+```c
+int kui_clipboard_text_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_clipboard_text_len`
+
+```c
+int kui_clipboard_text_len(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+## Text
+
+### `kui_text_caret_h`
+
+```c
+double kui_text_caret_h(KuiApp app, KuiNode node, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_caret_x`
+
+```c
+double kui_text_caret_x(KuiApp app, KuiNode node, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_caret_y`
+
+```c
+double kui_text_caret_y(KuiApp app, KuiNode node, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_direction`
+
+```c
+int kui_text_direction(KuiApp app, const char *text);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_file_byte`
+
+```c
+int kui_text_file_byte(KuiApp app, int index);
+```
+
+The byte at index, or -1 past the end.
+
+Declared in `kui.h`.
+
+### `kui_text_file_length`
+
+```c
+int kui_text_file_length(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_file_load`
+
+```c
+bool kui_text_file_load(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_file_save`
+
+```c
+bool kui_text_file_save(KuiApp app, const char *path, const char *text);
+```
+
+Writes a UTF-8 text file for an attachment copy or exported data. The app supplies its own destination; the call replaces that file, returns false on I/O failure and never opens a picker.
+
+Declared in `kui.h`.
+
+### `kui_text_index_at`
+
+```c
+int kui_text_index_at(KuiApp app, KuiNode node, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_line_width`
+
+```c
+double kui_text_line_width(KuiApp app, const char *text, int size, int family, int weight, bool italic);
+```
+
+Width in pixels of one unwrapped line of text in a font family. family takes the numbers that text nodes take: 0 to 6 for the built-in families, KUI\_FONT\_FAMILY\_CUSTOM + slot for a loaded file. weight and italic are the face's own, so a layout can size a label exactly as it will be drawn.
+
+Declared in `kui.h`.
+
+### `kui_text_range_rect_count`
+
+```c
+int kui_text_range_rect_count(KuiApp app, KuiNode node, int start, int end);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_range_rect_h`
+
+```c
+double kui_text_range_rect_h(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_range_rect_w`
+
+```c
+double kui_text_range_rect_w(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_range_rect_x`
+
+```c
+double kui_text_range_rect_x(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_text_range_rect_y`
+
+```c
+double kui_text_range_rect_y(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+## Images
+
+### `kui_image_accent_color`
+
+```c
+uint32_t kui_image_accent_color(const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_image_bin`
+
+```c
+int kui_image_bin(KuiApp app, const char *key, int channel, int bin);
+```
+
+Declared in `kui.h`.
+
+### `kui_image_lookup`
+
+```c
+bool kui_image_lookup(KuiApp app, int slot, const double *values, int count);
+```
+
+Declared in `kui.h`.
+
+### `kui_image_lookup_release`
+
+```c
+void kui_image_lookup_release(KuiApp app, const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_image_lookup_source`
+
+```c
+bool kui_image_lookup_source(KuiApp app, int slot, const char *path);
+```
+
+A named image with three consecutive 256-entry RGB lookup tables. Refer to the result by its lut: key. Histogram 0 is luma, 1..3 are RGB.
+
+Declared in `kui.h`.
+
+## Other functions
+
+### `kui_biometry_available`
+
+```c
+bool kui_biometry_available(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_biometry_error`
+
+```c
+const char *kui_biometry_error(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_biometry_kind`
+
+```c
+int kui_biometry_kind(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_biometry_request`
+
+```c
+bool kui_biometry_request(KuiApp app, const char *reason);
+```
+
+Declared in `kui.h`.
+
+### `kui_biometry_state`
+
+```c
+int kui_biometry_state(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_cache_dir_byte`
+
+```c
+int kui_cache_dir_byte(const char *app_name, int index);
+```
+
+A per-app cache folder (created on first use, ending in a slash), read byte by byte; -1 past the end.
+
+Declared in `kui.h`.
+
+### `kui_camera_active`
+
+```c
+bool kui_camera_active(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_start`
+
+```c
+bool kui_camera_start(KuiApp app, int width, int height);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_stop`
+
+```c
+void kui_camera_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_update`
+
+```c
+bool kui_camera_update(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_child_start`
+
+```c
+int kui_child_start(KuiApp app, const char *command);
+```
+
+Starts one helper program with the app and stops it when the app is destroyed. The command runs under /bin/sh; the helper lives in its own process group so stopping it reaches anything it started. Returns the process id, or 0 when it could not start.
+
+Declared in `kui.h`.
+
+### `kui_child_stop`
+
+```c
+void kui_child_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_clear_focus`
+
+```c
+void kui_clear_focus(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_data_dir_byte`
+
+```c
+int kui_data_dir_byte(const char *app_name, int index);
+```
+
+Persistent per-app data folder ending in a slash, with a documents subfolder. KUI\_DATA\_DIR replaces the platform preference path for isolated tests. -1 past the path end.
+
+Declared in `kui.h`.
+
+### `kui_draw_call_count`
+
+```c
+int kui_draw_call_count(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_focus`
+
+```c
+void kui_focus(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
+### `kui_focus_next`
+
+```c
+KuiNode kui_focus_next(KuiApp app, int direction);
+```
+
+Declared in `kui.h`.
+
+### `kui_focus_scope_depth`
+
+```c
+int kui_focus_scope_depth(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_focus_scope_pop`
+
+```c
+bool kui_focus_scope_pop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_focus_scope_push`
+
+```c
+bool kui_focus_scope_push(KuiApp app, KuiNode root);
+```
+
+Declared in `kui.h`.
+
+### `kui_focused`
+
+```c
+KuiNode kui_focused(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_font_load`
+
+```c
+bool kui_font_load(KuiApp app, int slot, const char *path, int weight, bool italic);
+```
+
+Declared in `kui.h`.
+
+### `kui_frame_begin`
+
+```c
+void kui_frame_begin(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_frame_end`
+
+```c
+void kui_frame_end(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_frame_time_ms`
+
+```c
+double kui_frame_time_ms(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_git_run`
+
+```c
+int kui_git_run(KuiApp app, const char *dir, const char *command, const char *node_key);
+```
+
+Declared in `kui.h`.
+
+### `kui_gpu_wait`
+
+```c
+void kui_gpu_wait(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_hit_test_node`
+
+```c
+KuiNode kui_hit_test_node(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_last_layout_ms`
+
+```c
+double kui_last_layout_ms(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_local_utc_offset`
+
+```c
+int kui_local_utc_offset(void);
+```
+
+Seconds east of UTC for the local zone right now, daylight time included.
+
+Declared in `kui.h`.
+
+### `kui_loopback_byte`
+
+```c
+int kui_loopback_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_loopback_length`
+
+```c
+int kui_loopback_length(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_loopback_start`
+
+```c
+bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html);
+```
+
+Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with reply\_html and posts msg. The request target ("/callback?code=...") is then readable.
+
+Declared in `kui.h`.
+
+### `kui_loopback_stop`
+
+```c
+void kui_loopback_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_lsp_command`
+
+```c
+int kui_lsp_command(KuiApp app, int kind);
+```
+
+Declared in `kui.h`.
+
+### `kui_lsp_output_byte`
+
+```c
+int kui_lsp_output_byte(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_lsp_output_length`
+
+```c
+int kui_lsp_output_length(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_lsp_pump`
+
+```c
+int kui_lsp_pump(KuiApp app, const char *node_key);
+```
+
+Declared in `kui.h`.
+
+### `kui_lsp_start`
+
+```c
+bool kui_lsp_start(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_lsp_stop`
+
+```c
+void kui_lsp_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_mock_stream`
+
+```c
+int kui_mock_stream(const char *prompt, char *out, int capacity);
+```
+
+Declared in `kui.h`.
+
+### `kui_mock_token_count`
+
+```c
+int kui_mock_token_count(const char *text);
+```
+
+Declared in `kui.h`.
+
+### `kui_oklch`
+
+```c
+uint32_t kui_oklch(double lightness, double chroma, double hue, double alpha);
+```
+
+Declared in `kui.h`.
+
+### `kui_open_url`
+
+```c
+bool kui_open_url(KuiApp app, const char *url);
+```
+
+Declared in `kui.h`.
+
+### `kui_platform_apple_keys`
+
+```c
+bool kui_platform_apple_keys(void);
+```
+
+True on Apple platforms, where MOD\_PRIMARY is Command: for showing shortcuts as ⌘N, not Ctrl+N.
+
+Declared in `kui.h`.
+
+### `kui_pointer_x`
+
+```c
+double kui_pointer_x(KuiApp app);
+```
+
+The pointer location remains available when event x/y carry wheel deltas.
+
+Declared in `kui.h`.
+
+### `kui_pointer_y`
+
+```c
+double kui_pointer_y(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_color`
+
+```c
+uint32_t kui_pty_color(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_cols`
+
+```c
+int kui_pty_cols(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_output_byte`
+
+```c
+int kui_pty_output_byte(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_output_length`
+
+```c
+int kui_pty_output_length(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_pump`
+
+```c
+int kui_pty_pump(KuiApp app, const char *out_key, const char *color_key, const char *size_key);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_resize`
+
+```c
+int kui_pty_resize(KuiApp app, int cols, int rows);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_rows`
+
+```c
+int kui_pty_rows(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_start`
+
+```c
+bool kui_pty_start(KuiApp app, const char *command, int cols, int rows);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_stop`
+
+```c
+void kui_pty_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_pty_write`
+
+```c
+int kui_pty_write(KuiApp app, const char *data);
+```
+
+Declared in `kui.h`.
+
+### `kui_render_allocations`
+
+```c
+unsigned long long kui_render_allocations(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_script`
+
+```c
+int kui_script(KuiApp app, const char *path);
+```
+
+Headless evidence and scripted input.
+
+Declared in `kui.h`.
+
+### `kui_scroll_into_view`
+
+```c
+void kui_scroll_into_view(KuiApp app, KuiNode node);
+```
+
+Scrolls the containers above a node so that the node's bottom edge meets their visible bottom, as a browser's scrollIntoView(false) does. The next layout clamps the offset to the range.
+
+Declared in `kui.h`.
+
+### `kui_secure_random_byte`
+
+```c
+int kui_secure_random_byte(void);
+```
+
+One byte from the operating system's cryptographic random generator, or -1.
+
+Declared in `kui.h`.
+
+### `kui_snapshot`
+
+```c
+int kui_snapshot(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_tree_json`
+
+```c
+int kui_tree_json(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_ts_highlight`
+
+```c
+int kui_ts_highlight(const char *source);
+```
+
+Run a Git command in `dir`; output remains available until the next call.
+
+Declared in `kui.h`.
+
+### `kui_ts_token_count`
+
+```c
+int kui_ts_token_count(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_ts_token_kind`
+
+```c
+int kui_ts_token_kind(double index);
+```
+
+Declared in `kui.h`.
+
+### `kui_ts_token_length`
+
+```c
+int kui_ts_token_length(double index);
+```
+
+Declared in `kui.h`.
+
+### `kui_ts_token_start`
+
+```c
+int kui_ts_token_start(double index);
+```
+
+Declared in `kui.h`.
+
+### `kui_version`
+
+```c
+const char *kui_version(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_wake`
+
+```c
+void kui_wake(KuiApp app);
+```
+
+Wake the event loop after a worker posts a message.
+
+Declared in `kui.h`.

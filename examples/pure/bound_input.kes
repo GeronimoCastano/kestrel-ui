@@ -1,0 +1,35 @@
+import kui.application.{Application, runApp, Viewport}
+import kui.session.{AppRef}
+import kui.bindings.{TextBinding}
+import kui.actions.{Actions, actionButton}
+import kui.ui.{Node, column, text}
+
+enum Action { Reset }
+class Form {
+    has Application
+    private var name : TextBinding
+    private var actions : Actions[Action]
+    new() {
+        this.name = TextBinding("name", "Your name")
+        this.actions = Actions[Action]()
+    }
+    public mut function view(viewport : Viewport) : Node or Error {
+        this.actions.beginScene()
+        let scene := column(gap = 12, padding = 20, children = [
+            this.name.input(width = 250),
+            text(this.name.value(), key = "preview"),
+            actionButton(this.actions, "Reset", onClick = Reset, key = "reset")?,
+        ])
+        this.actions.endScene()
+        scene
+    }
+    @override public mut function onEvent(app : AppRef) : Bool or Error with Effects = this.name.applyEvent(app)
+    public mut function onAction(message : Int) : void or Error with Effects {
+        match this.actions.resolve(message) {
+            Some(Reset) => { this.name.setValue("Cleared") },
+            None => {},
+        }
+    }
+}
+let mut form := Form()
+runApp("Bound input", 400, 250, form)?

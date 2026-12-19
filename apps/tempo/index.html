@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tempo — baseline reference</title>
+<!--
+  The reference design for apps/tempo/baseline.kes. Every value here is ported
+  literally, so a difference between Chrome's render and Kestrel's is an engine bug,
+  not a design choice. 390 x 844 (iPhone 14/15/16 points), light, warm neutrals.
+
+  Tokens
+    space   4 8 12 16 20 24 32           radius  7 10 12 16 20
+    type    12/16  14/20  16/22  20/24  32/36 (caps +0.08em, 32px -0.01em)
+    colour  bg #F5F3EF  surface #FFFFFF  text #1C1916  text-2 #6B645C
+            hairline rgba(28,25,22,.08)  fill rgba(28,25,22,.06)  accent #C24E24
+    motion  press 150ms ease-out(.32,.72,0,1) to .97
+            move 280ms ease-in-out(.77,0,.175,1)  ring 400ms ease-in-out
+-->
+<style>
+@font-face { font-family: Inter; src: url("../../assets/fonts/InterVariable.ttf"); font-weight: 100 900; }
+@property --p { syntax: "<number>"; inherits: true; initial-value: 72; }
+:root {
+  --bg: #F5F3EF; --surface: #FFFFFF; --text: #1C1916; --text-2: #6B645C;
+  --hairline: rgba(28, 25, 22, 0.08); --fill: rgba(28, 25, 22, 0.06); --accent: #C24E24;
+  --ease-out: cubic-bezier(0.32, 0.72, 0, 1); --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 390px; height: 844px; overflow: hidden; background: var(--bg); }
+body {
+  font-family: Inter; color: var(--text); font-size: 16px; line-height: 22px;
+  -webkit-font-smoothing: antialiased; position: relative;
+}
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; }
+
+.screen { position: absolute; inset: 0; padding: 59px 20px 0; display: flex; flex-direction: column; }
+
+/* Header: eyebrow and title share the left edge; the avatar sits on the title's spine. */
+.header { display: flex; align-items: flex-end; justify-content: space-between; height: 56px; }
+.eyebrow { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; color: var(--text-2); text-transform: uppercase; }
+.title { font-size: 32px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em; margin-top: 4px; }
+.avatar {
+  width: 40px; height: 40px; border-radius: 20px; background: #E9DED3; color: #7A4A2A;
+  display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 20px; font-weight: 600;
+}
+
+/* Segmented control: indicator radius 7 = track 10 - padding 3. */
+.segmented {
+  margin-top: 20px; height: 36px; padding: 3px; border-radius: 10px; background: var(--fill);
+  display: flex; position: relative;
+}
+.segment-indicator {
+  position: absolute; top: 3px; left: 3px; width: calc((100% - 6px) / 3); height: 30px; border-radius: 7px; background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 25, 22, 0.08), 0 2px 6px rgba(28, 25, 22, 0.06);
+  transition: transform 280ms var(--ease-move);
+}
+.segment {
+  flex: 1; height: 30px; position: relative; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--text-2);
+  transition: color 150ms ease;
+}
+.segment.active { color: var(--text); }
+
+/* Focus card: the one primary action lives here. */
+.card {
+  margin-top: 20px; background: var(--surface); border-radius: 20px; padding: 20px;
+  box-shadow: 0 1px 2px rgba(28, 25, 22, 0.06), 0 4px 16px rgba(28, 25, 22, 0.06);
+}
+.focus { display: flex; align-items: center; gap: 20px; }
+.ring {
+  width: 96px; height: 96px; border-radius: 48px; flex: none; position: relative;
+  background: conic-gradient(var(--accent) calc(var(--p) * 1%), rgba(28, 25, 22, 0.08) 0);
+  transition: --p 400ms var(--ease-move);
+}
+.ring-hole {
+  position: absolute; inset: 8px; border-radius: 40px; background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.ring-value { font-size: 20px; line-height: 24px; font-weight: 600; }
+.ring-caption { font-size: 12px; line-height: 16px; color: var(--text-2); }
+.focus-label { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.focus-time { font-size: 32px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em; margin-top: 4px; }
+.focus-goal { font-size: 14px; line-height: 20px; color: var(--text-2); margin-top: 4px; }
+.primary {
+  margin-top: 20px; width: 100%; height: 48px; border-radius: 12px; background: var(--accent); color: #FFFFFF;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 16px; line-height: 22px; font-weight: 600;
+  transition: transform 150ms var(--ease-out);
+}
+.primary img { width: 16px; height: 16px; margin-left: 1px; }
+.primary:active { transform: scale(0.97); }
+
+/* Habits: title and count share a baseline; rows share the icon spine and the text edge. */
+.section { margin-top: 32px; display: flex; align-items: baseline; justify-content: space-between; }
+.section-title { font-size: 20px; line-height: 24px; font-weight: 600; }
+.section-count { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.list {
+  margin-top: 12px; background: var(--surface); border-radius: 16px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(28, 25, 22, 0.06), 0 4px 16px rgba(28, 25, 22, 0.06);
+}
+.row {
+  width: 100%; height: 64px; padding: 0 16px; display: flex; align-items: center; gap: 12px; text-align: left;
+  position: relative; transition: background-color 150ms ease;
+}
+.row:active { background: var(--fill); }
+.row + .row::before {
+  content: ""; position: absolute; top: 0; left: 64px; right: 0; height: 1px; background: var(--hairline);
+}
+.tile { width: 36px; height: 36px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; }
+.tile img { width: 20px; height: 20px; }
+.row-text { flex: 1; min-width: 0; }
+.row-title { font-size: 16px; line-height: 22px; font-weight: 500; }
+.row-sub { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.check {
+  width: 28px; height: 28px; border-radius: 14px; flex: none; position: relative;
+  box-shadow: inset 0 0 0 1.5px rgba(28, 25, 22, 0.2);
+}
+.check-fill {
+  position: absolute; inset: 0; border-radius: 14px; background: var(--accent);
+  display: flex; align-items: center; justify-content: center;
+  transform: scale(0.6); opacity: 0; transition: transform 200ms var(--ease-out), opacity 150ms ease;
+}
+.check-fill img { width: 18px; height: 18px; }
+.done .check-fill { transform: scale(1); opacity: 1; }
+/* A finished habit recedes; the check just ticked sends a ring out once. */
+.tile, .row-text { transition: opacity 200ms var(--ease-out); }
+.done .tile, .done .row-text { opacity: 0.55; }
+.ticked .check::after {
+  content: ""; position: absolute; inset: 0; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--accent);
+  animation: ring 500ms ease forwards;
+}
+/* Only the count's digit rolls: up as it grows, down as it shrinks. */
+.digit-clip { display: inline-block; height: 20px; overflow: hidden; vertical-align: bottom; }
+.digit { display: inline-block; }
+.digit.up { animation: roll-up 250ms var(--ease-out); }
+.digit.down { animation: roll-down 250ms var(--ease-out); }
+@keyframes roll-up { from { transform: translateY(10px); opacity: 0; } }
+@keyframes roll-down { from { transform: translateY(-10px); opacity: 0; } }
+@keyframes ring { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.4); opacity: 0; } }
+
+/* Tab bar: 49 + 34 home-indicator area, hairline on top. */
+.tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 83px; padding-bottom: 34px;
+  background: var(--surface); box-shadow: inset 0 1px 0 var(--hairline); display: flex;
+}
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; padding-top: 6px; gap: 2px; }
+.tab img { width: 24px; height: 24px; }
+.tab span { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-2); }
+.tab.active span { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .segment-indicator, .ring, .primary, .check-fill, .tile, .row-text { transition-duration: 0ms; }
+  .ticked .check::after { animation: none; opacity: 0; }
+  .digit.up, .digit.down { animation: none; }
+}
+</style>
+</head>
+<body>
+<main class="screen">
+  <header class="header">
+    <div>
+      <p class="eyebrow">Tuesday, 17 December</p>
+      <h1 class="title">Today</h1>
+    </div>
+    <div class="avatar" aria-label="Geronimo">GC</div>
+  </header>
+
+  <nav class="segmented" role="tablist">
+    <div class="segment-indicator" id="indicator"></div>
+    <button class="segment active" data-i="0">Day</button>
+    <button class="segment" data-i="1">Week</button>
+    <button class="segment" data-i="2">Month</button>
+  </nav>
+
+  <section class="card">
+    <div class="focus">
+      <div class="ring" id="ring">
+        <div class="ring-hole">
+          <span class="ring-value num" id="pct">72%</span>
+          <span class="ring-caption">of goal</span>
+        </div>
+      </div>
+      <div>
+        <p class="focus-label">Focus time</p>
+        <p class="focus-time num" id="time">3h 36m</p>
+        <p class="focus-goal num" id="goal">Goal 5h</p>
+      </div>
+    </div>
+    <button class="primary"><img src="../../assets/baseline/icons/play.svg" alt="">Start focus</button>
+  </section>
+
+  <div class="section">
+    <h2 class="section-title">Habits</h2>
+    <span class="section-count num" id="count">3 of 4 done</span>
+  </div>
+  <div class="list" id="list">
+    <button class="row done"><span class="tile" style="background:#E3EEF8"><img src="../../assets/baseline/icons/droplet.svg" alt=""></span>
+      <span class="row-text"><span class="row-title" style="display:block">Water</span><span class="row-sub num" style="display:block">8 of 8 glasses</span></span>
+      <span class="check"><span class="check-fill"><img src="../../assets/baseline/icons/check.svg" alt=""></span></span></button>
+    <button class="row done"><span class="tile" style="background:#F4ECDC"><img src="../../assets/baseline/icons/book.svg" alt=""></span>
+      <span class="row-text"><span class="row-title" style="display:block">Read</span><span class="row-sub num" style="display:block">20 minutes</span></span>
+      <span class="check"><span class="check-fill"><img src="../../assets/baseline/icons/check.svg" alt=""></span></span></button>
+    <button class="row"><span class="tile" style="background:#E4F1E6"><img src="../../assets/baseline/icons/route.svg" alt=""></span>
+      <span class="row-text"><span class="row-title" style="display:block">Walk</span><span class="row-sub num" style="display:block">6,240 of 8,000 steps</span></span>
+      <span class="check"><span class="check-fill"><img src="../../assets/baseline/icons/check.svg" alt=""></span></span></button>
+    <button class="row done"><span class="tile" style="background:#EEE7F6"><img src="../../assets/baseline/icons/leaf.svg" alt=""></span>
+      <span class="row-text"><span class="row-title" style="display:block">Meditate</span><span class="row-sub num" style="display:block">10 minutes</span></span>
+      <span class="check"><span class="check-fill"><img src="../../assets/baseline/icons/check.svg" alt=""></span></span></button>
+  </div>
+</main>
+
+<nav class="tabbar">
+  <button class="tab active"><img src="../../assets/baseline/icons/sun-active.svg" alt=""><span>Today</span></button>
+  <button class="tab"><img src="../../assets/baseline/icons/chart-idle.svg" alt=""><span>Stats</span></button>
+  <button class="tab"><img src="../../assets/baseline/icons/sliders-idle.svg" alt=""><span>Settings</span></button>
+</nav>
+
+<script>
+// Day, Week, Month: the indicator slides, the ring and its percentage move together.
+const periods = [[72, "3h 36m", "Goal 5h"], [58, "20h 18m", "Goal 35h"], [64, "96h 0m", "Goal 150h"]];
+const ring = document.getElementById("ring"), pct = document.getElementById("pct");
+let shown = 72, raf = 0;
+document.querySelectorAll(".segment").forEach(button => button.addEventListener("click", () => {
+  const i = Number(button.dataset.i);
+  document.querySelectorAll(".segment").forEach(b => b.classList.toggle("active", b === button));
+  document.getElementById("indicator").style.transform = `translateX(${i * 100}%)`;
+  const [p, time, goal] = periods[i];
+  ring.style.setProperty("--p", p);
+  document.getElementById("time").textContent = time;
+  document.getElementById("goal").textContent = goal;
+  const from = shown, start = performance.now();
+  cancelAnimationFrame(raf);
+  const tick = now => {
+    const t = Math.min(1, (now - start) / 400), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    shown = Math.round(from + (p - from) * e);
+    pct.textContent = shown + "%";
+    if (t < 1) raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+}));
+// A habit toggles on tap; the count follows.
+document.querySelectorAll(".row").forEach(row => row.addEventListener("click", () => {
+  row.classList.toggle("done");
+  document.querySelectorAll(".row.ticked").forEach(r => r.classList.remove("ticked"));
+  if (row.classList.contains("done")) row.classList.add("ticked");
+  const n = document.querySelectorAll(".row.done").length;
+  const dir = row.classList.contains("done") ? "up" : "down";
+  document.getElementById("count").innerHTML =
+    `<span class="digit-clip"><span class="digit ${dir}">${n}</span></span> of 4 done`;
+}));
+</script>
+</body>
+</html>

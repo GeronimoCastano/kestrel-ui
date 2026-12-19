@@ -1,0 +1,775 @@
+// Scrolling that moves the way it does in NSScrollView and in browsers, on every platform.
+//
+// A trackpad (a precise device) moves the content by exactly the pixels the fingers moved,
+// and the system's own momentum events carry it on. Past an edge the content stretches with
+// rubber-band resistance and springs back once the fingers lift or the momentum runs out.
+// A wheel notch (an imprecise device) glides to its destination over a few frames instead of
+// jumping. Without trackpad phases (most of Windows and Linux) a stretch springs back once the
+// events stop.
+//
+// On macOS and iOS, scrollNative hands a region to the system's own scroll view instead, so it
+// moves exactly as every other app on the platform does; the Scroller then only mirrors it.
+//
+// Offsets grow as the content moves up, as scrollTop does. A caller turns the event's pixel
+// delta into that direction: a list scrolled from its top takes -eventScrollPy(app).
+
+import kui.session.{AppRef, nativeScroll, nativeScrollOffset}
+
+/// One scroll region's position, wheel glide, rubber-band overshoot and platform mirror state.
+///
+/// ## Discussion
+/// Offsets grow as the content moves up, like `scrollTop`; a list scrolled from its
+/// top passes `-eventScrollPy(app)` as the delta. Call `scrollBounds` with the
+/// content and viewport sizes, feed input to `scrollBy` or `webScrollBy`, and
+/// advance the state with `scrollStep` or `webScrollStep` each frame. On macOS and
+/// iOS, `scrollNative` can hand the region to the platform scroll view so the
+/// system owns tracking, momentum and the rubber band.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android. Native scrolling is available on macOS
+/// and iOS; other platforms return `false` from `scrollNative`.
+public class Scroller {
+    /// The resting scroll offset in points, inside `0...limit`.
+    public var offset : double     // the resting part of the position, inside 0...limit
+    /// The resting offset in points that a wheel glide is heading toward.
+    public var target : double     // where a wheel animation is heading
+    /// The raw overshoot in points that a gesture pulled past an edge, before rubber-band resistance.
+    public var stretch : double    // how far a gesture pulled past an edge, before resistance
+    /// The velocity of the spring back in shown pixels per second.
+    public var velocity : double   // of the spring back, in shown pixels per second
+    /// Whether the rubber-band spring is currently pulling the content back.
+    public var springing : Bool
+    /// Whether fingers are currently on the trackpad.
+    public var tracking : Bool     // fingers are on the trackpad
+    /// Milliseconds since the last scroll event, used to start the bounce after events pause.
+    public var idleMs : double     // since the last scroll event
+    /// The largest resting offset in points: content height minus viewport height, never negative.
+    public var limit : double      // content height minus the viewport
+    /// The viewport height in points, at least 1.
+    public var viewport : double
+    /// The last position in points handed to the view.
+    public var published : double // the last position handed to the view
+    /// Whether the platform's own scroll view drives the position.
+    public var native : Bool       // the platform's scroll view drives the position
+    /// Whether the app set a position this frame for the native view to take.
+    public var jumped : Bool       // the app set a position this frame, for the native view to take
+    /// The scroll limit in points last reported to the native view, used to detect resizes.
+    public var nativeLimit : double
+    // Web mode: scrolling as Chromium does it for an inner scroller (overflow: auto). Wheel notches
+    // animate along an ease-in-out curve that keeps its speed when a new notch arrives; trackpad
+    // and momentum input is resampled to each frame; edges stop the content without a rubber band.
+    /// Whether Chromium-style web scrolling mode is active for this scroller.
+    public var web : Bool
+    /// The position in points the input has taken the content to so far in web mode.
+    public var raw : double        // where the input has taken the content so far
+    /// The timestamp in milliseconds of the newest touchpad input sample.
+    public var sampleTime : double // the newest input sample and the one before it
+    /// The content position in points of the newest touchpad input sample.
+    public var samplePos : double
+    /// The timestamp in milliseconds of the touchpad input sample before the newest one.
+    public var priorTime : double
+    /// The content position in points of the touchpad input sample before the newest one.
+    public var priorPos : double
+    /// Whether a wheel-notch glide animation is running in web mode.
+    public var animating : Bool    // a wheel animation
+    /// The starting offset in points of the current wheel glide.
+    public var animFrom : double
+    /// The target offset in points of the current wheel glide.
+    public var animTo : double
+    /// The start timestamp in milliseconds of the current wheel glide.
+    public var animStart : double
+    /// The duration in milliseconds of the current wheel glide.
+    public var animMs : double
+    /// The first cubic-Bezier control-point height of the wheel glide, which sets its initial speed.
+    public var animY1 : double     // the curve's first control point height, for its initial speed
+    /// The timestamp in milliseconds when the content last moved, for an overlay scroll bar.
+    public var movedAt : double    // when the content last moved, for an overlay scroll bar
+
+    // A glide the app starts itself (scrollGlideTo). It also runs where a native scroll view owns
+    // the content: each frame's position is one the app chose, so the native view follows it.
+    /// Whether a glide started by `scrollGlideTo` is running.
+    public var gliding : Bool
+    /// The offset in points the glide started from.
+    public var glideFrom : double
+    /// The offset in points the glide is heading to.
+    public var glideTo : double
+    /// Milliseconds since the glide started.
+    public var glideAt : double
+    /// The whole glide's duration in milliseconds.
+    public var glideMs : double
+
+    /// Creates a scroller resting at offset zero with no active motion.
+    new() {
+        this.offset = 0.0
+        this.target = 0.0
+        this.stretch = 0.0
+        this.velocity = 0.0
+        this.springing = false
+        this.tracking = false
+        this.idleMs = 0.0
+        this.limit = 0.0
+        this.viewport = 1.0
+        this.published = 0.0
+        this.native = false
+        this.jumped = false
+        this.nativeLimit = 0.0
+        this.web = false
+        this.raw = 0.0
+        this.sampleTime = -1000.0
+        this.samplePos = 0.0
+        this.priorTime = -1000.0
+        this.priorPos = 0.0
+        this.animating = false
+        this.animFrom = 0.0
+        this.animTo = 0.0
+        this.animStart = 0.0
+        this.animMs = 0.0
+        this.animY1 = 0.0
+        this.movedAt = -100000.0
+        this.gliding = false
+        this.glideFrom = 0.0
+        this.glideTo = 0.0
+        this.glideAt = 0.0
+        this.glideMs = 0.0
+    }
+}
+
+// NSScrollView's rubber band: the shown overshoot approaches the viewport size but never
+// reaches it, so a long pull moves the content less and less.
+function rubber(pull : double, size : double) : double {
+    if pull == 0.0 { return 0.0 }
+    let shown := (1.0 - 1.0 / (pull.abs() * 0.55 / size + 1.0)) * size
+    if pull < 0.0 then -shown else shown
+}
+
+function unrubber(shown : double, size : double) : double {
+    if shown == 0.0 { return 0.0 }
+    let part := (shown.abs() / size).min(0.999)
+    let pull := (1.0 / (1.0 - part) - 1.0) * size / 0.55
+    if shown < 0.0 then -pull else pull
+}
+
+function clampTo(value : double, low : double, high : double) : double = value.max(low).min(high)
+
+// The position to draw: the resting offset plus the rubber-banded overshoot.
+/// Returns the scroll position to draw, including rubber-band overshoot.
+///
+/// ## Discussion
+/// The resting `offset` stays inside `0...limit`; this adds the non-linear
+/// stretch of the rubber band for the current `viewport`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to read; its state is not modified. |
+///
+/// ## Return value
+/// The drawn offset in points; it can lie outside `0...limit` while the content is stretched.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function scrollPosition(s : Scroller) : double = s.offset + rubber(s.stretch, s.viewport)
+
+// True while the position is still changing on its own (an animation or a spring).
+/// Reports whether a scroller is still changing position on its own.
+///
+/// ## Discussion
+/// True while the spring is running, a wheel glide is more than 0.25 points from
+/// its target, or an untracked stretch remains. Use it to decide whether to keep
+/// drawing frames.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to inspect; its state is not modified. |
+///
+/// ## Return value
+/// `true` while animation or spring motion continues; otherwise `false`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function scrollMoving(s : Scroller) : Bool =
+    s.gliding || s.springing || (s.target - s.offset).abs() > 0.25 || (s.stretch != 0.0 && !s.tracking)
+
+// Sets the content and viewport sizes. A shrinking content pulls the offset back in.
+/// Sets the content and viewport heights and clamps the scroll state to the new range.
+///
+/// ## Discussion
+/// Viewport values below 1 are raised to 1 and the limit is never negative. A
+/// shrinking content pulls `offset` and `target` back inside `0...limit`. A native
+/// scroller keeps its own bounds, so only `viewport` and `limit` are recorded.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to update in place. |
+/// | `content` | `double` | Required | Total content height in points; content not taller than the viewport yields a zero limit. |
+/// | `viewport` | `double` | Required | Viewport height in points; values below `1` are clamped to `1`. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function scrollBounds(mut s : Scroller, content : double, viewport : double) : void {
+    s.viewport = viewport.max(1.0)
+    s.limit = (content - viewport).max(0.0)
+    // A native scroll view keeps its own bounds; its rubber band goes past them.
+    if s.native { return }
+    if s.offset > s.limit {
+        s.offset = s.limit
+        s.target = s.target.min(s.limit)
+    }
+    s.target = clampTo(s.target, 0.0, s.limit)
+}
+
+// Jumps to a position, as a reset or a "scroll to bottom" without animation does.
+/// Jumps to a scroll offset immediately without animation.
+///
+/// ## Discussion
+/// Clears any stretch, spring, wheel glide and web sampling state, records the
+/// requested value as `published` and marks the frame as jumped for a native
+/// scroll view. Negative values clamp the offset to 0; values above `limit` are
+/// kept.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to update in place. |
+/// | `value` | `double` | Required | Target offset in points; negative values become `0`, values above `limit` are not clamped. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function scrollTo(mut s : Scroller, value : double) : void {
+    s.offset = clampTo(value, 0.0, s.limit.max(value.max(0.0)))
+    s.target = s.offset
+    s.stretch = 0.0
+    s.velocity = 0.0
+    s.springing = false
+    s.published = value
+    s.jumped = true
+    s.raw = s.offset
+    s.samplePos = s.offset
+    s.priorPos = s.offset
+    s.animating = false
+    s.gliding = false
+}
+
+// Glides to a position, as a wheel notch does.
+/// Starts a wheel-style glide toward a scroll offset.
+///
+/// ## Discussion
+/// Clears any stretch and spring state and sets `target` to the requested offset,
+/// clamped to `0...limit`. The glide is advanced by `scrollStep`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to update in place. |
+/// | `value` | `double` | Required | Target offset in points; clamped to `0...limit`. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function scrollAnimateTo(mut s : Scroller, value : double) : void {
+    s.stretch = 0.0
+    s.springing = false
+    s.target = clampTo(value, 0.0, s.limit)
+}
+
+/// `scrollGlideTo` takes the content to `value` in one smooth movement, as a jump to a quoted message
+/// or to a lyric line does.
+///
+/// ## Discussion
+/// Unlike `scrollAnimateTo`, which is a wheel notch's glide and does nothing where the platform's own
+/// scroll view moves the content, this works on every platform. `scrollStep` advances it, so an app
+/// that already calls `scrollStep` each frame needs nothing else. The reader scrolling, or the app
+/// setting a position, ends it. Calling it again while it runs heads for the new place from wherever
+/// the content is. Pass `ms = 0.0` for a duration that suits the distance, from 260 to 560 ms. With
+/// reduced motion on, call `scrollTo` instead.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | required | The scroller to move; its rubber band and wheel glide stop. |
+/// | `value` | `double` | required | Destination offset in points, clamped to `0...limit`. |
+/// | `ms` | `double` | `0.0` | Duration in milliseconds; `0.0` or less picks one from the distance. |
+///
+/// ## Return value
+/// None; `s` starts moving on the next `scrollStep`.
+///
+/// ## See also
+/// - `scrollTo`
+/// - `scrollStep`
+public function scrollGlideTo(mut s : Scroller, value : double, ms : double = 0.0) : void {
+    let goal := clampTo(value, 0.0, s.limit)
+    let distance := (goal - s.offset).abs()
+    s.stretch = 0.0
+    s.velocity = 0.0
+    s.springing = false
+    s.animating = false
+    if distance < 0.5 { s.gliding = false; s.target = s.offset; return }
+    s.glideFrom = s.offset
+    s.glideTo = goal
+    s.glideAt = 0.0
+    s.glideMs = if ms > 0.0 then ms else (260.0 + distance * 0.2).min(560.0)
+    s.target = goal
+    s.gliding = true
+}
+
+// One frame of a glide: a short, soft start and a long settle.
+function glideStep(mut s : Scroller, dtMs : double) : Bool {
+    s.glideAt = s.glideAt + dtMs.max(0.0).min(50.0)
+    s.glideTo = clampTo(s.glideTo, 0.0, s.limit)
+    let progress := (s.glideAt / s.glideMs).min(1.0)
+    s.offset = s.glideFrom + (s.glideTo - s.glideFrom) * bezierAt(0.3, 0.0, 0.1, 1.0, progress)
+    if progress >= 1.0 { s.offset = s.glideTo; s.gliding = false }
+    s.target = if s.gliding then s.glideTo else s.offset
+    s.published = s.offset
+    s.raw = s.offset
+    s.samplePos = s.offset
+    s.priorPos = s.offset
+    // Nothing reported this position: the native scroll view takes it from the drawn frame.
+    if !s.gliding { s.jumped = true }
+    true
+}
+
+// Adopts a position the app set itself since the last frame (a reset to 0, say).
+/// Adopts a position the app set itself since the last frame.
+///
+/// ## Discussion
+/// When `value` differs from `published`, this calls `scrollTo`; otherwise it does
+/// nothing. Use it for a reset to 0, for example.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to update in place. |
+/// | `value` | `double` | Required | The app-set position in points; compared with `published` and adopted with `scrollTo`'s clamping rules. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function scrollAdopt(mut s : Scroller, value : double) : void {
+    if value != s.published { scrollTo(s, value) }
+}
+
+// Applies one scroll event. `delta` is in offset pixels (positive moves toward the end).
+// Phases come from eventScrollPhase and eventScrollMomentum: 1 began, 2 changed, 3 ended,
+// 4 may begin.
+/// Applies one scroll event to a scroller.
+///
+/// ## Discussion
+/// A precise event (a trackpad) moves the content by `delta`, stretches past an
+/// edge and starts the bounce on momentum; an imprecise event (a wheel notch)
+/// aims a wheel glide at `target + delta`. Phases come from `eventScrollPhase` and
+/// `eventScrollMomentum`. Phase 1 or 4 starts tracking and stops a running spring,
+/// phase 3 ends tracking and starts the bounce when stretched. Calls on a native
+/// scroller are ignored.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to update in place. |
+/// | `delta` | `double` | Required | Scroll delta in offset points; positive moves toward the end. Zero still applies the phase changes. |
+/// | `precise` | `Bool` | Required | `true` for a trackpad or other precise device; `false` for a wheel notch that updates the glide target instead. |
+/// | `phase` | `Int` | `0` | Trackpad phase: `1` began, `2` changed, `3` ended, `4` may begin; `0` or other values do nothing special. |
+/// | `momentum` | `Int` | `0` | Momentum phase: `1` began, `2` changed, `3` ended, `4` may begin; `0` or other values are treated as no momentum phase. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android. On macOS and iOS a scroller handed to
+/// the system via `scrollNative` ignores this call.
+public function scrollBy(mut s : Scroller, delta : double, precise : Bool, phase : Int = 0,
+                         momentum : Int = 0) : void {
+    if s.native { return }
+    s.gliding = false   // the reader took hold of the content
+    s.idleMs = 0.0
+    if phase == 1 || phase == 4 {
+        // Fingers touch down: the content stops under them, as in AppKit.
+        s.tracking = true
+        if s.springing {
+            s.stretch = unrubber(rubber(s.stretch, s.viewport), s.viewport)
+            s.springing = false
+            s.velocity = 0.0
+        }
+        s.target = s.offset
+    }
+    if phase == 3 {
+        s.tracking = false
+        if s.stretch != 0.0 { s.springing = true }
+    }
+    // Momentum that starts while the content is stretched goes into the bounce instead.
+    if (momentum == 1 || momentum == 3) && s.stretch != 0.0 { s.springing = true }
+    if delta == 0.0 { return }
+    if !precise {
+        if (s.target - s.offset).abs() < 0.25 { s.target = s.offset }
+        scrollAnimateTo(s, s.target + delta)
+        return
+    }
+    if momentum != 0 && s.springing { return }
+    s.springing = false
+    s.velocity = 0.0
+    let mut rest := delta
+    // Moving back toward the content first undoes the stretch.
+    if s.stretch != 0.0 && (s.stretch < 0.0) != (rest < 0.0) {
+        let undo := rest.abs().min(s.stretch.abs())
+        s.stretch = if s.stretch < 0.0 then s.stretch + undo else s.stretch - undo
+        rest = if rest < 0.0 then rest + undo else rest - undo
+    }
+    if s.stretch == 0.0 {
+        let next := s.offset + rest
+        if next < 0.0 {
+            s.offset = 0.0
+            s.stretch = next
+        } else if next > s.limit {
+            s.offset = s.limit
+            s.stretch = next - s.limit
+        } else {
+            s.offset = next
+        }
+    } else {
+        s.stretch = s.stretch + rest
+    }
+    s.target = s.offset
+    // Momentum carries the content a short way past the edge, then it bounces back.
+    if momentum != 0 && rubber(s.stretch, s.viewport).abs() > s.viewport * 0.08 { s.springing = true }
+}
+
+// Advances the wheel glide and the spring by `dtMs`. Returns true while still moving, so the
+// app keeps drawing frames.
+/// Advances the wheel glide and rubber-band spring by one frame.
+///
+/// ## Discussion
+/// Uses a critically damped spring on the shown overshoot (settling in about a
+/// third of a second) and moves a wheel glide half the remaining distance every
+/// 30 ms. Without trackpad phases, a stretch starts springing back after
+/// `idleMs` passes 120 ms. The integration clamps the step to `0...50` ms; a
+/// native scroller returns `false` without changing state.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to advance in place. |
+/// | `dtMs` | `double` | Required | Frame time in milliseconds; clamped to `0...50` for the integration while `idleMs` advances by the raw value (a negative value lowers it). |
+///
+/// ## Return value
+/// `true` while the spring or glide still moves; otherwise `false`, so the caller can stop drawing frames.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function scrollStep(mut s : Scroller, dtMs : double) : Bool {
+    if s.gliding { return glideStep(s, dtMs) }
+    if s.native { return false }
+    let dt := (dtMs / 1000.0).max(0.0).min(0.05)
+    s.idleMs = s.idleMs + dtMs
+    // Without trackpad phases, a stretch springs back once the events pause.
+    if s.stretch != 0.0 && !s.tracking && !s.springing && s.idleMs > 120.0 { s.springing = true }
+    if s.springing {
+        // A critically damped spring on the shown overshoot, settling in about a third of a
+        // second, as NSScrollView's bounce does.
+        let omega := 15.0
+        let mut shown := rubber(s.stretch, s.viewport)
+        let accel := -omega * omega * shown - 2.0 * omega * s.velocity
+        s.velocity = s.velocity + accel * dt
+        shown = shown + s.velocity * dt
+        if shown.abs() < 0.25 && s.velocity.abs() < 8.0 {
+            shown = 0.0
+            s.velocity = 0.0
+            s.springing = false
+        }
+        s.stretch = unrubber(shown, s.viewport)
+    }
+    let gap := s.target - s.offset
+    if gap.abs() > 0.25 {
+        // A wheel notch covers half the remaining distance every 30 ms.
+        let half := 0.5
+        s.offset = s.offset + gap * (1.0 - half.pow(dt * 1000.0 / 30.0))
+    } else {
+        s.offset = s.target
+    }
+    s.published = scrollPosition(s)
+    scrollMoving(s)
+}
+
+// Hands the scroll node with this key to the platform's own scroll view where there is one
+// (macOS, iOS): trackpad tracking, momentum, rubber banding, wheel steps and scroll bars then come
+// from the system, and the Scroller mirrors the position it reports. Call it every frame before
+// drawing, after scrollAdopt and scrollBounds. `fromEnd` is for a scroller whose offset counts
+// back from the end, as a chat thread's does: when the content grows it keeps that distance, so a
+// thread at its newest message stays there. Returns false where the app scrolls the node itself.
+//
+// `indicator` shows the platform's scroll bar and `bounce` its rubber band. An app that looks the
+// same everywhere, as a web app does, turns both off: it keeps the platform's tracking and
+// momentum, which a browser takes from the system too, and draws its own scroll bar if any.
+/// Hands a scroll node to the platform's own scroll view where one exists and mirrors its position.
+///
+/// ## Discussion
+/// On macOS and iOS the system scroll view takes over trackpad tracking, momentum,
+/// rubber banding, wheel steps and scroll bars, and the `Scroller` mirrors the
+/// position it reports. On other platforms this returns `false` and the app needs
+/// to call `scrollBy` and `scrollStep` itself. Call it every frame before drawing,
+/// after `scrollAdopt` and `scrollBounds`. `fromEnd` counts the offset backward
+/// from the end, as a chat thread does, and keeps that distance when the content
+/// grows. Set `indicator` to `false` to hide the platform scroll bar and `bounce`
+/// to `false` to turn off its rubber band while keeping the system tracking and
+/// momentum.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | The running application that owns the scroll node. |
+/// | `s` | `Scroller` | Required | The scroller that mirrors the scroll view; updated in place. |
+/// | `key` | `String` | Required | The node's stable, nonempty key. |
+/// | `indicator` | `Bool` | `true` | Show the platform scroll bar; `false` clears its flag. |
+/// | `fromEnd` | `Bool` | `false` | Count the offset backward from the end instead of from the start. |
+/// | `bounce` | `Bool` | `true` | Allow the platform rubber band; `false` clears its flag. |
+///
+/// ## Return value
+/// `true` when the platform scroll view drives the node (including the first sync), or `false` where the app scrolls the node itself.
+///
+/// ## Errors
+/// Propagates an error from `nativeScroll`; a platform without a native scroll view returns `false` instead.
+///
+/// ## Availability
+/// macOS and iOS return `true`; Windows, Linux and Android have no native scroll view and return `false`.
+public function scrollNative(app : AppRef, mut s : Scroller, key : String, indicator : Bool = true,
+                             fromEnd : Bool = false, bounce : Bool = true) : Bool or Error with Effects {
+    let flags := (if indicator then 1 else 0) + (if bounce then 0 else 2)
+    if !nativeScroll(app, key, flags)? {
+        s.native = false
+        return false
+    }
+    let resized := (s.limit - s.nativeLimit).abs() > 0.5
+    s.nativeLimit = s.limit
+    if !s.native {
+        // The scroll view starts where the app was.
+        s.native = true
+        s.jumped = true
+    }
+    if s.jumped || (fromEnd && resized) {
+        // Drawing a position the scroll view did not report moves the scroll view there.
+        s.jumped = false
+        return true
+    }
+    let y := nativeScrollOffset(app, key)
+    let value := if fromEnd then s.limit - y else y
+    if s.gliding {
+        // The scroll view is where the last frame put it, unless the reader scrolled meanwhile.
+        if (value - s.offset).abs() < 2.0 { return true }
+        s.gliding = false
+    }
+    s.offset = value
+    s.target = value
+    s.stretch = 0.0
+    s.velocity = 0.0
+    s.springing = false
+    s.published = value
+    true
+}
+
+// Web mode ----------------------------------------------------------------------------------------
+// The constants are Chromium's (cc/animation/scroll_offset_animation_curve.cc and
+// ui/base/prediction/linear_resampling.cc).
+
+// A point on cubic-bezier(x1, y1, x2, y2) at progress x, as CSS evaluates timing functions.
+function bezierAt(x1 : double, y1 : double, x2 : double, y2 : double, x : double) : double {
+    if x <= 0.0 { return 0.0 }
+    if x >= 1.0 { return 1.0 }
+    // Solve x(t) = x by bisection, then read y(t).
+    let mut low := 0.0
+    let mut high := 1.0
+    let mut t := x
+    for (_i in range(40)) {
+        let u := 1.0 - t
+        let at := 3.0 * u * u * t * x1 + 3.0 * u * t * t * x2 + t * t * t
+        if (at - x).abs() < 0.00001 { break }
+        if at < x { low = t } else { high = t }
+        t = (low + high) * 0.5
+    }
+    let u := 1.0 - t
+    3.0 * u * u * t * y1 + 3.0 * u * t * t * y2 + t * t * t
+}
+
+// The wheel animation's position at a time.
+function animAt(s : Scroller, nowMs : double) : double {
+    if s.animMs <= 0.0 { return s.animTo }
+    let progress := ((nowMs - s.animStart) / s.animMs).max(0.0).min(1.0)
+    s.animFrom + (s.animTo - s.animFrom) * bezierAt(0.42, s.animY1, 0.58, 1.0, progress)
+}
+
+// Its speed in pixels per millisecond, measured over the next millisecond.
+function animSpeed(s : Scroller, nowMs : double) : double {
+    if !s.animating { return 0.0 }
+    animAt(s, nowMs + 1.0) - animAt(s, nowMs)
+}
+
+// Applies one scroll event in web mode. `timeMs` is when the platform saw it (eventTimeMs).
+/// Applies one scroll event in Chromium-style web scrolling mode.
+///
+/// ## Discussion
+/// A precise (trackpad) sample moves `raw` by `delta`, clamps it to `0...limit`
+/// and records it for linear resampling in `webScrollStep`. A wheel notch starts
+/// Chromium's ease-in-out curve — 200 ms for 120 points or less down to 100 ms
+/// for 480 points or more — keeping the current speed when it interrupts an
+/// animation. Edges stop the content without a rubber band.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to update in place. |
+/// | `delta` | `double` | Required | Scroll delta in offset points; positive moves toward the end. A zero delta is ignored. |
+/// | `precise` | `Bool` | Required | `true` for a trackpad sample; `false` for a wheel notch. |
+/// | `timeMs` | `double` | Required | Event timestamp in milliseconds (`eventTimeMs`), used as the animation and sample clock. |
+///
+/// ## Return value
+/// `void`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function webScrollBy(mut s : Scroller, delta : double, precise : Bool, timeMs : double) : void {
+    if delta == 0.0 { return }
+    s.movedAt = timeMs
+    if precise {
+        // A trackpad moves the content by the fingers' distance; the samples let each frame
+        // show where the content is at that frame's time, not where the last event left it.
+        if s.animating { s.raw = animAt(s, timeMs); s.animating = false }
+        s.raw = clampTo(s.raw + delta, 0.0, s.limit)
+        s.priorTime = s.sampleTime
+        s.priorPos = s.samplePos
+        s.sampleTime = timeMs
+        s.samplePos = s.raw
+        s.target = s.raw
+        return
+    }
+    // A wheel notch: Chromium's kInverseDelta ease-in-out, 200 ms for 120 px or less down to
+    // 100 ms for 480 px or more. A notch during an animation keeps the current speed.
+    let here := if s.animating then animAt(s, timeMs) else s.offset
+    let speed := animSpeed(s, timeMs)
+    let base := if s.animating then s.animTo else here
+    let goal := clampTo(base + delta, 0.0, s.limit)
+    let distance := (goal - here).abs()
+    if distance < 0.01 { return }
+    let mut ms := (14.0 - distance / 60.0).max(6.0).min(12.0) / 60.0 * 1000.0
+    if speed.abs() > 0.0001 { ms = ms.min(distance / speed.abs() * 2.5) }
+    let toward := if goal > here then 1.0 else -1.0
+    let slope := (speed * toward * ms / distance).max(-1000.0).min(1000.0)
+    s.animFrom = here
+    s.animTo = goal
+    s.animStart = timeMs
+    s.animMs = ms
+    s.animY1 = 0.42 * slope
+    s.animating = true
+    s.raw = goal
+    s.target = goal
+}
+
+// Places the content for a frame drawn at `nowMs` (frameTimeMs). Returns true while it moves.
+/// Places a web-mode scroller's content for the frame drawn at `nowMs`.
+///
+/// ## Discussion
+/// First pulls `offset` and `raw` down to `limit`. While a wheel glide runs, it
+/// evaluates the curve and finishes at the target when the duration has
+/// elapsed. Otherwise it resamples the latest touchpad samples (linearly, 5 ms
+/// before the frame and at most 8 ms ahead) until the input stream has been idle
+/// for more than 50 ms, when the content rests at `raw`. The animation branch
+/// returns `true` even on its final frame.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to advance in place. |
+/// | `nowMs` | `double` | Required | Frame timestamp in milliseconds (`frameTimeMs`). |
+///
+/// ## Return value
+/// `true` while an animation or a recent touchpad sample still moves the content; otherwise `false` once input has been idle for more than 50 ms and no animation runs.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function webScrollStep(mut s : Scroller, nowMs : double) : Bool {
+    if s.offset > s.limit { s.offset = s.limit }
+    if s.raw > s.limit { s.raw = s.limit }
+    if s.animating {
+        s.offset = animAt(s, nowMs)
+        if nowMs >= s.animStart + s.animMs {
+            s.offset = s.animTo
+            s.animating = false
+        }
+        s.movedAt = nowMs
+        s.published = s.offset
+        return true
+    }
+    let since := nowMs - s.sampleTime
+    if since > 50.0 {
+        // The input stream ended: the content rests where it took it.
+        s.offset = s.raw
+        s.published = s.offset
+        return false
+    }
+    // Linear resampling: the position 5 ms before the frame, between the last two samples or
+    // predicted past the newest by at most 8 ms and half their spacing.
+    let gap := s.sampleTime - s.priorTime
+    let mut position := s.samplePos
+    if gap >= 2.0 && gap < 100.0 {
+        let at := (nowMs - 5.0).min(s.sampleTime + (gap * 0.5).min(8.0))
+        position = s.samplePos + (s.samplePos - s.priorPos) * (at - s.sampleTime) / gap
+    }
+    s.offset = clampTo(position, 0.0, s.limit)
+    s.published = s.offset
+    true
+}
+
+// The overlay scroll bar's thumb for a viewport over content, at an offset: its top and height.
+/// Returns the top of the overlay scroll bar thumb in points relative to the viewport top.
+///
+/// ## Discussion
+/// The thumb height comes from `thumbHeight`; `offset / limit` places it inside
+/// `viewport - height`, clamped so positions outside the range stay on the track.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to read; its state is not modified. |
+///
+/// ## Return value
+/// The thumb top in points, or `0` when the content fits the viewport.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function thumbTop(s : Scroller) : double {
+    let content := s.limit + s.viewport
+    if content <= s.viewport { return 0.0 }
+    let height := thumbHeight(s)
+    (s.offset / s.limit).max(0.0).min(1.0) * (s.viewport - height)
+}
+
+/// Returns the height of the overlay scroll bar thumb in points.
+///
+/// ## Discussion
+/// The height is `viewport * viewport / content` where `content` is
+/// `limit + viewport`, with a floor of 20 points.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `s` | `Scroller` | Required | The scroller to read; its state is not modified. |
+///
+/// ## Return value
+/// The thumb height in points, or `0` when the content fits the viewport.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function thumbHeight(s : Scroller) : double {
+    let content := s.limit + s.viewport
+    if content <= s.viewport { return 0.0 }
+    (s.viewport * s.viewport / content).max(20.0)
+}

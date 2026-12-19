@@ -1,0 +1,66 @@
+/* The engine's HTTP client sends a request to its own loopback listener: the listener sees the
+ * redirect target, the client gets the listener's reply, and a closed port fails with status 0. */
+#include "kui/kui.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+#define CHECK(condition) \
+    do { if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); failures++; } } while (0)
+
+static int read_body(KuiApp app, int id, char *out, int cap) {
+    int length = kui_http_length(app, id);
+    int i = 0;
+    for (; i < length && i < cap - 1; i++) out[i] = (char)kui_http_byte(app, id, i);
+    out[i] = '\0';
+    return length;
+}
+
+int main(void) {
+    setenv("KUI_HEADLESS", "1", 1);
+    KuiApp app = kui_app_create("http", 320, 200, KUI_APP_HEADLESS);
+    if (app == 0) return 1;
+
+    /* Headless runs stay offline. */
+    int offline = kui_http_request(app, "GET", "https://example.com/", "", NULL, NULL, 9);
+    CHECK(offline > 0 && kui_http_status(app, offline) == 0);
+    kui_http_free(app, offline);
+
+    setenv("KUI_HTTP_LIVE", "1", 1);
+    const int port = 43987;
+    CHECK(kui_loopback_start(app, port, 7, "<p>Signed in</p>"));
+    char url[128];
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/callback?code=abc&state=xyz", port);
+    int id = kui_http_request(app, "GET", url, "Accept: text/html\nX-Test: 1", NULL, NULL, 8);
+    int closed = kui_http_request(app, "GET", "http://127.0.0.1:1/", "", NULL, NULL, 10);
+    CHECK(id > 0 && closed > 0);
+    bool got_redirect = false, got_response = false, got_closed = false;
+    for (int tick = 0; tick < 1000 && !(got_redirect && got_response && got_closed); tick++) {
+        while (kui_event_poll(app, 10)) {
+            if (!kui_event_is(app, KUI_EVENT_WORKER)) continue;
+            if (kui_event_msg(app) == 7) got_redirect = true;
+            if (kui_event_msg(app) == 8 && kui_event_http(app) == id) got_response = true;
+            if (kui_event_msg(app) == 10 && kui_event_http(app) == closed) got_closed = true;
+        }
+    }
+    CHECK(got_redirect && got_response && got_closed);
+    char target[256];
+    int length = kui_loopback_length(app);
+    for (int i = 0; i < length && i < 255; i++) target[i] = (char)kui_loopback_byte(app, i);
+    target[length < 255 ? length : 255] = '\0';
+    CHECK(strcmp(target, "/callback?code=abc&state=xyz") == 0);
+    char body[256];
+    CHECK(kui_http_status(app, id) == 200);
+    read_body(app, id, body, sizeof(body));
+    CHECK(strcmp(body, "<p>Signed in</p>") == 0);
+    CHECK(kui_http_status(app, closed) == 0);
+    kui_http_free(app, id);
+    kui_http_free(app, closed);
+    CHECK(kui_http_status(app, id) == 0 && kui_http_length(app, id) == 0);
+    kui_loopback_stop(app);
+    kui_app_destroy(app);
+    if (failures == 0) printf("http ok\n");
+    return failures == 0 ? 0 : 1;
+}

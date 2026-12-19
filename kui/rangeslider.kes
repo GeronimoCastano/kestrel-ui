@@ -1,0 +1,406 @@
+// Two ordered handles on a discrete horizontal scale. A drag retains the
+// pointer's offset from the grip, even after hitting either end of the rail.
+import kui.session.{AppRef, EventKind, pressFocus, nodeKind, focus, clearFocus, nodeIsNull, eventIs, eventStep, eventMsg, eventKey, eventShift,
+    eventPointX, eventPointY, eventNode, focusKey, focused, nodeFind, nodeX,
+    nodeViewportY, nodeWidth, nodeHeight, inside}
+
+/// `RangeSlider` is the interaction model for two ordered handles on a discrete horizontal scale.
+///
+/// ## Discussion
+/// It models a `steps`-wide integer scale with endpoints `start()` and `end()`, kept at least `gap`
+/// apart. A press picks the nearer handle, or grabs the entire interval when it lands between the
+/// handles and conditions allow; a drag moves the picked handle or interval relative to the
+/// original pointer offset, retaining that offset even after hitting either end. `applyEvent`
+/// handles pointer, keyboard, accessibility, cancel and commit state while the app draws the rail
+/// and handles from `start()` and `end()`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.rangeslider.RangeSlider.applyEvent`
+/// - `kui.rangeslider.RangeSlider.press`
+public class RangeSlider {
+    /// `steps` is the number of discrete positions on the scale, clamped to at least 1 at construction.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final steps : Int
+    /// `gap` is the minimum number of steps between `start()` and `end()`, clamped to 0 through `steps`
+    /// at construction.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final gap : Int
+    /// `page` is the number of scale steps moved by Page Up and Page Down, clamped to at least 1 at
+    /// construction.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final page : Int
+    /// `radius` is the grab radius in logical points around a handle, clamped to at least 0.0 at
+    /// construction; it also drives narrow-interval handle selection.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    public final radius : double
+    private var low : Int
+    private var high : Int
+    private var active : Int
+    private var origin : double
+    private var a : Int
+    private var b : Int
+    private var commit : Bool
+
+    /// `new` creates a range slider over `steps` positions with handles initialized to `low` and
+    /// `high`.
+    ///
+    /// ## Discussion
+    /// Arguments are clamped to a valid ordered pair: `steps` to at least 1, `gap` to 0 through
+    /// `steps`, `page` to at least 1, `radius` to at least 0.0, `low` to 0 through `steps - gap`, and
+    /// `high` to `low + gap` through `steps`. The model starts idle (`dragging() == -1`).
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `steps` | `Int` | required | Number of discrete positions; clamped to at least 1. |
+    /// | `low` | `Int` | required | Initial start index; clamped to 0 through `steps - gap`. |
+    /// | `high` | `Int` | required | Initial end index; clamped to at least `low + gap` and at most `steps`. |
+    /// | `gap` | `Int` | `1` | Minimum step distance between handles; clamped to 0 through `steps`. |
+    /// | `page` | `Int` | `1` | Steps moved by Page Up and Page Down; clamped to at least 1. |
+    /// | `radius` | `double` | `22.0` | Grab radius in logical points around a handle; clamped to at least `0.0`. |
+    ///
+    /// ## Return value
+    /// A `RangeSlider` with clamped, ordered initial handles.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.start`
+    /// - `kui.rangeslider.RangeSlider.end`
+    new(steps : Int, low : Int, high : Int, gap : Int = 1, page : Int = 1, radius : double = 22.0) {
+        this.steps = steps.max(1)
+        this.gap = gap.max(0).min(steps.max(1))
+        this.page = page.max(1)
+        this.radius = radius.max(0.0)
+        this.low = low.max(0).min(this.steps - this.gap)
+        this.high = high.max(this.low + this.gap).min(this.steps)
+        this.active = -1
+        this.origin = 0.0
+        this.a = 0
+        this.b = 0
+        this.commit = false
+    }
+
+    /// `start` returns the current lower handle index on the 0-through-`steps` scale.
+    ///
+    /// ## Return value
+    /// The lower endpoint as an integer index in `0..steps`.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.end`
+    /// - `kui.rangeslider.RangeSlider.adjust`
+    public function start() : Int = this.low
+    /// `end` returns the current upper handle index on the 0-through-`steps` scale.
+    ///
+    /// ## Return value
+    /// The upper endpoint as an integer index in `0..steps`.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.start`
+    /// - `kui.rangeslider.RangeSlider.adjust`
+    public function end() : Int = this.high
+    // -1 idle, 0 start, 1 end, 2 entire interval.
+    /// `dragging` reports which part is being dragged: `-1` idle, `0` start handle, `1` end handle, or
+    /// `2` the whole interval.
+    ///
+    /// ## Return value
+    /// The active drag target: `-1` for idle, `0` for the start handle, `1` for the end handle and `2`
+    /// for the entire interval.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.press`
+    /// - `kui.rangeslider.RangeSlider.finish`
+    public function dragging() : Int = this.active
+    /// `committed` reports whether the most recent completed adjustment changed the interval and should
+    /// be committed once.
+    ///
+    /// ## Discussion
+    /// It is set after a normal release that changed the values or after an idle keyboard or
+    /// accessibility adjustment, and cleared at the start of each `applyEvent`, press, drag and finish.
+    /// A cancelled drag that restores the press-time values leaves it false.
+    ///
+    /// ## Return value
+    /// True when a completed non-cancelled change differs from the values at the start of the
+    /// interaction or from the previous idle value; false otherwise.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.applyEvent`
+    /// - `kui.rangeslider.RangeSlider.finish`
+    public function committed() : Bool = this.commit
+
+    private mut function update(lo : Int, hi : Int) : Bool {
+        let changed := this.low != lo || this.high != hi
+        this.low = lo
+        this.high = hi
+        this.commit = changed && this.active < 0
+        changed
+    }
+
+    /// `adjust` moves handle `i` toward `value`, clamping it against the other handle and the scale,
+    /// and reports whether the interval changed.
+    ///
+    /// ## Discussion
+    /// `i == 0` sets the start handle to `value` clamped to 0 through `end() - gap`; any other `i` sets
+    /// the end handle to `value` clamped to `start() + gap` through `steps`. When the slider is idle, a
+    /// change sets `committed()`. Out-of-range values are clamped rather than rejected.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `i` | `Int` | required | Handle selector: `0` moves the start handle; any other value moves the end handle. |
+    /// | `value` | `Int` | required | Requested scale position; clamped to the legal range for the selected handle. |
+    ///
+    /// ## Return value
+    /// `Bool` is true when the stored `start()` or `end()` changed; false when the clamped value leaves
+    /// the pair unchanged.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.press`
+    /// - `kui.rangeslider.RangeSlider.dragTo`
+    /// - `kui.rangeslider.RangeSlider.applyEvent`
+    public mut function adjust(i : Int, value : Int) : Bool {
+        if i == 0 { return this.update(value.max(0).min(this.high - this.gap), this.high) }
+        return this.update(this.low, value.min(this.steps).max(this.low + this.gap))
+    }
+
+    private mut function slide(lo : Int, hi : Int, delta : Int) : Bool {
+        let shift := delta.max(-lo).min(this.steps - hi)
+        this.update(lo + shift, hi + shift)
+    }
+
+    // p is in scale units, y is the signed distance from the rail centre in pixels.
+    /// `press` begins an interaction at scale position `p` and reports whether the interval changed
+    /// immediately.
+    ///
+    /// ## Discussion
+    /// `p` is in scale units (not logical points), `y` is the signed logical-point distance from the rail centre and
+    /// `unit` is logical points per scale step. If a drag is already active or `unit <= 0.0`, nothing happens
+    /// and the method returns false. A press within `radius` logical points of a handle grabs that handle and
+    /// waits for motion; otherwise the nearer handle jumps to `p`. A press strictly between the handles
+    /// grabs the whole interval when it is not on a handle or when `shift` is held. When the interval
+    /// is narrower than twice `radius`, a grabbed press more than 8 logical points above or below the rail
+    /// centre selects the start or end handle by sign. The model becomes active even when no value
+    /// changes.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `p` | `double` | required | Pointer position in scale units (not logical points); outside the handles it jumps the nearer handle to the clamped position when not grabbing. |
+    /// | `y` | `double` | required | Signed vertical offset from the rail centre in logical points; only used to choose a handle on a narrow interval when its magnitude exceeds 8 logical points. |
+    /// | `unit` | `double` | required | Logical points per scale step (`rail width / steps`); `0.0` or negative ignores the press. |
+    /// | `shift` | `Bool` | required | When true, a press between the handles starts an interval drag even if it lands on a handle; false allows interval drag only away from a handle. |
+    ///
+    /// ## Return value
+    /// `Bool` is true when the press immediately jumped or slid the interval; false when it only
+    /// grabbed a handle or was ignored.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.dragTo`
+    /// - `kui.rangeslider.RangeSlider.finish`
+    /// - `kui.rangeslider.RangeSlider.dragging`
+    public mut function press(p : double, y : double, unit : double, shift : Bool) : Bool {
+        this.commit = false
+        if this.active >= 0 || unit <= 0.0 { return false }
+        let lo := this.low.toDouble()
+        let hi := this.high.toDouble()
+        let mid := (lo + hi) * 0.5
+        let grab := (p - lo).abs().min((p - hi).abs()) * unit <= this.radius
+        this.a = this.low
+        this.b = this.high
+        this.origin = p
+        this.active = if p <= mid then 0 else 1
+        if (hi - lo) * unit < this.radius * 2.0 && grab && y.abs() > 8.0 && (p - mid).abs() * unit < this.radius {
+            this.active = if y > 0.0 then 1 else 0
+        }
+        if p > lo && p < hi && (!grab || shift) {
+            this.active = 2
+        } else if !grab {
+            this.origin = if this.active == 0 then lo else hi
+            return this.dragTo(p)
+        }
+        false
+    }
+
+    /// `dragTo` continues an active drag at scale position `p` and reports whether the handles changed.
+    ///
+    /// ## Discussion
+    /// The pointer delta from the press origin is rounded to whole scale steps; for a single-handle
+    /// drag it is added to that handle's value at press time, and for an interval drag the whole `[a,
+    /// b]` interval is translated within the scale. With no active drag it returns false. `committed()`
+    /// is cleared while the drag is live. A delta that cannot convert to an `Int` is treated as `0`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `p` | `double` | required | Current pointer position in scale units; the delta from the press origin is rounded with `floor(delta + 0.5)` before applying. |
+    ///
+    /// ## Return value
+    /// `Bool` is true when the handle pair changed; false with no active drag, an unconvertible delta,
+    /// or a clamped no-op.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.press`
+    /// - `kui.rangeslider.RangeSlider.finish`
+    /// - `kui.rangeslider.RangeSlider.adjust`
+    public mut function dragTo(p : double) : Bool {
+        this.commit = false
+        if this.active < 0 { return false }
+        let delta := match (p - this.origin + 0.5).floor().checkedToInt() { n => n, _ => 0 }
+        if this.active == 2 { return this.slide(this.a, this.b, delta) }
+        this.adjust(this.active, (if this.active == 0 then this.a else this.b) + delta)
+    }
+
+    /// `finish` ends an active drag, optionally restoring the values from before the press, and reports
+    /// whether anything was restored.
+    ///
+    /// ## Discussion
+    /// With `cancel = false` the dragged values stay and `committed()` becomes true when the interval
+    /// differs from the values at press time; with `cancel = true` the pre-press `[a, b]` values are
+    /// restored and the return value is true when at least one handle actually moved since the press.
+    /// If no drag is active it returns false and changes no handle value. `dragging()` returns `-1`
+    /// afterward.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `cancel` | `Bool` | required | True restores the handles to their values at press time; false keeps the dragged values and marks a change for commit if they differ. |
+    ///
+    /// ## Return value
+    /// `Bool` is true only when `cancel` is true and restoring changed at least one handle; otherwise
+    /// false.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.press`
+    /// - `kui.rangeslider.RangeSlider.dragTo`
+    /// - `kui.rangeslider.RangeSlider.committed`
+    public mut function finish(cancel : Bool) : Bool {
+        this.commit = false
+        if this.active < 0 { return false }
+        let restored := cancel && this.update(this.a, this.b)
+        this.commit = this.a != this.low || this.b != this.high
+        this.active = -1
+        restored
+    }
+
+    // Returns a live input change. committed() independently signals one
+    // change on release, even if the last motion already set the final value.
+    /// `applyEvent` advances the range slider from one session event and reports whether the interval
+    /// changed.
+    ///
+    /// ## Discussion
+    /// Call once per event. It handles accessibility increments and decrements on `firstMsg` and
+    /// `lastMsg`; keyboard input while `first` or `last` has focus (Left/Down and Right/Up step one,
+    /// Page Up/Page Down move `page` steps, Home/End jump to the ends, and Shift slides the whole
+    /// interval with the same step; Escape, blur or pointer cancel cancels an active drag); and pointer
+    /// press, move, release and swipe input inside the rail node named by `rail`. Rail width is
+    /// converted to scale units by `width / steps`; a missing rail or zero unit ignores pointer input.
+    /// A pointer press starts `press` and focuses the affected handle (or preserves a non-input focus
+    /// for an interval drag); motion and release continue `dragTo`; release finishes. A normal release
+    /// marks `committed()` when the final interval differs from its press-time values.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | required | Live session providing event kind, pointer coordinates, keyboard state and focus. |
+    /// | `rail` | `String` | required | Lookup key of the rail node used for width, origin and pointer hit testing; an empty or missing rail ignores pointer events. |
+    /// | `first` | `String` | required | Lookup key of the start-handle control inspected for focus and keyboard input. |
+    /// | `last` | `String` | required | Lookup key of the end-handle control inspected for focus and keyboard input. |
+    /// | `firstMsg` | `Int` | required | Message ID used for accessibility steps that adjust the start handle. |
+    /// | `lastMsg` | `Int` | required | Message ID used for accessibility steps that adjust the end handle. |
+    ///
+    /// ## Return value
+    /// `Bool` is true when this event changed `start()` or `end()`; false for ignored events or presses
+    /// that only grabbed without moving.
+    ///
+    /// ## Availability
+    /// All supported platforms.
+    ///
+    /// ## See also
+    /// - `kui.rangeslider.RangeSlider.press`
+    /// - `kui.rangeslider.RangeSlider.dragTo`
+    /// - `kui.rangeslider.RangeSlider.finish`
+    /// - `kui.rangeslider.RangeSlider.adjust`
+    public mut function applyEvent(app : AppRef, rail : String, first : String, last : String,
+                                   firstMsg : Int, lastMsg : Int) : Bool with Effects {
+        this.commit = false
+        let key := eventKey(app)
+        if eventIs(app, EventKind.Blur) || eventIs(app, EventKind.PointerCancel) || (eventIs(app, 4) && key == 27) { return this.finish(true) }
+        if this.active < 0 && eventStep(app) != 0 {
+            if eventMsg(app) == firstMsg { return this.adjust(0, this.low + eventStep(app)) }
+            if eventMsg(app) == lastMsg { return this.adjust(1, this.high + eventStep(app)) }
+        }
+        if this.active < 0 && eventIs(app, 4) && (focused(app, first) || focused(app, last)) {
+            let step := if key == 1073741904 || key == 1073741905 then -1
+                        else if key == 1073741903 || key == 1073741906 then 1
+                        else if key == 1073741899 then this.page else if key == 1073741902 then -this.page
+                        else if key == 1073741898 then -this.steps else if key == 1073741901 then this.steps else 0
+            if eventShift(app) { return this.slide(this.low, this.high, step) }
+            if focused(app, first) { return this.adjust(0, this.low + step) }
+            return this.adjust(1, this.high + step)
+        }
+        let release := eventIs(app, EventKind.PointerUp) || eventIs(app, EventKind.Swipe)
+        let motion := eventIs(app, EventKind.PointerMove) || eventIs(app, EventKind.Pan)
+        if !eventIs(app, EventKind.PointerDown) && !motion && !release { return false }
+        let bar := nodeFind(app, rail)
+        if nodeIsNull(bar) { return false }
+        let unit := nodeWidth(app, bar) / this.steps.toDouble()
+        if unit <= 0.0 { return false }
+        let p := (eventPointX(app) - nodeX(app, bar)) / unit
+        if this.active < 0 && eventIs(app, 2) && inside(app, eventNode(app), bar) {
+            let y := eventPointY(app) - nodeViewportY(app, bar) - nodeHeight(app, bar) * 0.5
+            let changed := this.press(p, y, unit, eventShift(app))
+            if this.active == 2 {
+                // Translating the interval has no new keyboard target. Keep the
+                // previous control focused unless it is an editor being committed.
+                let previous := pressFocus(app)
+                if nodeIsNull(previous) || nodeKind(app, previous) == 8 { clearFocus(app) }
+                else { focus(app, previous) }
+            } else {
+                let _ := focusKey(app, if this.active == 0 then first else last)
+            }
+            return changed
+        }
+        if this.active >= 0 && (motion || release) {
+            let changed := this.dragTo(p)
+            if release { let _ := this.finish(false) }
+            return changed
+        }
+        false
+    }
+}

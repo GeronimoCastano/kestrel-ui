@@ -1,0 +1,39 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeHaptic, notify, eventMsg}
+import kui.ui.{Node, column, text, button}
+
+public function view() : Node =
+    column(key = "native-ui", width = 0.0, height = 0.0, grow = 1.0, gap = 16.0,
+           padding = 24.0, fillColor = 0x0B1020FF, children = [
+        text("Kestrel native UI", key = "title", size = 26.0, textColor = 0xFFFFFFFF),
+        text("This screen is drawn by Kestrel. The next dialog is drawn by iOS.",
+             key = "copy", size = 15.0, textColor = 0xA5B4FCFF),
+        button("Open native alert", key = "open", msg = 900, fontSize = 15.0),
+    ])
+
+let app := beginSession("Kestrel native UI", 390, 844, mode = 2)?
+let mut shown := false
+while running(app) {
+    beginFrame(app)
+    match render(app, view()) {
+        RuntimeError.Io(message) => print(message),
+        _ => {},
+    }
+    endFrame(app)
+    if !shown {
+        shown = true
+        let result := nativeAlert(app, "Native iOS control",
+            "UIAlertController is presented by Kestrel through the native adapter.", "Continue")?
+        if result < 0 { print("native alert unavailable") }
+    }
+    while poll(app, 0.0) {
+        if eventMsg(app) == 900 {
+            let result := nativeAlert(app, "Native iOS control",
+                "UIAlertController is presented by Kestrel through the native adapter.", "Continue")?
+            if result < 0 { print("native alert unavailable") }
+        }
+    }
+    waitFrame(app)
+}
+destroy(app)

@@ -1,0 +1,21 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeHaptic, notify, eventMsg}
+import kui.ui.{Node, column, text}
+
+let view := column(key = "sheet-demo", width = 390.0, height = 844.0, fillColor = 0x1B2236FF,
+                   gap = 12.0, padding = 28.0, children = [
+    text("Native sheet", key = "sheet-demo-title", size = 32.0, fontWeight = 700.0, textColor = 0xF2F5FAFF),
+    text("The UIKit sheet is presented over the Kestrel surface.", key = "sheet-demo-copy", size = 15.0, textColor = 0x8F9BAEFF),
+])
+let app := beginSession("Native sheet", 390, 844, mode = 2)?
+let opened := nativeSheet(app, "Liquid Glass sheet", "Native UIKit sheet with medium and large detents.")
+print(f"sheet opened {opened}")
+while running(app) {
+    beginFrame(app)
+    match render(app, view) { RuntimeError.Io(message) => print(message), _ => {} }
+    endFrame(app)
+    while poll(app, 0.0) {}
+    waitFrame(app)
+}
+destroy(app)

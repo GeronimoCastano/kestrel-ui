@@ -1,0 +1,34 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeHaptic, notify, eventMsg}
+import kui.ui.{Node, column, text}
+
+let mut selected := 0
+
+public function view(selected : Int) : Node =
+    column(key = "tabbar", width = 0.0, height = 0.0, grow = 1.0, gap = 12.0,
+           padding = 24.0, paddingBottom = 96.0, fillColor = 0x0B1020FF, children = [
+        text("Native tab bar", key = "title", size = 26.0, textColor = 0xFFFFFFFF),
+        text(match selected { 0 => "Home selected", 1 => "Search selected",
+              2 => "Saved selected", _ => "Profile selected" },
+             key = "state", size = 16.0, textColor = 0xA5B4FCFF),
+    ])
+
+let app := beginSession("Kestrel native tabs", 390, 844, mode = 2)?
+let ok := nativeTabbarShow(app, "Home\nSearch\nSaved\nProfile", 0)?
+if !ok { print("native tab bar unavailable") }
+while running(app) {
+    beginFrame(app)
+    match render(app, view(selected)) {
+        RuntimeError.Io(message) => print(message),
+        _ => {},
+    }
+    endFrame(app)
+    while poll(app, 0.0) {
+        let msg := eventMsg(app)
+        if msg >= 1000 && msg <= 1003 { selected = msg - 1000 }
+    }
+    waitFrame(app)
+}
+nativeTabbarHide(app)
+destroy(app)

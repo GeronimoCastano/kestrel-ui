@@ -1,0 +1,31 @@
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.ui.{Node, column, box, text, button, cubicBezier}
+
+let MOVE_EASE := cubicBezier(0.32, 0.72, 0.0, 1.0)
+
+class Player {
+    public var playing : Bool
+    new() { this.playing = false }
+}
+
+function view(s : Player, mut ui : Ui[Player]) : Node or Error {
+    let play := ui.on(t => { t.playing = !t.playing })?
+    let progress := ui.animate("progress", if s.playing then 1.0 else 0.0, 500.0, MOVE_EASE)
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 20.0,
+           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [
+        text(if s.playing then "Playing" else "Paused", size = 26.0,
+             textColor = 0xFFFFFFFF),
+        box(width = 320.0, height = 8.0, radius = 4.0,
+            fillColor = 0x2C2F38FF, children = [
+            box(width = 1.0 + 319.0 * progress, height = 8.0, radius = 4.0,
+                fillColor = 0xD0FF5AFF),
+        ]),
+        button(if s.playing then "Pause" else "Play", play, key = "play",
+               width = 150.0, height = 50.0, fontSize = 18.0,
+               fillColor = 0xD0FF5AFF, textColor = 0x0C0C11FF, radius = 25.0),
+    ])
+}
+
+run("KUI motion", 480, 300, Player(), view,
+    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF)?

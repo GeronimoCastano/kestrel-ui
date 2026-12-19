@@ -1,0 +1,29 @@
+# Bundled font licenses
+
+`InterVariable.ttf` is the unmodified Inter 4.1 upright variable font, copyright
+2020 The Inter Project Authors, under SIL OFL 1.1 (`Inter-OFL.txt`). Source:
+https://github.com/rsms/inter/releases/tag/v4.1 . Chat selects it explicitly;
+other apps retain their existing font unless they select another one.
+
+SHA-256: `4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf`.
+
+`LexendDeca-Regular.ttf` is Lexend, copyright 2018 The Lexend Project Authors,
+licensed under the SIL Open Font License 1.1. See `Lexend-OFL.txt`.
+
+`JetBrainsMono-Regular.ttf` is JetBrains Mono, copyright 2020 The JetBrains Mono
+Project Authors, licensed under the SIL Open Font License 1.1. See
+`JetBrainsMono-OFL.txt`.
+
+`third_party/stb_image.h` and `third_party/stb_image_write.h` are public domain
+or MIT, at the author's choice, as stated in each header.
+
+The bundled Arabic, Hebrew and Devanagari Noto fonts use SIL OFL 1.1; see
+`Noto-OFL.txt`.
+
+`NotoSansCJKsc-Regular.otf` is the unmodified Noto Sans CJK Simplified Chinese
+regular face, release Sans2.004, under SIL OFL 1.1 (`NotoCJK-OFL.txt`). It also
+contains Japanese kana and Korean Hangul. Source:
+https://github.com/notofonts/noto-cjk/tree/Sans2.004
+
+SHA-256: `2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`.
+Packages include the font licenses alongside the font files.

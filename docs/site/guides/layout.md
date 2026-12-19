@@ -1,0 +1,34 @@
+# Layout
+
+`column`, `row` and `box` are flex container nodes. They accept a list of
+children, a `key`, gaps, padding and margins in logical points, alignment,
+sizing constraints, position and clipping. `Node` in `kui.ui` lists the
+complete set.
+
+- `column(children = [...], gap = 8.0, padding = 16.0,
+       align = ALIGN.center, justify = JUSTIFY.center)`
+- `row` uses the same controls on the horizontal axis.
+- `box` paints a rectangle, border, radius, shadow and optional children.
+- `width = 0.0` asks for the intrinsic size; use `widthPercent` for a share of
+  the parent. `maxWidth = -1.0` is unset. State the unit in parameter docs.
+- `spacer(height)` adds fixed space. `grow = 1.0` takes the free space on a
+  flex axis.
+
+## Alignment
+
+`ALIGN` and `JUSTIFY` are records of named integer constants. Do not remember the
+numbers: `ALIGN.center`, `JUSTIFY.spaceBetween`. `alignSelf` overrides one child.
+Positions are `STATIC`, `RELATIVE`, `ABSOLUTE`, `FIXED` and `STICKY`.
+
+## Safe areas
+
+The root view fills `ui.safeWidth` by `ui.safeHeight`. The engine positions the
+root inside the title bar, status bar, home indicator and display cutout.
+`ui.safeTop` and `ui.safeBottom` let a scrolling child end under the controls.
+
+## Scroll and lists
+
+`scroll(children = ..., height = ...)` clips one viewport. For long lists use
+`kui.list.virtualList` and `virtualRows` so only visible rows are built.
+
+Try the [live row and column example](../examples/components.md#row-and-column).

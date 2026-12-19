@@ -1,0 +1,191 @@
+// Opt-in inline handlers. A handler receives mutable application state only at
+// dispatch time; the view never borrows that state mutably across frames.
+// Even IDs are disjoint from the typed action registry.
+import kui.ui.{Node, button}
+
+/// `Callbacks` stores opt-in inline event handlers and dispatches them with borrowed mutable state
+/// using stable even native message IDs.
+///
+/// ## Discussion
+/// Handlers are closures of type `(mut state : S) -> void or Error with Effects`. They receive the
+/// application state mutably only when `dispatch` runs, so the view builder never borrows that
+/// state across frames. IDs start at `2` and increase by `2`, keeping them disjoint from the odd
+/// IDs of `kui.actions.Actions`. Call `beginScene` when rebuilding a view to clear all
+/// handlers and make prior IDs stale, then `register` each mounted callback. The registry stores
+/// moved closures until dispatch or the next scene reset and is pure framework state independent
+/// of platform.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS, and Android. The registry is
+/// platform-neutral state; native controls only deliver the resulting integer IDs.
+///
+/// ## See also
+/// - `kui.callbacks.callbackButton`
+/// - `kui.callbacks.Callbacks.register`
+/// - `kui.callbacks.Callbacks.dispatch`
+/// - `kui.actions.Actions`
+public class Callbacks[S] {
+    private var callbacks : Array[(mut state : S) -> void or Error with Effects]
+    private var first : Int
+    private var nextId : Int
+
+    /// `new` creates an empty callback registry whose first allocated ID will be `2`.
+    ///
+    /// ## Discussion
+    /// The registry starts with no stored handlers and both the first-ID and next-ID counters set
+    /// to `2`, the first even ID reserved for callbacks. Keep one registry with the mounted app
+    /// state so controls can be dispatched across frames.
+    ///
+    /// ## Return value
+    /// A new empty `Callbacks[S]` registry.
+    ///
+    /// ## Availability
+    /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.callbacks.Callbacks.register`
+    /// - `kui.callbacks.Callbacks.beginScene`
+    new() {
+        this.callbacks = Array.empty()
+        this.first = 2
+        this.nextId = 2
+    }
+
+    /// `beginScene` starts a new scene by discarding all previously registered callbacks.
+    ///
+    /// ## Discussion
+    /// The handler array is replaced with an empty array and `first` is set to the current
+    /// `nextId`, so IDs allocated in earlier scenes fail the range check in `dispatch` and are
+    /// never invoked. The `nextId` counter is not reset, so new registrations continue with fresh
+    /// even IDs and old IDs are never reused. Call this before registering the controls of a new
+    /// view build.
+    ///
+    /// ## Return value
+    /// `void`; the method mutates the handler list and scene boundary only.
+    ///
+    /// ## Availability
+    /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.callbacks.Callbacks.register`
+    /// - `kui.callbacks.Callbacks.dispatch`
+    public mut function beginScene() : void {
+        this.callbacks = Array.empty()
+        this.first = this.nextId
+    }
+
+    /// `register` stores an inline handler and returns the next stable even message ID.
+    ///
+    /// ## Discussion
+    /// The handler is moved into the registry's array; it is not invoked here and the application
+    /// state is not touched until `dispatch` calls it with `state`. Each registration allocates a
+    /// fresh even ID starting at `2` and increments the counter by `2`; registering the same
+    /// closure again allocates another ID rather than deduplicating. IDs are valid until the next
+    /// `beginScene`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `handler` | `(mut state : S) -> void or Error with Effects` | required | Inline callback moved into the registry. It receives mutable application state at dispatch time and may return an `Error`. |
+    ///
+    /// ## Return value
+    /// An even `Int` message ID in the range `2` through `2147483646` that can be posted by a
+    /// control, or an `Error` when the ID space is exhausted.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` with message `"UI callback ID space exhausted"` when the next ID
+    /// would exceed `2147483647`. The handler is not appended and the ID is not consumed.
+    ///
+    /// ## Availability
+    /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.callbacks.Callbacks.dispatch`
+    /// - `kui.callbacks.callbackButton`
+    /// - `kui.callbacks.Callbacks.beginScene`
+    public mut function register(move handler : (mut state : S) -> void or Error with Effects) : Int or Error {
+        if this.nextId > 2147483647 { return RuntimeError.Arithmetic("UI callback ID space exhausted") }
+        let id := this.nextId
+        this.callbacks.append(handler)
+        this.nextId += 2
+        id
+    }
+
+    /// `dispatch` invokes the handler for a valid even callback ID with mutable application state.
+    ///
+    /// ## Discussion
+    /// The ID is accepted only when it is at least `first`, less than `nextId`, and even. IDs from
+    /// earlier scenes fail the range check because `beginScene` sets `first` to the next ID;
+    /// unknown, odd, zero and negative IDs are also rejected without calling anything or changing
+    /// state. For an accepted ID the handler at index `(id - first) / 2` receives `state` mutably
+    /// and its result is propagated. A handler error is returned to the caller before `true` can
+    /// be returned. `state` is only borrowed for this call; the registry retains no reference.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `id` | `Int` | required | Callback ID delivered by a control. Odd IDs, IDs below `first`, IDs at or above `nextId` and IDs from previous scenes return `false` without invoking a handler. |
+    /// | `state` | `S` | required | Mutable application state receiver passed by reference to the stored handler only for this call. |
+    ///
+    /// ## Return value
+    /// `true` when the handler ran and completed without error; `false` when `id` is not a live
+    /// callback ID.
+    ///
+    /// ## Errors
+    /// Any `Error` returned by the invoked handler through `with Effects` is propagated; in that
+    /// case the method returns an error rather than `true`.
+    ///
+    /// ## Availability
+    /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.callbacks.Callbacks.register`
+    /// - `kui.callbacks.Callbacks.beginScene`
+    /// - `kui.callbacks.callbackButton`
+    public function dispatch(id : Int, mut state : S) : Bool or Error with Effects {
+        if id < this.first || id >= this.nextId || id % 2 != 0 { return false }
+        this.callbacks[(id - this.first) / 2](state)?
+        true
+    }
+}
+
+/// `callbackButton` builds a native button whose click message is the even callback ID registered
+/// for an inline handler.
+///
+/// ## Discussion
+/// The helper passes `onClick` to `callbacks.register`, which moves the closure into the registry
+/// and returns an even ID, then constructs the ordinary native `button` with that ID as its
+/// message. The handler is not invoked while building the view; it runs only when the control
+/// posts the ID and the app calls `callbacks.dispatch` with mutable state. Geometry is forwarded
+/// unchanged and uses the same native button visuals on every platform.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `callbacks` | `Callbacks[S]` | required | Mutable callback registry receiver that stores the handler and allocates the even ID. |
+/// | `label` | `String` | required | Visible button label and accessibility name. Empty is accepted. |
+/// | `onClick` | `(mut state : S) -> void or Error with Effects` | required | Inline handler moved into the registry; it receives mutable state only when dispatched. |
+/// | `key` | `String` | `""` | Stable node key for tests, preview lookup and the source map; empty means the node has no public identity. |
+/// | `width` | `double` | `0.0` | Logical points. `0.0` uses the button's intrinsic width; negative values are passed through without validation. |
+/// | `height` | `double` | `0.0` | Logical points. `0.0` uses the button's intrinsic height; negative values are passed through without validation. |
+///
+/// ## Return value
+/// A `Node` for the button on success, or an `Error` when registration fails.
+///
+/// ## Errors
+/// Propagates `RuntimeError.Arithmetic` from `callbacks.register(onClick)` when the callback ID
+/// space is exhausted; no node is created in that case.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The node is portable; native controls and materials
+/// are supplied by the platform backend.
+///
+/// ## See also
+/// - `kui.ui.button`
+/// - `kui.callbacks.Callbacks.register`
+/// - `kui.callbacks.Callbacks.dispatch`
+/// - `kui.actions.actionButton`
+public function callbackButton[S](mut callbacks : Callbacks[S], label : String,
+    move onClick : (mut state : S) -> void or Error with Effects,
+    key : String = "", width : double = 0.0, height : double = 0.0) : Node or Error =
+    button(label, callbacks.register(onClick)?, key = key, width = width, height = height)

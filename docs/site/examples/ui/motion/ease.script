@@ -1,0 +1,4 @@
+{"type":"click","target":"play"}
+{"type":"wait","frames":25}
+{"type":"click","target":"play"}
+{"type":"wait","frames":25}

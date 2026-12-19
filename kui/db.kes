@@ -1,0 +1,362 @@
+import kui.session as s
+
+/// `Database` is the opaque SQLite connection handle used by the `kui.db` facade.
+///
+/// ## Discussion
+/// `Database` is a type alias for `kui.session.SessionDatabase`, a native handle value.
+/// Obtain one with `openDatabaseOrNone`; the zero handle from `noneDatabase` is invalid and is
+/// reported by `validDatabase` as `false`. The handle can be passed to the key/value helpers,
+/// `execDatabase`, the query helpers and `closeDatabase`. The facade owns no state of its own:
+/// every function forwards to the SQLite-backed implementation in `kui/session` and acts
+/// on the connection identified by this handle. Do not invent handles or keep using one after
+/// closing it.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. SQLite is used through the same engine on every
+/// platform.
+///
+/// ## See also
+/// - `kui.db.openDatabaseOrNone`
+/// - `kui.db.noneDatabase`
+/// - `kui.db.validDatabase`
+/// - `kui.db.closeDatabase`
+public alias Database = s.SessionDatabase
+
+/// `openDatabaseOrNone` opens the application's SQLite state database and returns its handle.
+///
+/// ## Discussion
+/// When `overrideEnv` names an environment variable and that variable has a non-empty value, its
+/// value is used as the database path. Otherwise, if `KUI_HEADLESS` is set to a value other than
+/// `"0"`, the database is opened in memory; in a normal desktop or mobile run the file is
+/// `state.sqlite3` inside the platform preference directory for `name`. The connection enables a
+/// 250 ms busy timeout and `PRAGMA secure_delete=ON`. On non-Windows platforms the database file
+/// is restricted to owner read/write permissions. Opening is best-effort: failure, an empty
+/// `name`, or no available database slot yields an invalid zero handle rather than an `Error`.
+/// Callers should check `validDatabase` before using it.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `name` | `String` | required | Application name used to choose the preference directory and `state.sqlite3` path. Empty is accepted but returns the invalid zero handle. |
+/// | `overrideEnv` | `String` | required | Name of an environment variable whose value overrides the database path. Empty skips the lookup; a named variable that is unset or empty is also ignored. |
+///
+/// ## Return value
+/// A `Database` handle. A non-zero handle is valid and must eventually be passed to
+/// `closeDatabase`; a failed open returns `noneDatabase()` (zero), which `validDatabase` reports
+/// as `false`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Preference directory lookup and file permissions use
+/// the platform's native path conventions; SQLite behaviour is shared.
+///
+/// ## See also
+/// - `kui.db.noneDatabase`
+/// - `kui.db.validDatabase`
+/// - `kui.db.closeDatabase`
+public function openDatabaseOrNone(name : String, overrideEnv : String) : Database with Effects = s.openDatabaseOrNone(name, overrideEnv)
+/// `noneDatabase` returns the invalid zero database handle for an app that has no open store.
+///
+/// ## Discussion
+/// The returned handle is a valid `Database` value with native handle `0`, useful as an initial
+/// state before `openDatabaseOrNone` succeeds or for an app running without persistence. It
+/// identifies no SQLite connection: `validDatabase` returns `false`, reads fall back or report a
+/// missing value, and writes and executions report failure. Calling `closeDatabase` on it is a
+/// no-op. It takes no arguments and has no side effects.
+///
+/// ## Return value
+/// A `Database` handle equal to the zero/invalid handle.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.openDatabaseOrNone`
+/// - `kui.db.validDatabase`
+/// - `kui.db.closeDatabase`
+public function noneDatabase() : Database with Effects = s.noneDatabase()
+/// `validDatabase` reports whether a database handle is non-zero.
+///
+/// ## Discussion
+/// This is a handle-presence check only: it returns `true` when the handle's native value is not
+/// `0`. It does not query SQLite or track whether the connection was already closed, so it is not
+/// an error probe for individual operations and a previously closed handle value still compares
+/// non-zero. Pair it with `openDatabaseOrNone` before first use.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Opaque handle to test. `noneDatabase()` (zero) returns `false`; any non-zero handle returns `true`. |
+///
+/// ## Return value
+/// `true` when `database` has a non-zero native handle, `false` for the zero handle.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.openDatabaseOrNone`
+/// - `kui.db.noneDatabase`
+/// - `kui.db.closeDatabase`
+public function validDatabase(database : Database) : Bool = s.validDatabase(database)
+/// `closeDatabase` closes an open SQLite connection and releases its cached text and query data.
+///
+/// ## Discussion
+/// The native close releases the connection, its cached last text value and its last query result
+/// table, making the database slot available to a later open. An invalid zero handle is ignored.
+/// The function reports no error if closing fails or if the handle is unknown; it simply returns.
+/// After closing a handle, do not issue further operations with that same value.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle to close. `noneDatabase()` (zero) and unknown handles are no-ops. |
+///
+/// ## Return value
+/// `void`; this function returns no value.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.openDatabaseOrNone`
+/// - `kui.db.validDatabase`
+public function closeDatabase(database : Database) : void with Effects { s.closeDatabase(database) }
+/// `execDatabase` executes an SQL statement without reading result rows.
+///
+/// ## Discussion
+/// This is the write/DDL entry point for the connection. It forwards the SQL text to SQLite's
+/// execution interface, so multiple semicolon-separated statements may be supplied and no rows
+/// are returned to Kestrel. Table creation, inserts, updates, deletes and pragmas use this path;
+/// use `queryDatabase` when rows must be read. The boolean result folds all SQLite diagnostics
+/// into success or failure without exposing error text.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle. An invalid or closed handle makes the call fail with `false`. |
+/// | `sql` | `String` | required | One or more SQL statements in SQLite syntax. Empty or malformed SQL fails and returns `false`. |
+///
+/// ## Return value
+/// `true` when SQLite reports `SQLITE_OK` for the whole script, `false` when the handle is invalid
+/// or any statement fails.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.queryDatabase`
+/// - `kui.db.putIntDatabase`
+/// - `kui.db.putTextDatabase`
+public function execDatabase(database : Database, sql : String) : Bool with Effects = s.execDatabase(database, sql)
+/// `getIntDatabase` reads an integer value by key from the connection's key/value table.
+///
+/// ## Discussion
+/// The read targets the `kv` table used by `putIntDatabase`. When the key is absent, the handle
+/// is invalid, or the query cannot be prepared, the supplied `fallback` is returned. Stored
+/// integers are read through SQLite's 32-bit integer conversion. The `Int or Error` result exists
+/// for native conversion: `fallback` must fit the signed 32-bit native range.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle; invalid or zero handles yield the fallback rather than throwing. |
+/// | `key` | `String` | required | Key to look up in the `kv` table. Empty is accepted; a missing key yields `fallback`. |
+/// | `fallback` | `Int` | `0` | Integer returned when the key is missing or unreadable. Must lie in `[-2147483648, 2147483647]`; outside that range raises `RuntimeError.Arithmetic`. |
+///
+/// ## Return value
+/// The stored `Int` value, or `fallback` when no value is available.
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when `fallback` is outside the signed 32-bit native integer range.
+/// SQLite failures do not raise a separate error; they produce the fallback value.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.putIntDatabase`
+/// - `kui.db.getTextDatabase`
+public function getIntDatabase(database : Database, key : String, fallback : Int = 0) : Int or Error with Effects =
+    s.getIntDatabase(database, key, fallback)
+/// `putIntDatabase` stores or replaces an integer value under a key in the connection's
+/// key/value table.
+///
+/// ## Discussion
+/// The write uses SQLite `INSERT OR REPLACE` into `kv`, so an existing key is overwritten and a
+/// new key is inserted. Integer values use SQLite's 32-bit integer storage through the native
+/// boundary. A failed write, an invalid handle or a missing table returns `false`; no SQLite
+/// diagnostic is exposed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle; an invalid handle makes the write return `false`. |
+/// | `key` | `String` | required | Key to insert or replace. Empty is accepted by the database layer, though a non-empty stable key is recommended. |
+/// | `value` | `Int` | required | Integer value to store. Must lie in `[-2147483648, 2147483647]`; outside that range raises `RuntimeError.Arithmetic`. |
+///
+/// ## Return value
+/// `true` when SQLite reports the statement completed, `false` when the handle is invalid or the
+/// write fails.
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when `value` is outside the signed 32-bit native integer range.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.getIntDatabase`
+/// - `kui.db.putTextDatabase`
+public function putIntDatabase(database : Database, key : String, value : Int) : Bool or Error with Effects =
+    s.putIntDatabase(database, key, value)
+/// `putTextDatabase` stores or replaces a string value under a key in the connection's key/value
+/// table.
+///
+/// ## Discussion
+/// The write uses SQLite `INSERT OR REPLACE` into `kv`, overwriting any previous value for the
+/// same key. The string is stored as UTF-8 text and may be empty. All native failures are folded
+/// into the boolean result, so a missing table, invalid handle or failed step returns `false`
+/// without raising an `Error`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle; invalid or zero handles make the write return `false`. |
+/// | `key` | `String` | required | Key to insert or replace. Empty is accepted by the database layer; a missing table causes failure. |
+/// | `value` | `String` | required | Text to store, including an empty string. No length limit is applied by this wrapper. |
+///
+/// ## Return value
+/// `true` when SQLite reports the statement completed, `false` when the handle is invalid or the
+/// write fails.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.getTextDatabase`
+/// - `kui.db.putIntDatabase`
+public function putTextDatabase(database : Database, key : String, value : String) : Bool with Effects =
+    s.putTextDatabase(database, key, value)
+/// `getTextDatabase` reads a UTF-8 string value by key from the connection's key/value table.
+///
+/// ## Discussion
+/// The read targets the `kv` table used by `putTextDatabase`. The native side reports the stored
+/// byte length and then supplies each byte; the result is decoded as UTF-8. A key that has no row,
+/// an invalid handle, or a failed read produces an I/O error instead of a default value. A stored
+/// empty string is a valid value and returns `""`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle; invalid or zero handles cause an I/O error. |
+/// | `key` | `String` | required | Key to look up in the `kv` table. A missing key raises an error; empty is accepted as a key name. |
+///
+/// ## Return value
+/// The stored text decoded as a UTF-8 `String`, or an `Error` when it cannot be read.
+///
+/// ## Errors
+/// `RuntimeError.Io` when the key is missing or the native read reports a negative length (also
+/// the result for an invalid handle or malformed query). Byte construction or UTF-8 decoding can
+/// also return an error for corrupted stored bytes.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.putTextDatabase`
+/// - `kui.db.getIntDatabase`
+public function getTextDatabase(database : Database, key : String) : String or Error with Effects =
+    s.getTextDatabase(database, key)
+/// `queryDatabase` executes a query and caches its result table on the connection, returning the
+/// number of data rows.
+///
+/// ## Discussion
+/// This replaces any previous cached result on `database` and runs the query through SQLite's
+/// table-returning interface. On success the cache holds the column headers plus every data row;
+/// `queryIntDatabase` and `queryTextDatabase` read cells from it by zero-based data row and
+/// column index. The return value counts data rows only, excluding the header. Failure clears the
+/// cached result and returns `-1`; the function never raises an `Error`. Issue a new query before
+/// reading after a failed query.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle whose result cache is replaced. An invalid handle makes the query return `-1`. |
+/// | `sql` | `String` | required | SQL query to execute. Empty or malformed SQL fails and returns `-1`; a valid statement returning no rows returns `0` with an empty data set. |
+///
+/// ## Return value
+/// The number of data rows as an `Int`, or `-1` when the handle is invalid or the SQL fails.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.queryIntDatabase`
+/// - `kui.db.queryTextDatabase`
+/// - `kui.db.execDatabase`
+public function queryDatabase(database : Database, sql : String) : Int with Effects =
+    s.queryDatabase(database, sql)
+/// `queryIntDatabase` reads an integer cell from the result set cached by `queryDatabase`.
+///
+/// ## Discussion
+/// Row and column indices are zero-based and refer to data rows only; the SQLite column header
+/// row is not addressable. The cached cell is interpreted as a base-10 integer. A negative or
+/// out-of-range index, a missing cached result, an invalid handle or a null/non-numeric cell
+/// yields `0` rather than an error. The two indices cross the native boundary as signed 32-bit
+/// integers, which is the only source of an `Error` here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle whose cached query result is read. Invalid handles yield `0`. |
+/// | `row` | `Int` | required | Zero-based data-row index. Negative or `row >= result count` yields `0`. Must lie in `[-2147483648, 2147483647]`; outside raises `RuntimeError.Arithmetic`. |
+/// | `column` | `Int` | required | Zero-based column index. Negative or past the last column yields `0`. Must lie in `[-2147483648, 2147483647]`; outside raises `RuntimeError.Arithmetic`. |
+///
+/// ## Return value
+/// The cell parsed as an `Int`, or `0` for an out-of-range index, absent result or non-numeric or
+/// null value.
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when `row` or `column` is outside the signed 32-bit native integer
+/// range.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.queryDatabase`
+/// - `kui.db.queryTextDatabase`
+public function queryIntDatabase(database : Database, row : Int, column : Int) : Int or Error with Effects =
+    s.queryIntDatabase(database, row, column)
+/// `queryTextDatabase` reads a UTF-8 text cell from the result set cached by `queryDatabase`.
+///
+/// ## Discussion
+/// Row and column indices are zero-based and address data rows only. The native side reads the
+/// cell's byte length and bytes, then the wrapper decodes them as UTF-8. A null cell has length
+/// zero and yields `""`. Out-of-range indices, an invalid handle, or no cached result produce an
+/// I/O error. The indices and each byte position cross the native boundary as signed 32-bit
+/// integers.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `Database` | required | Open connection handle whose cached query result is read. Invalid handles raise an I/O error. |
+/// | `row` | `Int` | required | Zero-based data-row index. Negative or past the last row raises `RuntimeError.Io`. Must lie in `[-2147483648, 2147483647]`; outside raises `RuntimeError.Arithmetic`. |
+/// | `column` | `Int` | required | Zero-based column index. Negative or past the last column raises `RuntimeError.Io`. Must lie in `[-2147483648, 2147483647]`; outside raises `RuntimeError.Arithmetic`. |
+///
+/// ## Return value
+/// The cell text decoded as a UTF-8 `String`; a SQL `NULL` cell returns `""`.
+///
+/// ## Errors
+/// `RuntimeError.Io` when the handle is invalid, no result is cached, or `row`/`column` is out of
+/// range. `RuntimeError.Arithmetic` when `row` or `column` is outside the signed 32-bit native
+/// range. Byte construction or UTF-8 decoding may also return an error for malformed stored bytes.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android.
+///
+/// ## See also
+/// - `kui.db.queryDatabase`
+/// - `kui.db.queryIntDatabase`
+public function queryTextDatabase(database : Database, row : Int, column : Int) : String or Error with Effects =
+    s.queryTextDatabase(database, row, column)

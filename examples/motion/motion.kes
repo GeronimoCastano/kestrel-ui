@@ -1,0 +1,314 @@
+// Motion: a frame-rate test bench for real devices. A long native-scrolling feed, continuously
+// animated loaders and sliding screen changes, with a live readout of the measured frame rate.
+// The 60/Max switch caps the app at 60 Hz so the two rates can be compared by eye.
+// Absolute children need a positioned parent: position = 3 is relative, as in CSS.
+import kui.session.{beginSession, running, safeWidth, safeHeight, safeTop, frame, waitFrame, poll, eventMsg, destroy, time, setChrome, nativeScroll, nativeScrollOffset, nativeHaptic, refreshRate, setTargetHz, targetHz}
+import kui.ui.{Node, column, row, box, text, scroll}
+import std.math.{sin, cos}
+
+let PI := 3.14159265358979
+let BG := 0x0E0F13FF
+let CARD := 0x191B22FF
+let INK := 0xF4F5F8FF
+let DIM := 0x9AA0AEFF
+let ACCENT := 0x7CF5B0FF
+let POSTS := 400
+let POST_H := 336.0
+let TRANSITION_MS := 340.0
+
+function whole(x : double) : Int = match x.round().checkedToInt() { n => n, _ => 0 }
+
+function tenths(x : double) : String {
+    let t := whole(x * 10.0)
+    f"{(t - t % 10) / 10}.{t % 10}"
+}
+
+// Smoothstep-like ease so slides start and stop softly.
+function ease(t : double) : double {
+    let c := t.max(0.0).min(1.0)
+    1.0 - (1.0 - c) * (1.0 - c) * (1.0 - c)
+}
+
+function hue(i : Int) : Int {
+    let colors : Array[Int] = Array.empty()
+    for (c in [0xFF6B6BFF, 0xFFB86BFF, 0xFFE66BFF, 0x7CF5B0FF, 0x6BD6FFFF, 0x8B7BFFFF, 0xF47BFFFF]) { colors.append(c) }
+    colors[i % 7]
+}
+
+function label(value : String, key : String, size : double, weight : double, color : Int) : Node =
+    text(value, key = key, size = size, fontWeight = weight, textColor = color)
+
+// ---- Feed ----------------------------------------------------------------------------------
+
+function post(i : Int, w : double, liked : Bool, now : double) : Node {
+    let a := hue(i)
+    let b := hue(i + 3)
+    let shimmer := (sin(now / 900.0 + i.toDouble()) * 0.5 + 0.5) * 360.0
+    column(key = f"post-{i}", width = w, height = POST_H - 16.0, radius = 22.0, fillColor = CARD, clip = true, children = [
+        box(key = f"photo-{i}", position = 3, width = w, height = 220.0, gradientA = a, gradientB = b, gradientMode = 1,
+            gradientAngle = shimmer, children = [
+            box(key = f"orb-{i}", position = 1, left = w * 0.62, top = 40.0 + (i % 5).toDouble() * 18.0,
+                width = 84.0, height = 84.0, radius = 42.0, fillColor = 0xFFFFFF33),
+        ]),
+        row(key = f"meta-{i}", width = w, height = 96.0, paddingLeft = 16.0, paddingRight = 12.0, align = 2, gap = 12.0, children = [
+            box(key = f"avatar-{i}", width = 40.0, height = 40.0, radius = 20.0, gradientA = b, gradientB = a, gradientMode = 1),
+            column(key = f"who-{i}", grow = 1.0, gap = 4.0, children = [
+                label(f"studio_{i % 37}", f"name-{i}", 16.0, 700.0, INK),
+                label(f"Post {i + 1} of {POSTS} · scroll fast", f"caption-{i}", 14.0, 400.0, DIM),
+            ]),
+            box(key = f"like-{i}", width = 52.0, height = 52.0, radius = 26.0, align = 2, justify = 2,
+                fillColor = if liked then 0xFF4F7A33 else 0xFFFFFF10, msg = 1000 + i, role = "button",
+                label = if liked then "Unlike" else "Like",
+                visualScale = if liked then 1.12 else 1.0, transitionMs = 220.0, transitionTransform = true,
+                transitionFill = true, children = [
+                label(if liked then "♥" else "♡", f"heart-{i}", 24.0, 700.0, if liked then 0xFF4F7AFF else INK),
+            ]),
+        ]),
+    ])
+}
+
+function feed(w : double, h : double, offset : double, likes : Array[Bool], now : double) : Node {
+    let first := whole((offset / POST_H).floor()).max(0)
+    let count := whole((h / POST_H).ceil()) + 2
+    let last := (first + count).min(POSTS)
+    let mut items : List[Node] := [box(key = "feed-top", height = 12.0 + first.toDouble() * POST_H)]
+    for (i in range(first, last)) {
+        items = items + [box(key = f"slot-{i}", width = w, height = POST_H, align = 2, children = [post(i, w - 32.0, likes[i], now)])]
+    }
+    items = items + [box(key = "feed-bottom", height = (POSTS - last).toDouble() * POST_H + 24.0)]
+    scroll(key = "feed", scrollY = offset, width = w, height = h, children = [
+        column(key = "feed-column", width = w, children = items)])
+}
+
+// ---- Loaders -------------------------------------------------------------------------------
+
+function tile(key : String, title : String, side : double, move child : Node) : Node =
+    column(key = key, width = side, height = side + 34.0, gap = 10.0, align = 2, children = [
+        box(key = f"{key}-stage", width = side, height = side, radius = 24.0, fillColor = CARD, align = 2, justify = 2,
+            clip = true, children = [child]),
+        label(title, f"{key}-title", 13.0, 600.0, DIM),
+    ])
+
+// The iOS activity indicator: twelve spokes whose brightness chases around the circle.
+function spinner(t : double) : Node =
+    box(key = "spin", position = 3, width = 72.0, height = 72.0, rotate = (t / 2.2) % 360.0, children = range(0, 12).map(i => {
+        let a := i.toDouble() * PI / 6.0
+        box(key = f"spoke-{i}", position = 1, left = 33.0 + sin(a) * 26.0, top = 26.0 - cos(a) * 26.0,
+            width = 6.0, height = 20.0, radius = 3.0, fillColor = ACCENT, rotate = i.toDouble() * 30.0,
+            opacity = 0.15 + 0.85 * i.toDouble() / 11.0)
+    }).toList())
+
+function bounce(t : double) : Node =
+    row(key = "dots", gap = 10.0, align = 2, height = 80.0, children = range(0, 4).map(i => {
+        let phase := t / 280.0 - i.toDouble() * 0.55
+        let lift := (sin(phase) * 0.5 + 0.5)
+        box(key = f"dot-{i}", width = 16.0, height = 16.0, radius = 8.0, fillColor = hue(i + 2),
+            translateY = -28.0 * lift * lift + 14.0)
+    }).toList())
+
+function rings(t : double) : Node =
+    box(key = "rings", position = 3, width = 110.0, height = 110.0, align = 2, justify = 2, children = range(0, 3).map(i => {
+        let p := ((t / 1500.0) + i.toDouble() / 3.0) % 1.0
+        box(key = f"ring-{i}", position = 1, left = 55.0 - 50.0 * p, top = 55.0 - 50.0 * p,
+            width = 100.0 * p, height = 100.0 * p, radius = 50.0 * p, borderWidth = 3.0,
+            borderColor = ACCENT, opacity = 1.0 - p)
+    }).toList())
+
+function bars(t : double) : Node =
+    row(key = "bars", gap = 5.0, align = 2, height = 90.0, children = range(0, 9).map(i => {
+        let v := sin(t / 210.0 + i.toDouble() * 0.7) * 0.5 + 0.5
+        box(key = f"bar-{i}", width = 7.0, height = 14.0 + 62.0 * v, radius = 3.5, fillColor = hue(i))
+    }).toList())
+
+function orbit(t : double) : Node =
+    box(key = "orbit", position = 3, width = 120.0, height = 120.0, children = range(0, 6).map(i => {
+        let a := t / 700.0 + i.toDouble() * PI / 3.0
+        let r := 40.0 + 8.0 * sin(t / 400.0 + i.toDouble())
+        box(key = f"moon-{i}", position = 1, left = 60.0 + cos(a) * r - 9.0, top = 60.0 + sin(a) * r - 9.0,
+            width = 18.0, height = 18.0, radius = 9.0, fillColor = hue(i))
+    }).toList())
+
+function sweep(t : double) : Node =
+    box(key = "sweep", width = 96.0, height = 96.0, radius = 30.0, gradientA = 0x8B7BFFFF, gradientB = 0x7CF5B0FF,
+        gradientMode = 1, gradientAngle = (t / 6.0) % 360.0, rotate = sin(t / 600.0) * 14.0,
+        visualScale = 1.0 + 0.08 * sin(t / 300.0))
+
+function loaders(w : double, h : double, t : double) : Node {
+    let side := ((w - 48.0) / 2.0).min(200.0)
+    scroll(key = "loaders", width = w, height = h, children = [
+        column(key = "loader-grid", width = w, paddingTop = 12.0, paddingBottom = 24.0, gap = 16.0, align = 2, children = [
+            row(key = "lr1", gap = 16.0, children = [tile("t-spin", "Spinner", side, spinner(t)), tile("t-dots", "Bounce", side, bounce(t))]),
+            row(key = "lr2", gap = 16.0, children = [tile("t-rings", "Pulse", side, rings(t)), tile("t-bars", "Equalizer", side, bars(t))]),
+            row(key = "lr3", gap = 16.0, children = [tile("t-orbit", "Orbit", side, orbit(t)), tile("t-sweep", "Gradient", side, sweep(t))]),
+        ])])
+}
+
+// ---- Cards (slide transitions) -------------------------------------------------------------
+
+function card(i : Int, w : double, x : double) : Node =
+    column(key = f"deck-{i}", position = 1, left = x, top = 0.0, width = w, height = 420.0, radius = 30.0,
+        gradientA = hue(i), gradientB = hue(i + 2), gradientMode = 1, gradientAngle = 135.0, paddingLeft = 24.0,
+        paddingTop = 24.0, gap = 8.0, children = [
+        label(f"0{i % 9 + 1}", f"deck-n-{i}", 64.0, 800.0, 0x0E0F13CC),
+        label("Swipe-speed slide", f"deck-t-{i}", 20.0, 700.0, 0x0E0F13FF),
+        label("Each change slides over 340 ms.", f"deck-d-{i}", 15.0, 500.0, 0x0E0F13B3),
+    ])
+
+function deck(w : double, h : double, index : Int, from : Int, progress : double) : Node {
+    let cw := (w - 48.0).min(440.0)
+    let p := ease(progress)
+    let dir := if index >= from then 1.0 else -1.0
+    // From the stage's place to just past the screen's edge, so on a screen wider than the card
+    // (an iPad) the outgoing card has left before it is removed and the incoming one starts off screen.
+    let travel := (w + cw) * 0.5 + 16.0
+    let incoming := card(index, cw, (1.0 - p) * dir * travel)
+    let children := if progress >= 1.0 || from == index then [incoming] else [card(from, cw, -p * dir * travel), incoming]
+    column(key = "deck-screen", width = w, height = h, align = 2, gap = 24.0, paddingTop = 16.0, children = [
+        box(key = "deck-stage", position = 3, width = cw, height = 420.0, clip = false, children = children),
+        row(key = "deck-buttons", gap = 12.0, children = [
+            box(key = "deck-prev", width = 120.0, height = 52.0, radius = 26.0, fillColor = CARD, align = 2, justify = 2,
+                msg = 21, role = "button", label = "Previous", activeVisualScale = 0.94, transitionMs = 120.0,
+                transitionTransform = true, children = [label("Previous", "deck-prev-label", 16.0, 600.0, INK)]),
+            box(key = "deck-next", width = 120.0, height = 52.0, radius = 26.0, fillColor = ACCENT, align = 2, justify = 2,
+                msg = 20, role = "button", label = "Next", activeVisualScale = 0.94, transitionMs = 120.0,
+                transitionTransform = true, children = [label("Next", "deck-next-label", 16.0, 700.0, BG)]),
+        ]),
+    ])
+}
+
+// ---- Shell ---------------------------------------------------------------------------------
+
+function hud(w : double, fps : double, worst : double, slow : Int, panel : Int, capped : Bool) : Node =
+    row(key = "hud", width = w - 32.0, height = 52.0, radius = 26.0, fillColor = 0x20232BFF, paddingLeft = 18.0,
+        paddingRight = 6.0, align = 2, gap = 10.0, children = [
+        label(if fps > 0.0 then f"{whole(fps)} fps" else "idle", "hud-fps", 20.0, 800.0, if fps >= (panel.toDouble() * 0.9) then ACCENT else 0xFFB86BFF),
+        column(key = "hud-detail", grow = 1.0, children = [
+            label(f"worst {tenths(worst)} ms · slow {slow}", "hud-worst", 12.0, 500.0, DIM),
+            label(f"panel {panel} Hz", "hud-panel", 12.0, 500.0, DIM),
+        ]),
+        box(key = "hud-cap", width = 96.0, height = 40.0, radius = 20.0, fillColor = if capped then 0xFFB86B33 else 0x7CF5B033,
+            align = 2, justify = 2, msg = 10, role = "button", label = if capped then "Uncap frame rate" else "Cap at 60",
+            children = [label(if capped then "60 Hz" else "Max", "hud-cap-label", 15.0, 700.0, if capped then 0xFFB86BFF else ACCENT)]),
+    ])
+
+function tab(i : Int, title : String, active : Int, w : double) : Node =
+    box(key = f"tab-{i}", width = w, height = 52.0, radius = 26.0, align = 2, justify = 2, msg = i, role = "button", label = title,
+        fillColor = if i == active then 0x2A2E38FF else 0, transitionMs = 180.0, transitionFill = true, children = [
+        label(title, f"tab-label-{i}", 15.0, 700.0, if i == active then ACCENT else DIM),
+    ])
+
+function page(i : Int, w : double, h : double, offset : double, likes : Array[Bool], now : double, deckIndex : Int,
+              deckFrom : Int, deckProgress : double) : Node =
+    if i == 1 then feed(w, h, offset, likes, now)
+    else if i == 2 then loaders(w, h, now)
+    else deck(w, h, deckIndex, deckFrom, deckProgress)
+
+function screen(w : double, h : double, top : double, tabNow : Int, tabFrom : Int, tabProgress : double, offset : double,
+                likes : Array[Bool], now : double, deckIndex : Int, deckFrom : Int, deckProgress : double,
+                fps : double, worst : double, slow : Int, panel : Int, capped : Bool) : Node {
+    let bodyH := h - 52.0 - 16.0 - 72.0
+    let p := ease(tabProgress)
+    let dir := if tabNow >= tabFrom then 1.0 else -1.0
+    let current := box(key = f"page-{tabNow}", position = 1, left = (1.0 - p) * dir * w, top = 0.0, width = w, height = bodyH,
+        children = [page(tabNow, w, bodyH, offset, likes, now, deckIndex, deckFrom, deckProgress)])
+    let pages := if tabProgress >= 1.0 then [current] else [
+        box(key = f"page-{tabFrom}", position = 1, left = -p * dir * w, top = 0.0, width = w, height = bodyH, opacity = 1.0 - p * 0.4,
+            children = [page(tabFrom, w, bodyH, offset, likes, now, deckIndex, deckFrom, deckProgress)]),
+        current]
+    let tw := ((w - 32.0) / 3.0)
+    column(key = "root", width = w, height = h, fillColor = BG, align = 2, children = [
+        hud(w, fps, worst, slow, panel, capped),
+        box(key = "hud-gap", height = 16.0),
+        box(key = "body", position = 3, width = w, height = bodyH, clip = true, children = pages),
+        row(key = "tabs", width = w - 32.0, height = 72.0, align = 2, children = [
+            tab(1, "Feed", tabNow, tw), tab(2, "Loaders", tabNow, tw), tab(3, "Cards", tabNow, tw)]),
+    ])
+}
+
+let app := beginSession("Motion", 390, 844, textColor = INK)?
+setChrome(app, BG, INK)?
+let likes : Array[Bool] = Array.empty()
+for (i in range(0, POSTS)) { likes.append(i % 11 == 3) }
+let mut tabNow := 1
+let mut tabFrom := 1
+let mut tabStart := -10000.0
+let mut deckIndex := 0
+let mut deckFrom := 0
+let mut deckStart := -10000.0
+let mut capped := false
+// Frame statistics over a rolling one-second window.
+let mut last := 0.0
+let mut windowStart := time(app)
+let mut frames := 0
+let mut windowWorst := 0.0
+// Time spent between consecutive frames of a run, so pauses between swipes do not count as slow.
+let mut windowActive := 0.0
+let mut windowSlow := 0
+let mut fps := 0.0
+let mut worst := 0.0
+let mut slow := 0
+let mut redraw := true
+while running(app) {
+    let now0 := time(app)
+    let moving := tabNow == 2 || now0 - tabStart < TRANSITION_MS || now0 - deckStart < TRANSITION_MS
+    let mut wait := if moving || redraw then 0.0 else 16.0
+    while poll(app, wait) {
+        wait = 0.0
+        redraw = true
+        let msg := eventMsg(app)
+        if msg >= 1 && msg <= 3 && msg != tabNow {
+            tabFrom = tabNow
+            tabNow = msg
+            tabStart = time(app)
+            nativeHaptic(app, 1)?
+        }
+        if msg == 10 {
+            capped = !capped
+            setTargetHz(app, if capped then 60 else refreshRate(app))
+        }
+        if msg == 20 || (msg == 21 && deckIndex > 0) {
+            deckFrom = deckIndex
+            deckIndex = if msg == 20 then deckIndex + 1 else (deckIndex - 1).max(0)
+            deckStart = time(app)
+        }
+        if msg >= 1000 && msg < 1000 + POSTS {
+            likes[msg - 1000] = !likes[msg - 1000]
+            nativeHaptic(app, 0)?
+        }
+    }
+    let now := time(app)
+    let animating := tabNow == 2 || now - tabStart < TRANSITION_MS || now - deckStart < TRANSITION_MS
+    if redraw || animating {
+        let gap := now - last
+        let budget := 1000.0 / targetHz(app).toDouble()
+        // A gap over four frames is a pause in input (a finger resting, a slide finished), not a
+        // dropped frame, so it starts a new run instead of counting against the rate.
+        if last > 0.0 && gap < budget * 4.0 {
+            frames = frames + 1
+            windowActive = windowActive + gap
+            windowWorst = windowWorst.max(gap)
+            if gap > budget * 1.5 { windowSlow = windowSlow + 1 }
+        }
+        last = now
+        if now - windowStart >= 1000.0 {
+            if frames > 0 {
+                fps = frames.toDouble() * 1000.0 / windowActive.max(1.0)
+                worst = windowWorst
+                slow = windowSlow
+            }
+            frames = 0
+            windowActive = 0.0
+            windowWorst = 0.0
+            windowSlow = 0
+            windowStart = now
+        }
+        let scrolling := nativeScroll(app, "feed", 1)?
+        let offset := if scrolling then nativeScrollOffset(app, "feed") else 0.0
+        let shown := frame(app, screen(safeWidth(app), safeHeight(app), safeTop(app), tabNow, tabFrom,
+            (now - tabStart) / TRANSITION_MS, offset, likes, now, deckIndex, deckFrom, (now - deckStart) / TRANSITION_MS,
+            fps, worst, slow, refreshRate(app), capped))?
+        redraw = false
+        waitFrame(app)
+    }
+}
+destroy(app)

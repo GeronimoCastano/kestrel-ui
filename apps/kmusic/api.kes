@@ -1,0 +1,1256 @@
+// Requests to Spotify and what their responses change. Every request carries a purpose; the
+// response handler routes on it. Nothing here blocks: the loop sends, and answers arrive later.
+import std.json.{Json}
+import std.encoding.{crc32, percentEncode}
+import std.fs.{exists, appendFile, readFile}
+import std.process
+import std.time.{now}
+import kui.session.{AppRef, httpRequest, httpStatus, httpText, httpFree, imageAccentColor}
+import kui.db.{Database, validDatabase, putTextDatabase, getTextDatabase, execDatabase}
+import apps.kmusic.spotify.{API, ACCOUNTS, Item, Track, Device, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, KIND_LIKED, emptyTrack, copyItem,
+    field, at, str, num, int, flag, items, isNull, firstOf, imageUrl, artistNames, parseTrack, parseItem, parseDevice,
+    parseJson, authHeaders, jsonHeaders, refreshBody, tokenBody, validClientId}
+import apps.kmusic.state.{MusicState, Page, Shelf, Pending, Cover, Playback, PAGE_HOME, PAGE_SEARCH, PAGE_PLAYLIST,
+    PAGE_ALBUM, PAGE_ARTIST, PAGE_LIKED, SETUP_OFF, SETUP_CONNECT, SETUP_PLAYBACK, PLAYER_READY}
+import apps.kmusic.lyrics.{LYRIC_NONE, LYRIC_LOADING, LYRIC_SYNCED, LYRIC_PLAIN, LYRIC_INSTRUMENTAL, LYRIC_MISSING, LYRIC_FAILED, parseLrc, parsePlain,
+    lyricTint}
+import apps.kmusic.demo.{demoLyrics, demoPage, demoSearch, demoPlay, demoPlayUris, demoToggle, demoSkip, demoSeek, demoVolume, demoQueueTrack,
+    demoSave, demoLibrary, demoCreate, demoAddTo, demoShowQueue, leaveDemo}
+
+public const MSG_HTTP : Int = 90000
+
+const P_TOKEN : Int = 1
+const P_REFRESH : Int = 2
+const P_ME : Int = 3
+const P_PLAYLISTS : Int = 4
+const P_ALBUMS : Int = 5
+const P_ARTISTS : Int = 6
+const P_LIKED_COUNT : Int = 7
+const P_RECENT : Int = 8
+const P_TOP_ARTISTS : Int = 9
+const P_PLAYER : Int = 11
+const P_DEVICES : Int = 12
+const P_COMMAND : Int = 13
+const P_PLAYLIST : Int = 14
+const P_PLAYLIST_TRACKS : Int = 15
+const P_ALBUM : Int = 16
+const P_ARTIST : Int = 17
+const P_ARTIST_TOP : Int = 18
+const P_ARTIST_ALBUMS : Int = 19
+const P_LIKED : Int = 20
+const P_SEARCH : Int = 21
+const P_IMAGE : Int = 22
+const P_CONTAINS : Int = 23
+const P_QUEUE : Int = 24
+const P_SAVE : Int = 25
+const P_TOP_TRACKS : Int = 26
+const P_CREATE : Int = 28
+const P_RELEASES : Int = 29
+const P_LIBRARY_SAVE : Int = 30
+const P_ADD_TO : Int = 31
+const P_ARTIST_SEARCH : Int = 32
+const P_LYRICS : Int = 33
+const P_LYRICS_SEARCH : Int = 34
+// How many followed artists the New releases shelf draws from.
+const RELEASE_ARTISTS : Int = 16
+
+// ---- tokens ----
+
+public function storeTokens(db : Database, state : MusicState) : void with Effects {
+    if !validDatabase(db) { return }
+    let _a := putTextDatabase(db, "refresh_token", state.refreshToken)
+    let _b := putTextDatabase(db, "access_token", state.accessToken)
+    let _c := putTextDatabase(db, "expires_at", f"{state.expiresAt}")
+    let _d := putTextDatabase(db, "client_id", state.clientId)
+    let _e := putTextDatabase(db, "demo", if state.demo then "1" else "")
+}
+
+public function loadTokens(db : Database, mut state : MusicState) : void with Effects {
+    if !validDatabase(db) { return }
+    let _table := execDatabase(db, "CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value)")
+    state.refreshToken = match getTextDatabase(db, "refresh_token") { Error(_) => "", value => value }
+    state.clientId = match getTextDatabase(db, "client_id") { Error(_) => "", value => value }
+    // KMUSIC_CLIENT_ID names the Spotify app for this launch, for a login made before the Client ID
+    // was stored beside it.
+    match process.env("KMUSIC_CLIENT_ID") {
+        Some(value) => { if validClientId(value) { state.clientId = value } },
+        None => {},
+    }
+    state.demo = match getTextDatabase(db, "demo") { Error(_) => false, value => value == "1" }
+    // A token can only be refreshed by the app that issued it.
+    if state.clientId == "" { state.refreshToken = ""; return }
+    state.accessToken = match getTextDatabase(db, "access_token") { Error(_) => "", value => value }
+    let expires := match getTextDatabase(db, "expires_at") { Error(_) => "0", value => value }
+    state.expiresAt = match parseDouble(expires) { Error(_) => 0.0, value => value }
+}
+
+public function signOut(db : Database, mut state : MusicState) : void with Effects {
+    state.accessToken = ""
+    state.refreshToken = ""
+    state.expiresAt = 0.0
+    storeTokens(db, state)
+}
+
+// ---- sending ----
+
+function track(mut state : MusicState, id : Int, purpose : Int, key : String) : void {
+    if id > 0 { state.pending.append(Pending(id, purpose, key)) }
+}
+
+function refreshing(state : MusicState) : Bool {
+    for (p in state.pending) { if p.purpose == P_REFRESH { return true } }
+    false
+}
+
+// Starts a token refresh when the access token is close to expiring.
+public function keepFresh(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    if state.refreshToken == "" || state.signingIn || refreshing(state) { return }
+    if now() < state.expiresAt - 120.0 && state.accessToken != "" { return }
+    let id := httpRequest(app, "POST", f"{ACCOUNTS}/api/token", "Content-Type: application/x-www-form-urlencoded",
+                          refreshBody(state.clientId, state.refreshToken), "", MSG_HTTP)?
+    track(state, id, P_REFRESH, "")
+}
+
+// Gives up signing in with a new Client ID and goes back to the one the stored login belongs to.
+public function restoreClient(mut state : MusicState) : void {
+    if state.previousClientId != "" { state.clientId = copyOf(state.previousClientId) }
+    state.previousClientId = ""
+}
+
+public function exchangeCode(app : AppRef, mut state : MusicState, code : String) : void or Error with Effects {
+    let id := httpRequest(app, "POST", f"{ACCOUNTS}/api/token", "Content-Type: application/x-www-form-urlencoded",
+                          tokenBody(state.clientId, code, state.verifier), "", MSG_HTTP)?
+    track(state, id, P_TOKEN, "")
+}
+
+function get(app : AppRef, mut state : MusicState, purpose : Int, url : String, key : String = "") : void or Error with Effects {
+    if state.accessToken == "" { return }
+    let full := if url.startsWith("https://") then url else f"{API}{url}"
+    let id := httpRequest(app, "GET", full, authHeaders(state.accessToken), "", "", MSG_HTTP)?
+    track(state, id, purpose, key)
+}
+
+function send(app : AppRef, mut state : MusicState, method : String, url : String, body : String = "", purpose : Int = 13,
+              key : String = "") : void or Error with Effects {
+    if state.accessToken == "" { return }
+    let id := httpRequest(app, method, f"{API}{url}", jsonHeaders(state.accessToken), body, "", MSG_HTTP)?
+    track(state, id, purpose, if key == "" then method else key)
+}
+
+// A playback command addressed to the chosen device. It is remembered so that a 404 from a
+// player that is still registering with Spotify (Kestrel's own, right after launch) can be
+// sent again a moment later instead of surfacing as an error.
+function command(app : AppRef, mut state : MusicState, method : String, path : String, body : String = "",
+                 key : String = "") : void or Error with Effects {
+    state.retryMethod = method
+    state.retryPath = path
+    state.retryBody = body
+    state.retryKey = key
+    state.retryCount = 0
+    state.retryAt = 0.0
+    send(app, state, method, path + devicePart(state, path), body, P_COMMAND, key)?
+}
+
+// Kestrel's own player keeps its Connect device id in its data directory; knowing it lets the
+// first command after launch reach it before Spotify's device list includes it.
+public function readOwnDevice(mut state : MusicState) : void with Effects {
+    let home := match process.env("HOME") { Some(value) => value, None => "" }
+    if home == "" { return }
+    let path := home + "/Library/Application Support/KestrelUI/kmusic/playback/soloist/.device_id"
+    if !exists(path) { return }
+    state.ownDeviceId = match readFile(path) { Error(_) => "", text => text.trim() }
+}
+
+// Sends the remembered command again once its pause is over; called every frame.
+public function retryCommand(app : AppRef, mut state : MusicState, nowMs : double) : void or Error with Effects {
+    if state.retryAt <= 0.0 || nowMs < state.retryAt { return }
+    state.retryAt = 0.0
+    if state.ownDeviceId == "" { readOwnDevice(state) }
+    let path := copyOf(state.retryPath)
+    send(app, state, copyOf(state.retryMethod), path + devicePart(state, path), copyOf(state.retryBody), P_COMMAND,
+         copyOf(state.retryKey))?
+}
+
+// ---- loading ----
+
+function loadLibrary(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    state.library = Array.empty()
+    get(app, state, P_PLAYLISTS, "/me/playlists?limit=50")?
+    get(app, state, P_ALBUMS, "/me/albums?limit=50")?
+    get(app, state, P_ARTISTS, "/me/following?type=artist&limit=50")?
+    get(app, state, P_LIKED_COUNT, "/me/tracks?limit=1")?
+}
+
+public function loadAccount(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    get(app, state, P_ME, "/me")?
+    loadLibrary(app, state)?
+    loadHome(app, state)?
+    pollPlayer(app, state)?
+    get(app, state, P_DEVICES, "/me/player/devices")?
+}
+
+public function loadHome(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    state.shelves = Array.empty()
+    state.shelves.append(Shelf("Recently played"))
+    state.shelves.append(Shelf("Your top artists"))
+    state.shelves.append(Shelf("Your favourite albums"))
+    state.shelves.append(Shelf("New releases for you"))
+    get(app, state, P_RECENT, "/me/player/recently-played?limit=50")?
+    get(app, state, P_TOP_ARTISTS, "/me/top/artists?limit=20&time_range=short_term")?
+    get(app, state, P_TOP_TRACKS, "/me/top/tracks?limit=50&time_range=medium_term")?
+    // Spotify keeps its editorial new-releases feed from apps in development mode, so the shelf
+    // gathers the latest albums and singles of the artists you follow, newest first.
+    state.releaseDates = Array.empty()
+    state.releaseRequests = 0
+    // One artist at a time: a burst of these spends the app's rate limit, and Spotify then
+    // refuses the playback commands too.
+    let mut artists : Array[String] := Array.empty()
+    for (item in state.library) { if item.kind == KIND_ARTIST { artists.append(copyOf(item.id)) } }
+    state.releaseArtists = artists
+    requestReleases(app, state)?
+}
+
+function requestReleases(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    if state.releaseInFlight || state.releaseRequests >= RELEASE_ARTISTS || state.releaseRequests >= state.releaseArtists.length() { return }
+    state.releaseInFlight = true
+    let artistId := copyOf(state.releaseArtists[state.releaseRequests])
+    state.releaseRequests += 1
+    get(app, state, P_RELEASES, f"/artists/{artistId}/albums?include_groups=album,single&limit=3")?
+}
+
+// "2024-05-17", "2024-05" or "2024" as 20240517, 20240500 or 20240000.
+function dateKey(date : String) : Int {
+    let year := match parseInt(date.byteSlice(0, 4.min(date.byteLength()))) { Error(_) => 0, n => n }
+    let month := if date.byteLength() >= 7 then (match parseInt(date.byteSlice(5, 7)) { Error(_) => 0, n => n }) else 0
+    let day := if date.byteLength() >= 10 then (match parseInt(date.byteSlice(8, 10)) { Error(_) => 0, n => n }) else 0
+    year * 10000 + month * 100 + day
+}
+
+// Puts a release on the New releases shelf in date order, keeping the newest twelve.
+function releaseAdd(mut state : MusicState, move item : Item, date : Int) : void with Effects {
+    if state.shelves.length() < 4 { return }
+    for (existing in state.shelves[3].cards) { if existing.uri == item.uri { return } }
+    let n := state.releaseDates.length()
+    let mut at := n
+    for (i in range(n)) { if at == n && date > state.releaseDates[i] { at = i } }
+    if at >= 12 { return }
+    want(state, copyOf(item.large))
+    let mut cards : Array[Item] := Array.empty()
+    let mut dates : Array[Int] := Array.empty()
+    for (i in range(n)) {
+        if i < at { cards.append(copyItem(state.shelves[3].cards[i])); dates.append(state.releaseDates[i]) }
+    }
+    cards.append(item)
+    dates.append(date)
+    for (i in range(n)) {
+        if i >= at && cards.length() < 12 { cards.append(copyItem(state.shelves[3].cards[i])); dates.append(state.releaseDates[i]) }
+    }
+    state.shelves[3].cards = cards
+    state.releaseDates = dates
+}
+
+public function pollPlayer(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    for (p in state.pending) { if p.purpose == P_PLAYER { return } }
+    get(app, state, P_PLAYER, "/me/player?additional_types=track")?
+}
+
+public function loadDevices(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    if state.demo { return }
+    get(app, state, P_DEVICES, "/me/player/devices")?
+}
+
+public function loadQueue(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    if state.demo { demoShowQueue(state); return }
+    for (p in state.pending) { if p.purpose == P_QUEUE { return } }
+    get(app, state, P_QUEUE, "/me/player/queue")?
+}
+
+// The tracks added with "Add to queue" (as opposed to what the album or playlist plays next).
+// Spotify's queue answer is one ordered list; this remembers which of its entries were ours.
+public function loadQueueUris(db : Database, mut state : MusicState) : void with Effects {
+    if !validDatabase(db) { return }
+    let stored := match getTextDatabase(db, "queue_uris") { Error(_) => "", value => value }
+    if stored == "" { return }
+    let out : Array[String] = Array.empty()
+    for (u in stored.split("\n")) { if u != "" { out.append(copyOf(u)) } }
+    state.queueUris = out
+}
+
+public function storeQueueUris(db : Database, state : MusicState) : void with Effects {
+    if !validDatabase(db) { return }
+    let _a := putTextDatabase(db, "queue_uris", state.queueUris.join("\n"))
+}
+
+public function runSearch(app : AppRef, mut state : MusicState, query : String) : void or Error with Effects {
+    state.searchQuery = query
+    state.searching = query.trim() != "" && !state.demo
+    if query.trim() == "" {
+        state.searchTracks = Array.empty()
+        state.searchItems = Array.empty()
+        return
+    }
+    if state.demo { demoSearch(state, query); return }
+    get(app, state, P_SEARCH, f"/search?q={percentEncode(query)}&type=track,artist,album,playlist&limit=10", query)?
+}
+
+// Opens a page and asks for its contents; the current page goes on the back stack.
+public function openPage(app : AppRef, mut state : MusicState, kind : Int, id : String, remember : Bool = true) : void or Error with Effects {
+    state.lyrics.open = false
+    state.sheet = false
+    if state.page.kind == kind && state.page.id == id && kind != PAGE_SEARCH { return }
+    if remember {
+        state.historyKinds.append(state.page.kind)
+        state.historyIds.append(copyOf(state.page.id))
+        state.futureKinds = Array.empty()
+        state.futureIds = Array.empty()
+    }
+    state.page = Page(kind, id)
+    state.mainOffset = 0.0
+    loadPage(app, state)?
+}
+
+public function copyOf(text : String) : String = text + ""
+
+// With KMUSIC_LOG set to a file, failed requests are appended there, for diagnosing what
+// Spotify refused.
+function logFailure(purpose : Int, status : Int, body : String) : void with Effects {
+    match process.env("KMUSIC_LOG") {
+        Some(path) => {
+            let excerpt := if body.byteLength() > 240 then body.byteSlice(0, 240) else body
+            let _ := appendFile(path, f"purpose {purpose} status {status} {excerpt}\n")
+        },
+        None => {},
+    }
+}
+
+// With KMUSIC_TRACE set to a file, every API response's purpose, status and start is appended.
+function traceResponse(purpose : Int, status : Int, key : String, body : String) : void with Effects {
+    match process.env("KMUSIC_TRACE") {
+        Some(path) => {
+            let excerpt := if body.byteLength() > 160 then body.byteSlice(0, 160) else body
+            let _ := appendFile(path, f"purpose {purpose} status {status} key {key} {excerpt}\n")
+            let _full := appendFile(path + f".{purpose}.json", body + "\n")
+        },
+        None => {},
+    }
+}
+
+// Makes "My Playlist #n" in the user's library, as Spotify's Create does, and opens it.
+public function createPlaylist(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    if state.demo {
+        let id := demoCreate(state)
+        openPage(app, state, PAGE_PLAYLIST, id)?
+        return
+    }
+    if state.userId == "" { return }
+    let mut owned := 0
+    for (item in state.library) { if item.kind == KIND_PLAYLIST && item.owner == state.userName { owned += 1 } }
+    let body := "{\"name\":\"My Playlist #" + f"{owned + 1}" + "\",\"public\":false}"
+    send(app, state, "POST", "/me/playlists", body, P_CREATE)?
+}
+
+public function loadPage(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    if state.demo { demoPage(state); return }
+    let kind := state.page.kind
+    let id := copyOf(state.page.id)
+    let market := if state.market == "" then "from_token" else copyOf(state.market)
+    if kind == PAGE_PLAYLIST {
+        get(app, state, P_PLAYLIST, f"/playlists/{id}", id)?
+    } else if kind == PAGE_ALBUM {
+        get(app, state, P_ALBUM, f"/albums/{id}", id)?
+    } else if kind == PAGE_ARTIST {
+        get(app, state, P_ARTIST, f"/artists/{id}", id)?
+        get(app, state, P_ARTIST_TOP, f"/artists/{id}/top-tracks?market={market}", id)?
+        get(app, state, P_ARTIST_ALBUMS, f"/artists/{id}/albums?include_groups=album,single&limit=20", id)?
+    } else if kind == PAGE_LIKED {
+        state.page.title = "Liked Songs"
+        state.page.kindLabel = "Playlist"
+        state.page.color = 0x5038A0FF
+        get(app, state, P_LIKED, "/me/tracks?limit=50", "liked")?
+    } else {
+        state.page.loading = false
+    }
+}
+
+// ---- playback commands ----
+
+// The device every command addresses: the one picked in the menu, else the active one, else this
+// app's own player, and only then another computer or phone. Kestrel's own player is targeted by
+// its known id even before Spotify lists it (it registers about a second after launch), and a
+// speaker is never picked on its own. Naming the device on every command keeps Spotify from
+// routing a seek or a skip to whichever device happens to be active.
+function deviceId(state : MusicState) : String {
+    if state.playback.deviceId != "" {
+        if state.playback.deviceId == state.ownDeviceId { return state.ownDeviceId }
+        for (d in state.devices) { if !d.restricted && d.id == state.playback.deviceId { return d.id } }
+    }
+    for (d in state.devices) { if d.active && !d.restricted { return d.id } }
+    for (d in state.devices) { if !d.restricted && d.name == "Kestrel Music" { return d.id } }
+    if state.ownDeviceId != "" { return state.ownDeviceId }
+    for (d in state.devices) { if !d.restricted && d.kind == "Computer" { return d.id } }
+    for (d in state.devices) { if !d.restricted && d.kind == "Smartphone" { return d.id } }
+    ""
+}
+
+function devicePart(state : MusicState, path : String) : String {
+    let id := deviceId(state)
+    if id == "" { return "" }
+    (if path.contains("?") then "&" else "?") + f"device_id={id}"
+}
+
+// Spotify reports the old state for a moment after a command, so polls inside `ms` are ignored;
+// the next one goes out as soon as that window ends.
+function hold(mut state : MusicState, ms : double, nowMs : double) : void {
+    state.commandHold = nowMs + ms
+    state.lastPoll = nowMs + ms - state.pollEvery + 60.0
+}
+
+// Shows a track in the player the moment it is asked for, before Spotify confirms it: the page's
+// row `index`, or the search result when `fromSearch`.
+public function showTrackValue(mut state : MusicState, value : Track, nowMs : double) : void {
+    let shown := copyTrack(value)
+    state.playback.pending = copyTrack(shown)
+    state.playback.pendingSince = nowMs
+    state.playback.track = shown
+    state.playback.progressMs = 0
+    state.playback.playing = true
+    state.lastProgressTime = nowMs
+    state.pollEvery = 2000.0
+}
+
+public function showTrack(mut state : MusicState, fromSearch : Bool, index : Int, nowMs : double) : void {
+    let count := if fromSearch then state.searchTracks.length() else state.page.tracks.length()
+    if index < 0 || index >= count { return }
+    let value := if fromSearch then copyTrack(state.searchTracks[index]) else copyTrack(state.page.tracks[index])
+    showTrackValue(state, value, nowMs)
+}
+
+public function copyTrack(t : Track) : Track {
+    let copy := Track(copyOf(t.id), copyOf(t.uri), copyOf(t.name), copyOf(t.artists), copyOf(t.artistId), copyOf(t.album),
+                      copyOf(t.albumId), copyOf(t.image), copyOf(t.imageSmall), t.durationMs, t.explicit)
+    copy.saved = t.saved
+    copy
+}
+
+// Play and pause go out one at a time. Two in flight can reach Spotify in either order, and a
+// pause that lands on a paused player is refused (403). A press while one is in flight only
+// records the wish; the answer sends it if it differs from what went out.
+public function togglePlay(app : AppRef, mut state : MusicState, nowMs : double) : void or Error with Effects {
+    if state.demo { demoToggle(state, nowMs); return }
+    let next := !state.playback.playing
+    state.playback.playing = next
+    state.lastProgressTime = nowMs
+    hold(state, 1200.0, nowMs)
+    // A toggle unanswered for 6 s (lost, or replaced by another command's retry) stops blocking.
+    if state.toggleInFlight && nowMs - state.toggleAt < 6000.0 {
+        state.toggleWant = if next then 1 else 0
+        return
+    }
+    sendToggle(app, state, next, nowMs)?
+}
+
+function sendToggle(app : AppRef, mut state : MusicState, play : Bool, nowMs : double) : void or Error with Effects {
+    state.toggleInFlight = true
+    state.toggleSent = play
+    state.toggleWant = -1
+    state.toggleAt = nowMs
+    let body := if play && !state.playback.active then resumeBody(state) else ""
+    command(app, state, "PUT", if play then "/me/player/play" else "/me/player/pause", body, "toggle")?
+}
+
+// What to play when there is no active session to resume (a player that was just started, or
+// one Spotify has dropped): the shown track at its position, in its context when that allows it.
+function resumeBody(state : MusicState) : String {
+    let uri := state.playback.track.uri
+    if uri == "" { return "" }
+    let position := f"\"position_ms\":{state.playback.progressMs}"
+    let context := state.playback.contextUri
+    if context != "" && !context.startsWith("spotify:artist:") {
+        return "{\"context_uri\":\"" + context + "\",\"offset\":{\"uri\":\"" + uri + "\"}," + position + "}"
+    }
+    "{\"uris\":[\"" + uri + "\"]," + position + "}"
+}
+
+public function skip(app : AppRef, mut state : MusicState, forward : Bool, nowMs : double) : void or Error with Effects {
+    if state.demo { demoSkip(state, forward, nowMs); return }
+    command(app, state, "POST", if forward then "/me/player/next" else "/me/player/previous")?
+    if !forward && state.playback.progressMs > 3000 { state.playback.progressMs = 0 }
+    // The next track in the open context is known, so show it now instead of waiting for the poll.
+    // Shuffle picks one the app cannot know, so there the old title stays until the answer.
+    let wasPlaying := state.playback.playing
+    let mut predicted := false
+    if !state.playback.shuffle && state.playback.contextUri == state.page.uri && state.page.tracks.length() > 0 {
+        let mut current := -1
+        for (i in range(state.page.tracks.length())) { if state.page.tracks[i].id == state.playback.track.id { current = i } }
+        let next := current + (if forward then 1 else -1)
+        if current >= 0 && next >= 0 && next < state.page.tracks.length() {
+            showTrack(state, false, next, nowMs)
+            predicted = true
+        }
+    }
+    if !predicted { state.playback.pending = emptyTrack() }
+    if !wasPlaying { state.playback.playing = false }
+    hold(state, 900.0, nowMs)
+}
+
+public function seek(app : AppRef, mut state : MusicState, ms : Int, nowMs : double) : void or Error with Effects {
+    if state.demo { demoSeek(state, ms, nowMs); return }
+    command(app, state, "PUT", f"/me/player/seek?position_ms={ms}")?
+    state.playback.progressMs = ms
+    state.lastProgressTime = nowMs
+    hold(state, 1200.0, nowMs)
+}
+
+public function setVolume(app : AppRef, mut state : MusicState, percent : Int, nowMs : double) : void or Error with Effects {
+    let value := percent.max(0).min(100)
+    if state.demo { demoVolume(state, value); return }
+    command(app, state, "PUT", f"/me/player/volume?volume_percent={value}")?
+    state.playback.volume = value
+    hold(state, 1500.0, nowMs)
+}
+
+public function toggleShuffle(app : AppRef, mut state : MusicState, nowMs : double) : void or Error with Effects {
+    let on := !state.playback.shuffle
+    if state.demo { state.playback.shuffle = on; demoShowQueue(state); return }
+    command(app, state, "PUT", f"/me/player/shuffle?state={if on then "true" else "false"}")?
+    state.playback.shuffle = on
+    hold(state, 1500.0, nowMs)
+}
+
+public function cycleRepeat(app : AppRef, mut state : MusicState, nowMs : double) : void or Error with Effects {
+    let next := (state.playback.repeat + 1) % 3
+    if state.demo { state.playback.repeat = next; return }
+    let name := if next == 0 then "off" else if next == 1 then "context" else "track"
+    command(app, state, "PUT", f"/me/player/repeat?state={name}")?
+    state.playback.repeat = next
+    hold(state, 1500.0, nowMs)
+}
+
+// Plays a context (album, playlist, artist) from a position, or a list of track URIs.
+public function playContext(app : AppRef, mut state : MusicState, uri : String, offset : Int, nowMs : double) : void or Error with Effects {
+    if state.demo { demoPlay(state, uri, offset, nowMs); return }
+    let body := if offset >= 0 then "{\"context_uri\":\"" + uri + "\",\"offset\":{\"position\":" + f"{offset}" + "}}"
+                else "{\"context_uri\":\"" + uri + "\"}"
+    command(app, state, "PUT", "/me/player/play", body)?
+    state.playback.playing = true
+    state.playback.contextUri = uri
+    hold(state, 1200.0, nowMs)
+}
+
+public function playUris(app : AppRef, mut state : MusicState, uris : List[String], offset : Int, nowMs : double) : void or Error with Effects {
+    if state.demo { demoPlayUris(state, uris, offset, nowMs); return }
+    let list := uris.map(u => "\"" + u + "\"").join(",")
+    let body := "{\"uris\":[" + list + "],\"offset\":{\"position\":" + f"{offset}" + "}}"
+    command(app, state, "PUT", "/me/player/play", body)?
+    state.playback.playing = true
+    hold(state, 1200.0, nowMs)
+}
+
+// Moves playback to another device. Spotify's transfer endpoint answers 500 for Kestrel's own
+// player (Soloist) and leaves it stopped, so for that one a playing session is started there with
+// play at the same track and position, and a paused one only changes where the next play goes.
+public function transfer(app : AppRef, mut state : MusicState, deviceId : String, deviceName : String, nowMs : double) : void or Error with Effects {
+    let own := deviceId == state.ownDeviceId || deviceName == "Kestrel Music"
+    state.playback.deviceId = deviceId
+    state.playback.deviceName = deviceName
+    if state.demo { return }
+    if own {
+        state.playback.active = false
+        if state.playback.playing { command(app, state, "PUT", "/me/player/play", resumeBody(state))? }
+    } else {
+        send(app, state, "PUT", "/me/player", "{\"device_ids\":[\"" + deviceId + "\"],\"play\":" + (if state.playback.playing then "true" else "false") + "}")?
+    }
+    hold(state, 2000.0, nowMs)
+}
+
+public function queueTrack(app : AppRef, mut state : MusicState, uri : String) : void or Error with Effects {
+    if state.demo { demoQueueTrack(state, uri); return }
+    send(app, state, "POST", f"/me/player/queue?uri={percentEncode(uri)}")?
+    // One entry per Add to queue, so a track added twice is one "Next in queue" row each time.
+    state.queueUris.append(copyOf(uri))
+    loadQueue(app, state)?
+}
+
+public function setSaved(app : AppRef, mut state : MusicState, trackId : String, saved : Bool) : void or Error with Effects {
+    if trackId == "" { return }
+    if state.demo { demoSave(state, trackId, saved) }
+    else {
+        let uri := percentEncode("spotify:track:" + trackId)
+        send(app, state, if saved then "PUT" else "DELETE", f"/me/library?uris={uri}", "", P_SAVE, trackId)?
+    }
+    markSaved(state, trackId, saved)
+    state.likedCount = (state.likedCount + (if saved then 1 else -1)).max(0)
+}
+
+// Every list on screen that shows the track agrees about its heart.
+function markSaved(mut state : MusicState, trackId : String, saved : Bool) : void {
+    if state.playback.track.id == trackId { state.playback.track.saved = saved }
+    for (i in range(state.page.tracks.length())) { if state.page.tracks[i].id == trackId { state.page.tracks[i].saved = saved } }
+    for (i in range(state.searchTracks.length())) { if state.searchTracks[i].id == trackId { state.searchTracks[i].saved = saved } }
+    for (i in range(state.recentTracks.length())) { if state.recentTracks[i].id == trackId { state.recentTracks[i].saved = saved } }
+    for (i in range(state.queue.length())) { if state.queue[i].id == trackId { state.queue[i].saved = saved } }
+}
+
+function dropLibrary(mut state : MusicState, uri : String) : void {
+    let kept : Array[Item] = Array.empty()
+    for (item in state.library) { if item.uri != uri { kept.append(copyItem(item)) } }
+    state.library = kept
+}
+
+// Saves or removes an album or playlist, or follows or unfollows an artist.
+public function setLibrary(app : AppRef, mut state : MusicState, item : Item, saved : Bool) : void or Error with Effects {
+    if item.uri == "" { return }
+    let uri := copyOf(item.uri)
+    dropLibrary(state, uri)
+    if saved {
+        let fresh : Array[Item] = Array.empty()
+        fresh.append(copyItem(item))
+        for (entry in state.library) { fresh.append(copyItem(entry)) }
+        state.library = fresh
+    }
+    if state.demo { return }
+    send(app, state, if saved then "PUT" else "DELETE", f"/me/library?uris={percentEncode(uri)}", "", P_LIBRARY_SAVE)?
+}
+
+// Adds a track to one of the user's playlists.
+public function addToPlaylist(app : AppRef, mut state : MusicState, playlistId : String, uri : String) : void or Error with Effects {
+    if state.demo { demoAddTo(state, playlistId, uri); return }
+    send(app, state, "POST", f"/playlists/{playlistId}/items", "{\"uris\":[\"" + uri + "\"]}", P_ADD_TO, playlistId)?
+}
+
+// ---- covers ----
+
+public function want(mut state : MusicState, url : String) : void with Effects {
+    if url == "" || state.cacheDir == "" { return }
+    for (cover in state.covers) { if cover.url == url { return } }
+    let path := f"{state.cacheDir}{crc32(url)}.jpg"
+    let cover := Cover(url, path)
+    if exists(path) { cover.ready = true; cover.requested = true }
+    state.covers.append(cover)
+}
+
+// Starts up to eight cover downloads at a time.
+public function pumpCovers(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    let mut running := 0
+    for (p in state.pending) { if p.purpose == P_IMAGE { running += 1 } }
+    for (i in range(state.covers.length())) {
+        if running >= 8 { return }
+        if state.covers[i].requested { continue }
+        state.covers[i].requested = true
+        let url := copyOf(state.covers[i].url)
+        let id := httpRequest(app, "GET", url, "", "", copyOf(state.covers[i].path), MSG_HTTP)?
+        track(state, id, P_IMAGE, url)
+        running += 1
+    }
+}
+
+// ---- lyrics ----
+
+const LRCLIB : String = "https://lrclib.net/api"
+// Not Spotify: no token goes out, only the song's names and length.
+const LRCLIB_HEADERS : String = "User-Agent: desktop-music-player/1.0\nAccept: application/json"
+
+function primaryArtist(artists : String) : String {
+    for (part in artists.split(",")) { return part.trim() + "" }
+    ""
+}
+
+// Asks for the playing song's words, once per song.
+public function loadLyrics(app : AppRef, mut state : MusicState, online : Bool) : void or Error with Effects {
+    let t := state.playback.track
+    if t.id == state.lyrics.trackId && state.lyrics.status != LYRIC_NONE { return }
+    state.lyrics.trackId = copyOf(t.id)
+    state.lyrics.lines = Array.empty()
+    state.lyrics.line = -1
+    state.lyrics.shownLine = -1
+    state.lyrics.cardShift = 0.0
+    state.lyrics.cardFrom = 0
+    state.lyrics.cardSkipped = 0.0
+    state.lyrics.placed = false
+    state.lyrics.following = true
+    state.lyrics.tinted = false
+    if t.id == "" { state.lyrics.status = LYRIC_NONE; return }
+    if state.demo {
+        state.lyrics.lines = parseLrc(demoLyrics(t))
+        state.lyrics.status = if state.lyrics.lines.length() > 0 then LYRIC_SYNCED else LYRIC_INSTRUMENTAL
+        return
+    }
+    state.lyrics.status = LYRIC_FAILED
+    if !online { return }
+    state.lyrics.status = LYRIC_LOADING
+    state.lyrics.artist = primaryArtist(t.artists)
+    state.lyrics.title = copyOf(t.name)
+    state.lyrics.durationMs = t.durationMs
+    let url := f"{LRCLIB}/get?artist_name={percentEncode(state.lyrics.artist)}&track_name={percentEncode(t.name)}" +
+               f"&album_name={percentEncode(t.album)}&duration={(t.durationMs / 1000).max(1)}"
+    let id := httpRequest(app, "GET", url, LRCLIB_HEADERS, "", "", MSG_HTTP)?
+    track(state, id, P_LYRICS, copyOf(state.lyrics.trackId))
+}
+
+// The exact song first; when LRCLIB does not have that one, a search by name.
+function takeLyrics(app : AppRef, mut state : MusicState, purpose : Int, status : Int, body : String) : void or Error with Effects {
+    if status == 0 || status == 429 || status >= 500 { state.lyrics.status = LYRIC_FAILED; return }
+    let json := parseJson(body)
+    if purpose == P_LYRICS {
+        if status == 200 {
+            let synced := str(field(json, "syncedLyrics"))
+            let plain := str(field(json, "plainLyrics"))
+            if setLyrics(state, synced, plain) { return }
+            if flag(field(json, "instrumental")) { state.lyrics.status = LYRIC_INSTRUMENTAL; return }
+        }
+        let url := f"{LRCLIB}/search?artist_name={percentEncode(state.lyrics.artist)}&track_name={percentEncode(state.lyrics.title)}"
+        let id := httpRequest(app, "GET", url, LRCLIB_HEADERS, "", "", MSG_HTTP)?
+        track(state, id, P_LYRICS_SEARCH, copyOf(state.lyrics.trackId))
+        return
+    }
+    if status != 200 { state.lyrics.status = LYRIC_MISSING; return }
+    // The recording closest in length. Timings from one that runs differently would drift, so past a
+    // few seconds only the words are used.
+    let mut synced := ""
+    let mut plain := ""
+    let mut syncedGap := 4.0
+    let mut plainGap := 100000.0
+    let mut instrumental := false
+    for (entry in items(json)) {
+        let gap := (num(field(entry, "duration")) - state.lyrics.durationMs.toDouble() / 1000.0).abs()
+        let timed := copyOf(str(field(entry, "syncedLyrics")))
+        let words := copyOf(str(field(entry, "plainLyrics")))
+        if timed != "" && gap < syncedGap { synced = timed; syncedGap = gap }
+        if words != "" && gap < plainGap { plain = words; plainGap = gap }
+        if flag(field(entry, "instrumental")) && gap < 4.0 { instrumental = true }
+    }
+    if setLyrics(state, synced, plain) { return }
+    state.lyrics.status = if instrumental then LYRIC_INSTRUMENTAL else LYRIC_MISSING
+}
+
+function setLyrics(mut state : MusicState, synced : String, plain : String) : Bool {
+    let timed := parseLrc(synced)
+    if timed.length() > 0 { state.lyrics.lines = timed; state.lyrics.status = LYRIC_SYNCED; return true }
+    let words := parsePlain(plain)
+    if words.length() > 0 { state.lyrics.lines = words; state.lyrics.status = LYRIC_PLAIN; return true }
+    false
+}
+
+// The words sit on the cover's own colour, read once the cover is here.
+public function settleTint(mut state : MusicState) : void with Effects {
+    if state.lyrics.tinted || state.lyrics.trackId == "" || state.lyrics.trackId != state.playback.track.id { return }
+    let mut path := ""
+    for (cover in state.covers) {
+        if cover.ready && (cover.url == state.playback.track.image || cover.url == state.playback.track.imageSmall) { path = copyOf(cover.path) }
+    }
+    if path == "" { return }
+    state.lyrics.tint = lyricTint(imageAccentColor(path))
+    state.lyrics.tinted = true
+}
+
+// ---- responses ----
+
+function takePending(mut state : MusicState, id : Int) : Pending {
+    let kept : Array[Pending] = Array.empty()
+    let found := Pending(0, 0, "")
+    for (p in state.pending) {
+        if p.id == id {
+            found.id = p.id
+            found.purpose = p.purpose
+            found.key = copyOf(p.key)
+        } else {
+            kept.append(Pending(p.id, p.purpose, copyOf(p.key)))
+        }
+    }
+    state.pending = kept
+    found
+}
+
+function addLibrary(mut state : MusicState, move item : Item) : void {
+    for (existing in state.library) { if existing.uri == item.uri { return } }
+    state.library.append(item)
+}
+
+function notice(mut state : MusicState, text : String, nowMs : double) : void {
+    state.notice = text
+    state.noticeAt = nowMs
+}
+
+function shelfAdd(mut state : MusicState, index : Int, move item : Item) : void with Effects {
+    if index >= state.shelves.length() { return }
+    for (existing in state.shelves[index].cards) { if existing.uri == item.uri { return } }
+    if state.shelves[index].cards.length() < 12 { want(state, copyOf(item.large)) }
+    if state.shelves[index].cards.length() < 12 { state.shelves[index].cards.append(item) }
+}
+
+function parsePlayback(mut state : MusicState, value : Json, nowMs : double) : void {
+    let item := field(value, "item")
+    let oldId := copyOf(state.playback.track.id)
+    let saved := state.playback.track.saved
+    let pendingId := copyOf(state.playback.pending.id)
+    let pendingProgress := state.playback.progressMs
+    let pendingContext := copyOf(state.playback.contextUri)
+    if !isNull(item) { state.playback.track = parseTrack(item) }
+    if state.playback.track.id == oldId { state.playback.track.saved = saved }
+    state.playback.playing = flag(field(value, "is_playing"))
+    state.playback.progressMs = int(field(value, "progress_ms"))
+    state.playback.shuffle = flag(field(value, "shuffle_state"))
+    let repeat := str(field(value, "repeat_state"))
+    state.playback.repeat = if repeat == "context" then 1 else if repeat == "track" then 2 else 0
+    let device := field(value, "device")
+    state.playback.active = flag(field(device, "is_active"))
+    state.playback.deviceId = str(field(device, "id"))
+    state.playback.deviceName = str(field(device, "name"))
+    if !state.volumeDragging { state.playback.volume = int(field(device, "volume_percent")) }
+    state.playback.contextUri = str(at(value, ["context", "uri"]))
+    state.playback.known = true
+    state.lastProgressTime = nowMs
+    // Spotify's device answers with the previous track until the command lands. Keep showing the
+    // track the user picked, with its context and progress, until the poll agrees or ten seconds
+    // pass and reality wins.
+    if pendingId != "" {
+        if state.playback.track.id == pendingId || nowMs > state.playback.pendingSince + 10000.0 {
+            state.playback.pending = emptyTrack()
+        } else {
+            state.playback.track = copyTrack(state.playback.pending)
+            state.playback.progressMs = pendingProgress
+            state.playback.contextUri = pendingContext
+        }
+    }
+}
+
+// Handles one finished request. Returns true when the view should redraw.
+public function onResponse(app : AppRef, db : Database, mut state : MusicState, id : Int, nowMs : double) : Bool or Error with Effects {
+    let pending := takePending(state, id)
+    let status := httpStatus(app, id)?
+    if pending.purpose == P_IMAGE {
+        httpFree(app, id)?
+        for (i in range(state.covers.length())) {
+            if state.covers[i].url == pending.key {
+                state.covers[i].ready = status >= 200 && status < 300 && exists(state.covers[i].path)
+            }
+        }
+        return true
+    }
+    let body := match httpText(app, id) { Error(_) => "", text => text }
+    httpFree(app, id)?
+    let purpose := pending.purpose
+    traceResponse(purpose, status, pending.key, body)
+    if purpose == 0 { return false }
+    // Lyrics come from another service: none of its answers says anything about the Spotify login.
+    if purpose == P_LYRICS || purpose == P_LYRICS_SEARCH {
+        // The song may have changed while the answer was on its way.
+        if pending.key == state.lyrics.trackId { takeLyrics(app, state, purpose, status, body)? }
+        return true
+    }
+    if purpose == P_TOKEN || purpose == P_REFRESH {
+        let json := parseJson(body)
+        if status == 200 {
+            state.accessToken = str(field(json, "access_token"))
+            let refresh := str(field(json, "refresh_token"))
+            if refresh != "" { state.refreshToken = refresh }
+            state.expiresAt = now() + num(field(json, "expires_in"))
+            state.signingIn = false
+            state.authError = ""
+            state.previousClientId = ""
+            if state.demo { leaveDemo(state) }
+            storeTokens(db, state)
+            if purpose == P_TOKEN { state.setup = if state.playerState == PLAYER_READY then SETUP_OFF else SETUP_PLAYBACK }
+            if purpose == P_TOKEN || state.userId == "" { loadAccount(app, state)? }
+        } else if status == 0 || status >= 500 || status == 429 {
+            // Not a refusal: keep the login and ask again shortly.
+            state.authError = "Can't reach Spotify. Check your connection."
+            state.signingIn = false
+            state.expiresAt = now() + 125.0
+            if purpose == P_REFRESH { notice(state, "Can't reach Spotify. Trying again…", nowMs) }
+        } else {
+            let reason := str(field(json, "error"))
+            state.authError = if reason == "invalid_client" then "Spotify doesn't know that Client ID. Check that it was copied whole."
+                              else if purpose == P_REFRESH then "Your Spotify login has expired. Connect again to carry on."
+                              else "Spotify didn't accept the sign-in. Try again."
+            if purpose == P_REFRESH { signOut(db, state) } else { restoreClient(state) }
+            state.setup = SETUP_CONNECT
+            state.signingIn = false
+        }
+        return true
+    }
+    if status == 401 {
+        state.expiresAt = 0.0
+        keepFresh(app, state)?
+        return false
+    }
+    if status == 429 {
+        state.pollEvery = 5000.0
+        if purpose == P_COMMAND || purpose == P_SAVE {
+            notice(state, "Spotify is busy. Try again in a few seconds.", nowMs)
+            state.commandHold = 0.0
+            state.playback.pending = emptyTrack()
+            state.lastPoll = nowMs - state.pollEvery + 1500.0
+            logFailure(purpose, status, body)
+            return true
+        }
+        return false
+    }
+    if purpose == P_COMMAND || purpose == P_SAVE {
+        let toggle := pending.key == "toggle"
+        // Not found or a 5xx: the device may still be registering. Kestrel's own player gets 502
+        // for about a second after it signs in. Ask again shortly, quietly, with a fresh device list.
+        let transient := status == 404 || status == 500 || status == 502 || status == 503 || status == 504
+        if purpose == P_COMMAND && transient && state.retryPath != "" && state.retryCount < 5 {
+            state.retryCount = state.retryCount + 1
+            state.retryAt = nowMs + 1000.0
+            state.commandHold = state.retryAt + 1500.0
+            state.lastPoll = state.commandHold - state.pollEvery
+            if toggle { state.toggleAt = nowMs }
+            loadDevices(app, state)?
+            logFailure(purpose, status, body)
+            return true
+        }
+        if toggle { state.toggleInFlight = false }
+        if toggle && status == 403 {
+            // The player was already in the state asked for; the next poll shows the truth.
+        } else if status == 404 {
+            notice(state, "No playback device. To use Kestrel's own player, open the Spotify app once and pick Kestrel Music in its device list.", nowMs)
+            state.devicesOpen = true
+            loadDevices(app, state)?
+            state.playback.playing = false
+        } else if status == 403 {
+            let reason := str(at(parseJson(body), ["error", "reason"]))
+            notice(state, if reason == "PREMIUM_REQUIRED" then "Playback control needs Spotify Premium." else "Spotify refused that action.", nowMs)
+        } else if status >= 400 || status == 0 {
+            notice(state, "Something went wrong. Try again.", nowMs)
+        }
+        if status >= 400 || status == 0 {
+            logFailure(purpose, status, body)
+            // Undo the optimistic state: the next poll shows what is really playing.
+            state.commandHold = 0.0
+            state.playback.pending = emptyTrack()
+            state.lastPoll = nowMs - state.pollEvery
+        } else if purpose == P_COMMAND {
+            state.retryCount = 0
+            hold(state, 1500.0, nowMs)
+        }
+        // Presses made while this toggle was in flight: send the last one if it differs.
+        if toggle && state.toggleWant >= 0 {
+            let want := state.toggleWant == 1
+            state.toggleWant = -1
+            if want != state.toggleSent || status >= 400 {
+                state.playback.playing = want
+                hold(state, 1200.0, nowMs)
+                sendToggle(app, state, want, nowMs)?
+            }
+        }
+        return true
+    }
+    if purpose == P_LIBRARY_SAVE || purpose == P_ADD_TO {
+        if status < 200 || status >= 300 {
+            logFailure(purpose, status, body)
+            notice(state, "Spotify didn't save that change. Try again.", nowMs)
+            if purpose == P_LIBRARY_SAVE { loadLibrary(app, state)? }
+        } else if purpose == P_ADD_TO {
+            if state.page.kind == PAGE_PLAYLIST && state.page.id == pending.key {
+                state.page = Page(PAGE_PLAYLIST, copyOf(pending.key))
+                loadPage(app, state)?
+            }
+        }
+        return true
+    }
+    if purpose == P_CREATE {
+        if status >= 200 && status < 300 {
+            let item := parseItem(parseJson(body))
+            let playlistId := copyOf(item.id)
+            want(state, copyOf(item.image))
+            let mut fresh : Array[Item] := Array.empty()
+            fresh.append(item)
+            for (i in range(state.library.length())) { fresh.append(copyItem(state.library[i])) }
+            state.library = fresh
+            openPage(app, state, PAGE_PLAYLIST, playlistId)?
+        } else {
+            logFailure(purpose, status, body)
+            notice(state, "Couldn't create the playlist. Try again.", nowMs)
+        }
+        return true
+    }
+    if status < 200 || status >= 300 {
+        logFailure(purpose, status, body)
+        // New personal apps have no top-tracks endpoint: a search for the artist's tracks, which
+        // Spotify orders by relevance, stands in for it.
+        if purpose == P_ARTIST_TOP && state.page.id == pending.key && state.page.kind == PAGE_ARTIST {
+            let name := copyOf(state.page.title)
+            if name != "" {
+                get(app, state, P_ARTIST_SEARCH, f"/search?q={percentEncode("artist:\"" + name + "\"")}&type=track&limit=10", copyOf(pending.key))?
+            } else { state.artistSearch = true }
+        }
+        if purpose == P_PLAYLIST || purpose == P_ALBUM || purpose == P_ARTIST || purpose == P_LIKED {
+            if state.page.id == pending.key || purpose == P_LIKED { state.page.loading = false; state.page.failed = true }
+        }
+        return true
+    }
+    let json := if body == "" then Json.JNull else parseJson(body)
+    if purpose == P_ME {
+        state.userName = str(field(json, "display_name"))
+        state.userId = str(field(json, "id"))
+        state.market = str(field(json, "country"))
+        state.userImage = imageUrl(field(json, "images"), 64)
+        want(state, copyOf(state.userImage))
+    } else if purpose == P_PLAYLISTS || purpose == P_ALBUMS || purpose == P_ARTISTS {
+        let list := if purpose == P_ARTISTS then at(json, ["artists", "items"]) else field(json, "items")
+        for (entry in items(list)) {
+            let value := if purpose == P_ALBUMS then field(entry, "album") else entry
+            if !isNull(value) {
+                let item := parseItem(value)
+                want(state, item.image)
+                if purpose == P_ALBUMS { shelfAdd(state, 2, parseItem(value)) }
+                if purpose == P_ARTISTS { state.releaseArtists.append(copyOf(item.id)) }
+                addLibrary(state, item)
+            }
+        }
+        if purpose == P_ARTISTS { requestReleases(app, state)? }
+        let next := str(if purpose == P_ARTISTS then at(json, ["artists", "next"]) else field(json, "next"))
+        if next != "" && state.library.length() < 400 { get(app, state, purpose, next)? }
+        state.libraryLoaded = true
+    } else if purpose == P_LIKED_COUNT {
+        state.likedCount = int(field(json, "total"))
+    } else if purpose == P_RECENT {
+        state.recentTracks = Array.empty()
+        for (entry in items(field(json, "items"))) {
+            let t := field(entry, "track")
+            if !isNull(t) && state.recentTracks.length() < 8 {
+                let parsed := parseTrack(t)
+                let mut seen := false
+                for (other in state.recentTracks) { if other.id == parsed.id { seen = true } }
+                if !seen { want(state, copyOf(parsed.imageSmall)); state.recentTracks.append(parsed) }
+            }
+            let album := field(t, "album")
+            if !isNull(album) {
+                let item := parseItem(album)
+                want(state, item.image)
+                shelfAdd(state, 0, item)
+            }
+        }
+        checkSaved(app, state, idsOf(state.recentTracks))?
+    } else if purpose == P_TOP_ARTISTS {
+        for (entry in items(field(json, "items"))) {
+            let item := parseItem(entry)
+            want(state, item.image)
+            shelfAdd(state, 1, item)
+        }
+    } else if purpose == P_TOP_TRACKS {
+        for (entry in items(field(json, "items"))) {
+            let album := field(entry, "album")
+            if !isNull(album) && str(field(album, "album_type")) == "album" {
+                let item := parseItem(album)
+                want(state, item.image)
+                shelfAdd(state, 2, item)
+            }
+        }
+    } else if purpose == P_RELEASES {
+        for (entry in items(field(json, "items"))) {
+            let item := parseItem(entry)
+            want(state, item.image)
+            releaseAdd(state, item, dateKey(str(field(entry, "release_date"))))
+        }
+        state.releaseInFlight = false
+        requestReleases(app, state)?
+    } else if purpose == P_PLAYER {
+        // While a command is in flight or just answered, Spotify still reports the old state.
+        if nowMs < state.commandHold || state.retryAt > 0.0 { return false }
+        for (p in state.pending) { if p.purpose == P_COMMAND { return false } }
+        if status == 204 || isNull(json) {
+            state.playback.playing = false
+            state.playback.active = false
+            state.playback.known = true
+        } else {
+            let before := state.playback.track.id
+            parsePlayback(state, json, nowMs)
+            want(state, copyOf(state.playback.track.image))
+            want(state, copyOf(state.playback.track.imageSmall))
+            let trackId := copyOf(state.playback.track.id)
+            if trackId != before && trackId != "" {
+                let ids : Array[String] = Array.empty()
+                ids.append(trackId)
+                checkSaved(app, state, ids)?
+                // A queued track that is now playing has left the queue.
+                let keptAfter : Array[String] = Array.empty()
+                let mut spent := false
+                for (u in state.queueUris) {
+                    if !spent && u == state.playback.track.uri { spent = true } else { keptAfter.append(u) }
+                }
+                if spent { state.queueUris = keptAfter; storeQueueUris(db, state) }
+                if state.nowPlayingOpen { loadQueue(app, state)? }
+            }
+        }
+        state.pollEvery = if state.playback.playing then 2000.0 else 5000.0
+    } else if purpose == P_CONTAINS {
+        // One flag for each id asked about, in order.
+        let asked := pending.key.split(",")
+        let mut i := 0
+        for (entry in items(json)) {
+            if i < asked.length() { markSaved(state, copyOf(asked.at(i)), flag(entry)) }
+            i += 1
+        }
+    } else if purpose == P_DEVICES {
+        let list : Array[Device] = Array.empty()
+        for (entry in items(field(json, "devices"))) { list.append(parseDevice(entry)) }
+        state.devices = list
+    } else if purpose == P_QUEUE {
+        let list : Array[Track] = Array.empty()
+        for (entry in items(field(json, "queue"))) {
+            let t := parseTrack(entry)
+            want(state, t.imageSmall)
+            if list.length() < 30 { list.append(t) }
+        }
+        // An entry that is no longer in the next-up list has played, or left the queue. An empty
+        // answer only means playback stopped, so it does not clear what was queued.
+        if list.length() > 0 {
+            let kept : Array[String] = Array.empty()
+            for (u in state.queueUris) {
+                let mut found := false
+                for (t in list) { if t.uri == u { found = true } }
+                if found { kept.append(u) }
+            }
+            state.queueUris = kept
+            storeQueueUris(db, state)
+        }
+        state.queue = list
+    } else if purpose == P_SEARCH {
+        if pending.key != state.searchQuery { return false }
+        let tracks : Array[Track] = Array.empty()
+        for (entry in items(at(json, ["tracks", "items"]))) {
+            if !isNull(entry) {
+                let t := parseTrack(entry)
+                want(state, t.imageSmall)
+                tracks.append(t)
+            }
+        }
+        let found : Array[Item] = Array.empty()
+        for (group in ["artists", "albums", "playlists"]) {
+            for (entry in items(at(json, [group, "items"]))) {
+                if !isNull(entry) {
+                    let item := parseItem(entry)
+                    want(state, item.image)
+                    found.append(item)
+                }
+            }
+        }
+        state.searchTracks = tracks
+        state.searchItems = found
+        state.searching = false
+        checkSaved(app, state, idsOf(state.searchTracks))?
+    } else {
+        if state.page.id != pending.key && !(purpose == P_LIKED && state.page.kind == PAGE_LIKED) { return false }
+        if purpose == P_PLAYLIST {
+            state.page.uri = str(field(json, "uri"))
+            state.page.title = str(field(json, "name"))
+            state.page.kindLabel = if flag(field(json, "public")) then "Public Playlist" else "Playlist"
+            state.page.image = imageUrl(field(json, "images"), 640)
+            state.page.owner = str(at(json, ["owner", "display_name"]))
+            state.page.description = str(field(json, "description"))
+            state.page.followers = int(at(json, ["followers", "total"]))
+            want(state, copyOf(state.page.image))
+            // Spotify renamed a playlist's "tracks" to "items" in 2026; older responses still say "tracks".
+            let paging := if isNull(field(json, "items")) then field(json, "tracks") else field(json, "items")
+            addPageTracks(state, paging)
+            checkSaved(app, state, idsOf(state.page.tracks))?
+            let next := str(field(paging, "next"))
+            if next != "" { get(app, state, P_PLAYLIST_TRACKS, next, copyOf(state.page.id))? }
+            state.page.loading = false
+        } else if purpose == P_PLAYLIST_TRACKS {
+            let before := state.page.tracks.length()
+            addPageTracks(state, json)
+            checkSaved(app, state, idsOf(state.page.tracks, before))?
+            let next := str(field(json, "next"))
+            if next != "" && state.page.tracks.length() < 1000 { get(app, state, P_PLAYLIST_TRACKS, next, copyOf(state.page.id))? }
+        } else if purpose == P_ALBUM {
+            state.page.uri = str(field(json, "uri"))
+            state.page.title = str(field(json, "name"))
+            let kind := str(field(json, "album_type"))
+            state.page.kindLabel = if kind == "single" then "Single" else if kind == "compilation" then "Compilation" else "Album"
+            state.page.image = imageUrl(field(json, "images"), 640)
+            state.page.owner = artistNames(field(json, "artists"))
+            state.page.ownerId = str(field(firstOf(items(field(json, "artists"))), "id"))
+            state.page.description = str(field(json, "release_date")).byteSlice(0, 4)
+            state.page.detail = str(field(firstOf(items(field(json, "copyrights"))), "text"))
+            want(state, copyOf(state.page.image))
+            for (entry in items(at(json, ["tracks", "items"]))) {
+                state.page.tracks.append(parseTrack(entry, state.page.title, state.page.id, field(json, "images")))
+            }
+            state.page.loading = false
+            checkSaved(app, state, idsOf(state.page.tracks))?
+        } else if purpose == P_ARTIST {
+            state.page.uri = str(field(json, "uri"))
+            state.page.title = str(field(json, "name"))
+            state.page.kindLabel = "Artist"
+            state.page.image = imageUrl(field(json, "images"), 640)
+            state.page.followers = int(at(json, ["followers", "total"]))
+            want(state, copyOf(state.page.image))
+            state.page.loading = false
+            if state.artistSearch {
+                state.artistSearch = false
+                let name := copyOf(state.page.title)
+                get(app, state, P_ARTIST_SEARCH, f"/search?q={percentEncode("artist:\"" + name + "\"")}&type=track&limit=10", copyOf(state.page.id))?
+            }
+        } else if purpose == P_ARTIST_TOP || purpose == P_ARTIST_SEARCH {
+            let found := if purpose == P_ARTIST_SEARCH then at(json, ["tracks", "items"]) else field(json, "tracks")
+            for (entry in items(found)) {
+                let t := parseTrack(entry)
+                want(state, t.imageSmall)
+                state.page.tracks.append(t)
+            }
+            checkSaved(app, state, idsOf(state.page.tracks))?
+        } else if purpose == P_ARTIST_ALBUMS {
+            for (entry in items(field(json, "items"))) {
+                let item := parseItem(entry)
+                want(state, item.image)
+                state.page.related.append(item)
+            }
+        } else if purpose == P_LIKED {
+            state.page.followers = int(field(json, "total"))
+            addPageTracks(state, json)
+            for (i in range(state.page.tracks.length())) { state.page.tracks[i].saved = true }
+            let next := str(field(json, "next"))
+            if next != "" && state.page.tracks.length() < 1000 { get(app, state, P_LIKED, next, "liked")? }
+            state.page.loading = false
+        }
+    }
+    true
+}
+
+function addPageTracks(mut state : MusicState, paging : Json) : void with Effects {
+    for (entry in items(field(paging, "items"))) {
+        // Each entry's "track" became "item" with the same rename.
+        let t := if isNull(field(entry, "item")) then field(entry, "track") else field(entry, "item")
+        if !isNull(t) && str(field(t, "type")) == "track" {
+            let parsed := parseTrack(t, "", "", Json.JNull, str(field(entry, "added_at")))
+            want(state, parsed.imageSmall)
+            state.page.tracks.append(parsed)
+        }
+    }
+}
+
+// Asks which tracks are in Liked Songs, 40 at a time, the most the library endpoints take.
+function checkSaved(app : AppRef, mut state : MusicState, all : Array[String]) : void or Error with Effects {
+    let mut start := 0
+    while start < all.length() {
+        let ids : Array[String] = Array.empty()
+        let uris : Array[String] = Array.empty()
+        let mut i := start
+        while i < all.length() && i < start + 40 {
+            if all[i] != "" { ids.append(copyOf(all[i])); uris.append(percentEncode("spotify:track:" + all[i])) }
+            i += 1
+        }
+        if ids.length() > 0 { get(app, state, P_CONTAINS, f"/me/library/contains?uris={uris.join(",")}", ids.join(","))? }
+        start += 40
+    }
+}
+
+function idsOf(tracks : Array[Track], from : Int = 0) : Array[String] {
+    let out : Array[String] = Array.empty()
+    for (i in range(tracks.length())) { if i >= from { out.append(copyOf(tracks[i].id)) } }
+    out
+}
+
+// The page header's tone, once its cover is on disk.
+public function settleColor(mut state : MusicState) : void with Effects {
+    if state.page.kind == PAGE_LIKED || state.page.image == "" || state.page.color != 0x535353FF { return }
+    let mut color := 0
+    for (cover in state.covers) {
+        if cover.url == state.page.image && cover.ready { color = imageAccentColor(cover.path) }
+    }
+    if color != 0 { state.page.color = color }
+}

@@ -1,0 +1,70 @@
+import std.test.{assertEq}
+
+import kui.stylevalues.{Alignment, Position, FlexDirection, WhiteSpace, TextAlignment, ImageFit, Overflow, BorderStyle, ALIGNMENT, POSITION, border, placement,
+    alignmentCode, positionCode, percent, pixels, dimensions, size, edges, color, frame, flex, paint,
+    transition, compose, translate, rotate, scale, box, column}
+import kui.div.{Style, styledButton}
+import std.units.{duration, degrees}
+
+let blue := color("#6366F1")?
+assertEq(blue.rgba, 0x6366F1FF)
+assertEq(color("#abc")?.rgba, 0xAABBCCFF)
+assertEq(color("#abcd")?.rgba, 0xAABBCCDD)
+assertEq(color("#01020304")?.rgba, 0x01020304)
+assertEq(match color("#wrong") { Error(_) => true, _ => false }, true)
+assertEq(alignmentCode("center"), alignmentCode(Alignment.Center))
+assertEq(positionCode("absolute"), positionCode(Position.Absolute))
+// Relative must be the engine's positioned code 3 and the default static code 0.
+assertEq(positionCode(Position.Relative), 3)
+assertEq(positionCode("relative"), 3)
+assertEq(positionCode(Position.Static), 0)
+let alignment := ALIGNMENT
+let position := POSITION
+assertEq(alignment.center, Alignment.Center)
+assertEq(position.absolute, Position.Absolute)
+let node := box(width = percent(50), height = 120, padding = (8, 16), fill = blue,
+    align = Alignment.Center, position = Position.Absolute)?
+assertEq(node.widthPercent, 50.0)
+assertEq(node.height, 120.0)
+assertEq(node.paddingTop, 8.0)
+assertEq(node.paddingLeft, 16.0)
+assertEq(node.fillColor, 0x6366F1FF)
+let layout := frame(size = dimensions(width = percent(50), minHeight = percent(20), maxWidth = pixels(200)),
+    padding = edges(8, 16, 4), margin = edges(1, 2, 3, 4))?
+assertEq(layout.widthPercent, 50.0)
+assertEq(layout.minHeightPercent, 20.0)
+assertEq(layout.maxWidth, 200.0)
+assertEq(layout.paddingBottom, 4.0)
+assertEq(layout.marginLeft, 4.0)
+let paintValue := paint(blue, radius = 8)?
+let flexValue := flex(direction = FlexDirection.RowReverse, align = Alignment.Center)
+let animation := transition(duration(200))
+let style := Style(box = layout, paint = paintValue, flex = flexValue, transition = animation)
+let button := styledButton("Save", 5, style)
+assertEq(button.transitionMs, 200.0)
+assertEq(button.flexDirection, 3)
+assertEq(button.align, 2)
+let transformed := compose(translate(2, 3), scale(2))
+assertEq(transformed.x, 4.0)
+assertEq(transformed.y, 6.0)
+let outline := border(2, blue, BorderStyle.Dashed)?
+let decorated := paint(blue, borderValue = outline)?
+let placed := placement(transform = compose(translate(2, 3), scale(2)))
+let decoratedStyle := Style(paint = decorated, placement = placed)
+let decoratedNode := styledButton("Done", 1, decoratedStyle)
+assertEq(decoratedNode.borderStyle, 2)
+assertEq(decoratedNode.translateX, 4.0)
+assertEq(decoratedNode.translateY, 6.0)
+assertEq(decoratedNode.visualScale, 2.0)
+let hidden := box(size(100, 200), overflow = Overflow.Hidden)?
+assertEq(hidden.clip, true)
+let scrolled := box(size(100, 200), overflow = Overflow.Scroll)?
+assertEq(scrolled.kind, 7)
+let tupleBox := box(size = (120, 80), padding = (8, 16))?
+assertEq(tupleBox.width, 120.0)
+assertEq(tupleBox.height, 80.0)
+assertEq(tupleBox.paddingRight, 16.0)
+let percentBox := box(width = percent(50), height = percent(25), padding = edges(6))?
+assertEq(percentBox.heightPercent, 25.0)
+assertEq(percentBox.paddingLeft, 6.0)
+print("typed style values passed")

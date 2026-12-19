@@ -1,0 +1,40 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, waitFrame, poll, destroy, nativeGlassStyled, nativeAvailable, NATIVE_GLASS}
+import kui.ui.{Node, text}
+
+let app := beginSession("Kestrel Liquid Glass (macOS)", 520, 640)?
+let glassAvailable := nativeAvailable(app, NATIVE_GLASS)?
+let mut shown := false
+let mut first := true
+
+while running(app) {
+    let scene := Node(1, key = "glass-root", width = 520.0, height = 640.0,
+        padding = 24.0, paddingTop = 84.0, gap = 12.0,
+        fillColor = 0x0B1020FF, children = [
+            text("Native glass surface", key = "title", size = 24.0, textColor = 0xFFFFFFFF),
+            text(if shown then "NSGlassEffectView · macOS 26+" else "Waiting for the native glass surface…",
+                 key = "state", size = 15.0, textColor = 0xA5B4FCFF),
+            text("The panel is an NSGlassEffectView that AppKit draws.",
+                 key = "body", size = 13.0, textColor = 0x94A3B8FF),
+            Node(2, key = "backdrop", height = 380.0, gap = 12.0, children = [
+                Node(3, key = "violet", grow = 1.0, height = 380.0, radius = 24.0,
+                     fillColor = 0x7C3AEDFF),
+                Node(3, key = "cyan", grow = 1.0, height = 380.0, radius = 24.0,
+                     fillColor = 0x0EA5E9FF),
+            ]),
+        ])
+    beginFrame(app)
+    render(app, scene)?
+    endFrame(app)
+    waitFrame(app)
+    while poll(app, 0.0) {}
+    if first {
+        print("kestrel glass: first frame")
+        if glassAvailable {
+            shown = nativeGlassStyled(app, "Liquid Glass",
+                "This clear, tinted material is AppKit's own NSGlassEffectView.",
+                1, 0x5522D3EE, 34.0, true)?
+        }
+        print(f"kestrel glass: native={shown}")
+        first = false
+    }
+}

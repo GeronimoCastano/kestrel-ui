@@ -1,0 +1,36 @@
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.ui.{Node, column, row, box, text, scroll}
+
+class Library {
+    public var active : Int
+    new() { this.active = 1 }
+}
+
+function item(index : Int, title : String, accent : Int) : Node =
+    row(width = 300.0, height = 40.0, padding = 12.0, gap = 12.0,
+        radius = 12.0, fillColor = 0x1D2028FF, align = ALIGN.center,
+        children = [
+        box(width = 10.0, height = 10.0, radius = 5.0, fillColor = accent),
+        text(f"{index}. {title}", size = 15.0, textColor = 0xFFFFFFFF),
+    ])
+
+function view(s : Library, mut ui : Ui[Library]) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 14.0,
+           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [
+        text("Library", size = 26.0, textColor = 0xFFFFFFFF),
+        scroll(key = "tracks", width = 322.0, height = 188.0, padding = 11.0,
+               gap = 8.0, radius = 16.0, fillColor = 0x15171DFF, children = [
+            item(1, "Harbor Lights", 0xFF6B6BFF),
+            item(2, "Golden Waves", 0xFFB648FF),
+            item(3, "Northern Corners", 0x6BCB77FF),
+            item(4, "Saltwater Rooms", 0x4D96FFFF),
+            item(5, "Quiet Lights", 0xB57AFFFF),
+            item(6, "Kite Season", 0xFF7EB6FF),
+            item(7, "Paper Engines", 0x56D6C9FF),
+            item(8, "Lowlands", 0xD0FF5AFF),
+        ]),
+    ])
+
+run("KUI list", 480, 300, Library(), view,
+    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF)?

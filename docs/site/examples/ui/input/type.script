@@ -1,0 +1,4 @@
+{"type":"click","target":"note-input"}
+{"type":"wait","frames":2}
+{"type":"text","text":"Hello KUI"}
+{"type":"wait","frames":12}

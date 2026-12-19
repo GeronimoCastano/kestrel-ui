@@ -1,0 +1,33 @@
+import std.test.{assertEq}
+import kui.actions.{Actions, actionButton}
+
+enum Action { Increment, Delete(Int) }
+let mut actions := Actions[Action]()
+let first := actions.register(Increment)?
+let second := actions.register(Delete(42))?
+assertEq(actions.resolve(first), Some(Increment))
+assertEq(actions.resolve(second), Some(Delete(42)))
+assertEq(actions.resolve(0), None)
+assertEq(first % 2, 1)
+assertEq(second % 2, 1)
+actions.endScene()
+actions.beginScene()
+assertEq(actions.resolve(first), None)
+assertEq(actions.resolve(second), None)
+assertEq(actions.register(Increment)?, first)
+actions.endScene()
+assertEq(actions.resolve(first), Some(Increment))
+assertEq(actions.resolve(second), None)
+actions.beginScene()
+let control := actionButton(actions, "Delete", onClick = Delete(7), width = 240)?
+assertEq(control.width, 240.0)
+assertEq(actions.resolve(control.msg), Some(Delete(7)))
+assertEq(control.msg > second, true)
+let third := control.msg
+actions.endScene()
+assertEq(actions.resolve(first), None)
+actions.beginScene()
+assertEq(actions.register(Delete(7))?, third)
+assertEq(actions.register(Delete(42))? > third, true)
+actions.endScene()
+print("typed actions passed")

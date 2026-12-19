@@ -1,0 +1,288 @@
+// Application lifecycle over the native session. Views and handlers are ordinary
+// Kestrel methods; the framework owns the event loop and window lifetime.
+import kui.session.{AppRef, beginSession, running, beginFrame, endFrame,
+    render, poll, eventMsg, eventActivated, width, height, headless, time,
+    animating, tick, waitFrame, destroy}
+import kui.ui.{Node}
+
+/// `Viewport` reports the application surface size passed to an `Application`'s `view` method.
+///
+/// ## Discussion
+/// The event loop snapshots the session width and height into a `Viewport` for every frame build.
+/// Both fields are `double` values in logical points and change when the window or device is
+/// resized. The record only carries the two numbers; it does not query the live surface, so use
+/// the current frame's value rather than caching an old snapshot across resizes.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The field model is platform-neutral; the native
+/// window supplies logical surface dimensions on each platform.
+///
+/// ## See also
+/// - `kui.application.Application`
+/// - `kui.application.runApp`
+/// - `kui.session.width`
+/// - `kui.session.height`
+public record Viewport(
+    /// `width` is the surface width in logical points for the current frame.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android.
+    width : double,
+    /// `height` is the surface height in logical points for the current frame.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android.
+    height : double
+)
+
+/// `Application` is the trait a mutable application state implements to be run by `runApp`.
+///
+/// ## Discussion
+/// The implementer supplies `view`, which returns the root node for each redraw, and `onAction`,
+/// which receives activation messages. The trait provides overridable defaults for `onStart`,
+/// `onEvent` and `onClose`: `onStart` is a no-op, `onEvent` returns `false` so activation falls
+/// through to `onAction`, and `onClose` is a no-op. `runApp` owns the native session, window
+/// lifetime, frame pacing and event loop and calls these methods on the supplied mutable state.
+/// Views and handlers are ordinary Kestrel methods; the framework does not borrow the state
+/// across frames. Liquid Glass, Mica and Material styling belong to the nodes each platform
+/// paints rather than to this trait.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The lifecycle is shared; platform windows provide the
+/// native event source and rendering surface.
+///
+/// ## See also
+/// - `kui.application.runApp`
+/// - `kui.application.Viewport`
+/// - `kui.session.AppRef`
+public trait Application {
+    /// `view` builds the root node tree for one frame of the application.
+    ///
+    /// ## Discussion
+    /// The event loop calls this on every redraw: the first frame, each tick while an animation is
+    /// active, and after every polled input event, and on every loop iteration in a headless run.
+    /// The returned tree is rendered between `beginFrame` and `endFrame`. Registration APIs such
+    /// as `Actions.beginScene` and `endScene` are normally bracketed inside this method. Returned
+    /// errors abort the loop.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `viewport` | `Viewport` | required | Current logical surface width and height in points, captured by the event loop for this frame. |
+    ///
+    /// ## Return value
+    /// The root `Node` to render, or an `Error` to stop the application.
+    ///
+    /// ## Errors
+    /// Any `Error` returned from an implementation propagates out of the loop; `runApp` still
+    /// invokes `onClose` and destroys the session before returning that error.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android.
+    mut function view(viewport : Viewport) : Node or Error
+    /// `onAction` handles an activation message that no `onEvent` override consumed.
+    ///
+    /// ## Discussion
+    /// During event polling, when `onEvent` returns `false` and the native event is an activation,
+    /// the loop calls this with the event's integer message, typically an odd typed action ID or
+    /// an even callback ID. Update application state here, usually by resolving the message
+    /// through the action registry or dispatching a callback. The next loop pass redraws because
+    /// any polled event marks the frame dirty. Returning an error stops the loop.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `message` | `Int` | required | Integer activation message posted by the activated control. Zero is possible for a control with no message and is passed through unchanged. |
+    ///
+    /// ## Return value
+    /// `void` on normal handling; the signature allows an `Error`.
+    ///
+    /// ## Errors
+    /// Any `Error` returned aborts the event loop; `runApp` still calls `onClose` and destroys the
+    /// session before returning it.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.actions.Actions.resolve`
+    /// - `kui.callbacks.Callbacks.dispatch`
+    mut function onAction(message : Int) : void or Error with Effects
+    /// `onStart` is an optional one-time hook run after the native session opens and before the
+    /// first frame.
+    ///
+    /// ## Discussion
+    /// Override it to acquire resources or attach session-level hooks. The default implementation
+    /// does nothing. It is called once by `runApp` only after `beginSession` succeeds; if startup
+    /// returns an error, the event loop never runs, but `onClose` still runs and `destroy` still
+    /// releases the session.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | required | Live application session handle created by `beginSession`; valid until after `onClose` returns. |
+    ///
+    /// ## Return value
+    /// `void` on normal startup.
+    ///
+    /// ## Errors
+    /// Any `Error` returned aborts startup before the first `view` call; `runApp` runs `onClose`,
+    /// destroys the session and returns this error unless an earlier error already occurred.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.session.AppRef`
+    /// - `kui.application.Application.onClose`
+    public mut function onStart(app : AppRef) : void or Error with Effects {}
+    /// `onEvent` optionally intercepts each polled native event before activation handling.
+    ///
+    /// ## Discussion
+    /// The event loop calls this once for every event returned by `poll` and marks the frame dirty
+    /// for redraw regardless of the result. Returning `true` reports that the event was consumed,
+    /// so `onAction` is not called for it; returning `false` lets an activated event fall through
+    /// to `onAction`. The default implementation returns `false`. Override it for raw keyboard,
+    /// pointer or custom session processing; the `app` handle can be queried with the event
+    /// helpers in `kui.session`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | required | Live application session handle whose current event can be inspected with `kui.session.event*` queries. |
+    ///
+    /// ## Return value
+    /// `true` when the event was consumed and should not reach `onAction`; `false` to leave
+    /// activation handling to the loop. The trait default is `false`.
+    ///
+    /// ## Errors
+    /// Any `Error` returned aborts the event loop; `runApp` still calls `onClose` and destroys the
+    /// session before returning it.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.application.Application.onAction`
+    /// - `kui.session.poll`
+    public mut function onEvent(app : AppRef) : Bool or Error with Effects = false
+    /// `onClose` is an optional cleanup hook run once after the event loop ends and before the
+    /// session is destroyed.
+    ///
+    /// ## Discussion
+    /// Override it to release resources owned by the state. The default implementation does
+    /// nothing. `runApp` calls it after normal window closure and after any error from `onStart`,
+    /// `view`, rendering, `onEvent` or `onAction`, so partially initialized state still gets a
+    /// chance to clean up. The `app` handle is still live during this call; `destroy` runs after
+    /// it returns.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `AppRef` | required | Application session handle being shut down, still valid for the duration of this callback. |
+    ///
+    /// ## Return value
+    /// `void` on normal cleanup.
+    ///
+    /// ## Errors
+    /// An `Error` returned here is returned by `runApp` only when startup and the event loop
+    /// succeeded; if they already failed, their first error takes precedence even though this
+    /// callback ran. The session is destroyed either way.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.application.Application.onStart`
+    /// - `kui.application.runApp`
+    public mut function onClose(app : AppRef) : void or Error with Effects {}
+}
+
+function eventLoop[S : Application](app : AppRef, mut state : S) : void or Error with Effects {
+    let mut redraw := true
+    let mut lastTime := time(app)
+    while running(app) {
+        if animating(app) {
+            let now := time(app)
+            tick(app, now - lastTime)
+            redraw = true
+        }
+        lastTime = time(app)
+        if redraw || headless(app) {
+            let viewport := Viewport(width(app).toDouble(), height(app).toDouble())
+            let scene := state.view(viewport)?
+            beginFrame(app)
+            let result := render(app, scene)
+            endFrame(app)
+            if !result? { return RuntimeError.Io("UI render failed") }
+            redraw = false
+        }
+        if !running(app) { break }
+        let mut wait := if headless(app) || animating(app) then 0.0 else -1.0
+        while poll(app, wait) {
+            wait = 0.0
+            redraw = true
+            if !state.onEvent(app)? && eventActivated(app) { state.onAction(eventMsg(app))? }
+        }
+        if animating(app) { waitFrame(app) }
+    }
+}
+
+function runInitialized[S : Application](app : AppRef, mut state : S) : void or Error with Effects {
+    state.onStart(app)?
+    eventLoop(app, state)
+}
+
+// Destruction runs after both normal and unsuccessful event loops. onClose
+// receives even partially initialized state so it can release owned resources.
+/// `runApp` opens a native window and runs an application state's `Application` lifecycle until
+/// the window closes or an error stops the loop.
+///
+/// ## Discussion
+/// The runner calls `beginSession(title, width, height)`, then `state.onStart(app)`, then enters
+/// the frame loop. On the first frame and whenever an input event arrived or an animation is
+/// active it asks `state.view(viewport)` for a scene, renders it between `beginFrame` and
+/// `endFrame`, and ticks active animations in milliseconds. It polls native events, passes each
+/// to `state.onEvent(app)` and, when that returns `false` for an activated event, forwards the
+/// integer message to `state.onAction(message)`. When the loop ends, normally or with an error,
+/// `state.onClose(app)` runs while the session is still alive and then `destroy(app)` releases
+/// it. The state is passed mutably, so handlers update it in place. Platform visuals and input
+/// follow the native backend on macOS, Windows, Linux, iOS and Android.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `title` | `String` | required | Window title passed to the native session. Empty is accepted and leaves the title blank. |
+/// | `width` | `Int` | required | Initial window width in logical points; must fit the native signed 32-bit range or session creation errors. Zero or negative values are not validated here. |
+/// | `height` | `Int` | required | Initial window height in logical points; must fit the native signed 32-bit range or session creation errors. Zero or negative values are not validated here. |
+/// | `state` | `S` | required | Mutable application state implementing `Application`. The runner owns no separate copy; callbacks mutate this value and its `onClose` still runs after startup or loop errors. |
+///
+/// ## Return value
+/// `void` when the window closes normally and cleanup succeeds, or an `Error` when session
+/// creation, any lifecycle callback, emission/rendering or cleanup fails.
+///
+/// ## Errors
+/// If `beginSession` fails, its error is returned before `onClose` or `destroy` runs. Errors from
+/// `onStart`, `view`, rendering (including the loop's `RuntimeError.Io("UI render failed")` when
+/// the native render call reports failure), `onEvent`, `onAction` or `onClose` are returned after
+/// `onClose` and `destroy` complete; an error from `onClose` is reported only when startup and
+/// the loop succeeded, otherwise the original error wins.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Window chrome, materials and native controls differ
+/// by platform; the runner's lifecycle is shared.
+///
+/// ## See also
+/// - `kui.application.Application`
+/// - `kui.application.Viewport`
+/// - `kui.session.beginSession`
+/// - `kui.render.emit`
+public function runApp[S : Application](title : String, width : Int, height : Int,
+    mut state : S) : void or Error with Effects {
+    let app := beginSession(title, width, height)?
+    let result := runInitialized(app, state)
+    let closed := state.onClose(app)
+    destroy(app)
+    result?
+    closed
+}

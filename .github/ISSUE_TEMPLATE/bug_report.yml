@@ -1,0 +1,41 @@
+name: Bug report
+description: A defect in the engine, framework, tooling, docs or a flagship app
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Please include a small reproduction and the platform you used.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include the exact command or steps and the error text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A .kes file or shell command. A screenshot is welcome for a visual defect.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kestrel and Kestrel UI versions
+      placeholder: kestrel 0.6.0, Kestrel UI main at abc1234
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [macOS, Linux, Windows, iOS, Android, docs, other]
+    validations:
+      required: true

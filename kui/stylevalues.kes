@@ -1,0 +1,2073 @@
+// Typed values for ordinary view construction. Numeric values are kept at the ABI boundary.
+import kui.div.{Frame, Paint, Flex, Placement, Transition, Style, State, Border, Shadow, styledNode, styledBox, styledButton, div}
+import kui.ui.{Node, INSET_UNSET, KIND_BOX, KIND_SCROLL}
+import kui.ui as raw
+import std.units.{Duration, Angle, duration, degrees}
+import std.math.{sin, cos}
+
+/// Alignment names cross-axis alignment values for flex containers and their items.
+///
+/// ## Discussion
+/// The cases map to engine integer codes through `alignmentCode` and are also available under lowercase names in `ALIGNMENT`:
+/// - `Auto`: Uses code `0`. A container treats zero as its default stretch alignment, while an item alignment leaves alignment to the container.
+/// - `Start`: Aligns items to the cross-start edge; code `1`.
+/// - `Center`: Centers items on the cross axis; code `2`.
+/// - `End`: Aligns items to the cross-end edge; code `3`.
+/// - `Stretch`: Stretches items across the cross axis when their cross size is automatic; code `4`.
+/// - `Baseline`: Aligns items along their first baselines; code `5`.
+/// - `SpaceBetween`: Maps to the engine's space-between alignment code `6`, distributing space between lines.
+/// - `SpaceAround`: Maps to the engine's space-around alignment code `7`, with half-size space at the ends.
+/// - `SpaceEvenly`: Maps to the engine's space-evenly alignment code `8`, with equal space including the ends.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The enum is platform-neutral; layout is computed by the shared engine rather than by Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.stylevalues.alignmentCode`
+/// - `kui.stylevalues.ALIGNMENT`
+/// - `kui.stylevalues.AlignmentValues`
+public enum Alignment {
+    Auto
+    Start
+    Center
+    End
+    Stretch
+    Baseline
+    SpaceBetween
+    SpaceAround
+    SpaceEvenly
+}
+/// Position names how a box participates in layout and anchors positioned descendants.
+///
+/// ## Discussion
+/// `positionCode` maps the cases to engine integer codes: `Static` `0`, `Absolute` `1`, `Sticky` `2`, `Relative` `3` and `Fixed` `4`. The existing converter contract uses `0` for static normal flow (not a containing block) and `3` for relative, which offsets the box from its normal-flow position and anchors its absolute descendants.
+/// - `Relative`: Code `3`; shifts the box from its normal-flow position and acts as a containing block for absolute descendants.
+/// - `Absolute`: Code `1`; removed from normal flow and positioned against its containing block.
+/// - `Sticky`: Code `2`; stays in flow and shifts within its scroll container according to its top inset.
+/// - `Static`: Code `0`; normal flow, with no positioning offset and no new containing block.
+/// - `Fixed`: Code `4`; removed from normal flow, positioned against the viewport and unaffected by ancestor scroll offsets.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The enum is platform-neutral; sticky, fixed and absolute layout are handled by the shared layout engine.
+///
+/// ## See also
+/// - `kui.stylevalues.positionCode`
+/// - `kui.stylevalues.POSITION`
+/// - `kui.stylevalues.PositionValues`
+public enum Position {
+    Relative
+    Absolute
+    Sticky
+    Static
+    Fixed
+}
+/// Justification names main-axis packing values for rows and columns.
+///
+/// ## Discussion
+/// `justificationCode` maps the cases to engine codes `1` through `6`; there is no typed `Auto` case. The cases are:
+/// - `Start`: Packs items at the main-start edge; code `1`.
+/// - `Center`: Packs items at the center of the main axis; code `2`.
+/// - `End`: Packs items at the main-end edge; code `3`.
+/// - `SpaceBetween`: Places equal space between adjacent items with none at the ends; code `4`.
+/// - `SpaceAround`: Places equal space around items with half-size space at the ends; code `5`.
+/// - `SpaceEvenly`: Places equal space between items and before and after them; code `6`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The enum is platform-neutral; the shared layout engine applies the selected main-axis packing.
+///
+/// ## See also
+/// - `kui.stylevalues.justificationCode`
+/// - `kui.stylevalues.flex`
+/// - `kui.stylevalues.column`
+/// - `kui.stylevalues.row`
+public enum Justification {
+    Start
+    Center
+    End
+    SpaceBetween
+    SpaceAround
+    SpaceEvenly
+}
+/// FlexDirection names the main-axis direction and order for a flex layout.
+///
+/// ## Discussion
+/// The names match CSS flex directions. `flex` stores a row flag and a separate reverse flag, while `directionCode` maps all four cases to codes `1` through `4`:
+/// - `Row`: Children flow left to right; `flex` stores row direction `1` with reversal off, and `directionCode` returns `1`.
+/// - `Column`: Children flow top to bottom; `flex` stores column direction `0` with reversal off, and `directionCode` returns `2`.
+/// - `RowReverse`: Children flow right to left; `flex` stores row direction `1` with reversal on, and `directionCode` returns `3`.
+/// - `ColumnReverse`: Children flow bottom to top; `flex` stores column direction `0` with reversal on, and `directionCode` returns `4`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The enum is platform-neutral; the shared layout engine applies the direction.
+///
+/// ## See also
+/// - `kui.stylevalues.flex`
+/// - `kui.stylevalues.directionCode`
+/// - `kui.div.Flex`
+/// - `kui.div.DIV_ROW`
+/// - `kui.div.DIV_COLUMN`
+public enum FlexDirection {
+    Row
+    Column
+    RowReverse
+    ColumnReverse
+}
+/// Overflow names how a box treats content that extends beyond its bounds.
+///
+/// ## Discussion
+/// `box` interprets the cases at the node boundary:
+/// - `Visible`: The default; creates a normal box (`KIND_BOX`) and lets overflowing content paint outside its bounds without clipping.
+/// - `Hidden`: Creates a normal box (`KIND_BOX`) and clips its padding box so overflowing content is hidden.
+/// - `Scroll`: Creates a scroll container (`KIND_SCROLL`) whose content can scroll while it remains in normal layout.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. `Visible` and `Hidden` clip in the shared renderer; the `Scroll` kind enables shared scrolling and wheel or touch scrolling per platform input.
+///
+/// ## See also
+/// - `kui.stylevalues.box`
+/// - `kui.ui.KIND_SCROLL`
+/// - `kui.ui.KIND_BOX`
+public enum Overflow {
+    Visible
+    Hidden
+    Scroll
+}
+/// TextAlignment names horizontal alignment for a text node's lines.
+///
+/// ## Discussion
+/// `textAlignmentCode` maps the cases to engine text alignment codes. The cases are:
+/// - `Start`: Aligns lines to the start of the inline box; code `0`, which is also the engine default.
+/// - `Center`: Centers each line horizontally; code `1`.
+/// - `End`: Aligns lines to the end of the inline box; code `2`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Alignment is applied by the shared text layout engine.
+///
+/// ## See also
+/// - `kui.stylevalues.text`
+/// - `kui.stylevalues.textAlignmentCode`
+public enum TextAlignment {
+    Start
+    Center
+    End
+}
+/// ImageFit names how an image is scaled or cropped to fit its content box.
+///
+/// ## Discussion
+/// `imageFitCode` maps the cases to engine object-fit codes `0` through `4`. The cases are:
+/// - `Contain`: Scales the image preserving aspect ratio until it fits completely inside the box; code `0`.
+/// - `Cover`: Scales the image preserving aspect ratio to fill the box and crops the overflow; code `1`.
+/// - `Fill`: Stretches the image to the box dimensions without preserving aspect ratio; code `2`.
+/// - `None`: Draws the image at its natural size without scaling, clipping it to the box if needed; code `3`.
+/// - `ScaleDown`: Behaves like `None` when the natural image fits and like `Contain` when it is larger than the box; code `4`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Fitting is performed by the shared image renderer.
+///
+/// ## See also
+/// - `kui.stylevalues.image`
+/// - `kui.stylevalues.imageFitCode`
+public enum ImageFit {
+    Contain
+    Cover
+    Fill
+    None
+    ScaleDown
+}
+/// Cursor names the pointer shape a node requests while hovered or dragged.
+///
+/// ## Discussion
+/// `cursorCode` maps the cases to engine cursor codes `0` through `9`. The cases are:
+/// - `Auto`: Lets the node or platform choose the pointer; code `0`, the default.
+/// - `Pointer`: A hand/pointer indicating an interactive target; code `1`.
+/// - `Text`: An I-beam for selectable text; code `2`.
+/// - `Crosshair`: A crosshair for precise pointing; code `3`.
+/// - `Move`: A four-way move cursor; code `4`.
+/// - `ResizeNS`: A north-south (vertical) resize cursor; code `5`.
+/// - `ResizeEW`: An east-west (horizontal) resize cursor; code `6`.
+/// - `NotAllowed`: A prohibited-action cursor; code `7`.
+/// - `Grab`: An open-hand grab cursor; code `8`.
+/// - `Default`: The platform's default arrow cursor; code `9`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The available pointer shapes follow each platform's system cursor set, and touch-first sessions show a cursor only through pointer-device support. The integer codes are identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.placement`
+/// - `kui.stylevalues.cursorCode`
+public enum Cursor {
+    Auto
+    Pointer
+    Text
+    Crosshair
+    Move
+    ResizeNS
+    ResizeEW
+    NotAllowed
+    Grab
+    Default
+}
+/// Easing names timing curves for transitions.
+///
+/// ## Discussion
+/// `easingCode` maps the cases to renderer easing codes. The engine evaluates each code for normalized progress `t` from `0` to `1`:
+/// - `Linear`: Constant speed, returning `t`; code `0`.
+/// - `Out`: Cubic deceleration, `1 - (1 - t)^3`, fast at the start and slowing at the end; code `1`, the default for `transition`.
+/// - `In`: Maps to code `2`; in this engine code `2` evaluates the same `1 - (1 - t)^3` curve as `Out` rather than accelerating.
+/// - `InOut`: Cubic ease in the first half and ease out in the second, `4t^3` then `1 - (-2t + 2)^3 / 2`; code `3`.
+/// - `Ease`: CSS `ease` cubic Bézier with control points `(0.25, 0.1, 0.25, 1.0)`; code `4`.
+/// - `EaseIn`: CSS `ease-in` cubic Bézier `(0.42, 0.0, 1.0, 1.0)`; code `5`.
+/// - `EaseOut`: CSS `ease-out` cubic Bézier `(0.0, 0.0, 0.58, 1.0)`; code `6`.
+/// - `EaseInOut`: CSS `ease-in-out` cubic Bézier `(0.42, 0.0, 0.58, 1.0)`; code `7`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The curves are evaluated by the shared renderer.
+///
+/// ## See also
+/// - `kui.stylevalues.easingCode`
+/// - `kui.stylevalues.transition`
+/// - `kui.div.Transition`
+public enum Easing {
+    Linear
+    Out
+    In
+    InOut
+    Ease
+    EaseIn
+    EaseOut
+    EaseInOut
+}
+/// BorderStyle names the stroke pattern of a border.
+///
+/// ## Discussion
+/// `borderStyleCode` maps the cases to engine border pattern codes. The cases are:
+/// - `Solid`: A continuous line; code `0`, the default of `border`.
+/// - `Dotted`: A dotted stroke pattern; code `1`.
+/// - `Dashed`: A dashed stroke pattern; code `2`.
+/// - `Double`: Two parallel strokes where the border is thick enough; code `3`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Patterns are drawn by the shared renderer.
+///
+/// ## See also
+/// - `kui.stylevalues.border`
+/// - `kui.stylevalues.borderStyleCode`
+/// - `kui.stylevalues.paint`
+public enum BorderStyle {
+    Solid
+    Dotted
+    Dashed
+    Double
+}
+/// WhiteSpace names how a text node collapses whitespace and wraps lines.
+///
+/// ## Discussion
+/// `whiteSpaceCode` maps the cases to engine text-layout modes `0` through `6`, matching CSS white-space behavior. The cases are:
+/// - `Native`: Leaves the supplied text unchanged and uses the renderer's native text mode; code `0`, the default.
+/// - `Normal`: Collapses runs of whitespace to one space and wraps lines; code `1`.
+/// - `NoWrap`: Collapses whitespace but prevents wrapping; code `2`.
+/// - `Pre`: Preserves whitespace and breaks lines only at preserved newlines; code `3`.
+/// - `PreWrap`: Preserves whitespace and wraps lines when they exceed the width; code `4`.
+/// - `PreLine`: Collapses spaces but preserves newlines and wraps; code `5`.
+/// - `BreakSpaces`: Preserves whitespace and allows line breaks between spaces; code `6`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Whitespace normalization and wrapping are handled by the shared text engine.
+///
+/// ## See also
+/// - `kui.stylevalues.text`
+/// - `kui.stylevalues.whiteSpaceCode`
+public enum WhiteSpace {
+    Native
+    Normal
+    NoWrap
+    Pre
+    PreWrap
+    PreLine
+    BreakSpaces
+}
+
+/// AlignmentName is the union of lowercase CSS-style string names for `Alignment`.
+///
+/// ## Discussion
+/// The alias admits `"auto"`, `"start"`, `"center"`, `"end"`, `"stretch"`, `"baseline"`, `"space-between"`, `"space-around"` and `"space-evenly"`. Pass one to the string overload of `alignmentCode`; the type checker restricts callers to these literals, so no runtime validation error is returned.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The alias is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.alignmentCode`
+/// - `kui.stylevalues.Alignment`
+public alias AlignmentName = "auto" or "start" or "center" or "end" or "stretch" or "baseline" or "space-between" or "space-around" or "space-evenly"
+/// PositionName is the union of lowercase CSS-style string names for `Position`.
+///
+/// ## Discussion
+/// The alias admits `"relative"`, `"absolute"`, `"sticky"`, `"static"` and `"fixed"`. Pass one to the string overload of `positionCode`; the type checker restricts callers to these literals, so no runtime validation error is returned.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The alias is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.positionCode`
+/// - `kui.stylevalues.Position`
+public alias PositionName = "relative" or "absolute" or "sticky" or "static" or "fixed"
+
+/// alignmentCode converts a typed `Alignment` case to its engine integer alignment code.
+///
+/// ## Discussion
+/// The code is written to `Flex.align` by `flex` and to `Frame.alignSelf` by `frame`. Every `Alignment` case is accepted and no validation is needed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `Alignment` | Required | The typed alignment case to encode. Every case maps to a fixed code from `0` to `8`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine alignment code: `Auto` `0`, `Start` `1`, `Center` `2`, `End` `3`, `Stretch` `4`, `Baseline` `5`, `SpaceBetween` `6`, `SpaceAround` `7` or `SpaceEvenly` `8`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.alignmentCode`
+/// - `kui.stylevalues.Alignment`
+/// - `kui.stylevalues.flex`
+/// - `kui.stylevalues.frame`
+public function alignmentCode(value : Alignment) : Int = match value {
+    Auto => 0, Start => 1, Center => 2, End => 3, Stretch => 4, Baseline => 5,
+    SpaceBetween => 6, SpaceAround => 7, SpaceEvenly => 8
+}
+/// alignmentCode converts an `AlignmentName` CSS keyword to its engine integer alignment code.
+///
+/// ## Discussion
+/// This overload accepts the lowercase strings in `AlignmentName`; it is equivalent to `alignmentCode` on the matching `Alignment` case.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `AlignmentName` | Required | One of `"auto"`, `"start"`, `"center"`, `"end"`, `"stretch"`, `"baseline"`, `"space-between"`, `"space-around"` or `"space-evenly"`. Other strings are excluded by the type checker. |
+///
+/// ## Return value
+/// The engine alignment code: `"auto"` `0`, `"start"` `1`, `"center"` `2`, `"end"` `3`, `"stretch"` `4`, `"baseline"` `5`, `"space-between"` `6`, `"space-around"` `7` or `"space-evenly"` `8`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.alignmentCode`
+/// - `kui.stylevalues.AlignmentName`
+/// - `kui.stylevalues.column`
+public function alignmentCode(value : AlignmentName) : Int = match value {
+    "auto" => 0, "start" => 1, "center" => 2, "end" => 3, "stretch" => 4,
+    "baseline" => 5, "space-between" => 6, "space-around" => 7, "space-evenly" => 8
+}
+// The engine's codes: 0 is static (the default, not a containing block) and 3 is relative,
+// which offsets the box and anchors its absolute descendants, as the converter emits for CSS.
+/// positionCode converts a typed `Position` case to its engine integer positioning code.
+///
+/// ## Discussion
+/// The existing converter contract is preserved: `Static` is `0` (normal flow, not a containing block) and `Relative` is `3` (offsets the box and anchors its absolute descendants).
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `Position` | Required | The typed positioning case to encode. Every case maps to a fixed code from `0` to `4`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine positioning code: `Static` `0`, `Absolute` `1`, `Sticky` `2`, `Relative` `3` or `Fixed` `4`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.positionCode`
+/// - `kui.stylevalues.Position`
+/// - `kui.stylevalues.placement`
+public function positionCode(value : Position) : Int = match value {
+    Static => 0, Absolute => 1, Sticky => 2, Relative => 3, Fixed => 4
+}
+/// positionCode converts a `PositionName` CSS keyword to its engine integer positioning code.
+///
+/// ## Discussion
+/// This overload accepts the lowercase strings in `PositionName`; it is equivalent to `positionCode` on the matching `Position` case.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `PositionName` | Required | One of `"relative"`, `"absolute"`, `"sticky"`, `"static"` or `"fixed"`. Other strings are excluded by the type checker. |
+///
+/// ## Return value
+/// The engine positioning code: `"static"` `0`, `"absolute"` `1`, `"sticky"` `2`, `"relative"` `3` or `"fixed"` `4`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.positionCode`
+/// - `kui.stylevalues.PositionName`
+/// - `kui.stylevalues.placement`
+public function positionCode(value : PositionName) : Int = match value {
+    "static" => 0, "absolute" => 1, "sticky" => 2, "relative" => 3, "fixed" => 4
+}
+/// justificationCode converts a typed `Justification` case to its engine integer main-axis code.
+///
+/// ## Discussion
+/// `flex`, `column` and `row` write this code to the node's justification property. Codes start at `1`; `0` is the raw engine default and is not produced by a typed case.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `Justification` | Required | The typed main-axis packing case to encode. Every case maps to a fixed code from `1` to `6`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine justification code: `Start` `1`, `Center` `2`, `End` `3`, `SpaceBetween` `4`, `SpaceAround` `5` or `SpaceEvenly` `6`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.Justification`
+/// - `kui.stylevalues.flex`
+/// - `kui.stylevalues.column`
+/// - `kui.stylevalues.row`
+public function justificationCode(value : Justification) : Int = match value {
+    Start => 1, Center => 2, End => 3, SpaceBetween => 4, SpaceAround => 5, SpaceEvenly => 6
+}
+/// directionCode converts a typed `FlexDirection` to a four-value engine direction code.
+///
+/// ## Discussion
+/// Codes `1` through `4` encode both the axis and whether it is reversed. `flex` instead stores a row flag and separate `reverse` boolean on `Flex`; this helper provides the combined code.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `FlexDirection` | Required | The typed direction to encode. Every case maps to a fixed code from `1` to `4`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine direction code: `Row` `1`, `Column` `2`, `RowReverse` `3` or `ColumnReverse` `4`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.FlexDirection`
+/// - `kui.stylevalues.flex`
+/// - `kui.stylevalues.row`
+/// - `kui.stylevalues.column`
+public function directionCode(value : FlexDirection) : Int = match value {
+    Row => 1, Column => 2, RowReverse => 3, ColumnReverse => 4
+}
+/// textAlignmentCode converts a typed `TextAlignment` to its engine integer text-alignment code.
+///
+/// ## Discussion
+/// `text` writes this code as the node's horizontal text alignment.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `TextAlignment` | Required | The typed alignment to encode. Every case maps to a fixed code from `0` to `2`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine text-alignment code: `Start` `0`, `Center` `1` or `End` `2`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.TextAlignment`
+/// - `kui.stylevalues.text`
+public function textAlignmentCode(value : TextAlignment) : Int = match value { Start => 0, Center => 1, End => 2 }
+/// imageFitCode converts a typed `ImageFit` mode to its engine integer object-fit code.
+///
+/// ## Discussion
+/// `image` writes this code as the node's fit mode; the renderer uses it to scale or crop the image inside the content box.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `ImageFit` | Required | The typed fit mode to encode. Every case maps to a fixed code from `0` to `4`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine image-fit code: `Contain` `0`, `Cover` `1`, `Fill` `2`, `None` `3` or `ScaleDown` `4`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.ImageFit`
+/// - `kui.stylevalues.image`
+public function imageFitCode(value : ImageFit) : Int = match value { Contain => 0, Cover => 1, Fill => 2, None => 3, ScaleDown => 4 }
+/// cursorCode converts a typed `Cursor` kind to its engine integer cursor code.
+///
+/// ## Discussion
+/// `placement` writes this code to `Placement.cursor`; the platform binding maps it to a system pointer cursor.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `Cursor` | Required | The typed cursor kind to encode. Every case maps to a fixed code from `0` to `9`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine cursor code: `Auto` `0`, `Pointer` `1`, `Text` `2`, `Crosshair` `3`, `Move` `4`, `ResizeNS` `5`, `ResizeEW` `6`, `NotAllowed` `7`, `Grab` `8` or `Default` `9`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.Cursor`
+/// - `kui.stylevalues.placement`
+public function cursorCode(value : Cursor) : Int = match value {
+    Auto => 0, Pointer => 1, Text => 2, Crosshair => 3, Move => 4,
+    ResizeNS => 5, ResizeEW => 6, NotAllowed => 7, Grab => 8, Default => 9
+}
+/// easingCode converts a typed `Easing` timing curve to its engine integer easing code.
+///
+/// ## Discussion
+/// `transition` writes this code to `Transition.easing`. The renderer evaluates the code as a curve over normalized transition progress.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `Easing` | Required | The typed timing curve to encode. Every case maps to a fixed code from `0` to `7`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine easing code: `Linear` `0`, `Out` `1`, `In` `2`, `InOut` `3`, `Ease` `4`, `EaseIn` `5`, `EaseOut` `6` or `EaseInOut` `7`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.Easing`
+/// - `kui.stylevalues.transition`
+public function easingCode(value : Easing) : Int = match value {
+    Linear => 0, Out => 1, In => 2, InOut => 3, Ease => 4, EaseIn => 5, EaseOut => 6, EaseInOut => 7
+}
+/// borderStyleCode converts a typed `BorderStyle` pattern to its engine integer border-style code.
+///
+/// ## Discussion
+/// `border` writes this code to `Border.style`; the renderer draws the corresponding solid, dotted, dashed or double pattern.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `BorderStyle` | Required | The typed border pattern to encode. Every case maps to a fixed code from `0` to `3`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine border-style code: `Solid` `0`, `Dotted` `1`, `Dashed` `2` or `Double` `3`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.BorderStyle`
+/// - `kui.stylevalues.border`
+public function borderStyleCode(value : BorderStyle) : Int = match value { Solid => 0, Dotted => 1, Dashed => 2, Double => 3 }
+/// whiteSpaceCode converts a typed `WhiteSpace` mode to its engine integer text-layout code.
+///
+/// ## Discussion
+/// `text` writes this code as the node's whitespace handling mode. Engine layout uses it to decide whether runs collapse and where lines may wrap.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `WhiteSpace` | Required | The typed whitespace mode to encode. Every case maps to a fixed code from `0` to `6`; there are no units or invalid values. |
+///
+/// ## Return value
+/// The engine whitespace code: `Native` `0`, `Normal` `1`, `NoWrap` `2`, `Pre` `3`, `PreWrap` `4`, `PreLine` `5` or `BreakSpaces` `6`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The mapping is identical on every platform.
+///
+/// ## See also
+/// - `kui.stylevalues.WhiteSpace`
+/// - `kui.stylevalues.text`
+public function whiteSpaceCode(value : WhiteSpace) : Int = match value {
+    Native => 0, Normal => 1, NoWrap => 2, Pre => 3, PreWrap => 4, PreLine => 5, BreakSpaces => 6
+}
+
+/// Length names a typed dimension that a frame or box can use for sizes and constraints.
+///
+/// ## Discussion
+/// The enum distinguishes automatic sizing, fixed logical points and percentages. `pixels` and `percent` construct cases without validating their payload; `frame` and `box` require every length to be finite and nonnegative. The cases are:
+/// - `Auto`: Leaves the dimension automatic or unconstrained; `frame` maps it to automatic or unset fields, using `0.0` for width, height and maximum point fields and `-1.0` for minimum point fields and all percentage fields.
+/// - `Pixels(double)`: Measures in logical points; `0.0` is an explicit zero length and positive values are fixed point sizes. Negative or non-finite payloads are rejected later by `frame`.
+/// - `Percent(double)`: Measures a percentage of the parent's inner width or height; `0` is 0% and `100` is the full inner size. `frame` requires a finite nonnegative value but does not cap values above `100`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Lengths are converted to layout values by the shared engine and are platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.pixels`
+/// - `kui.stylevalues.percent`
+/// - `kui.stylevalues.Dimensions`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.size`
+public enum Length {
+    Auto
+    Pixels(double)
+    Percent(double)
+}
+/// pixels wraps a numeric length in logical points as a `Length.Pixels` value.
+///
+/// ## Discussion
+/// The constructor accepts any `double`; validation happens when a `Dimensions` containing it is passed to `frame` or `box`, which reject non-finite and negative values. A payload of `0.0` is an explicit zero point length, unlike `Length.Auto`; a positive payload is a fixed point size and is not rounded here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `double` | Required | Length in logical points. `0.0` is an explicit zero length; positive values are fixed. Negative or non-finite values are stored unchanged here and rejected by `frame` and `box`. |
+///
+/// ## Return value
+/// A `Length.Pixels` value carrying `value`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Length`
+/// - `kui.stylevalues.percent`
+/// - `kui.stylevalues.frame`
+public function pixels(value : double) : Length = Length.Pixels(value)
+/// percent wraps a numeric length as a percentage of the parent's inner dimension.
+///
+/// ## Discussion
+/// The constructor accepts any `double` and does not check its range. `frame` and `box` require a finite nonnegative payload but do not cap percentages above `100`. A percentage is resolved against the parent's inner width for horizontal lengths or inner height for vertical lengths, including during resize.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `double` | Required | Percentage where `100.0` is the parent's full inner dimension. `0.0` is an explicit zero percentage; values above `100.0` pass through uncapped; negative or non-finite values are stored unchanged and rejected by `frame` and `box`. |
+///
+/// ## Return value
+/// A `Length.Percent` value carrying `value`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Length`
+/// - `kui.stylevalues.pixels`
+/// - `kui.stylevalues.frame`
+public function percent(value : double) : Length = Length.Percent(value)
+
+function validLength(value : Length) : Bool = match value {
+    Auto => true, Pixels(n) => n.isFinite() && n >= 0, Percent(n) => n.isFinite() && n >= 0
+}
+function points(value : Length) : double = match value { Pixels(n) => n, _ => 0.0 }
+function percentage(value : Length) : double = match value { Percent(n) => n, Pixels(n) if n == 0.0 => 0.0, _ => -1.0 }
+function minPoints(value : Length) : double = match value { Auto => -1.0, Pixels(n) => n, _ => 0.0 }
+
+/// Dimensions holds a box's preferred width and height together with its minimum and maximum width and height constraints.
+///
+/// ## Discussion
+/// Each field is a `Length`: `Length.Auto` leaves that dimension or bound automatic, `Pixels(n)` uses logical points and `Percent(p)` uses percent of the parent's inner dimension. The record stores values without validation; `frame` and `box` require all lengths to be finite and nonnegative. `dimensions` constructs an all-`Auto` value by default, while `size` fills only width and height.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The record is platform-neutral; the shared layout engine resolves point and percentage constraints.
+///
+/// ## See also
+/// - `kui.stylevalues.dimensions`
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.Length`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.box`
+public record Dimensions(
+    /// width is the preferred width: `Length.Auto` sizes automatically, `Pixels(n)` is logical points and `Percent(p)` is percent of the parent's inner width.
+    width : Length,
+    /// height is the preferred height: `Length.Auto` sizes automatically, `Pixels(n)` is logical points and `Percent(p)` is percent of the parent's inner height.
+    height : Length,
+    /// minWidth is the minimum width constraint: `Length.Auto` leaves the minimum automatic, `Pixels(n)` is logical points and `Percent(p)` is percent of the parent's inner width.
+    minWidth : Length,
+    /// minHeight is the minimum height constraint: `Length.Auto` leaves the minimum automatic, `Pixels(n)` is logical points and `Percent(p)` is percent of the parent's inner height.
+    minHeight : Length,
+    /// maxWidth is the maximum width constraint: `Length.Auto` leaves no explicit maximum, `Pixels(n)` is logical points and `Percent(p)` is percent of the parent's inner width.
+    maxWidth : Length,
+    /// maxHeight is the maximum height constraint: `Length.Auto` leaves no explicit maximum, `Pixels(n)` is logical points and `Percent(p)` is percent of the parent's inner height.
+    maxHeight : Length
+)
+/// dimensions builds a `Dimensions` value from optional width, height and constraint lengths.
+///
+/// ## Discussion
+/// Every parameter defaults to `Length.Auto`. The function only stores the supplied lengths; it does not validate them or clamp percentages. Pass the result to `frame` or a `box` overload to validate and construct layout data.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `Length` | `Length.Auto` | Preferred width. `Auto` sizes automatically; `Pixels(n)` is logical points; `Percent(p)` is percent of the parent's inner width. Non-finite or negative lengths are rejected later by `frame`. |
+/// | `height` | `Length` | `Length.Auto` | Preferred height. `Auto` sizes automatically; `Pixels(n)` is logical points; `Percent(p)` is percent of the parent's inner height. Non-finite or negative lengths are rejected later by `frame`. |
+/// | `minWidth` | `Length` | `Length.Auto` | Minimum width. `Auto` leaves the automatic minimum; `Pixels(n)` is logical points; `Percent(p)` is percent of the parent's inner width. Non-finite or negative lengths are rejected later by `frame`. |
+/// | `minHeight` | `Length` | `Length.Auto` | Minimum height. `Auto` leaves the automatic minimum; `Pixels(n)` is logical points; `Percent(p)` is percent of the parent's inner height. Non-finite or negative lengths are rejected later by `frame`. |
+/// | `maxWidth` | `Length` | `Length.Auto` | Maximum width. `Auto` leaves no explicit maximum; `Pixels(n)` is logical points; `Percent(p)` is percent of the parent's inner width. Non-finite or negative lengths are rejected later by `frame`. |
+/// | `maxHeight` | `Length` | `Length.Auto` | Maximum height. `Auto` leaves no explicit maximum; `Pixels(n)` is logical points; `Percent(p)` is percent of the parent's inner height. Non-finite or negative lengths are rejected later by `frame`. |
+///
+/// ## Return value
+/// A new `Dimensions` containing the six supplied lengths.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Dimensions`
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.box`
+public function dimensions(width : Length = Length.Auto, height : Length = Length.Auto,
+    minWidth : Length = Length.Auto, minHeight : Length = Length.Auto,
+    maxWidth : Length = Length.Auto, maxHeight : Length = Length.Auto) : Dimensions =
+    Dimensions(width, height, minWidth, minHeight, maxWidth, maxHeight)
+
+/// size builds a `Dimensions` with typed width and height lengths and automatic constraints.
+///
+/// ## Discussion
+/// This overload takes both axes as `Length` and sets min and max constraints to `Length.Auto` by delegating to `dimensions`. Values are stored without validation.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `Length` | Required | Preferred width as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`; validated later by `frame`. |
+/// | `height` | `Length` | Required | Preferred height as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`; validated later by `frame`. |
+///
+/// ## Return value
+/// A new `Dimensions` with `width` and `height` set and all four minimum and maximum constraints `Length.Auto`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.dimensions`
+/// - `kui.stylevalues.Dimensions`
+public function size(width : Length, height : Length) : Dimensions = dimensions(width, height)
+/// size builds a `Dimensions` from a typed width and a point height in logical points.
+///
+/// ## Discussion
+/// The width stays a `Length`, while `height` is wrapped with `pixels(height)`. Constraints are left `Length.Auto`. No validation or rounding is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `Length` | Required | Preferred width as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`; validated later by `frame`. |
+/// | `height` | `double` | Required | Preferred height in logical points, converted to `pixels(height)`. `0.0` is an explicit zero height; negative or non-finite values are rejected later by `frame`. |
+///
+/// ## Return value
+/// A new `Dimensions` with the supplied width, `height` in pixels and automatic constraints.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.pixels`
+/// - `kui.stylevalues.Dimensions`
+public function size(width : Length, height : double) : Dimensions = dimensions(width, pixels(height))
+/// size builds a `Dimensions` from a point width in logical points and a typed height.
+///
+/// ## Discussion
+/// The width is wrapped with `pixels(width)`, while the height stays a `Length`. Constraints are left `Length.Auto`. No validation or rounding is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `double` | Required | Preferred width in logical points, converted to `pixels(width)`. `0.0` is an explicit zero width; negative or non-finite values are rejected later by `frame`. |
+/// | `height` | `Length` | Required | Preferred height as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`; validated later by `frame`. |
+///
+/// ## Return value
+/// A new `Dimensions` with the supplied width in pixels, the typed height and automatic constraints.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.pixels`
+/// - `kui.stylevalues.Dimensions`
+public function size(width : double, height : Length) : Dimensions = dimensions(pixels(width), height)
+/// size builds a `Dimensions` from width and height measured in logical points.
+///
+/// ## Discussion
+/// Both numbers are wrapped with `pixels`, and all minimum and maximum constraints are left `Length.Auto`. No validation or rounding is performed here; `frame` and `box` validate finite nonnegative lengths later.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `double` | Required | Preferred width in logical points, converted to `pixels(width)`. `0.0` is an explicit zero width; negative or non-finite values are rejected later by `frame`. |
+/// | `height` | `double` | Required | Preferred height in logical points, converted to `pixels(height)`. `0.0` is an explicit zero height; negative or non-finite values are rejected later by `frame`. |
+///
+/// ## Return value
+/// A new `Dimensions` with both dimensions in pixels and automatic constraints.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.pixels`
+/// - `kui.stylevalues.dimensions`
+public function size(width : double, height : double) : Dimensions = dimensions(pixels(width), pixels(height))
+
+/// Edges holds four per-side spacing lengths in logical points for padding or margin.
+///
+/// ## Discussion
+/// The fields are ordered top, right, bottom and left. The record stores any `double` without validation; `frame` requires padding values to be finite and nonnegative, while margins only need to be finite and may be negative. The `edges` helpers construct common uniform, axis and tuple forms.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The record is platform-neutral; the shared layout engine applies spacing.
+///
+/// ## See also
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.box`
+public record Edges(
+    /// top is the top spacing in logical points used for padding or margin.
+    top : double,
+    /// right is the right spacing in logical points used for padding or margin.
+    right : double,
+    /// bottom is the bottom spacing in logical points used for padding or margin.
+    bottom : double,
+    /// left is the left spacing in logical points used for padding or margin.
+    left : double
+)
+/// edges creates an `Edges` value with the same length on all four sides.
+///
+/// ## Discussion
+/// The value is stored in logical points without validation. Pass it as padding or margin to `frame` or `box`; padding must be finite and nonnegative there, while negative margin values are allowed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `all` | `double` | Required | Spacing in logical points applied to top, right, bottom and left. `0.0` means no spacing; negative and non-finite values are stored unchanged here and checked by `frame`. |
+///
+/// ## Return value
+/// A new `Edges` with `all` copied to each side.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Edges`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+public function edges(all : double) : Edges = Edges(all, all, all, all)
+/// edges creates an `Edges` value from separate vertical and horizontal lengths.
+///
+/// ## Discussion
+/// The first argument is used for top and bottom and the second for right and left. Values are logical points and are not validated here; `frame` requires nonnegative finite padding and finite margins.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `vertical` | `double` | Required | Logical points applied to top and bottom. `0.0` means no vertical spacing; negative and non-finite values are stored unchanged here and checked by `frame`. |
+/// | `horizontal` | `double` | Required | Logical points applied to right and left. `0.0` means no horizontal spacing; negative and non-finite values are stored unchanged here and checked by `frame`. |
+///
+/// ## Return value
+/// A new `Edges(vertical, horizontal, vertical, horizontal)`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Edges`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+public function edges(vertical : double, horizontal : double) : Edges = Edges(vertical, horizontal, vertical, horizontal)
+/// edges creates an `Edges` value from top, horizontal and bottom lengths.
+///
+/// ## Discussion
+/// The middle argument is shared by right and left; the first and third set top and bottom. Values are logical points and are not validated here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `top` | `double` | Required | Logical points for the top side. `0.0` means no top spacing; negative and non-finite values are checked later by `frame`. |
+/// | `horizontal` | `double` | Required | Logical points applied to right and left. `0.0` means no horizontal spacing; negative and non-finite values are checked later by `frame`. |
+/// | `bottom` | `double` | Required | Logical points for the bottom side. `0.0` means no bottom spacing; negative and non-finite values are checked later by `frame`. |
+///
+/// ## Return value
+/// A new `Edges(top, horizontal, bottom, horizontal)`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Edges`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+public function edges(top : double, horizontal : double, bottom : double) : Edges = Edges(top, horizontal, bottom, horizontal)
+/// edges creates an `Edges` value from explicit top, right, bottom and left lengths.
+///
+/// ## Discussion
+/// Each argument is in logical points in CSS order. The values are stored without validation; `frame` checks padding for finite nonnegative values and margins for finiteness.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `top` | `double` | Required | Top spacing in logical points. `0.0` means no spacing; negative and non-finite values are checked later by `frame`. |
+/// | `right` | `double` | Required | Right spacing in logical points. `0.0` means no spacing; negative and non-finite values are checked later by `frame`. |
+/// | `bottom` | `double` | Required | Bottom spacing in logical points. `0.0` means no spacing; negative and non-finite values are checked later by `frame`. |
+/// | `left` | `double` | Required | Left spacing in logical points. `0.0` means no spacing; negative and non-finite values are checked later by `frame`. |
+///
+/// ## Return value
+/// A new `Edges` with the four supplied side values.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Edges`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.box`
+public function edges(top : double, right : double, bottom : double, left : double) : Edges = Edges(top, right, bottom, left)
+/// edges creates an `Edges` value from a two-element `(vertical, horizontal)` tuple.
+///
+/// ## Discussion
+/// The tuple is forwarded to `edges(vertical, horizontal)`: element `0` sets top and bottom, and element `1` sets right and left. Values are logical points and are not validated here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `values` | `(double, double)` | Required | A two-tuple in logical points: `[0]` is vertical top/bottom and `[1]` is horizontal right/left. `0.0` values mean no spacing; negative and non-finite values are checked later by `frame`. |
+///
+/// ## Return value
+/// A new `Edges(values[0], values[1], values[0], values[1])`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.Edges`
+public function edges(values : (double, double)) : Edges = edges(values[0], values[1])
+/// edges creates an `Edges` value from a three-element `(top, horizontal, bottom)` tuple.
+///
+/// ## Discussion
+/// The tuple is forwarded to `edges(top, horizontal, bottom)`: element `0` sets top, element `1` sets right and left, and element `2` sets bottom. Values are logical points and are not validated here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `values` | `(double, double, double)` | Required | A three-tuple in logical points: `[0]` top, `[1]` horizontal right/left and `[2]` bottom. `0.0` values mean no spacing; negative and non-finite values are checked later by `frame`. |
+///
+/// ## Return value
+/// A new `Edges(values[0], values[1], values[2], values[1])`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.Edges`
+public function edges(values : (double, double, double)) : Edges = edges(values[0], values[1], values[2])
+/// edges creates an `Edges` value from a four-element `(top, right, bottom, left)` tuple.
+///
+/// ## Discussion
+/// The tuple is forwarded to the four-argument `edges` overload in CSS side order. Values are logical points and are not validated here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `values` | `(double, double, double, double)` | Required | A four-tuple in logical points in top, right, bottom, left order. `0.0` values mean no spacing; negative and non-finite values are checked later by `frame`. |
+///
+/// ## Return value
+/// A new `Edges` with the four tuple elements as top, right, bottom and left.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.Edges`
+public function edges(values : (double, double, double, double)) : Edges = edges(values[0], values[1], values[2], values[3])
+
+/// Color holds one packed RGBA colour in `0xRRGGBBAA` byte order.
+///
+/// ## Discussion
+/// Red is the most significant byte and alpha the least significant byte, so `0x6366F1FF` is opaque and `0xFFFFFF00` is transparent white. `Color(0)` is transparent black. Direct record construction stores any `Int` without validation; `color` validates its input, and `paint`, `state` and `border` reject colours outside `0..0xFFFFFFFF`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Colours are platform-neutral; the shared renderer blends them the same way rather than applying Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.stylevalues.color`
+/// - `kui.stylevalues.paint`
+/// - `kui.stylevalues.state`
+/// - `kui.stylevalues.border`
+/// - `kui.stylevalues.box`
+public record Color(
+    /// rgba is the packed colour value in `0xRRGGBBAA` order, from `0` (transparent black) through `0xFFFFFFFF` (opaque white).
+    rgba : Int
+)
+/// color parses a hexadecimal colour string into a `Color`.
+///
+/// ## Discussion
+/// The string must start with `#` and use ASCII hexadecimal digits, case-insensitively. Accepted forms are `#RGB` (each digit doubled, alpha `FF`), `#RGBA` (each digit doubled), `#RRGGBB` (alpha `FF`) and `#RRGGBBAA`. The parsed bytes are stored in `0xRRGGBBAA` order.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `String` | Required | Colour text including the leading `#`, with 4, 5, 7 or 9 bytes for `#RGB`, `#RGBA`, `#RRGGBB` or `#RRGGBBAA`. Hex digits may be upper or lower case; spaces, missing `#`, wrong lengths and non-hex digits produce an `Error`. |
+///
+/// ## Return value
+/// A `Color` containing the parsed `0xRRGGBBAA` value, or an `Error` when the format or a digit is invalid.
+///
+/// ## Errors
+/// Returns `Error("Expected #RGB, #RGBA, #RRGGBB or #RRGGBBAA")` when the string is not `#` plus 3, 4, 6 or 8 bytes. Returns `Error("Invalid hexadecimal color digit")` when a character inside the accepted length is not `0-9`, `a-f` or `A-F`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Parsing is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Color`
+/// - `kui.stylevalues.color`
+/// - `kui.stylevalues.paint`
+/// - `kui.stylevalues.state`
+/// - `kui.stylevalues.border`
+public function color(value : String) : Color or Error {
+    let count := value.byteLength()
+    if !(count == 4 || count == 5 || count == 7 || count == 9) || !value.startsWith("#") {
+        return Error("Expected #RGB, #RGBA, #RRGGBB or #RRGGBBAA")
+    }
+    let mut rgba := 0
+    let short := count == 4 || count == 5
+    for (i in range(1, count)) {
+        let digit := "0123456789abcdef".find(value.byteSlice(i, i + 1).lower())
+        if digit < 0 { return Error("Invalid hexadecimal color digit") }
+        rgba = if short then rgba * 256 + digit * 17 else rgba * 16 + digit
+    }
+    if count == 4 || count == 7 { rgba = rgba * 256 + 255 }
+    Color(rgba)
+}
+
+/// color validates a packed integer colour and wraps it in a `Color`.
+///
+/// ## Discussion
+/// Use this overload when a colour is already packed in `0xRRGGBBAA` order. Values outside the unsigned 32-bit RGBA range are rejected rather than truncated.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `Int` | Required | Packed colour in `0xRRGGBBAA` order. The valid range is `0` through `0xFFFFFFFF`; `0` is transparent black and `0xFFFFFFFF` is opaque white. Negative values and values above `0xFFFFFFFF` produce an `Error`. |
+///
+/// ## Return value
+/// A `Color` containing `value`, or an `Error` when it does not fit RGBA8.
+///
+/// ## Errors
+/// Returns `Error("Color must fit RGBA8")` when `value < 0` or `value > 0xFFFFFFFF`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Validation is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Color`
+/// - `kui.stylevalues.color`
+/// - `kui.stylevalues.paint`
+/// - `kui.stylevalues.state`
+/// - `kui.stylevalues.border`
+public function color(value : Int) : Color or Error {
+    if value < 0 || value > 0xFFFFFFFF { return Error("Color must fit RGBA8") }
+    Color(value)
+}
+
+/// frame validates a typed size and spacing and builds the geometry part of a `Style`.
+///
+/// ## Discussion
+/// `frame` converts typed lengths into the point and percentage fields of `kui.div.Frame` and encodes `alignSelf` with `alignmentCode`. `Length.Auto` maps to automatic or unset layout values, `Length.Pixels(n)` becomes `n` logical points and `Length.Percent(p)` becomes percentage field `p` with percentage sentinel `-1.0` left unset where applicable. Lengths must be finite and nonnegative; padding must be finite and nonnegative; margins must be finite but may be negative; grow and shrink must be finite and nonnegative.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `size` | `Dimensions` | `dimensions()` | Width, height, minimum and maximum constraints; all default to `Length.Auto`. Each length must be finite and nonnegative, and `Auto` leaves automatic or unconstrained fields unset. Percentages are not capped above `100`. Invalid values return an `Error`. |
+/// | `padding` | `Edges` | `edges(0.0)` | Logical points per side for inner padding. Every side must be finite and nonnegative; `0.0` adds no padding and negative or non-finite values return an `Error`. |
+/// | `margin` | `Edges` | `edges(0.0)` | Logical points per side for outer margin. Every side must be finite; `0.0` adds no margin and negative values are permitted to pull the box inward. Non-finite values return an `Error`. |
+/// | `grow` | `double` | `0.0` | Unitless flex grow factor. `0.0` does not grow; positive values let the box absorb free space; the value must be finite and nonnegative or an `Error` is returned. |
+/// | `shrink` | `double` | `0.0` | Unitless flex shrink factor. `0.0` does not shrink; positive values let the box give up space; the value must be finite and nonnegative or an `Error` is returned. |
+/// | `alignSelf` | `Alignment` | `Alignment.Auto` | Per-item cross-axis alignment override, encoded with `alignmentCode`. `Auto` stores `0` and defers to the container alignment; every enum case is accepted. |
+///
+/// ## Return value
+/// A new `Frame` holding the converted size, constraints, padding, margin, grow, shrink and alignment, or an `Error` describing the first failed validation.
+///
+/// ## Errors
+/// Returns `Error("A dimension must be finite and nonnegative")` when any of the six lengths is negative or non-finite. Returns `Error("Padding must be finite and nonnegative")` when any padding side is negative or non-finite. Returns `Error("Margins must be finite; grow and shrink must be finite and nonnegative")` when a margin is non-finite or grow or shrink is non-finite or negative.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Validation and value mapping are platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Dimensions`
+/// - `kui.stylevalues.Edges`
+/// - `kui.stylevalues.dimensions`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.box`
+/// - `kui.stylevalues.withBox`
+/// - `kui.div.Frame`
+public function frame(size : Dimensions = dimensions(), padding : Edges = edges(0.0),
+    margin : Edges = edges(0.0), grow : double = 0.0, shrink : double = 0.0,
+    alignSelf : Alignment = Alignment.Auto) : Frame or Error {
+    if !validLength(size.width) || !validLength(size.height) || !validLength(size.minWidth) ||
+        !validLength(size.minHeight) || !validLength(size.maxWidth) || !validLength(size.maxHeight) {
+        return Error("A dimension must be finite and nonnegative")
+    }
+    if [padding.top, padding.right, padding.bottom, padding.left].any(n => !n.isFinite() || n < 0) {
+        return Error("Padding must be finite and nonnegative")
+    }
+    if [margin.top, margin.right, margin.bottom, margin.left].any(n => !n.isFinite()) ||
+        !grow.isFinite() || grow < 0 || !shrink.isFinite() || shrink < 0 {
+        return Error("Margins must be finite; grow and shrink must be finite and nonnegative")
+    }
+    Frame(width = points(size.width), height = points(size.height),
+        minWidth = minPoints(size.minWidth), minHeight = minPoints(size.minHeight),
+        maxWidth = points(size.maxWidth), maxHeight = points(size.maxHeight),
+        widthPercent = percentage(size.width), heightPercent = percentage(size.height),
+        minWidthPercent = percentage(size.minWidth), minHeightPercent = percentage(size.minHeight),
+        maxWidthPercent = percentage(size.maxWidth), maxHeightPercent = percentage(size.maxHeight),
+        paddingTop = padding.top, paddingRight = padding.right, paddingBottom = padding.bottom, paddingLeft = padding.left,
+        marginTop = margin.top, marginRight = margin.right, marginBottom = margin.bottom, marginLeft = margin.left,
+        grow = grow, shrink = shrink, alignSelf = alignmentCode(alignSelf))
+}
+
+/// flex creates a `Flex` description with typed direction, alignment, justification and gap.
+///
+/// ## Discussion
+/// `direction` is stored as the row flag `1` for `Row` and `RowReverse` and `0` for `Column` and `ColumnReverse`; the reverse cases also set `Flex.reverse`. `align` is encoded with `alignmentCode`, `justify` with `justificationCode`, and `gap` is copied in logical points. No validation or clamping is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `direction` | `FlexDirection` | `FlexDirection.Column` | Main-axis direction and order. `Row` and `RowReverse` set the row flag; `Column` and `ColumnReverse` clear it; reversed cases set `reverse`. No units or invalid values. |
+/// | `gap` | `double` | `0.0` | Space between adjacent children in logical points. `0.0` adds no gap; positive values separate children; negative and non-finite values are passed through unvalidated. |
+/// | `align` | `Alignment` | `Alignment.Auto` | Cross-axis alignment, encoded with `alignmentCode`. `Auto` stores `0`, the engine default; every enum case is accepted. |
+/// | `justify` | `Justification` | `Justification.Start` | Main-axis packing, encoded with `justificationCode`. `Start` stores `1`; every enum case is accepted. |
+///
+/// ## Return value
+/// A new `Flex` holding the direction flag, gap, encoded alignment and justification, and reverse flag.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The description is platform-neutral; the shared layout engine applies flex layout.
+///
+/// ## See also
+/// - `kui.div.Flex`
+/// - `kui.stylevalues.FlexDirection`
+/// - `kui.stylevalues.Alignment`
+/// - `kui.stylevalues.Justification`
+/// - `kui.stylevalues.withFlex`
+/// - `kui.stylevalues.box`
+public function flex(direction : FlexDirection = FlexDirection.Column, gap : double = 0,
+    align : Alignment = Alignment.Auto, justify : Justification = Justification.Start) : Flex =
+    Flex(direction = if direction == FlexDirection.Row || direction == FlexDirection.RowReverse then 1 else 0,
+        gap = gap, align = alignmentCode(align), justify = justificationCode(justify),
+        reverse = direction == FlexDirection.RowReverse || direction == FlexDirection.ColumnReverse)
+
+/// placement creates a `Placement` description for positioning, pointer appearance and transforms.
+///
+/// ## Discussion
+/// The function maps `position` with `positionCode` and `cursor` with `cursorCode`, copies insets and tooltip unchanged, and copies the transform's `x` and `y` into `translateX` and `translateY` (logical points), its `scale` into `visualScale`, and its rotation in clockwise degrees into `rotate`. `originX` and `originY` are fractions of the node's width and height used as the transform origin. No validation or clamping is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `position` | `Position` | `Position.Static` | Positioning scheme, encoded with `positionCode`. `Static` is `0` normal flow; other cases produce codes `1` through `4`. No invalid enum values. |
+/// | `left` | `double` | `INSET_UNSET` | Left inset in logical points. The default sentinel leaves the inset undefined; any explicit value, including `0.0` and negative values, is a real inset and is carried through unvalidated. |
+/// | `top` | `double` | `INSET_UNSET` | Top inset in logical points. The default sentinel leaves the inset undefined; an explicit `0.0` pins the edge, negative values are carried through unvalidated, and for `Sticky` the framework binding emits `0.0` when top remains unset. |
+/// | `right` | `double` | `INSET_UNSET` | Right inset in logical points. The default sentinel leaves the inset undefined; any explicit value including `0.0` or a negative value is passed through unvalidated. |
+/// | `bottom` | `double` | `INSET_UNSET` | Bottom inset in logical points. The default sentinel leaves the inset undefined; any explicit value including `0.0` or a negative value is passed through unvalidated. |
+/// | `cursor` | `Cursor` | `Cursor.Auto` | Pointer cursor kind, encoded with `cursorCode`. `Auto` stores `0`; every enum case is accepted and maps to a platform system cursor. |
+/// | `tooltip` | `String` | `""` | Tooltip text shown while the pointer rests on the node. Empty disables the tooltip; strings are copied unchanged with no length validation. |
+/// | `transform` | `Transform` | `translate(0, 0)` | Similarity transform supplying horizontal and vertical translation in logical points, clockwise rotation in degrees and uniform scale. The default is the identity (`0`, `0`, `0°`, `1.0`); no validation is performed. |
+/// | `originX` | `double` | `0.5` | Horizontal transform origin as a fraction of the node's width: `0.0` left edge, `0.5` center and `1.0` right edge. Negative values, values above `1.0` and non-finite values are passed through unvalidated. |
+/// | `originY` | `double` | `0.5` | Vertical transform origin as a fraction of the node's height: `0.0` top edge, `0.5` center and `1.0` bottom edge. Negative values, values above `1.0` and non-finite values are passed through unvalidated. |
+///
+/// ## Return value
+/// A new `Placement` holding the encoded position and cursor, insets, tooltip, transform components and origin fractions.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Insets, transforms and positioning are handled by the shared engine; pointer cursors and tooltips are platform-hosted and appear only on pointer-capable desktop or trackpad input.
+///
+/// ## See also
+/// - `kui.div.Placement`
+/// - `kui.stylevalues.Position`
+/// - `kui.stylevalues.Cursor`
+/// - `kui.stylevalues.Transform`
+/// - `kui.stylevalues.withPlacement`
+/// - `kui.stylevalues.box`
+public function placement(position : Position = Position.Static, left : double = INSET_UNSET,
+    top : double = INSET_UNSET, right : double = INSET_UNSET, bottom : double = INSET_UNSET,
+    cursor : Cursor = Cursor.Auto, tooltip : String = "", transform : Transform = translate(0, 0),
+    originX : double = 0.5, originY : double = 0.5) : Placement =
+    Placement(position = positionCode(position), left = left, top = top, right = right, bottom = bottom,
+        cursor = cursorCode(cursor), tooltip = tooltip, translateX = transform.x, translateY = transform.y,
+        visualScale = transform.scale, rotate = transform.rotation.degrees(), originX = originX, originY = originY)
+
+/// transition creates a `Transition` timing description from durations and an easing curve.
+///
+/// ## Discussion
+/// `time` and `delay` are converted from signed `Duration` values to milliseconds with `milliseconds()`, and `easing` is encoded with `easingCode`. The function performs no validation or clamping: zero means no animated time or delay, and negative durations or delays are carried through as supplied.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `time` | `Duration` | Required | Transition duration. Converted to milliseconds; zero milliseconds means no animated time. A negative signed duration is stored unchanged and not rejected here. |
+/// | `delay` | `Duration` | `duration(0)` | Delay before the transition starts. Converted to milliseconds; the default `duration(0)` means no delay, and a negative signed duration is stored unchanged. |
+/// | `easing` | `Easing` | `Easing.Out` | Timing curve, encoded with `easingCode`. `Out` stores code `1`; every enum case is accepted and picks a renderer easing curve. |
+///
+/// ## Return value
+/// A new `Transition` holding the duration in milliseconds, delay in milliseconds and encoded easing code.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Timing values are platform-neutral; the shared renderer animates state and property transitions.
+///
+/// ## See also
+/// - `kui.div.Transition`
+/// - `kui.stylevalues.Easing`
+/// - `kui.stylevalues.easingCode`
+/// - `kui.stylevalues.withTransition`
+public function transition(time : Duration, delay : Duration = duration(0), easing : Easing = Easing.Out) : Transition =
+    Transition(ms = time.milliseconds(), delay = delay.milliseconds(), easing = easingCode(easing))
+
+// Similarity transforms use a fixed logical origin; compose applies first, then second.
+/// Transform holds a similarity transform with translation in logical points, a rotation angle and a uniform scale.
+///
+/// ## Discussion
+/// Positive `x` moves right and positive `y` moves down; positive rotation turns clockwise on screen; `scale` multiplies both axes with `1.0` as identity. The record stores components without validation and does not apply them itself. `compose` combines transforms in application order, and `placement` copies these components into a `Placement` whose origin fractions select the transform origin.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The record is platform-neutral; the shared engine applies the transform.
+///
+/// ## See also
+/// - `kui.stylevalues.translate`
+/// - `kui.stylevalues.rotate`
+/// - `kui.stylevalues.scale`
+/// - `kui.stylevalues.compose`
+/// - `kui.stylevalues.placement`
+public record Transform(
+    /// x is horizontal translation in logical points; positive values move right, negative left and `0.0` does not shift horizontally.
+    x : double,
+    /// y is vertical translation in logical points; positive values move down, negative up and `0.0` does not shift vertically.
+    y : double,
+    /// rotation is the rotation angle, built with `std.units.degrees`; positive degrees turn clockwise on screen and any signed or multi-turn angle is stored without normalization.
+    rotation : Angle,
+    /// scale is the uniform scale factor; `1.0` keeps the size unchanged, values above `1.0` enlarge and values below `1.0` shrink, with no validation in the record.
+    scale : double
+)
+/// translate creates a translation-only `Transform` from horizontal and vertical offsets.
+///
+/// ## Discussion
+/// The result has rotation `0°` and scale `1.0`. Positive `x` moves right and positive `y` moves down; values are logical points and are not validated or rounded.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `x` | `double` | Required | Horizontal offset in logical points. `0.0` means no horizontal shift; positive moves right and negative left; non-finite values are stored unvalidated. |
+/// | `y` | `double` | Required | Vertical offset in logical points. `0.0` means no vertical shift; positive moves down and negative up; non-finite values are stored unvalidated. |
+///
+/// ## Return value
+/// A new `Transform` with translation `(x, y)`, rotation `degrees(0)` and scale `1.0`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Transform`
+/// - `kui.stylevalues.compose`
+/// - `kui.stylevalues.placement`
+public function translate(x : double, y : double) : Transform = Transform(x, y, degrees(0), 1.0)
+/// rotate creates a rotation-only `Transform` about the origin with no translation or scaling.
+///
+/// ## Discussion
+/// The supplied `Angle` is stored as given; positive angles turn clockwise on screen. Zero rotation is the identity rotation, and the angle is not normalized or validated here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `angle` | `Angle` | Required | Rotation angle, typically built with `std.units.degrees`. Positive values turn clockwise; negative values turn counterclockwise; values beyond a full turn are carried through unnormalized. |
+///
+/// ## Return value
+/// A new `Transform` with zero translation, the supplied rotation and scale `1.0`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Transform`
+/// - `kui.stylevalues.compose`
+/// - `kui.stylevalues.placement`
+public function rotate(angle : Angle) : Transform = Transform(0.0, 0.0, angle, 1.0)
+/// scale creates a uniform scale-only `Transform` with no translation or rotation.
+///
+/// ## Discussion
+/// The same factor applies to both axes. `1.0` is identity, values above `1.0` enlarge and values below `1.0` shrink; the constructor stores any `double` without validation.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `factor` | `double` | Required | Uniform unitless scale multiplier. `1.0` keeps size unchanged; `0.0` collapses the node; values between `0.0` and `1.0` shrink and values above `1.0` enlarge. Negative and non-finite values are stored unvalidated. |
+///
+/// ## Return value
+/// A new `Transform` with zero translation, rotation `degrees(0)` and scale `factor`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The constructor is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Transform`
+/// - `kui.stylevalues.state`
+/// - `kui.stylevalues.compose`
+public function scale(factor : double) : Transform = Transform(0.0, 0.0, degrees(0), factor)
+/// compose combines two similarity transforms, applying `first` and then `second`.
+///
+/// ## Discussion
+/// The resulting translation is `second`'s offset plus the rotation and scaling of `first`'s offset by `second`'s scale and rotation. Rotations add, scales multiply, and the result represents the point mapping `p -> second(first(p))`. The order matters because scaling and rotation affect `first`'s translation; no normalization or validation is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `first` | `Transform` | Required | The transform applied first. Its translation is logical points, its rotation is an `Angle` and its scale is unitless; it is borrowed and remains usable. |
+/// | `second` | `Transform` | Required | The transform applied second, whose rotation and scale transform `first`'s translation and whose offset is added afterward. It is borrowed and remains usable. |
+///
+/// ## Return value
+/// A new `Transform` representing applying `first` then `second`, with translation in logical points, summed rotation and multiplied scale.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Composition uses trigonometry from the shared standard math library and is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.Transform`
+/// - `kui.stylevalues.translate`
+/// - `kui.stylevalues.rotate`
+/// - `kui.stylevalues.scale`
+/// - `kui.stylevalues.placement`
+public function compose(first : Transform, second : Transform) : Transform {
+    let co := cos(second.rotation.radians) * second.scale
+    let sn := sin(second.rotation.radians) * second.scale
+    Transform(second.x + co * first.x - sn * first.y,
+        second.y + sn * first.x + co * first.y,
+        first.rotation + second.rotation, first.scale * second.scale)
+}
+
+/// paint validates a fill colour, corner radius and opacity and builds a `Paint` description.
+///
+/// ## Discussion
+/// The returned `Paint` holds the fill, radius, opacity and any supplied border; its gradient background and drop shadow take their empty defaults. The colour is stored in `0xRRGGBBAA` order, the radius is logical points and opacity is normalized from `0.0` to `1.0`. Invalid colours or geometry return an `Error` instead of clamping.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `fill` | `Color` | Required | Solid fill colour in `0xRRGGBBAA` order, including alpha. Its `rgba` must be within `0..0xFFFFFFFF`; `Color(0)` is transparent and leaves no visible fill. Other values return an `Error`. |
+/// | `radius` | `double` | `0.0` | Corner radius in logical points. `0.0` gives square corners; positive values round them; values are finite and must be `>= 0.0`, while negative or non-finite values return an `Error`. |
+/// | `opacity` | `double` | `1.0` | Node opacity from `0.0` (invisible) to `1.0` (opaque). The value must be finite and inside that closed range; negative values or values above `1.0` return an `Error`. |
+/// | `borderValue` | `Border` | `Border()` | Border description moved into the paint. The default has width `0.0` and colour `0`, so it paints no border; border width and colour are not revalidated here, so construct checked borders with `border`. |
+///
+/// ## Return value
+/// A new `Paint` with the validated fill, radius, opacity and supplied border, or an `Error` when validation fails.
+///
+/// ## Errors
+/// Returns `Error("Color must fit RGBA8")` when `fill.rgba` is below `0` or above `0xFFFFFFFF`. Returns `Error("Invalid paint values")` when `radius` is negative or non-finite, or when `opacity` is non-finite, negative or greater than `1.0`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The validation and description are platform-neutral; the shared renderer draws the paint rather than substituting Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Paint`
+/// - `kui.stylevalues.Color`
+/// - `kui.stylevalues.Border`
+/// - `kui.stylevalues.border`
+/// - `kui.stylevalues.withPaint`
+/// - `kui.stylevalues.state`
+public function paint(fill : Color, radius : double = 0.0, opacity : double = 1.0, move borderValue : Border = Border()) : Paint or Error {
+    if fill.rgba < 0 || fill.rgba > 0xFFFFFFFF { return Error("Color must fit RGBA8") }
+    if !radius.isFinite() || radius < 0 || !opacity.isFinite() || opacity < 0 || opacity > 1 { return Error("Invalid paint values") }
+    Paint(fillColor = fill.rgba, radius = radius, opacity = opacity, border = borderValue)
+}
+
+/// state validates a fill, optional radius and optional scale for a transient node state.
+///
+/// ## Discussion
+/// The result is a `kui.div.State` carrying `fillColor`, `radius` and `visualScale`. Its other fields retain unset defaults so it can be merged over a base state with `overrideState`: opacity, padding and width/height are `-1.0`, margins, translations, rotation, text and border colours are `0`, and the shadow is all zero. `radius = -1.0` means "keep the base radius"; the final `scale` is stored as the visual scale and must be strictly positive. No clamping is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `fill` | `Color` | Required | Fill colour in `0xRRGGBBAA` order, including alpha. Its `rgba` must be within `0..0xFFFFFFFF`; `Color(0)` stores `0`, which `overrideState` treats as unset and therefore keeps the base fill. Other values return an `Error`. |
+/// | `radius` | `double` | `-1.0` | Corner radius in logical points. The default `-1.0` is the unset sentinel that keeps the base radius; `0.0` sets square corners and positive values round them; finite values must be `>= -1.0`, while values below `-1.0` or non-finite values return an `Error`. |
+/// | `scale` | `double` | `1.0` | Uniform visual scale factor stored in `visualScale`. `1.0` keeps the size unchanged, values above `1.0` enlarge and values between `0.0` and `1.0` shrink; the value must be finite and strictly greater than `0.0`, so `0.0` and negative values return an `Error`. |
+///
+/// ## Return value
+/// A new `State` with the encoded fill, radius and visual scale, or an `Error` when validation fails.
+///
+/// ## Errors
+/// Returns `Error("Color must fit RGBA8")` when `fill.rgba` is below `0` or above `0xFFFFFFFF`. Returns `Error("Invalid state values")` when `radius` is non-finite or below `-1.0`, or when `scale` is non-finite or not strictly positive.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. States are platform-neutral style data; hover, press and focus application is handled by the shared engine and platform input.
+///
+/// ## See also
+/// - `kui.div.State`
+/// - `kui.stylevalues.overrideState`
+/// - `kui.stylevalues.Color`
+/// - `kui.stylevalues.paint`
+/// - `kui.stylevalues.withPaint`
+public function state(fill : Color, radius : double = -1.0, scale : double = 1.0) : State or Error {
+    if fill.rgba < 0 || fill.rgba > 0xFFFFFFFF { return Error("Color must fit RGBA8") }
+    if !radius.isFinite() || radius < -1.0 || !scale.isFinite() || scale <= 0 { return Error("Invalid state values") }
+    State(fillColor = fill.rgba, radius = radius, visualScale = scale)
+}
+
+/// box validates a typed layout and paint, then creates a styled box node.
+///
+/// ## Discussion
+/// This is the full typed constructor. It builds the frame with `frame`, the paint with `paint`, a flex description with the requested child alignment and a placement with the requested position and transform, then passes them to `styledNode`. `Overflow.Scroll` selects `KIND_SCROLL`, `Overflow.Hidden` enables clipping on `KIND_BOX`, and `Overflow.Visible` uses an unclipped `KIND_BOX`. The node has no message or action of its own, its transition is the zero-time default and its background and shadow are empty. Validation errors from the frame and paint are returned instead of clamping.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `size` | `Dimensions` | `dimensions()` | Width, height and min/max constraints, defaulting to all `Length.Auto`. Each length must be finite and nonnegative or `frame` returns an `Error`; percentages are not capped above `100`. |
+/// | `padding` | `Edges` | `edges(0.0)` | Inner padding in logical points per side. The default adds none; every side must be finite and nonnegative or an `Error` is returned. |
+/// | `margin` | `Edges` | `edges(0.0)` | Outer margin in logical points per side. The default adds none; values must be finite, negative margins are allowed, and non-finite values return an `Error`. |
+/// | `key` | `String` | `""` | Stable node identity for tests, preview lookup and source maps. Empty leaves the node without public identity; the string is passed through without validation. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in layout order. Empty creates a leaf box; children are passed through unchanged without validation. |
+/// | `align` | `Alignment` | `Alignment.Auto` | Cross-axis alignment of children, encoded with `alignmentCode`. `Auto` stores the container default `0`; every enum case is accepted. |
+/// | `position` | `Position` | `Position.Static` | Positioning scheme, encoded with `positionCode`. `Static` is `0` normal flow; other cases produce codes `1` through `4`. Insets are not set by this constructor. |
+/// | `fill` | `Color` | `Color(0)` | Base fill in `0xRRGGBBAA` order. The default `Color(0)` is transparent and paints no fill; any rgba in `0..0xFFFFFFFF` is accepted and values outside return an `Error` from `paint`. |
+/// | `radius` | `double` | `0.0` | Corner radius in logical points. `0.0` is square; the value must be finite and nonnegative or `paint` returns an `Error`. |
+/// | `overflow` | `Overflow` | `Overflow.Visible` | Overflow handling. `Visible` is an unclipped box, `Hidden` clips overflow on a box, and `Scroll` selects a scroll-container kind whose content is clipped and scrollable. |
+/// | `transform` | `Transform` | `translate(0, 0)` | Similarity transform applied to the box: translation in logical points, clockwise rotation in degrees and uniform scale. The default is the identity; the transform is not validated here. |
+///
+/// ## Return value
+/// A new `Node` styled from the validated values, or an `Error` propagated from `frame` or `paint`.
+///
+/// ## Errors
+/// Propagates `frame` errors: `Error("A dimension must be finite and nonnegative")`, `Error("Padding must be finite and nonnegative")` or `Error("Margins must be finite; grow and shrink must be finite and nonnegative")`. Propagates `paint` errors: `Error("Color must fit RGBA8")` for an invalid fill or `Error("Invalid paint values")` for a negative or non-finite radius.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Styling and validation are platform-neutral; the shared engine performs layout, clipping and scrolling rather than substituting Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.stylevalues.box`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.paint`
+/// - `kui.stylevalues.flex`
+/// - `kui.stylevalues.placement`
+/// - `kui.div.styledNode`
+/// - `kui.div.Style`
+public function box(size : Dimensions, padding : Edges = edges(0.0), margin : Edges = edges(0.0),
+    key : String = "", children : List[Node] = [], align : Alignment = Alignment.Auto,
+    position : Position = Position.Static, fill : Color = Color(0), radius : double = 0.0,
+    overflow : Overflow = Overflow.Visible, transform : Transform = translate(0, 0)) : Node or Error {
+    let frameValue := frame(size = size, padding = padding, margin = margin)?
+    let paintValue := paint(fill, radius = radius)?
+    let flexValue := flex(align = align)
+    let placeValue := placement(position = position, transform = transform)
+    let style := Style(box = frameValue, paint = paintValue, flex = flexValue, placement = placeValue)
+    styledNode(if overflow == Overflow.Scroll then KIND_SCROLL else KIND_BOX, style,
+        key = key, children = children, clip = overflow == Overflow.Hidden)
+}
+
+/// box creates a styled box from a typed width, a point height and tuple padding.
+///
+/// ## Discussion
+/// This convenience overload builds a `Dimensions(width, pixels(height))` with automatic constraints and forwards it to the full `box` overload with two-value padding expanded by `edges` and default margin, overflow and transform. Validation therefore comes from `frame` and `paint`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `Length` | Required | Preferred width as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`. Must be finite and nonnegative or `frame` returns an `Error`. |
+/// | `height` | `double` | Required | Preferred height in logical points, converted to `pixels(height)`. `0.0` is an explicit zero height; negative or non-finite values return an `Error`. |
+/// | `padding` | `(double, double)` | `(0.0, 0.0)` | Padding tuple in logical points: `[0]` is vertical (top and bottom) and `[1]` is horizontal (right and left). The default adds none; each side must be finite and nonnegative or an `Error` is returned. |
+/// | `key` | `String` | `""` | Stable node identity. Empty leaves the node without public identity; passed through unchanged. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in order. Empty creates a leaf box; passed through unchanged. |
+/// | `align` | `Alignment` | `Alignment.Auto` | Cross-axis alignment of children, encoded with `alignmentCode`. `Auto` is the container default; every enum case is accepted. |
+/// | `position` | `Position` | `Position.Static` | Positioning scheme, encoded with `positionCode`. `Static` is `0`; insets remain unset. |
+/// | `fill` | `Color` | `Color(0)` | Base fill in `0xRRGGBBAA` order. The default is transparent; invalid rgba outside `0..0xFFFFFFFF` returns an `Error`. |
+/// | `radius` | `double` | `0.0` | Corner radius in logical points. `0.0` is square; negative or non-finite values return an `Error`. |
+///
+/// ## Return value
+/// A new styled `Node`, or an `Error` propagated from `frame` or `paint`.
+///
+/// ## Errors
+/// Returns the same frame validation errors as the full `box` overload (`A dimension must be finite and nonnegative`, `Padding must be finite and nonnegative` or `Margins must be finite; grow and shrink must be finite and nonnegative`) and paint errors (`Color must fit RGBA8` or `Invalid paint values`).
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Validation and node construction are platform-neutral; layout and painting are shared.
+///
+/// ## See also
+/// - `kui.stylevalues.box`
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.paint`
+public function box(width : Length, height : double, padding : (double, double) = (0.0, 0.0),
+    key : String = "", children : List[Node] = [], align : Alignment = Alignment.Auto,
+    position : Position = Position.Static, fill : Color = Color(0), radius : double = 0.0) : Node or Error =
+    box(dimensions(width, pixels(height)), padding = edges(padding), key = key, children = children,
+        align = align, position = position, fill = fill, radius = radius)
+
+// Direct tuple size and the other pixel/percentage combinations.
+/// box creates a styled box from a `(width, height)` tuple in logical points and tuple padding.
+///
+/// ## Discussion
+/// Both tuple elements are converted with `pixels`, so the resulting `Dimensions` has pixel width and height with automatic constraints. Padding is expanded with `edges`, and the call delegates to the full `box` overload with default margin, overflow and transform. Validation comes from `frame` and `paint`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `size` | `(double, double)` | Required | Size tuple in logical points: `[0]` is width and `[1]` is height. `0.0` is an explicit zero dimension; negative or non-finite values return an `Error` from `frame`. |
+/// | `padding` | `(double, double)` | `(0.0, 0.0)` | Padding tuple in logical points: `[0]` is vertical (top and bottom) and `[1]` is horizontal (right and left). The default adds none; negative or non-finite values return an `Error`. |
+/// | `key` | `String` | `""` | Stable node identity. Empty leaves the node without public identity; passed through unchanged. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in order. Empty creates a leaf box; passed through unchanged. |
+/// | `align` | `Alignment` | `Alignment.Auto` | Cross-axis alignment of children, encoded with `alignmentCode`. `Auto` is the container default; every enum case is accepted. |
+/// | `position` | `Position` | `Position.Static` | Positioning scheme, encoded with `positionCode`. `Static` is `0`; insets remain unset. |
+/// | `fill` | `Color` | `Color(0)` | Base fill in `0xRRGGBBAA` order. The default is transparent; invalid rgba outside `0..0xFFFFFFFF` returns an `Error`. |
+/// | `radius` | `double` | `0.0` | Corner radius in logical points. `0.0` is square; negative or non-finite values return an `Error`. |
+///
+/// ## Return value
+/// A new styled `Node`, or an `Error` propagated from `frame` or `paint`.
+///
+/// ## Errors
+/// Returns the same frame validation errors as the full `box` overload (`A dimension must be finite and nonnegative`, `Padding must be finite and nonnegative` or `Margins must be finite; grow and shrink must be finite and nonnegative`) and paint errors (`Color must fit RGBA8` or `Invalid paint values`).
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Validation and node construction are platform-neutral; layout and painting are shared.
+///
+/// ## See also
+/// - `kui.stylevalues.box`
+/// - `kui.stylevalues.size`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.paint`
+public function box(size : (double, double), padding : (double, double) = (0.0, 0.0),
+    key : String = "", children : List[Node] = [], align : Alignment = Alignment.Auto,
+    position : Position = Position.Static, fill : Color = Color(0), radius : double = 0.0) : Node or Error =
+    box(dimensions(pixels(size[0]), pixels(size[1])), padding = edges(padding), key = key,
+        children = children, align = align, position = position, fill = fill, radius = radius)
+
+/// box creates a styled box from typed width and height lengths with `Edges` padding.
+///
+/// ## Discussion
+/// This overload forwards both lengths to `dimensions(width, height)` with automatic constraints, uses the supplied `Edges` directly and delegates to the full `box` overload with default margin, overflow and transform. Validation comes from `frame` and `paint`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `Length` | Required | Preferred width as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`. Must be finite and nonnegative or `frame` returns an `Error`. |
+/// | `height` | `Length` | Required | Preferred height as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`. Must be finite and nonnegative or `frame` returns an `Error`. |
+/// | `padding` | `Edges` | `edges(0.0)` | Inner padding in logical points per side. The default adds none; every side must be finite and nonnegative or an `Error` is returned. |
+/// | `key` | `String` | `""` | Stable node identity. Empty leaves the node without public identity; passed through unchanged. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in order. Empty creates a leaf box; passed through unchanged. |
+/// | `align` | `Alignment` | `Alignment.Auto` | Cross-axis alignment of children, encoded with `alignmentCode`. `Auto` is the container default; every enum case is accepted. |
+/// | `position` | `Position` | `Position.Static` | Positioning scheme, encoded with `positionCode`. `Static` is `0`; insets remain unset. |
+/// | `fill` | `Color` | `Color(0)` | Base fill in `0xRRGGBBAA` order. The default is transparent; invalid rgba outside `0..0xFFFFFFFF` returns an `Error`. |
+/// | `radius` | `double` | `0.0` | Corner radius in logical points. `0.0` is square; negative or non-finite values return an `Error`. |
+///
+/// ## Return value
+/// A new styled `Node`, or an `Error` propagated from `frame` or `paint`.
+///
+/// ## Errors
+/// Returns the same frame validation errors as the full `box` overload (`A dimension must be finite and nonnegative`, `Padding must be finite and nonnegative` or `Margins must be finite; grow and shrink must be finite and nonnegative`) and paint errors (`Color must fit RGBA8` or `Invalid paint values`).
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Validation and node construction are platform-neutral; layout and painting are shared.
+///
+/// ## See also
+/// - `kui.stylevalues.box`
+/// - `kui.stylevalues.dimensions`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.paint`
+public function box(width : Length, height : Length, padding : Edges = edges(0.0),
+    key : String = "", children : List[Node] = [], align : Alignment = Alignment.Auto,
+    position : Position = Position.Static, fill : Color = Color(0), radius : double = 0.0) : Node or Error =
+    box(dimensions(width, height), padding = padding, key = key, children = children,
+        align = align, position = position, fill = fill, radius = radius)
+
+/// box creates a styled box from a point width and a typed height with `Edges` padding.
+///
+/// ## Discussion
+/// The width is wrapped with `pixels(width)` and the height stays a `Length` when building `Dimensions`, with automatic constraints. The call then delegates to the full `box` overload with default margin, overflow and transform. Validation comes from `frame` and `paint`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `double` | Required | Preferred width in logical points, converted to `pixels(width)`. `0.0` is an explicit zero width; negative or non-finite values return an `Error` from `frame`. |
+/// | `height` | `Length` | Required | Preferred height as `Auto`, logical `Pixels(n)` or parent-relative `Percent(p)`. Must be finite and nonnegative or `frame` returns an `Error`. |
+/// | `padding` | `Edges` | `edges(0.0)` | Inner padding in logical points per side. The default adds none; every side must be finite and nonnegative or an `Error` is returned. |
+/// | `key` | `String` | `""` | Stable node identity. Empty leaves the node without public identity; passed through unchanged. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in order. Empty creates a leaf box; passed through unchanged. |
+/// | `align` | `Alignment` | `Alignment.Auto` | Cross-axis alignment of children, encoded with `alignmentCode`. `Auto` is the container default; every enum case is accepted. |
+/// | `position` | `Position` | `Position.Static` | Positioning scheme, encoded with `positionCode`. `Static` is `0`; insets remain unset. |
+/// | `fill` | `Color` | `Color(0)` | Base fill in `0xRRGGBBAA` order. The default is transparent; invalid rgba outside `0..0xFFFFFFFF` returns an `Error`. |
+/// | `radius` | `double` | `0.0` | Corner radius in logical points. `0.0` is square; negative or non-finite values return an `Error`. |
+///
+/// ## Return value
+/// A new styled `Node`, or an `Error` propagated from `frame` or `paint`.
+///
+/// ## Errors
+/// Returns the same frame validation errors as the full `box` overload (`A dimension must be finite and nonnegative`, `Padding must be finite and nonnegative` or `Margins must be finite; grow and shrink must be finite and nonnegative`) and paint errors (`Color must fit RGBA8` or `Invalid paint values`).
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Validation and node construction are platform-neutral; layout and painting are shared.
+///
+/// ## See also
+/// - `kui.stylevalues.box`
+/// - `kui.stylevalues.pixels`
+/// - `kui.stylevalues.edges`
+/// - `kui.stylevalues.frame`
+/// - `kui.stylevalues.paint`
+public function box(width : double, height : Length, padding : Edges = edges(0.0),
+    key : String = "", children : List[Node] = [], align : Alignment = Alignment.Auto,
+    position : Position = Position.Static, fill : Color = Color(0), radius : double = 0.0) : Node or Error =
+    box(dimensions(pixels(width), height), padding = padding, key = key, children = children,
+        align = align, position = position, fill = fill, radius = radius)
+
+/// column stacks child nodes vertically with typed alignment, justification and gap.
+///
+/// ## Discussion
+/// This builds a raw column node (`KIND_COLUMN`, no reversal) with children laid out top to bottom. `align` and `justify` are encoded with `alignmentCode` and `justificationCode`; `gap` is sent unchanged as logical points between adjacent children. No validation is performed and the remaining raw node styling stays at its defaults.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `children` | `List[Node]` | Required | Child nodes in top-to-bottom order. Empty is allowed and produces an empty column; no validation is performed. |
+/// | `align` | `Alignment` | Required | Cross-axis horizontal alignment of children, encoded with `alignmentCode`. Every enum case is accepted; `Auto` stores the container default `0`. |
+/// | `justify` | `Justification` | `Justification.Start` | Main-axis vertical packing, encoded with `justificationCode`. `Start` stores `1`; every enum case is accepted. |
+/// | `gap` | `double` | `0.0` | Space between adjacent children in logical points. `0.0` adds no gap; positive values separate children; negative and non-finite values are passed through unvalidated. |
+/// | `key` | `String` | `""` | Stable node identity for tests, preview lookup and source maps. Empty leaves the node without public identity; passed through unchanged. |
+///
+/// ## Return value
+/// A new column `Node` with the encoded alignment, justification, gap and key.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The node is platform-neutral; the shared layout engine stacks its children.
+///
+/// ## See also
+/// - `kui.ui.column`
+/// - `kui.stylevalues.column`
+/// - `kui.stylevalues.row`
+/// - `kui.stylevalues.Alignment`
+/// - `kui.stylevalues.Justification`
+public function column(children : List[Node], align : Alignment, justify : Justification = Justification.Start,
+    gap : double = 0.0, key : String = "") : Node =
+    raw.column(children = children, align = alignmentCode(align), justify = justificationCode(justify), gap = gap, key = key)
+
+/// column stacks child nodes vertically using a CSS-style alignment name string.
+///
+/// ## Discussion
+/// This is the string-alignment overload of `column`: `align` accepts the lowercase `AlignmentName` literals and is encoded with the string overload of `alignmentCode`. The node is a raw `KIND_COLUMN` with no reversal and the remaining layout fields at their defaults.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `children` | `List[Node]` | Required | Child nodes in top-to-bottom order. Empty is allowed and produces an empty column; no validation is performed. |
+/// | `align` | `AlignmentName` | Required | CSS-style horizontal alignment: `"auto"`, `"start"`, `"center"`, `"end"`, `"stretch"`, `"baseline"`, `"space-between"`, `"space-around"` or `"space-evenly"`. Other strings are excluded by the type checker. |
+/// | `justify` | `Justification` | `Justification.Start` | Main-axis vertical packing, encoded with `justificationCode`. `Start` stores `1`; every enum case is accepted. |
+/// | `gap` | `double` | `0.0` | Space between adjacent children in logical points. `0.0` adds no gap; positive values separate children; negative and non-finite values are passed through unvalidated. |
+/// | `key` | `String` | `""` | Stable node identity for tests, preview lookup and source maps. Empty leaves the node without public identity; passed through unchanged. |
+///
+/// ## Return value
+/// A new column `Node` with the encoded alignment, justification, gap and key.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The node is platform-neutral; the shared layout engine stacks its children.
+///
+/// ## See also
+/// - `kui.ui.column`
+/// - `kui.stylevalues.column`
+/// - `kui.stylevalues.AlignmentName`
+/// - `kui.stylevalues.Alignment`
+public function column(children : List[Node], align : AlignmentName, justify : Justification = Justification.Start,
+    gap : double = 0.0, key : String = "") : Node =
+    raw.column(children = children, align = alignmentCode(align), justify = justificationCode(justify), gap = gap, key = key)
+
+/// row lays out child nodes horizontally with typed alignment, justification and gap.
+///
+/// ## Discussion
+/// This builds a raw row node (`KIND_ROW`, no reversal) with children laid out left to right. `align` and `justify` are encoded with `alignmentCode` and `justificationCode`; `gap` is sent unchanged as logical points between adjacent children. No validation is performed and the remaining raw node styling stays at its defaults.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `children` | `List[Node]` | Required | Child nodes in left-to-right order. Empty is allowed and produces an empty row; no validation is performed. |
+/// | `align` | `Alignment` | Required | Cross-axis vertical alignment of children, encoded with `alignmentCode`. Every enum case is accepted; `Auto` stores the container default `0`. |
+/// | `justify` | `Justification` | `Justification.Start` | Main-axis horizontal packing, encoded with `justificationCode`. `Start` stores `1`; every enum case is accepted. |
+/// | `gap` | `double` | `0.0` | Space between adjacent children in logical points. `0.0` adds no gap; positive values separate children; negative and non-finite values are passed through unvalidated. |
+/// | `key` | `String` | `""` | Stable node identity for tests, preview lookup and source maps. Empty leaves the node without public identity; passed through unchanged. |
+///
+/// ## Return value
+/// A new row `Node` with the encoded alignment, justification, gap and key.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The node is platform-neutral; the shared layout engine places its children in a row.
+///
+/// ## See also
+/// - `kui.ui.row`
+/// - `kui.stylevalues.column`
+/// - `kui.stylevalues.Alignment`
+/// - `kui.stylevalues.Justification`
+/// - `kui.stylevalues.FlexDirection`
+public function row(children : List[Node], align : Alignment, justify : Justification = Justification.Start,
+    gap : double = 0.0, key : String = "") : Node =
+    raw.row(children = children, align = alignmentCode(align), justify = justificationCode(justify), gap = gap, key = key)
+
+/// text creates a text node with typed alignment, whitespace mode and optional font size.
+///
+/// ## Discussion
+/// The function delegates to `kui.ui.text` with `align` encoded by `textAlignmentCode`, `whitespace` encoded by `whiteSpaceCode`, and the supplied key and size. `Start` alignment and `Native` whitespace are the engine defaults. The text colour, role and label take the raw constructor defaults; no effects or message are attached.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `String` | Required | The text content. Empty is allowed and produces an empty text node; the string is passed through unchanged without trimming beyond the selected whitespace mode. |
+/// | `align` | `TextAlignment` | Required | Horizontal line alignment, encoded with `textAlignmentCode`. `Start` is `0`, `Center` is `1` and `End` is `2`; every case is accepted. |
+/// | `whitespace` | `WhiteSpace` | `WhiteSpace.Native` | Whitespace collapsing and wrapping mode, encoded with `whiteSpaceCode`. `Native` stores `0`, the raw default; all other cases select their text-layout mode. |
+/// | `key` | `String` | `""` | Stable node identity for tests, preview lookup and source maps. Empty leaves the node without public identity; passed through unchanged. |
+/// | `size` | `double` | `0.0` | Font size in logical points. A positive value is emitted as the font size; `0.0`, negative values and any other value `<= 0.0` fall back to the framework default `16.0` points when the node is bound to the engine. No validation error is returned. |
+///
+/// ## Return value
+/// A new text `Node` carrying the content, alignment, whitespace mode, key and resolved font-size input.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The wrapper is platform-neutral; the shared text engine shapes and wraps glyphs using platform font resources.
+///
+/// ## See also
+/// - `kui.ui.text`
+/// - `kui.stylevalues.TextAlignment`
+/// - `kui.stylevalues.WhiteSpace`
+/// - `kui.stylevalues.textAlignmentCode`
+/// - `kui.stylevalues.whiteSpaceCode`
+public function text(value : String, align : TextAlignment, whitespace : WhiteSpace = WhiteSpace.Native,
+    key : String = "", size : double = 0.0) : Node =
+    raw.text(value, textAlign = textAlignmentCode(align), whiteSpace = whiteSpaceCode(whitespace), key = key, size = size)
+
+/// image creates an image node with a stable key, source path and typed fit mode.
+///
+/// ## Discussion
+/// The function delegates to `kui.ui.image` with the fit code from `imageFitCode`. The node's `key` identifies the node, while `path` is its source: a string beginning with `<` is handled as inline SVG markup, and any other nonempty string is treated as an image path. The image is centred by default through the raw constructor's object position, and no validation or effects are added here.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `key` | `String` | Required | Stable node identity used for tests, preview lookup and the source map, and passed as the raw image key. Use a nonempty stable string; empty is accepted but leaves the node without public identity. |
+/// | `path` | `String` | Required | Image source string. A value starting with `<` is parsed as inline SVG markup; otherwise it is a file or resource path. Empty supplies no source and the node paints no image; no validation is performed here. |
+/// | `fit` | `ImageFit` | Required | Scaling and cropping mode, encoded with `imageFitCode`: `Contain` `0`, `Cover` `1`, `Fill` `2`, `None` `3` or `ScaleDown` `4`. Every enum case is accepted. |
+/// | `width` | `double` | `0.0` | Width in logical points. `0.0` leaves the width automatic so intrinsic image size or aspect ratio is used; negative and non-finite values are not validated here and, like zero, are not emitted as an explicit width by the node binding. |
+/// | `height` | `double` | `0.0` | Height in logical points. `0.0` leaves the height automatic so intrinsic image size or aspect ratio is used; negative and non-finite values are not validated here and, like zero, are not emitted as an explicit height by the node binding. |
+///
+/// ## Return value
+/// A new image `Node` with the supplied key, source, fit mode and size fields.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Image decoding and drawing use platform graphics where available; the fit codes and node representation are identical across platforms and do not apply Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.ui.image`
+/// - `kui.stylevalues.ImageFit`
+/// - `kui.stylevalues.imageFitCode`
+/// - `kui.stylevalues.box`
+public function image(key : String, path : String, fit : ImageFit, width : double = 0.0, height : double = 0.0) : Node =
+    raw.image(key, path, fit = imageFitCode(fit), width = width, height = height)
+
+/// border validates a width and colour and builds a `Border` with a typed line style.
+///
+/// ## Discussion
+/// The returned `kui.div.Border` stores `width` in logical points, the colour packed in `0xRRGGBBAA` order and `style` encoded by `borderStyleCode`. A width of `0.0` is valid and paints nothing; a transparent colour also paints nothing. The result can be passed as `borderValue` to `paint`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `double` | Required | Border stroke width in logical points. `0.0` paints no border; positive values are allowed; negative or non-finite values return an `Error`. |
+/// | `fill` | `Color` | Required | Border colour in `0xRRGGBBAA` order, including alpha. Its `rgba` must be within `0..0xFFFFFFFF`; `Color(0)` is transparent and paints nothing. Invalid values return an `Error`. |
+/// | `style` | `BorderStyle` | `BorderStyle.Solid` | Stroke pattern encoded with `borderStyleCode`. `Solid` stores `0`; `Dotted`, `Dashed` and `Double` store `1` through `3`; every enum case is accepted. |
+///
+/// ## Return value
+/// A new `Border` holding the validated width, packed colour and style code, or an `Error` when validation fails.
+///
+/// ## Errors
+/// Returns `Error("Invalid border")` when `fill.rgba` is below `0` or above `0xFFFFFFFF`, or when `width` is non-finite or negative.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Validation and the description are platform-neutral; the shared renderer draws the border rather than substituting Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Border`
+/// - `kui.stylevalues.BorderStyle`
+/// - `kui.stylevalues.borderStyleCode`
+/// - `kui.stylevalues.paint`
+/// - `kui.stylevalues.Color`
+public function border(width : double, fill : Color, style : BorderStyle = BorderStyle.Solid) : Border or Error {
+    if fill.rgba < 0 || fill.rgba > 0xFFFFFFFF || !width.isFinite() || width < 0 {
+        return Error("Invalid border")
+    }
+    Border(width = width, color = fill.rgba, style = borderStyleCode(style))
+}
+
+// Lowercase value namespaces preserve the typed enum at the boundary.
+/// AlignmentValues holds every `Alignment` case under a lowercase field for concise value-style access.
+///
+/// ## Discussion
+/// Each field stores the matching enum case unchanged; `ALIGNMENT` is the populated constant instance. The record performs no validation and all fields are read-only.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The record is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.ALIGNMENT`
+/// - `kui.stylevalues.Alignment`
+/// - `kui.stylevalues.alignmentCode`
+public record AlignmentValues(
+    /// auto is `Alignment.Auto`, the container-driven default with code `0`.
+    auto : Alignment,
+    /// start is `Alignment.Start`, aligning items to the cross-start edge with code `1`.
+    start : Alignment,
+    /// center is `Alignment.Center`, centring items on the cross axis with code `2`.
+    center : Alignment,
+    /// end is `Alignment.End`, aligning items to the cross-end edge with code `3`.
+    end : Alignment,
+    /// stretch is `Alignment.Stretch`, filling the cross axis with code `4`.
+    stretch : Alignment,
+    /// baseline is `Alignment.Baseline`, aligning item baselines with code `5`.
+    baseline : Alignment,
+    /// spaceBetween is `Alignment.SpaceBetween`, the space-between alignment code `6`.
+    spaceBetween : Alignment,
+    /// spaceAround is `Alignment.SpaceAround`, the space-around alignment code `7`.
+    spaceAround : Alignment,
+    /// spaceEvenly is `Alignment.SpaceEvenly`, the space-evenly alignment code `8`.
+    spaceEvenly : Alignment
+)
+/// ALIGNMENT is the populated `AlignmentValues` namespace for lowercase value-style access to alignment cases.
+///
+/// ## Discussion
+/// It exposes `.auto`, `.start`, `.center`, `.end`, `.stretch`, `.baseline`, `.spaceBetween`, `.spaceAround` and `.spaceEvenly`, each holding the matching `Alignment` case so applying it to a layout function needs no repeated enum qualification.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.AlignmentValues`
+/// - `kui.stylevalues.Alignment`
+/// - `kui.stylevalues.alignmentCode`
+public const ALIGNMENT : AlignmentValues = AlignmentValues(Alignment.Auto, Alignment.Start, Alignment.Center, Alignment.End,
+    Alignment.Stretch, Alignment.Baseline, Alignment.SpaceBetween, Alignment.SpaceAround, Alignment.SpaceEvenly)
+/// PositionValues holds every `Position` case under a lowercase field for concise value-style access.
+///
+/// ## Discussion
+/// The `static` case is exposed as `staticPosition` because `static` is a keyword. Each field stores the matching enum case unchanged; `POSITION` is the populated constant instance. The record performs no validation and all fields are read-only.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The record is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.POSITION`
+/// - `kui.stylevalues.Position`
+/// - `kui.stylevalues.positionCode`
+public record PositionValues(
+    /// relative is `Position.Relative`, code `3`, which offsets the box and anchors absolute descendants.
+    relative : Position,
+    /// absolute is `Position.Absolute`, code `1`, removed from normal flow.
+    absolute : Position,
+    /// sticky is `Position.Sticky`, code `2`, staying in flow within its scroll container.
+    sticky : Position,
+    /// staticPosition is `Position.Static`, code `0`, normal flow and not a containing block.
+    staticPosition : Position,
+    /// fixed is `Position.Fixed`, code `4`, positioned against the viewport.
+    fixed : Position
+)
+/// POSITION is the populated `PositionValues` namespace for lowercase value-style access to positioning cases.
+///
+/// ## Discussion
+/// It exposes `.relative`, `.absolute`, `.sticky`, `.staticPosition` and `.fixed`, each holding the matching `Position` case so positioning arguments need no repeated enum qualification. `staticPosition` is named that way because `static` is a keyword.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.PositionValues`
+/// - `kui.stylevalues.Position`
+/// - `kui.stylevalues.positionCode`
+public const POSITION : PositionValues = PositionValues(Position.Relative, Position.Absolute, Position.Sticky, Position.Static, Position.Fixed)
+
+// Composition: each function returns a new Style. The base is only borrowed, so it stays usable.
+/// withBox returns a new `Style` with `base`'s box replaced by `value`.
+///
+/// ## Discussion
+/// The function copies `base`'s paint, flex, transition and placement and moves `value` into the new style's `box`; `base` is borrowed and remains readable. It is one of the five composition helpers for changing one part of a style without mutating the original. No validation is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `base` | `Style` | Required | The style whose other four parts are copied. It is borrowed and remains usable; its own `box` is not changed. |
+/// | `value` | `Frame` | Required | The frame moved into the result as its new box. Geometry and flex-growth values are stored as supplied without validation. |
+///
+/// ## Return value
+/// A new `Style` with `box = value` and independent copies of `base`'s paint, flex, transition and placement.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The helper is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.withPaint`
+/// - `kui.stylevalues.withFlex`
+/// - `kui.stylevalues.withTransition`
+/// - `kui.stylevalues.withPlacement`
+/// - `kui.stylevalues.frame`
+public function withBox(base : Style, move value : Frame) : Style =
+    Style(box = value, paint = base.paint.copy(), flex = base.flex.copy(),
+        transition = base.transition.copy(), placement = base.placement.copy())
+
+/// withPaint returns a new `Style` with `base`'s paint replaced by `value`.
+///
+/// ## Discussion
+/// The function copies `base`'s box, flex, transition and placement and moves `value` into the new style's `paint`; `base` is borrowed and remains readable. Use it to colour or border one variant of a shared base style. No validation is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `base` | `Style` | Required | The style whose other four parts are copied. It is borrowed and remains usable; its own `paint` is not changed. |
+/// | `value` | `Paint` | Required | The paint moved into the result as its new paint. Colour, radius, opacity, border, background and shadow values are stored as supplied without validation. |
+///
+/// ## Return value
+/// A new `Style` with `paint = value` and independent copies of `base`'s box, flex, transition and placement.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The helper is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.withBox`
+/// - `kui.stylevalues.withFlex`
+/// - `kui.stylevalues.withTransition`
+/// - `kui.stylevalues.withPlacement`
+/// - `kui.stylevalues.paint`
+public function withPaint(base : Style, move value : Paint) : Style =
+    Style(box = base.box.copy(), paint = value, flex = base.flex.copy(),
+        transition = base.transition.copy(), placement = base.placement.copy())
+
+/// withFlex returns a new `Style` with `base`'s flex layout replaced by `value`.
+///
+/// ## Discussion
+/// The function copies `base`'s box, paint, transition and placement and moves `value` into the new style's `flex`; `base` is borrowed and remains readable. Use it to change direction, gap, alignment or justification on one variant. No validation is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `base` | `Style` | Required | The style whose other four parts are copied. It is borrowed and remains usable; its own `flex` is not changed. |
+/// | `value` | `Flex` | Required | The flex layout moved into the result as its new flex part. Direction, gap, alignment, justification and reverse values are stored as supplied without validation. |
+///
+/// ## Return value
+/// A new `Style` with `flex = value` and independent copies of `base`'s box, paint, transition and placement.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The helper is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.withBox`
+/// - `kui.stylevalues.withPaint`
+/// - `kui.stylevalues.withTransition`
+/// - `kui.stylevalues.withPlacement`
+/// - `kui.stylevalues.flex`
+public function withFlex(base : Style, move value : Flex) : Style =
+    Style(box = base.box.copy(), paint = base.paint.copy(), flex = value,
+        transition = base.transition.copy(), placement = base.placement.copy())
+
+/// withTransition returns a new `Style` with `base`'s transition timing replaced by `value`.
+///
+/// ## Discussion
+/// The function copies `base`'s box, paint, flex and placement and moves `value` into the new style's `transition`; `base` is borrowed and remains readable. Use it to animate a restyled variant over different timing. No validation is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `base` | `Style` | Required | The style whose other four parts are copied. It is borrowed and remains usable; its own `transition` is not changed. |
+/// | `value` | `Transition` | Required | The transition moved into the result as its new timing part. Duration, delay and easing values are stored as supplied without validation. |
+///
+/// ## Return value
+/// A new `Style` with `transition = value` and independent copies of `base`'s box, paint, flex and placement.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The helper is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.withBox`
+/// - `kui.stylevalues.withPaint`
+/// - `kui.stylevalues.withFlex`
+/// - `kui.stylevalues.withPlacement`
+/// - `kui.stylevalues.transition`
+public function withTransition(base : Style, move value : Transition) : Style =
+    Style(box = base.box.copy(), paint = base.paint.copy(), flex = base.flex.copy(),
+        transition = value, placement = base.placement.copy())
+
+/// withPlacement returns a new `Style` with `base`'s placement replaced by `value`.
+///
+/// ## Discussion
+/// The function copies `base`'s box, paint, flex and transition and moves `value` into the new style's `placement`; `base` is borrowed and remains readable. Use it to change positioning, pointer cursor, tooltip or transform on one variant. No validation is performed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `base` | `Style` | Required | The style whose other four parts are copied. It is borrowed and remains usable; its own `placement` is not changed. |
+/// | `value` | `Placement` | Required | The placement moved into the result as its new placement part. Position, insets, cursor, tooltip, transform components and origin are stored as supplied without validation. |
+///
+/// ## Return value
+/// A new `Style` with `placement = value` and independent copies of `base`'s box, paint, flex and transition.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The helper is platform-neutral.
+///
+/// ## See also
+/// - `kui.stylevalues.withBox`
+/// - `kui.stylevalues.withPaint`
+/// - `kui.stylevalues.withFlex`
+/// - `kui.stylevalues.withTransition`
+/// - `kui.stylevalues.placement`
+public function withPlacement(base : Style, move value : Placement) : Style =
+    Style(box = base.box.copy(), paint = base.paint.copy(), flex = base.flex.copy(),
+        transition = base.transition.copy(), placement = value)
+
+// Typed override for hover, active and focus states. A field of `over` that holds its unset
+// value keeps the base value: fill 0, -1 for lengths and opacity, 0 for margins, offsets,
+// text and border colors and rotation, 1 for scale, and an all-zero shadow.
+/// overrideState merges an override state onto a base state, keeping base fields where the override is unset.
+///
+/// ## Discussion
+/// Each field of `over` replaces the matching `base` field unless it holds that field's unset sentinel. The sentinels are: `0` for `fillColor`, `textColor` and `borderColor`; `-1.0` for `opacity`, `radius`, `padding` and its four sides, `width` and `height`; `0.0` for the four margins, `translateX`, `translateY` and `rotate`; and `1.0` for `visualScale`. A shadow replaces the base shadow only when at least one of `color`, `x`, `y`, `blur` or `spread` is nonzero; an all-zero shadow keeps the base shadow. Because zero is the unset sentinel for margins, translations, colours and rotation, those fields cannot be set to zero over a nonzero base value, and `visualScale` cannot be reset to `1.0` over a different base scale. Pass `State()` as `over` to copy the base unchanged. Both arguments are read and remain usable.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `base` | `State` | Required | The base state supplying fields that `over` leaves unset. Colours use `0xRRGGBBAA`, lengths and padding use logical points, opacity and visual scale are factors, rotation is degrees and shadow metrics are logical points; values are copied without validation. |
+/// | `over` | `State` | Required | The override state. Each set field wins; unset sentinels (`0` for fill/text/border colours, `-1.0` for opacity, radius, padding and sides, width and height, `0.0` for margins, translations and rotation, `1.0` for visual scale, and an all-zero shadow) keep the matching `base` field. No error is returned for out-of-range values. |
+///
+/// ## Return value
+/// A new `State` whose fields are taken from `over` when set and from `base` otherwise, with an independent copy of the chosen shadow.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. Merging is platform-neutral; the engine applies the resulting state for hover, press and focus on every platform.
+///
+/// ## See also
+/// - `kui.div.State`
+/// - `kui.stylevalues.state`
+/// - `kui.div.styledBox`
+/// - `kui.div.styledButton`
+/// - `kui.div.div`
+public function overrideState(base : State, over : State) : State =
+    State(fillColor = pickInt(over.fillColor, base.fillColor, 0),
+        opacity = pickDouble(over.opacity, base.opacity, -1.0),
+        radius = pickDouble(over.radius, base.radius, -1.0),
+        padding = pickDouble(over.padding, base.padding, -1.0),
+        paddingTop = pickDouble(over.paddingTop, base.paddingTop, -1.0),
+        paddingRight = pickDouble(over.paddingRight, base.paddingRight, -1.0),
+        paddingBottom = pickDouble(over.paddingBottom, base.paddingBottom, -1.0),
+        paddingLeft = pickDouble(over.paddingLeft, base.paddingLeft, -1.0),
+        marginTop = pickDouble(over.marginTop, base.marginTop, 0.0),
+        marginRight = pickDouble(over.marginRight, base.marginRight, 0.0),
+        marginBottom = pickDouble(over.marginBottom, base.marginBottom, 0.0),
+        marginLeft = pickDouble(over.marginLeft, base.marginLeft, 0.0),
+        width = pickDouble(over.width, base.width, -1.0),
+        height = pickDouble(over.height, base.height, -1.0),
+        shadow = if hasShadow(over.shadow) then over.shadow.copy() else base.shadow.copy(),
+        translateX = pickDouble(over.translateX, base.translateX, 0.0),
+        translateY = pickDouble(over.translateY, base.translateY, 0.0),
+        textColor = pickInt(over.textColor, base.textColor, 0),
+        borderColor = pickInt(over.borderColor, base.borderColor, 0),
+        visualScale = pickDouble(over.visualScale, base.visualScale, 1.0),
+        rotate = pickDouble(over.rotate, base.rotate, 0.0))
+
+function pickInt(value : Int, kept : Int, unset : Int) : Int = if value == unset then kept else value
+function pickDouble(value : double, kept : double, unset : double) : double = if value == unset then kept else value
+function hasShadow(value : Shadow) : Bool =
+    value.color != 0 || value.x != 0.0 || value.y != 0.0 || value.blur != 0.0 || value.spread != 0.0

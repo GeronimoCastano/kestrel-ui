@@ -1,0 +1,18 @@
+import std.test.{assertEq}
+import kui.callbacks.{Callbacks, callbackButton}
+class State {
+    public var count : Int
+    new() { this.count = 0 }
+}
+let mut callbacks := Callbacks[State]()
+let mut state := State()
+let control := callbackButton(callbacks, "+", onClick = (mut state : State) : void or Error => { state.count += 1 })?
+assertEq(state.count, 0)
+assertEq(control.msg % 2, 0)
+assertEq(callbacks.dispatch(control.msg + 1, state)?, false)
+assertEq(callbacks.dispatch(control.msg, state)?, true)
+assertEq(state.count, 1)
+callbacks.beginScene()
+assertEq(callbacks.dispatch(control.msg, state)?, false)
+assertEq(state.count, 1)
+print("inline callbacks passed")

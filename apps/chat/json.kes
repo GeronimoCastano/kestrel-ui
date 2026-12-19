@@ -1,0 +1,77 @@
+// Reading and writing the JSON the helper speaks.
+import std.json.{Json, parse, stringify}
+
+public function parseJson(text : String) : Json {
+    match parse(text) {
+        Error(_) => Json.JNull,
+        value => value,
+    }
+}
+
+public function field(value : Json, name : String) : Json {
+    match value {
+        JObject(fields) => {
+            for (entry in fields) {
+                let (key, item) := entry
+                if key == name { return item }
+            }
+            Json.JNull
+        },
+        _ => Json.JNull,
+    }
+}
+
+public function holds(value : Json, name : String) : Bool {
+    match field(value, name) {
+        JNull => false,
+        _ => true,
+    }
+}
+
+public function str(value : Json, name : String) : String {
+    match field(value, name) {
+        JString(s) => s,
+        _ => "",
+    }
+}
+
+public function int(value : Json, name : String) : Int {
+    match field(value, name) {
+        JNumber(n) => match n.round().checkedToInt() { whole => whole, _ => 0 },
+        _ => 0,
+    }
+}
+
+public function flag(value : Json, name : String) : Bool {
+    match field(value, name) {
+        JBool(b) => b,
+        _ => false,
+    }
+}
+
+public function items(value : Json, name : String) : List[Json] {
+    match field(value, name) {
+        JArray(list) => list,
+        _ => [],
+    }
+}
+
+public function texts(value : Json, name : String) : List[String] {
+    let out : Array[String] := Array.empty()
+    for (item in items(value, name)) {
+        match item {
+            JString(s) => { out.append(s) },
+            _ => {},
+        }
+    }
+    out.toList()
+}
+
+// A quoted JSON string.
+public function quoted(text : String) : String = stringify(Json.JString(text))
+
+// One "name":"value" pair.
+public function pair(name : String, value : String) : String = f"\"{name}\":{quoted(value)}"
+public function pairFlag(name : String, value : Bool) : String = f"\"{name}\":{if value then "true" else "false"}"
+public function pairInt(name : String, value : Int) : String = f"\"{name}\":{value}"
+public function object(pairs : List[String]) : String = "{" + pairs.join(",") + "}"

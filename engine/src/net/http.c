@@ -1,0 +1,511 @@
+/* HTTP requests and a one-shot loopback listener.
+ *
+ * A request runs in the background and finishes as a worker event: the app passes a message
+ * number, and when the response is complete the engine posts that message with the request id
+ * as the event data (kui_event_http reads it). The app then reads the status and the body
+ * byte by byte and frees the request. A request with a save path writes its body to that file
+ * instead, which is how images are cached.
+ *
+ * Apple platforms send through NSURLSession (http_apple.m), so the system's proxy settings,
+ * certificate store and HTTP/2 apply. Other platforms use libcurl when the build found it
+ * (KUI_HAVE_CURL); without it a request fails at once with status 0.
+ *
+ * The loopback listener accepts one browser redirect on 127.0.0.1, which is how a desktop app
+ * receives an OAuth authorization code (RFC 8252). */
+#include "net/http.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+typedef SOCKET kui_socket;
+#define KUI_BAD_SOCKET INVALID_SOCKET
+#define kui_close_socket closesocket
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+typedef int kui_socket;
+#define KUI_BAD_SOCKET (-1)
+#define kui_close_socket close
+#endif
+
+static SDL_Mutex *g_lock;
+static KuiHttpRequest **g_requests;
+static int g_request_count;
+static int g_request_cap;
+static int g_next_id = 1;
+
+static void ensure_lock(void) {
+    /* The first request comes from the app's thread, before any backend thread exists. */
+    if (g_lock == NULL) g_lock = SDL_CreateMutex();
+}
+
+static char *copy(const char *text) {
+    if (text == NULL) return NULL;
+    size_t length = strlen(text);
+    char *out = malloc(length + 1);
+    if (out != NULL) memcpy(out, text, length + 1);
+    return out;
+}
+
+static void request_free(KuiHttpRequest *request) {
+    if (request == NULL) return;
+    free(request->method);
+    free(request->url);
+    free(request->headers);
+    free(request->body);
+    free(request->save_path);
+    free(request->data);
+    free(request);
+}
+
+/* Callers hold g_lock. */
+static int find_index(int id) {
+    for (int i = 0; i < g_request_count; i++) {
+        if (g_requests[i]->id == id) return i;
+    }
+    return -1;
+}
+
+static KuiHttpRequest *find_request(KuiApp app, int id) {
+    int index = find_index(id);
+    if (index < 0 || g_requests[index]->app != app) return NULL;
+    return g_requests[index];
+}
+
+void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *data, size_t length) {
+    SDL_LockMutex(g_lock);
+    if (!request->abandoned) {
+        if (data != NULL && length > 0) {
+            request->data = malloc(length);
+            if (request->data != NULL) {
+                memcpy(request->data, data, length);
+                request->length = length;
+            }
+        }
+        request->status = status;
+        kui_app_post(request->app, request->msg, (void *)(intptr_t)request->id);
+        kui_wake(request->app);
+        SDL_UnlockMutex(g_lock);
+        return;
+    }
+    /* The app went away while the request ran: nobody will read or free it. */
+    int index = find_index(request->id);
+    if (index >= 0) g_requests[index] = g_requests[--g_request_count];
+    SDL_UnlockMutex(g_lock);
+    request_free(request);
+}
+
+int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers,
+                     const char *body, const char *save_path, int msg) {
+    if (app == 0 || url == NULL || url[0] == '\0') return 0;
+    ensure_lock();
+    KuiHttpRequest *request = calloc(1, sizeof(*request));
+    if (request == NULL) return 0;
+    request->app = app;
+    request->msg = msg;
+    request->status = -1;
+    request->method = copy(method != NULL && method[0] != '\0' ? method : "GET");
+    request->url = copy(url);
+    request->headers = copy(headers != NULL ? headers : "");
+    request->body = body != NULL && body[0] != '\0' ? copy(body) : NULL;
+    request->save_path = save_path != NULL && save_path[0] != '\0' ? copy(save_path) : NULL;
+    SDL_LockMutex(g_lock);
+    if (g_request_count == g_request_cap) {
+        int cap = g_request_cap == 0 ? 32 : g_request_cap * 2;
+        KuiHttpRequest **grown = realloc(g_requests, (size_t)cap * sizeof(*grown));
+        if (grown == NULL) {
+            SDL_UnlockMutex(g_lock);
+            request_free(request);
+            return 0;
+        }
+        g_requests = grown;
+        g_request_cap = cap;
+    }
+    request->id = g_next_id++;
+    g_requests[g_request_count++] = request;
+    int id = request->id;
+    SDL_UnlockMutex(g_lock);
+    if (getenv("KUI_HEADLESS") != NULL && getenv("KUI_HTTP_LIVE") == NULL) {
+        /* Headless runs are tests: they never reach the network. */
+        kui_http_finish(request, 0, NULL, 0);
+    } else {
+        kui_http_backend_start(request);
+    }
+    return id;
+}
+
+int kui_event_http(KuiApp app) {
+    if (!kui_event_is(app, KUI_EVENT_WORKER)) return 0;
+    return (int)(intptr_t)kui_event_data(app);
+}
+
+int kui_http_status(KuiApp app, int id) {
+    if (g_lock == NULL) return 0;
+    SDL_LockMutex(g_lock);
+    KuiHttpRequest *request = find_request(app, id);
+    int status = request != NULL ? request->status : 0;
+    SDL_UnlockMutex(g_lock);
+    return status;
+}
+
+int kui_http_length(KuiApp app, int id) {
+    if (g_lock == NULL) return 0;
+    SDL_LockMutex(g_lock);
+    KuiHttpRequest *request = find_request(app, id);
+    int length = request != NULL && request->status >= 0 ? (int)request->length : 0;
+    SDL_UnlockMutex(g_lock);
+    return length;
+}
+
+int kui_http_byte(KuiApp app, int id, int index) {
+    if (g_lock == NULL) return -1;
+    SDL_LockMutex(g_lock);
+    KuiHttpRequest *request = find_request(app, id);
+    int byte = -1;
+    if (request != NULL && request->status >= 0 && index >= 0 && (size_t)index < request->length) {
+        byte = request->data[index];
+    }
+    SDL_UnlockMutex(g_lock);
+    return byte;
+}
+
+void kui_http_free(KuiApp app, int id) {
+    if (g_lock == NULL) return;
+    SDL_LockMutex(g_lock);
+    int index = find_index(id);
+    KuiHttpRequest *request = index >= 0 && g_requests[index]->app == app ? g_requests[index] : NULL;
+    if (request != NULL && request->status >= 0) {
+        g_requests[index] = g_requests[--g_request_count];
+    } else if (request != NULL) {
+        request->abandoned = true;  /* still running: the backend frees it */
+        request = NULL;
+    }
+    SDL_UnlockMutex(g_lock);
+    request_free(request);
+}
+
+void kui_http_shutdown(KuiApp app) {
+    if (g_lock == NULL) return;
+    SDL_LockMutex(g_lock);
+    for (int i = g_request_count - 1; i >= 0; i--) {
+        KuiHttpRequest *request = g_requests[i];
+        if (request->app != app) continue;
+        if (request->status >= 0) {
+            g_requests[i] = g_requests[--g_request_count];
+            request_free(request);
+        } else {
+            request->abandoned = true;
+        }
+    }
+    SDL_UnlockMutex(g_lock);
+    kui_loopback_stop(app);
+}
+
+/* ---- libcurl backend ---- */
+
+#if !defined(__APPLE__)
+#if defined(KUI_HAVE_CURL)
+#include <curl/curl.h>
+
+typedef struct {
+    unsigned char *data;
+    size_t length;
+    size_t cap;
+    FILE *file;
+} Sink;
+
+static size_t sink_write(char *chunk, size_t size, size_t count, void *user) {
+    Sink *sink = user;
+    size_t bytes = size * count;
+    if (sink->file != NULL) return fwrite(chunk, 1, bytes, sink->file);
+    if (sink->length + bytes > sink->cap) {
+        size_t cap = sink->cap == 0 ? 16384 : sink->cap;
+        while (cap < sink->length + bytes) cap *= 2;
+        unsigned char *grown = realloc(sink->data, cap);
+        if (grown == NULL) return 0;
+        sink->data = grown;
+        sink->cap = cap;
+    }
+    memcpy(sink->data + sink->length, chunk, bytes);
+    sink->length += bytes;
+    return bytes;
+}
+
+static SDL_Semaphore *g_slots;
+
+static int curl_main(void *data) {
+    KuiHttpRequest *request = data;
+    SDL_WaitSemaphore(g_slots);
+    CURL *curl = curl_easy_init();
+    Sink sink = {0};
+    char temp_path[1100] = {0};
+    if (request->save_path != NULL) {
+        snprintf(temp_path, sizeof(temp_path), "%s.part", request->save_path);
+        sink.file = fopen(temp_path, "wb");
+    }
+    long status = 0;
+    if (curl != NULL && (request->save_path == NULL || sink.file != NULL)) {
+        struct curl_slist *list = NULL;
+        const char *line = request->headers;
+        while (line != NULL && *line != '\0') {
+            const char *end = strchr(line, '\n');
+            size_t length = end != NULL ? (size_t)(end - line) : strlen(line);
+            if (length > 0 && length < 4096) {
+                char header[4096];
+                memcpy(header, line, length);
+                header[length] = '\0';
+                list = curl_slist_append(list, header);
+            }
+            line = end != NULL ? end + 1 : NULL;
+        }
+        curl_easy_setopt(curl, CURLOPT_URL, request->url);
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, request->method);
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, sink_write);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+        if (request->body != NULL) {
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request->body);
+        } else if (strcmp(request->method, "PUT") == 0 || strcmp(request->method, "POST") == 0) {
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
+        }
+        if (curl_easy_perform(curl) == CURLE_OK) {
+            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        }
+        curl_slist_free_all(list);
+        curl_easy_cleanup(curl);
+    }
+    if (sink.file != NULL) {
+        fclose(sink.file);
+        if (status >= 200 && status < 300) rename(temp_path, request->save_path);
+        else remove(temp_path);
+    }
+    SDL_SignalSemaphore(g_slots);
+    kui_http_finish(request, (int)status, sink.data, sink.length);
+    free(sink.data);
+    return 0;
+}
+
+void kui_http_backend_start(KuiHttpRequest *request) {
+    static bool started;
+    if (!started) {
+        curl_global_init(CURL_GLOBAL_DEFAULT);
+        g_slots = SDL_CreateSemaphore(6);
+        started = true;
+    }
+    SDL_Thread *thread = SDL_CreateThread(curl_main, "kui-http", request);
+    if (thread == NULL) kui_http_finish(request, 0, NULL, 0);
+    else SDL_DetachThread(thread);
+}
+#else
+void kui_http_backend_start(KuiHttpRequest *request) {
+    kui_http_finish(request, 0, NULL, 0);
+}
+#endif
+#endif
+
+/* ---- loopback listener ---- */
+
+typedef struct {
+    KuiApp app;
+    int msg;
+    int port;
+    char *reply;
+    char target[4096];
+    SDL_AtomicInt stop;
+    SDL_AtomicInt done;
+    SDL_Thread *thread;
+} Loopback;
+
+static Loopback *g_loopback;
+
+static int loopback_main(void *data) {
+    Loopback *loop = data;
+#if defined(_WIN32)
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+    kui_socket server = socket(AF_INET, SOCK_STREAM, 0);
+    if (server == KUI_BAD_SOCKET) {
+        SDL_SetAtomicInt(&loop->done, 1);
+        return 0;
+    }
+    int reuse = 1;
+    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
+    struct sockaddr_in address;
+    memset(&address, 0, sizeof(address));
+    address.sin_family = AF_INET;
+    address.sin_port = htons((unsigned short)loop->port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(server, (struct sockaddr *)&address, sizeof(address)) != 0 || listen(server, 4) != 0) {
+        kui_close_socket(server);
+        SDL_SetAtomicInt(&loop->done, 1);
+        return 0;
+    }
+    while (SDL_GetAtomicInt(&loop->stop) == 0) {
+        fd_set read_set;
+        FD_ZERO(&read_set);
+        FD_SET(server, &read_set);
+        struct timeval wait = {0, 200000};
+        if (select((int)server + 1, &read_set, NULL, NULL, &wait) <= 0) continue;
+        kui_socket client = accept(server, NULL, NULL);
+        if (client == KUI_BAD_SOCKET) continue;
+        char buffer[8192];
+        int used = 0;
+        while (used < (int)sizeof(buffer) - 1) {
+            int got = (int)recv(client, buffer + used, (int)sizeof(buffer) - 1 - used, 0);
+            if (got <= 0) break;
+            used += got;
+            buffer[used] = '\0';
+            if (strstr(buffer, "\r\n\r\n") != NULL) break;
+        }
+        buffer[used] = '\0';
+        /* "GET /callback?code=... HTTP/1.1" */
+        char *start = strchr(buffer, ' ');
+        char *end = start != NULL ? strchr(start + 1, ' ') : NULL;
+        bool wanted = start != NULL && end != NULL && strncmp(start + 1, "/favicon", 8) != 0;
+        const char *body = wanted ? loop->reply : "";
+        char head[256];
+        snprintf(head, sizeof(head),
+                 "HTTP/1.1 %s\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %zu\r\n"
+                 "Connection: close\r\n\r\n", wanted ? "200 OK" : "404 Not Found", strlen(body));
+        send(client, head, (int)strlen(head), 0);
+        send(client, body, (int)strlen(body), 0);
+        kui_close_socket(client);
+        if (wanted) {
+            size_t length = (size_t)(end - start - 1);
+            if (length >= sizeof(loop->target)) length = sizeof(loop->target) - 1;
+            memcpy(loop->target, start + 1, length);
+            loop->target[length] = '\0';
+            SDL_SetAtomicInt(&loop->done, 1);
+            kui_app_post(loop->app, loop->msg, NULL);
+            kui_wake(loop->app);
+            break;
+        }
+    }
+    kui_close_socket(server);
+    SDL_SetAtomicInt(&loop->done, 1);
+    return 0;
+}
+
+bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html) {
+    if (app == 0 || port <= 0 || port > 65535) return false;
+    kui_loopback_stop(app);
+    Loopback *loop = calloc(1, sizeof(*loop));
+    if (loop == NULL) return false;
+    loop->app = app;
+    loop->msg = msg;
+    loop->port = port;
+    loop->reply = copy(reply_html != NULL ? reply_html : "");
+    loop->thread = SDL_CreateThread(loopback_main, "kui-loopback", loop);
+    if (loop->thread == NULL) {
+        free(loop->reply);
+        free(loop);
+        return false;
+    }
+    g_loopback = loop;
+    return true;
+}
+
+static const char *loopback_target(KuiApp app) {
+    if (g_loopback == NULL || g_loopback->app != app || SDL_GetAtomicInt(&g_loopback->done) == 0) return "";
+    return g_loopback->target;
+}
+
+int kui_loopback_length(KuiApp app) { return (int)strlen(loopback_target(app)); }
+
+int kui_loopback_byte(KuiApp app, int index) {
+    const char *target = loopback_target(app);
+    return index >= 0 && (size_t)index < strlen(target) ? (unsigned char)target[index] : -1;
+}
+
+void kui_loopback_stop(KuiApp app) {
+    Loopback *loop = g_loopback;
+    if (loop == NULL || loop->app != app) return;
+    SDL_SetAtomicInt(&loop->stop, 1);
+    SDL_WaitThread(loop->thread, NULL);
+    free(loop->reply);
+    free(loop);
+    g_loopback = NULL;
+}
+
+/* ---- cache folder ---- */
+
+/* A per-app folder for downloaded files, created on first use; the path ends with a slash.
+ * Read byte by byte; -1 past the end. */
+int kui_cache_dir_byte(const char *app_name, int index) {
+    static char path[1024];
+    static char name[128];
+    if (app_name == NULL) return -1;
+    if (path[0] == '\0' || strcmp(name, app_name) != 0) {
+        char *base = SDL_GetPrefPath("KestrelUI", app_name);
+        if (base == NULL) return -1;
+        snprintf(path, sizeof(path), "%scache/", base);
+        SDL_free(base);
+        SDL_CreateDirectory(path);
+        snprintf(name, sizeof(name), "%s", app_name);
+    }
+    return index >= 0 && (size_t)index < strlen(path) ? (unsigned char)path[index] : -1;
+}
+
+/* Persistent per-app data documents, separate from the disposable download cache. */
+int kui_data_dir_byte(const char *app_name, int index) {
+    static char path[1024];
+    static char name[128];
+    if (app_name == NULL) return -1;
+    if (path[0] == '\0' || strcmp(name, app_name) != 0) {
+        const char *override = getenv("KUI_DATA_DIR");
+        if (override != NULL && override[0] != '\0') {
+            size_t length = strlen(override);
+            if (length + 2 > sizeof(path)) return -1;
+            memcpy(path, override, length);
+            if (override[length - 1] != '/' && override[length - 1] != '\\') {
+                path[length] = '/';
+                path[length + 1] = '\0';
+            }
+            SDL_CreateDirectory(path);
+        } else {
+            char *base = SDL_GetPrefPath("KestrelUI", app_name);
+            if (base == NULL) return -1;
+            snprintf(path, sizeof(path), "%sdocuments/", base);
+            SDL_free(base);
+            SDL_CreateDirectory(path);
+        }
+        snprintf(name, sizeof(name), "%s", app_name);
+    }
+    return index >= 0 && (size_t)index < strlen(path) ? (unsigned char)path[index] : -1;
+}
+
+/* ---- secure random ---- */
+
+#if defined(_WIN32)
+#include <bcrypt.h>
+#elif defined(__APPLE__) || defined(__ANDROID__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+#include <stdlib.h>  /* arc4random_buf */
+#else
+#include <sys/random.h>
+#endif
+
+/* One byte from the operating system's cryptographic generator, for keys and OAuth verifiers. */
+int kui_secure_random_byte(void) {
+    unsigned char byte = 0;
+#if defined(_WIN32)
+    if (BCryptGenRandom(NULL, &byte, 1, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return -1;
+#elif defined(__APPLE__) || defined(__ANDROID__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+    arc4random_buf(&byte, 1);
+#else
+    if (getrandom(&byte, 1, 0) != 1) return -1;
+#endif
+    return byte;
+}

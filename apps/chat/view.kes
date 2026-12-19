@@ -1,0 +1,959 @@
+// Everything Kestrel Chat draws, as a function of its state.
+import kui.ui.{Node, column, row, box, text, scroll, image, cubicBezier, Ease, INSET_UNSET}
+import kui.icons.{svgIcon}
+import kui.textedit.input.{textEditor}
+import kui.textedit.buffer.{TextBuffer}
+import apps.chat.state.{ChatState, Message, Chat, Hit, Person, Reaction, copyOf, isGroup, phoneOf, messageAt, within, summary, clock, dayName, stamp, sizeText, duration,
+    PAGE_INBOX, PAGE_STARRED, PAGE_ARCHIVE, PAGE_SENT, PAGE_SETTINGS, FILTER_ALL, FILTER_UNREAD, FILTER_GROUPS, SETUP_OFF, SETUP_WELCOME, SETUP_CONSENT,
+    SETUP_LINK, SETUP_SYNC, STATE_FAILED, STATE_WAITING, STATE_SENT, STATE_DELIVERED, STATE_READ, OVERLAY_NONE, OVERLAY_NEW, OVERLAY_FORWARD, OVERLAY_PHOTO,
+    OVERLAY_CONFIRM, POP_NONE, POP_MESSAGE, POP_CHAT, POP_EMOJI, CONFIRM_REVOKE, CONFIRM_UNLINK}
+
+public const WHITE : Int = 0xFFFFFFFF
+public const INK : Int = 0x11131AFF
+const INK_HI : Int = 0x262A35FF
+const MUTED : Int = 0x5F6873FF
+const MIST : Int = 0xEEF4F5FF
+const MIST_HI : Int = 0xE1EBEDFF
+const LIME : Int = 0xD0FF5AFF
+const LIME_HI : Int = 0xDFFF8CFF
+const ICE : Int = 0xB9E6FFFF
+const LINE : Int = 0x11131A14
+// See-through in the colour it fades to, so a fade never passes through grey.
+const CLEAR : Int = 0xEEF4F500
+const HOVER : Int = 0x11131A0A
+const GREEN : Int = 0x2F8A52FF
+const READ : Int = 0x1571C2FF
+const DANGER : Int = 0xB3261EFF
+const CENTER : Int = 2
+const END : Int = 3
+const BETWEEN : Int = 4
+const QUICK_MS : double = 150.0
+// Going from one chat to another: the thread, its header and the selection in the list move together.
+const SWITCH_MS : double = 280.0
+// Not from nothing: a thread that starts invisible leaves a blank frame, which reads as a flicker.
+const SWITCH_FROM : double = 0.3
+const SWITCH_EASE : Ease = cubicBezier(0.22, 0.8, 0.2, 1.0)
+public const NAV_H : double = 76.0
+
+// ---- messages ----
+
+public const MSG_PAGE : Int = 100        // + page
+public const MSG_FILTER : Int = 110      // + filter
+public const MSG_NEW : Int = 120
+public const MSG_CLEAR_SEARCH : Int = 121
+public const MSG_CONNECT : Int = 122
+public const MSG_DISMISS : Int = 123
+public const MSG_INFO : Int = 124
+public const MSG_CHAT_MORE : Int = 125
+public const MSG_BACK : Int = 126
+public const MSG_SEND : Int = 127
+public const MSG_ATTACH : Int = 128
+public const MSG_EMOJI : Int = 129
+public const MSG_CANCEL_REPLY : Int = 130
+public const MSG_CANCEL_FILE : Int = 131
+public const MSG_BOTTOM : Int = 132
+public const MSG_CLOSE : Int = 133
+public const MSG_FIND : Int = 134
+public const MSG_YES : Int = 135
+public const MSG_OPEN_PHOTO : Int = 136
+public const MSG_OLDER : Int = 138
+public const MSG_SEARCH : Int = 139
+public const MSG_SETUP_START : Int = 150
+public const MSG_SETUP_DEMO : Int = 151
+public const MSG_SETUP_AGREE : Int = 152
+public const MSG_SETUP_CONTINUE : Int = 153
+public const MSG_SETUP_BACK : Int = 154
+public const MSG_SETUP_QR : Int = 155
+public const MSG_SETUP_PHONE : Int = 156
+public const MSG_SETUP_CODE : Int = 157
+public const MSG_SETUP_RETRY : Int = 158
+public const MSG_SETUP_DONE : Int = 159
+public const MSG_SETUP_TERMS : Int = 160
+public const MSG_NOTIFY : Int = 170
+public const MSG_NOTIFY_TEXT : Int = 171
+public const MSG_RECEIPTS : Int = 172
+public const MSG_RETURN : Int = 173
+public const MSG_SIZE : Int = 175        // + size
+public const MSG_APPEARANCE : Int = 180
+public const MSG_UNLINK : Int = 178
+public const MSG_PIN : Int = 190
+public const MSG_MUTE : Int = 191
+public const MSG_ARCHIVE : Int = 192
+public const MSG_UNREAD : Int = 193
+public const MSG_ACTION : Int = 200      // + position in actions
+public const MSG_QUICK : Int = 230       // + position in QUICK
+public const MSG_MORE_EMOJI : Int = 239
+public const MSG_GLYPH : Int = 300       // + position in GLYPHS
+public const MSG_CHAT : Int = 1000       // + position in chats
+public const MSG_HIT : Int = 3000        // + position in hits
+public const MSG_PERSON : Int = 4000     // + position in found
+public const MSG_MEMBER : Int = 5000     // + position in people
+
+// A message in the thread: THREAD + part * 10000 + position.
+public const THREAD : Int = 100000
+public const PART_BUBBLE : Int = 0
+public const PART_MORE : Int = 1
+public const PART_REPLY : Int = 2
+public const PART_MEDIA : Int = 3
+public const PART_QUOTE : Int = 4
+public const PART_LINK : Int = 5
+public const PART_RETRY : Int = 6
+public const PART_REACTION : Int = 7
+public function threadMsg(part : Int, index : Int) : Int = THREAD + part * 10000 + index
+
+// What a menu row does. 0 draws a divider.
+public const DO_REPLY : Int = 1
+public const DO_COPY : Int = 2
+public const DO_FORWARD : Int = 3
+public const DO_STAR : Int = 4
+public const DO_UNSTAR : Int = 5
+public const DO_EDIT : Int = 6
+public const DO_REVOKE : Int = 7
+public const DO_OPEN : Int = 8
+public const DO_READ : Int = 10
+public const DO_UNREAD : Int = 11
+public const DO_PIN : Int = 12
+public const DO_UNPIN : Int = 13
+public const DO_MUTE : Int = 14
+public const DO_UNMUTE : Int = 15
+public const DO_ARCHIVE : Int = 16
+public const DO_UNARCHIVE : Int = 17
+public const DO_INFO : Int = 18
+
+public const QUICK : List[String] = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+public const GLYPHS : List[String] = ["😀", "😄", "😁", "😅", "😂", "🤣", "😊", "😇", "🙂", "😉", "😍", "🥰", "😘", "😋", "😜", "🤪", "🤔", "🤨", "😐", "🙄", "😏", "😴", "😌", "😎",
+    "🥳", "😢", "😭", "😤", "😡", "🤯", "😱", "😬", "🤗", "🤫", "🤭", "😮", "👍", "👎", "👌", "✌️", "🤞", "👏", "🙌", "🙏", "💪", "👋", "🤝", "👀",
+    "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "💔", "🔥", "✨", "🎉", "💯", "✅", "❌", "❓", "❗", "☀️", "🌧️", "🌊", "🌱", "☕", "🍕", "🎵", "🚀"]
+
+// ---- which parts fit ----
+
+public function narrow(winW : double) : Bool = winW < 780.0
+function edge(winW : double) : double = if winW >= 1200.0 then 48.0 else 24.0
+public function listWidth(winW : double) : double = if narrow(winW) then winW - 48.0 else if winW >= 1280.0 then 400.0 else if winW >= 1000.0 then 340.0 else 290.0
+function gapWidth(winW : double) : double = if winW >= 1200.0 then 44.0 else 24.0
+function detailsShown(state : ChatState, winW : double) : Bool = state.details && state.active != "" && winW >= 1160.0
+public function threadWidth(state : ChatState, winW : double) : double =
+    if narrow(winW) then winW - 48.0 else winW - edge(winW) * 2.0 - listWidth(winW) - gapWidth(winW) - (if detailsShown(state, winW) then 300.0 + gapWidth(winW) else 0.0)
+function bodySize(state : ChatState) : double = if state.textSize == 0 then 13.5 else if state.textSize == 2 then 17.0 else 15.0
+
+// ---- small parts ----
+
+function line(value : String, size : double, color : Int, weight : double = 450.0, grow : double = 0.0, spacing : double = 0.0) : Node {
+    let node := text(value, size = size, fontWeight = weight, textColor = color, whiteSpace = 2, textOverflow = 1, shrink = 1.0, letterSpacing = spacing)
+    if grow > 0.0 then box(grow = grow, shrink = 1.0, flexBasis = 0.0, children = [node]) else node
+}
+
+function iconButton(key : String, name : String, label : String, msg : Int, size : double = 18.0, side : double = 38.0, color : Int = INK, fill : Int = CLEAR,
+                    hover : Int = MIST, selected : Bool = false) : Node =
+    box(key = key, msg = msg, role = "button", label = label, tooltip = label, width = side, height = side, radius = side / 2.0, shrink = 0.0, align = CENTER, justify = CENTER,
+        cursor = 1, fillColor = fill, hoverFillColor = hover, activeVisualScale = 0.92, transitionMs = QUICK_MS, selected = selected, children = [svgIcon(name, f"{key}-icon", size, color)])
+
+function pillButton(key : String, label : String, msg : Int, fill : Int = INK, color : Int = WHITE, iconName : String = "", enabled : Bool = true) : Node =
+    row(key = key, height = 42.0, gap = 8.0, paddingLeft = 20.0, paddingRight = 20.0, radius = 21.0, fillColor = fill, align = CENTER, shrink = 0.0, role = "button", label = label,
+        msg = if enabled then msg else 0, disabled = !enabled, opacity = if enabled then 1.0 else 0.4, cursor = if enabled then 1 else 0,
+        hoverFillColor = if fill == INK then INK_HI else if fill == LIME then LIME_HI else MIST_HI, activeVisualScale = 0.97, transitionMs = QUICK_MS,
+        children = (if iconName == "" then [] else [svgIcon(iconName, f"{key}-icon", 15.0, color)]) + [text(label, size = 13.0, fontWeight = 650.0, textColor = color, whiteSpace = 2)])
+
+function tint(id : String) : Int {
+    let mut sum := 0
+    for (i in range(id.byteLength())) { sum = (sum * 31 + id.byteAt(i)) % 9973 }
+    let k := sum % 7
+    if k == 0 then 0xB9E5FFFF else if k == 1 then 0xE4FFA3FF else if k == 2 then 0xF0DCC8FF else if k == 3 then 0xE6DDF4FF else if k == 4 then 0xCBE8D7FF else if k == 5 then 0xF7D8CFFF else 0xD9E1F7FF
+}
+
+// The first letters of the first two words that start with one.
+function initials(title : String) : String {
+    let mut out := ""
+    let mut found := 0
+    for (word in title.split(" ")) {
+        for (first in word.graphemes()) {
+            if found < 2 && first.toUpper() != first.toLower() { out = out + first.toUpper(); found += 1 }
+            break
+        }
+    }
+    out
+}
+
+function avatar(key : String, id : String, title : String, picture : String, size : double) : Node {
+    if picture != "" { return image(key, picture, width = size, height = size, radius = size / 2.0, fit = 1, shrink = 0.0) }
+    let letters := initials(title)
+    box(key = key, width = size, height = size, radius = size / 2.0, shrink = 0.0, fillColor = tint(id), align = CENTER, justify = CENTER, children = [
+        if letters == "" then svgIcon(if isGroup(id) then "users" else "user", f"{key}-icon", size * 0.42, 0x151820FF)
+        else text(letters, size = (size * 0.29).max(9.0), fontWeight = 700.0, textColor = 0x151820FF, whiteSpace = 2)])
+}
+
+function field(key : String, label : String, buffer : TextBuffer, focused : Bool, width : double, hint : String, iconName : String, clearMsg : Int = 0) : Node =
+    row(key = f"{key}-shell", height = 44.0, radius = 22.0, fillColor = MIST, paddingLeft = 16.0, paddingRight = 8.0, gap = 6.0, align = CENTER, shrink = 0.0,
+        borderWidth = 1.5, borderColor = if focused then INK else 0x00000000, children = [
+        svgIcon(iconName, f"{key}-glyph", 16.0, MUTED),
+        textEditor(buffer, key, label, focused = focused, width = width - 62.0 - (if clearMsg != 0 && buffer.value != "" then 34.0 else 0.0), height = 40.0, fillColor = 0, textColor = INK,
+                   fontSize = 14.0, radius = 0.0, placeholderText = hint, placeholderColor = MUTED, focusRing = false)] +
+        (if clearMsg != 0 && buffer.value != "" then [iconButton(f"{key}-clear", "close", "Clear", clearMsg, 13.0, 28.0, MUTED, hover = MIST_HI)] else []))
+
+// ---- the bar along the top ----
+
+function navTab(state : ChatState, page : Int, label : String) : Node {
+    let on := state.page == page
+    row(key = f"tab-{page}", msg = MSG_PAGE + page, role = "tab", label = label, height = 34.0, paddingLeft = 12.0, paddingRight = 12.0, radius = 17.0, align = CENTER, gap = 6.0, cursor = 1,
+        selected = on, fillColor = if on then MIST else CLEAR, hoverFillColor = if on then MIST else 0xEEF4F5A0, activeVisualScale = 0.97, transitionMs = QUICK_MS, children = [
+        text(label, size = 14.0, fontWeight = if on then 650.0 else 500.0, textColor = if on then INK else MUTED, whiteSpace = 2)] +
+        (if page == PAGE_INBOX && state.unreadChats > 0 then [counter(state.unreadChats, "tab-count")] else []))
+}
+
+function counter(value : Int, key : String) : Node =
+    row(key = key, height = 20.0, minWidth = 20.0, paddingLeft = 6.0, paddingRight = 6.0, radius = 10.0, shrink = 0.0, fillColor = LIME, align = CENTER, justify = CENTER, children = [
+        text(if value > 999 then "999+" else f"{value}", size = 11.0, fontWeight = 700.0, textColor = INK, whiteSpace = 2)])
+
+function linkText(state : ChatState) : String {
+    let s := state.link
+    if s == "online" || s == "" || state.demo then "" else if s == "syncing" then "Getting messages…" else if s == "starting" || s == "connecting" || s == "stopped" then "Connecting…"
+    else if s == "offline" then "Offline" else if s == "loggedout" || s == "unlinked" then "Not linked" else if s == "banned" then "Number restricted"
+    else if s == "outdated" then "Update needed" else if s == "replaced" then "Open elsewhere" else "Not connected"
+}
+
+function linkHint(state : ChatState) : String {
+    let s := state.link
+    if s == "offline" then "Waiting for the internet. What you write is sent when you are back." else if s == "loggedout" then "Your phone removed this computer from its linked devices. Your chats are still here."
+    else if s == "banned" then "WhatsApp has restricted this number. Check the WhatsApp app on your phone."
+    else if s == "outdated" then "WhatsApp no longer accepts this version of Kestrel Chat. Look for an update."
+    else if s == "replaced" then "Another copy of this link is in use." else if s == "failed" && state.linkNote != "" then copyOf(state.linkNote) else ""
+}
+
+function topBar(state : ChatState, winW : double) : Node {
+    // A compact rail leaves Settings reachable without the desktop account shortcut.
+    if narrow(winW) {
+        let icons := ["message-circle", "star", "archive", "send", "settings"]
+        let titles := ["Inbox", "Starred", "Archive", "Sent", "Settings"]
+        return row(key = "top-bar", role = "tablist", width = winW, height = NAV_H, shrink = 0.0,
+            paddingLeft = if winW >= 500.0 then 88.0 else 8.0, paddingRight = 8.0, align = CENTER, justify = BETWEEN,
+            children = range(5).map(i => iconButton(if i == PAGE_SETTINGS then "settings" else f"tab-{i}", icons.at(i),
+                titles.at(i), MSG_PAGE + i, 19.0, 44.0, if state.page == i then INK else MUTED,
+                fill = if state.page == i then MIST else CLEAR, selected = state.page == i)).toList())
+    }
+    let small := winW < 900.0
+    let status := linkText(state)
+    row(key = "top-bar", width = winW, height = NAV_H, shrink = 0.0, paddingLeft = edge(winW) + 70.0, paddingRight = edge(winW), align = CENTER, gap = 18.0, children =
+        (if small then [] else [text("Kestrel Chat", size = 17.0, fontWeight = 700.0, textColor = INK, whiteSpace = 2, shrink = 0.0)]) + [
+        row(key = "tabs", role = "tablist", gap = 2.0, align = CENTER, shrink = 0.0, children = [navTab(state, PAGE_INBOX, "Inbox"), navTab(state, PAGE_STARRED, "Starred"), navTab(state, PAGE_ARCHIVE, "Archive"), navTab(state, PAGE_SENT, "Sent")]),
+        box(grow = 1.0)] +
+        (if status == "" then [] else [row(key = "link-status", role = "status", label = status, tooltip = linkHint(state), height = 32.0, gap = 8.0, paddingLeft = 12.0, paddingRight = 14.0, radius = 16.0, fillColor = MIST, align = CENTER, shrink = 0.0, children = [
+            box(width = 7.0, height = 7.0, radius = 4.0, fillColor = if state.link == "syncing" || state.link == "connecting" || state.link == "starting" then READ else 0xC98A1BFF),
+            text(status, size = 12.0, fontWeight = 600.0, textColor = INK, whiteSpace = 2)])]) +
+        (if state.demo then [pillSmall("demo-connect", "Connect WhatsApp", MSG_CONNECT, LIME)] else []) + [
+        iconButton("settings", "settings", "Settings", MSG_PAGE + PAGE_SETTINGS, 18.0, 38.0, INK, fill = if state.page == PAGE_SETTINGS then MIST else CLEAR, selected = state.page == PAGE_SETTINGS)])
+}
+
+function pillSmall(key : String, label : String, msg : Int, fill : Int, iconName : String = "") : Node =
+    row(key = key, msg = msg, role = "button", label = label, height = 34.0, gap = 6.0, paddingLeft = 14.0, paddingRight = 14.0, radius = 17.0, align = CENTER, shrink = 0.0, cursor = 1, fillColor = fill,
+        hoverFillColor = if fill == LIME then LIME_HI else MIST_HI, activeVisualScale = 0.97, transitionMs = QUICK_MS, children =
+        (if iconName == "" then [] else [svgIcon(iconName, f"{key}-icon", 14.0, INK)]) + [text(label, size = 12.0, fontWeight = 650.0, textColor = INK, whiteSpace = 2)])
+
+// ---- the chat list ----
+
+function chip(state : ChatState, filter : Int, label : String) : Node {
+    let on := state.filter == filter
+    row(key = f"filter-{filter}", msg = MSG_FILTER + filter, role = "button", label = label, selected = on, height = 34.0, paddingLeft = 14.0, paddingRight = 14.0, radius = 17.0, align = CENTER, shrink = 0.0, cursor = 1,
+        fillColor = if on then INK else MIST, hoverFillColor = if on then INK else MIST_HI, activeVisualScale = 0.97, transitionMs = QUICK_MS, children = [
+        text(label, size = 12.0, fontWeight = 600.0, textColor = if on then WHITE else INK, whiteSpace = 2)])
+}
+
+function tickIcon(state : Int, key : String, size : double) : Node =
+    svgIcon(if state == STATE_FAILED then "info" else if state == STATE_WAITING then "clock" else if state == STATE_SENT then "check" else "checks", key, size,
+            if state == STATE_FAILED then DANGER else if state >= STATE_READ then READ else MUTED)
+
+function typingIn(state : ChatState, chat : String) : String {
+    for (t in state.typing) {
+        if t.chat == chat { return (if t.name == "" then "" else t.name.split(" ").at(0) + " is ") + (if t.recording then "recording…" else "typing…") }
+    }
+    ""
+}
+
+function chatRow(state : ChatState, i : Int, width : double, fills : Bool = true) : Node {
+    let c := state.chats[i]
+    let on := c.id == state.active
+    let typing := typingIn(state, c.id)
+    let draft := if on then "" else c.draft
+    let under := if typing != "" then line(typing, 13.0, GREEN, 600.0, 1.0) else if draft != "" then line("Draft: " + draft, 13.0, DANGER, 500.0, 1.0) else line(c.preview, 13.0, MUTED, 450.0, 1.0)
+    row(key = f"chat-{c.id}", msg = MSG_CHAT + i, role = "button", label = c.title, selected = on, width = width, height = 68.0, gap = 12.0, paddingLeft = 12.0, paddingRight = 14.0, radius = 18.0, shrink = 0.0,
+        fillColor = if on && fills then MIST else CLEAR, hoverFillColor = if !on then HOVER else if fills then MIST else CLEAR, align = CENTER, cursor = 1, children = [
+        avatar(f"face-{c.id}", c.id, c.title, c.picture, 46.0),
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 3.0, children = [
+            row(gap = 8.0, align = CENTER, children = [line(c.title, 15.0, INK, 650.0, 1.0), text(stamp(c.at, state.zone, state.nowSeconds), size = 11.0, fontWeight = 500.0, textColor = if c.unread > 0 then INK else MUTED, whiteSpace = 2, shrink = 0.0)]),
+            row(gap = 5.0, align = CENTER, height = 20.0, children = (if c.previewMe && typing == "" && draft == "" && c.preview != "" then [tickIcon(c.previewState, f"state-{c.id}", 14.0)] else []) + [under] +
+                (if c.muted then [svgIcon("bell-off", f"muted-{c.id}", 13.0, MUTED)] else []) + (if c.pinned then [svgIcon("pin", f"pinned-{c.id}", 13.0, MUTED)] else []) +
+                (if c.unread > 0 then [counter(c.unread, f"unread-{c.id}")] else []))])])
+}
+
+function nothing(title : String, body : String, width : double) : Node =
+    column(width = width, paddingTop = 44.0, paddingLeft = 20.0, paddingRight = 20.0, gap = 6.0, align = CENTER, children = [
+        text(title, size = 16.0, fontWeight = 650.0, textColor = INK, textAlign = 1), text(body, size = 13.0, textColor = MUTED, lineHeight = 1.45, textAlign = 1)])
+
+function section(label : String) : Node = box(paddingLeft = 12.0, paddingTop = 14.0, paddingBottom = 6.0, children = [text(label, size = 12.0, fontWeight = 650.0, textColor = MUTED)])
+
+const ROW_H : double = 70.0
+
+// The open chat's highlight lies under the rows and travels to the next one. It travels only when
+// another chat opens: when a message moves the open chat up the list, it goes with its row.
+function selection(state : ChatState, width : double) : List[Node] {
+    for (i in range(state.chats.length())) {
+        if state.chats[i].id == state.active {
+            return [box(key = "list-selection", position = 1, left = 0.0, top = 0.0, width = width, height = 68.0, radius = 18.0, fillColor = MIST,
+                translateY = i.toDouble() * ROW_H, transitionMs = if state.switching then SWITCH_MS else 1.0, ease = SWITCH_EASE)]
+        }
+    }
+    []
+}
+
+// Only the rows near the visible part become nodes: an account can have thousands of chats.
+function chatRows(state : ChatState, width : double, view : double) : List[Node] {
+    let n := state.chats.length()
+    let first := ((state.listOffset - 300.0) / ROW_H).floor().max(0.0)
+    let from := (match first.checkedToInt() { v => v, _ => 0 }).min(n)
+    let to := (from + (match ((view + 600.0) / ROW_H).ceil().checkedToInt() { v => v, _ => 0 }) + 1).min(n)
+    selection(state, width) + (if from > 0 then [box(key = "rows-above", height = from.toDouble() * ROW_H, shrink = 0.0)] else []) +
+        range(to - from).map(k => box(key = f"slot-{state.chats[from + k].id}", height = ROW_H, shrink = 0.0, children = [chatRow(state, from + k, width, fills = false)])).toList() +
+        (if to < n then [box(key = "rows-below", height = (n - to).toDouble() * ROW_H, shrink = 0.0)] else [])
+}
+
+function hitRow(state : ChatState, i : Int, width : double) : Node {
+    let h := state.hits[i]
+    row(key = f"hit-{h.chat}-{h.id}", msg = MSG_HIT + i, role = "button", label = h.title, width = width, gap = 12.0, paddingLeft = 12.0, paddingRight = 14.0, paddingTop = 10.0, paddingBottom = 10.0, radius = 18.0, shrink = 0.0,
+        align = CENTER, cursor = 1, hoverFillColor = HOVER, children = [avatar(f"hit-face-{h.chat}-{h.id}", h.chat, h.title, h.picture, 38.0),
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 3.0, children = [
+            row(gap = 8.0, align = CENTER, children = [line(h.title, 14.0, INK, 650.0, 1.0), text(stamp(h.at, state.zone, state.nowSeconds), size = 11.0, textColor = MUTED, whiteSpace = 2, shrink = 0.0)]),
+            line((if h.who == "" then "" else h.who + ": ") + around(h.text, state.search.value.trim()), 13.0, MUTED)])])
+}
+
+// The part of a long message where the search matched.
+function around(body : String, query : String) : String {
+    let at := body.toLower().find(query.toLower())
+    if query == "" || at < 40 || at > body.byteLength() { return copyOf(body) }
+    let mut start := at - 24
+    // Start after a space, so no character is cut in two.
+    while start > 0 && body.byteAt(start) != 32 { start -= 1 }
+    if start == 0 then copyOf(body) else "…" + body.byteSlice(start + 1, body.byteLength())
+}
+
+function chatList(state : ChatState, width : double, height : double, searchFocused : Bool) : Node {
+    let searching := state.search.value.trim() != ""
+    let archive := state.page == PAGE_ARCHIVE
+    let top := if searching || archive then 148.0 else 198.0
+    let foot := 34.0
+    let view := (height - top - foot).max(80.0)
+    let n := state.chats.length()
+    let rows := if searching then
+            (if n > 0 then [section("Chats")] + range(n).map(i => chatRow(state, i, width)).toList() else []) +
+            (if state.hits.length() > 0 then [section("Messages")] + range(state.hits.length()).map(i => hitRow(state, i, width)).toList() else []) +
+            (if n == 0 && state.hits.length() == 0 then [nothing("No results", "Nothing here matches “" + state.search.value.trim() + "”.", width)] else [])
+        else if n == 0 then [if archive then nothing("Nothing archived", "Archive a chat to keep it out of the inbox without losing it.", width)
+            else if state.filter == FILTER_UNREAD then nothing("All caught up", "You have read everything.", width)
+            else if state.filter == FILTER_GROUPS then nothing("No groups", "Groups you are in show up here.", width)
+            else nothing("No chats yet", "Start one with New chat, or wait for your phone to send your history.", width)]
+        else chatRows(state, width, view)
+    let subtitle := if archive then "Chats you put away" else if state.unreadChats == 0 then "You're all caught up" else if state.unreadChats == 1 then "1 chat to read" else f"{state.unreadChats} chats to read"
+    column(key = "list", width = width, height = height, shrink = 0.0, children = [
+        row(height = 84.0, align = CENTER, gap = 12.0, shrink = 0.0, children = [
+            column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 2.0, children = [text(if archive then "Archive" else "Chats", size = 38.0, fontWeight = 760.0, textColor = INK, letterSpacing = -1.1, lineHeight = 1.1, whiteSpace = 2), line(subtitle, 13.0, MUTED)]),
+            pillSmall("new-chat", "New chat", MSG_NEW, LIME, "plus")]),
+        field("search-input", "Search chats and messages", state.search, searchFocused, width, "Search", "search", MSG_CLEAR_SEARCH)] +
+        (if searching || archive then [] else [row(key = "filters", height = 34.0, marginTop = 12.0, gap = 8.0, shrink = 0.0, children = [chip(state, FILTER_ALL, "All"), chip(state, FILTER_UNREAD, "Unread"), chip(state, FILTER_GROUPS, "Groups")])]) + [
+        box(height = if searching || archive then 14.0 else 16.0, shrink = 0.0),
+        scroll(key = "list-scroll", width = width, height = view, scrollY = state.listOffset, children = [column(key = "list-content", width = width, position = 3, children = rows)]),
+        row(height = foot, gap = 7.0, align = CENTER, paddingLeft = 4.0, shrink = 0.0, children = [svgIcon(if state.demo then "info" else "lock", "list-note-icon", 12.0, MUTED),
+            line(if state.demo then "Demo chats. Nothing is sent anywhere." else "Unofficial app, not made by WhatsApp", 11.0, MUTED)])])
+}
+
+// ---- the open chat ----
+
+function subtitle(state : ChatState) : String {
+    let typing := typingIn(state, state.active)
+    if typing != "" { return typing }
+    if isGroup(state.active) {
+        if state.peopleFor != state.active || state.people.length() == 0 { return "Group" }
+        let names : Array[String] := Array.empty()
+        for (p in state.people) { if names.length() < 6 { names.append(if p.id == state.meId then "You" else p.title.split(" ").at(0) + "") } }
+        let rest := state.people.length() - names.length()
+        return names.join(", ") + (if rest > 0 then f" and {rest} more" else "")
+    }
+    if state.online then "Online"
+    else if state.seenAt > 0 then "Last seen " + dayName(state.seenAt, state.zone, state.nowSeconds).toLower() + " at " + clock(state.seenAt, state.zone)
+    else if state.chat.saved then phoneOf(state.active) else if state.chat.title.startsWith("+") then "Not in your contacts" else phoneOf(state.active)
+}
+
+function threadHeader(state : ChatState, winW : double) : Node {
+    let typing := typingIn(state, state.active) != ""
+    row(key = "thread-header", height = 72.0, shrink = 0.0, align = CENTER, gap = 12.0, children =
+        (if narrow(winW) then [iconButton("back", "arrow-left", "Back to chats", MSG_BACK)] else []) + [
+        row(key = "thread-title", msg = MSG_INFO, role = "button", label = state.chat.title, grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 12.0, align = CENTER, cursor = 1, children = [
+            row(key = f"title-{state.active}", grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 12.0, align = CENTER, startOpacity = SWITCH_FROM, startOffsetY = state.enterFrom / 3.0, transitionMs = SWITCH_MS, ease = SWITCH_EASE, children = [
+            avatar("thread-face", state.active, state.chat.title, state.chat.picture, 44.0),
+            column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 1.0, children = [line(state.chat.title, 22.0, INK, 740.0, spacing = -0.4),
+                row(gap = 6.0, align = CENTER, children = (if state.online && !isGroup(state.active) && !typing then [box(width = 7.0, height = 7.0, radius = 4.0, shrink = 0.0, fillColor = GREEN)] else []) +
+                    [line(subtitle(state), 12.0, if typing then GREEN else MUTED, if typing then 600.0 else 500.0)])])])]),
+        iconButton("thread-info", "info", "Chat details", MSG_INFO, fill = if state.details then MIST else CLEAR, selected = state.details),
+        iconButton("thread-more", "more", "More", MSG_CHAT_MORE)])
+}
+
+function firstLink(body : String) : String {
+    if !body.contains("http") { return "" }
+    for (piece in body.split("\n").join(" ").split(" ")) {
+        if piece.startsWith("https://") || piece.startsWith("http://") {
+            let mut link := copyOf(piece)
+            while link.endsWith(".") || link.endsWith(",") || link.endsWith(")") || link.endsWith("!") || link.endsWith("?") { link = link.byteSlice(0, link.byteLength() - 1) }
+            return link
+        }
+    }
+    ""
+}
+public function linkOf(m : Message) : String = firstLink(m.text)
+
+function host(link : String) : String {
+    let rest := link.split("//").at(1)
+    copyOf(rest.split("/").at(0))
+}
+
+// The width and height to show a picture at, inside 300 by 340.
+function fitted(w : Int, h : Int, most : double) : (double, double) {
+    if w <= 0 || h <= 0 { return (most, most * 0.75) }
+    let ratio := h.toDouble() / w.toDouble()
+    let width := most.min(340.0 / ratio).max(110.0)
+    (width, (width * ratio).max(60.0).min(340.0))
+}
+
+function quoteBox(m : Message, i : Int) : Node =
+    row(key = f"quote-{m.id}", msg = threadMsg(PART_QUOTE, i), role = "button", label = "Go to the quoted message", radius = 10.0, clip = true, cursor = 1, marginBottom = 6.0, fillColor = if m.me then 0x11131A14 else 0xFFFFFFB3, children = [
+        box(width = 3.0, shrink = 0.0, fillColor = INK),
+        column(shrink = 1.0, gap = 1.0, paddingLeft = 10.0, paddingRight = 12.0, paddingTop = 6.0, paddingBottom = 7.0, children = [
+            line(if m.quoteName == "" then "Message" else m.quoteName, 12.0, INK, 650.0),
+            text(if m.quoteText.length() > 140 then m.quoteText.substring(0, 140) + "…" else m.quoteText, size = 13.0, textColor = if m.me then 0x2B3038FF else MUTED, lineHeight = 1.35, overflowWrap = 1)])])
+
+function fileRow(m : Message, i : Int, iconName : String, title : String, note : String, fill : Int) : Node =
+    row(key = f"file-{m.id}", msg = threadMsg(PART_MEDIA, i), role = "button", label = title, gap = 12.0, align = CENTER, cursor = 1, minWidth = 200.0, paddingTop = 3.0, paddingBottom = 3.0, children = [
+        box(width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER, fillColor = fill, children = [svgIcon(iconName, f"file-icon-{m.id}", 17.0, INK)]),
+        column(shrink = 1.0, gap = 1.0, children = [line(title, 14.0, INK, 650.0), line(note, 12.0, if m.me then 0x3A4049FF else MUTED)])])
+
+function kindName(m : Message) : String {
+    let dot := m.name.split(".")
+    if dot.length() > 1 && dot.at(dot.length() - 1).byteLength() <= 5 then dot.at(dot.length() - 1).toUpper() else "File"
+}
+
+function quietText(value : String) : Node = text(value, size = 14.0, textColor = MUTED, italic = true, lineHeight = 1.4)
+
+function bodyText(state : ChatState, m : Message, i : Int) : List[Node] {
+    if m.text == "" { return [] }
+    let link := firstLink(m.text)
+    [text(m.text, key = f"text-{m.id}", size = bodySize(state), fontWeight = 450.0, textColor = INK, lineHeight = 1.42, whiteSpace = 4, overflowWrap = 1)] +
+    (if link == "" then [] else [row(key = f"link-{m.id}", msg = threadMsg(PART_LINK, i), role = "link", label = "Open " + link, tooltip = link, gap = 7.0, align = CENTER, height = 30.0, marginTop = 8.0, radius = 15.0, paddingLeft = 11.0, paddingRight = 13.0, alignSelf = 1, cursor = 1,
+        fillColor = if m.me then 0x11131A14 else WHITE, hoverFillColor = if m.me then 0x11131A21 else 0xF8FBFBFF, transitionMs = QUICK_MS, children = [svgIcon("external", f"link-icon-{m.id}", 13.0, INK), line(host(link), 12.0, INK, 600.0)])])
+}
+
+function picture(state : ChatState, m : Message, i : Int, most : double) : Node {
+    let (w, h) := fitted(m.w, m.h, most)
+    let shown := if m.path != "" && m.kind == "image" then m.path else m.thumb
+    let loading := within(state.loadingFiles, m.id)
+    let video := m.kind == "video" || m.kind == "gif"
+    let badge := if video then [row(position = 1, left = 8.0, bottom = 8.0, height = 22.0, gap = 5.0, paddingLeft = 8.0, paddingRight = 8.0, radius = 11.0, fillColor = 0x11131ACC, align = CENTER, children = [
+            svgIcon("play", f"video-{m.id}", 10.0, 0xFAFAFAFF), text(if m.kind == "gif" then "GIF" else duration(m.secs), size = 11.0, fontWeight = 600.0, textColor = 0xFAFAFAFF)])] else []
+    box(key = f"media-{m.id}", msg = threadMsg(PART_MEDIA, i), role = "button", label = if video then "Play video" else "Open photo", width = w, height = h, radius = 14.0, clip = true, cursor = 1, position = 3, fillColor = if m.me then 0x11131A14 else MIST_HI,
+        align = CENTER, justify = CENTER, children = (if shown == "" then [svgIcon(if video then "video" else "image", f"media-icon-{m.id}", 26.0, MUTED)] else [image(f"photo-{m.id}-{if shown == m.path then 1 else 0}", shown, width = w, height = h, fit = 1)]) + badge +
+            (if loading then [row(position = 1, right = 8.0, bottom = 8.0, height = 22.0, paddingLeft = 9.0, paddingRight = 9.0, radius = 11.0, fillColor = 0x11131ACC, align = CENTER, children = [text("Loading…", size = 11.0, fontWeight = 600.0, textColor = 0xFAFAFAFF)])] else []))
+}
+
+function content(state : ChatState, m : Message, i : Int, most : double) : List[Node] {
+    let k := m.kind
+    let head := (if m.forwarded && k != "revoked" then [row(gap = 5.0, align = CENTER, marginBottom = 4.0, children = [svgIcon("forward", f"fwd-{m.id}", 12.0, MUTED), text("Forwarded", size = 12.0, textColor = if m.me then 0x3A4049FF else MUTED, italic = true)])] else []) +
+                (if m.quoteId != "" then [quoteBox(m, i)] else [])
+    let loading := within(state.loadingFiles, m.id)
+    let fill := if m.me then 0x11131A14 else WHITE
+    let body := if k == "text" then bodyText(state, m, i)
+        else if k == "image" || k == "video" || k == "gif" then [picture(state, m, i, most.min(300.0))] + (if m.text == "" then [] else [box(paddingLeft = 11.0, paddingRight = 11.0, paddingTop = 7.0, paddingBottom = 4.0, maxWidth = most.min(300.0), children = bodyText(state, m, i))])
+        else if k == "voice" || k == "audio" then [fileRow(m, i, if state.playing == m.id then "pause" else "play", if k == "voice" then "Voice message" else "Audio", if loading then "Loading…" else if state.playing == m.id then "Playing · " + duration(m.secs) else duration(m.secs), fill)]
+        else if k == "file" then [fileRow(m, i, if m.path == "" then "download" else "file", if m.name == "" then "Document" else m.name, kindName(m) + (if m.size > 0 then " · " + sizeText(m.size) else "") + (if loading then " · Loading…" else ""), fill)] + (if m.text == "" then [] else [box(marginTop = 8.0, children = bodyText(state, m, i))])
+        else if k == "contact" then [fileRow(m, i, "user", m.name, "Contact", fill)]
+        else if k == "place" then [fileRow(m, i, "pin", if m.name == "" then "Location" else m.name, if m.text == "" then "Open in Maps" else m.text, fill)]
+        else if k == "revoked" then [quietText(if m.me then "You deleted this message" else "This message was deleted")]
+        else if k == "once" then [quietText("View once message. Open it on your phone.")]
+        else if k == "waiting" then [quietText("Waiting for this message. Keep your phone online.")]
+        else [quietText("This kind of message only shows on your phone.")]
+    head + body
+}
+
+function reactionRow(m : Message, i : Int) : List[Node] {
+    if m.reactions.length() == 0 { return [] }
+    let seen : Array[String] := Array.empty()
+    for (r in m.reactions) { if !within(seen, r.emoji) && seen.length() < 4 { seen.append(copyOf(r.emoji)) } }
+    [row(key = f"reactions-{m.id}", msg = threadMsg(PART_REACTION, i), role = "button", label = "Reactions", height = 26.0, gap = 3.0, marginTop = -10.0, marginLeft = 10.0, marginRight = 10.0, paddingLeft = 8.0, paddingRight = 8.0, radius = 13.0, align = CENTER, cursor = 1, zIndex = 2,
+        fillColor = WHITE, borderWidth = 1.0, borderColor = 0x11131A1F, hoverFillColor = MIST, children = seen.map(e => text(e, size = 13.0, whiteSpace = 2)).toList() +
+            (if m.reactions.length() > 1 then [text(f"{m.reactions.length()}", size = 11.0, fontWeight = 650.0, textColor = MUTED)] else []))]
+}
+
+function sameRun(a : Message, b : Message, zone : Int) : Bool = a.me == b.me && a.sender == b.sender && b.at - a.at < 300 && (a.at + zone) / 86400 == (b.at + zone) / 86400
+
+function messageRow(state : ChatState, i : Int, width : double) : Node {
+    let m := state.thread[i]
+    let n := state.thread.length()
+    let first := i == 0 || !sameRun(state.thread[i - 1], m, state.zone)
+    let last := i == n - 1 || !sameRun(m, state.thread[i + 1], state.zone)
+    let group := isGroup(state.active)
+    let rowKey := f"message-{m.id}"
+    let most := (width * (if width < 560.0 then 0.78 else 0.72)).min(520.0)
+    let picturey := m.kind == "image" || m.kind == "video" || m.kind == "gif"
+    let sticker := m.kind == "sticker"
+    let flashing := state.flash == m.id
+    let meta := last || m.edited || m.starred || m.state == STATE_FAILED || i < n - 1 && state.thread[i + 1].me && m.me && m.state != state.thread[i + 1].state
+    let bubble := if sticker then box(key = f"bubble-{m.id}", msg = threadMsg(PART_BUBBLE, i), label = "Sticker", width = 140.0, height = 140.0, align = CENTER, justify = CENTER, children = [
+            if m.path == "" then text("Sticker", size = 13.0, textColor = MUTED) else image(f"sticker-{m.id}", m.path, width = 140.0, height = 140.0, fit = 2)])
+        else column(key = f"bubble-{m.id}", msg = threadMsg(PART_BUBBLE, i), selectable = true, maxWidth = most, shrink = 1.0, paddingLeft = if picturey then 5.0 else 15.0, paddingRight = if picturey then 5.0 else 15.0,
+            paddingTop = if picturey then 5.0 else 9.0, paddingBottom = if picturey then 5.0 else 10.0, radius = 18.0,
+            fillColor = if flashing then ICE else if m.me then LIME else MIST, transitionMs = 240.0, children = content(state, m, i, most))
+    let actions := if m.kind == "revoked" then box(width = 60.0, shrink = 0.0) else row(key = f"actions-{m.id}", width = 60.0, shrink = 0.0, gap = 2.0, align = CENTER, justify = if m.me then END else 1, opacity = if state.popId == m.id && state.pop == POP_MESSAGE then 1.0 else 0.0, hoverOpacity = 1.0, hoverScope = rowKey, transitionMs = 120.0, children = [
+        iconButton(f"reply-{m.id}", "reply", "Reply", threadMsg(PART_REPLY, i), 15.0, 28.0, MUTED), iconButton(f"more-{m.id}", "more", "Message options", threadMsg(PART_MORE, i), 15.0, 28.0, MUTED)])
+    let under : List[Node] := if m.state == STATE_FAILED then [row(key = f"retry-{m.id}", msg = threadMsg(PART_RETRY, i), role = "button", label = "Not sent. Try again", tooltip = m.error, gap = 5.0, align = CENTER, cursor = 1, children = [svgIcon("info", f"failed-{m.id}", 13.0, DANGER), text("Not sent. Try again", size = 11.0, fontWeight = 600.0, textColor = DANGER)])]
+        else if !meta then [] else [row(gap = 5.0, align = CENTER, paddingLeft = 4.0, paddingRight = 4.0, children = (if m.starred then [svgIcon("star-filled", f"starred-{m.id}", 11.0, INK)] else []) +
+            [text((if m.edited then "Edited · " else "") + clock(m.at, state.zone), size = 11.0, textColor = MUTED, whiteSpace = 2)] + (if m.me && m.kind != "revoked" then [tickIcon(m.state, f"ticks-{m.id}", 14.0)] else []))]
+    let sending := m.me && state.sentId == m.id
+    row(key = rowKey, startOffsetY = if sending then 28.0 else 0.0, startOpacity = if sending then 0.15 else -1.0,
+        startScale = if sending then 0.94 else -1.0, transformOriginX = 1.0, transformOriginY = 1.0,
+        transitionMs = if sending then 300.0 else 0.0, transitionLayout = false, ease = SWITCH_EASE, width = width, shrink = 0.0, justify = if m.me then END else 1, align = if m.me then 1 else END, gap = 8.0, marginTop = if first then 14.0 else 4.0, children =
+        (if group && !m.me then [box(width = 30.0, shrink = 0.0, marginBottom = if meta then 18.0 else 0.0, children = if last then [avatar(f"from-{m.id}", m.sender, m.senderName, "", 30.0)] else [])] else []) + [
+        column(shrink = 1.0, gap = 3.0, align = if m.me then END else 1, children = (if group && !m.me && first then [box(paddingLeft = 15.0, children = [text(m.senderName, size = 12.0, fontWeight = 650.0, textColor = INK)])] else []) + [
+            row(gap = 4.0, align = CENTER, justify = if m.me then END else 1, children = if m.me then [actions, bubble] else [bubble, actions])] + reactionRow(m, i) + under)])
+}
+
+function dayLine(value : String, key : String) : Node =
+    row(key = key, justify = CENTER, shrink = 0.0, marginTop = 22.0, marginBottom = 4.0, children = [text(value, size = 12.0, fontWeight = 650.0, textColor = MUTED)])
+
+// What stands above the oldest message: that more is coming, a way to ask the phone, or nothing.
+function threadTop(state : ChatState) : List[Node] {
+    let n := state.thread.length()
+    if !state.threadWhole || state.olderAsked { return [topNote("Loading earlier messages…")] }
+    if n == 0 { return [] }
+    if !state.demo && !state.olderNone && state.link == "online" {
+        return [row(key = "older", justify = CENTER, paddingTop = 18.0, children = [pillSmall("older-button", "Get earlier messages from your phone", MSG_OLDER, MIST)])]
+    }
+    [topNote("The start of what is stored here")]
+}
+
+function topNote(value : String) : Node = row(key = "thread-start", justify = CENTER, paddingTop = 20.0, children = [text(value, size = 12.0, textColor = MUTED)])
+
+// A message, under its day when it is the first of one.
+function threadItem(state : ChatState, i : Int, inner : double) : Node {
+    let m := state.thread[i]
+    if i > 0 && (state.thread[i - 1].at + state.zone) / 86400 == (m.at + state.zone) / 86400 { return messageRow(state, i, inner) }
+    column(key = f"first-{m.id}", width = inner, shrink = 0.0, children = [dayLine(dayName(m.at, state.zone, state.nowSeconds), f"day-{m.id}"), messageRow(state, i, inner)])
+}
+
+function typingBubble(state : ChatState) : List[Node] {
+    let typing := typingIn(state, state.active)
+    if typing == "" { return [] }
+    [row(key = "typing", marginTop = 12.0, children = [row(height = 36.0, gap = 5.0, paddingLeft = 14.0, paddingRight = 14.0, radius = 18.0, fillColor = MIST, align = CENTER, children = [text(typing, size = 13.0, fontWeight = 550.0, textColor = MUTED)])])]
+}
+
+function threadNodes(state : ChatState, inner : double) : List[Node] {
+    let n := state.thread.length()
+    let empty := if n == 0 && state.threadWhole then [column(key = "thread-empty", grow = 1.0, justify = CENTER, children = [nothing("Say hello", "This is the beginning of your chat with " + state.chat.title + ".", inner)])] else []
+    threadTop(state) + range(n).map(i => threadItem(state, i, inner)).toList() + empty + typingBubble(state)
+}
+
+function threadBody(state : ChatState, width : double, height : double) : Node {
+    let inner := width.min(760.0)
+    scroll(key = "thread-scroll", width = width, height = height, scrollY = (state.threadHeight - height).max(0.0) - state.threadBack, children = [
+        row(key = "thread-content", width = width, minHeight = height, justify = CENTER, children = [
+            column(key = f"thread-{state.active}", width = inner, justify = END, paddingBottom = 16.0,
+                startOpacity = SWITCH_FROM, startOffsetY = state.enterFrom, transitionMs = SWITCH_MS, ease = SWITCH_EASE, children = threadNodes(state, inner))])])
+}
+
+// ---- writing ----
+
+function strip(key : String, title : String, body : String, iconName : String, closeMsg : Int, width : double) : Node =
+    row(key = key, width = width, height = 50.0, gap = 12.0, align = CENTER, paddingLeft = 16.0, paddingRight = 8.0, marginBottom = 8.0, radius = 16.0, fillColor = WHITE, borderWidth = 1.0, borderColor = 0x11131A1F, children = [
+        svgIcon(iconName, f"{key}-icon", 16.0, INK), column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 1.0, children = [line(title, 12.0, INK, 650.0), line(body, 12.0, MUTED)]),
+        iconButton(f"{key}-close", "close", "Cancel", closeMsg, 13.0, 32.0, MUTED)])
+
+public function fileName(path : String) : String { let parts := path.split("/"); copyOf(parts.at(parts.length() - 1)) }
+
+// The editor keeps this much room around its text.
+const EDITOR_PAD : double = 10.0
+
+function composer(state : ChatState, width : double, focused : Bool) : Node {
+    let w := width.min(760.0)
+    let editorW := w - 164.0
+    let tall := state.draftHeight.max(20.0).min(152.0)
+    let ready := state.draft.value.trim() != "" || state.attachment != ""
+    let at := if state.replyTo == "" then -1 else messageAt(state, state.replyTo)
+    let above := if state.editing != "" then [strip("edit-strip", "Editing your message", "Press Escape to leave it as it was", "edit", MSG_CANCEL_REPLY, w)]
+        else if at >= 0 then [strip("reply-strip", "Reply to " + (if state.thread[at].me then "yourself" else state.thread[at].senderName), summary(state.thread[at].kind, state.thread[at].text, state.thread[at].name), "reply", MSG_CANCEL_REPLY, w)] else []
+    let file := if state.attachment == "" then [] else [strip("file-strip", fileName(state.attachment), "Ready to send. Add a caption if you like.", "paperclip", MSG_CANCEL_FILE, w)]
+    let hint := if state.returnSends then "Return to send · Shift-Return for a new line" else "Shift-Return to send · Return for a new line"
+    column(key = "composer", width = width, align = CENTER, shrink = 0.0, paddingBottom = 20.0, children = above + file + [
+        row(key = "composer-pill", width = w, minHeight = 54.0, radius = 27.0, fillColor = MIST, paddingLeft = 8.0, paddingRight = 7.0, paddingTop = 7.0, paddingBottom = 7.0, gap = 4.0, align = END, borderWidth = 1.5, borderColor = if focused then 0x11131A33 else 0x00000000, children = [
+            box(key = "attach", msg = MSG_ATTACH, filePicker = true, role = "button", label = "Attach a file", tooltip = "Attach a file", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER, cursor = 1, hoverFillColor = MIST_HI, activeVisualScale = 0.92,
+                transitionMs = QUICK_MS, children = [svgIcon("plus", "attach-icon", 19.0, INK)]),
+            box(grow = 1.0, shrink = 1.0, position = 3, children = [
+                textEditor(state.draft, "draft-input", "Message", focused = focused, width = editorW, height = tall + 2.0 * EDITOR_PAD, multiline = true, fillColor = 0, textColor = INK, fontSize = 15.0, radius = 0.0, placeholderText = if state.attachment == "" then "Write a message…" else "Add a caption…", placeholderColor = MUTED, focusRing = false),
+                box(key = "draft-ruler", position = 1, left = EDITOR_PAD, top = EDITOR_PAD, width = editorW - 2.0 * EDITOR_PAD, opacity = 0.0, children = [text(state.draft.value + "\u200b", size = 15.0, whiteSpace = 4, overflowWrap = 1)])]),
+            iconButton("emoji", "smile", "Emoji", MSG_EMOJI, 19.0, 40.0, hover = MIST_HI, selected = state.pop == POP_EMOJI),
+            box(key = "send", msg = if ready then MSG_SEND else 0, role = "button", label = if state.editing != "" then "Save changes" else "Send", tooltip = if state.editing != "" then "Save changes" else "Send", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER,
+                fillColor = if ready then LIME else MIST_HI, hoverFillColor = if ready then LIME_HI else MIST_HI, cursor = if ready then 1 else 0, disabled = !ready, activeVisualScale = if ready then 0.92 else 1.0, transitionMs = QUICK_MS, children = [
+                svgIcon(if state.editing != "" then "check" else "send", "send-icon", 17.0, if ready then INK else MUTED)])]),
+        row(key = "composer-hint", width = w, justify = END, paddingTop = 5.0, children = [text(hint, size = 11.0, textColor = MUTED)])])
+}
+
+function banner(state : ChatState, width : double) : List[Node] {
+    let hint := linkHint(state)
+    if state.demo || hint == "" || state.link == "offline" { return [] }
+    [row(key = "link-banner", width = width.min(760.0), alignSelf = CENTER, gap = 12.0, align = CENTER, padding = 12.0, marginBottom = 10.0, radius = 18.0, fillColor = 0xFFF1D6FF, children = [svgIcon("info", "banner-icon", 17.0, INK), box(grow = 1.0, shrink = 1.0, flexBasis = 0.0, children = [text(hint, size = 13.0, textColor = INK, lineHeight = 1.4)])] +
+        (if state.link == "loggedout" || state.link == "failed" then [pillSmall("relink", "Link again", MSG_CONNECT, WHITE)] else []))]
+}
+
+function thread(state : ChatState, winW : double, height : double, focused : Bool) : Node {
+    let width := threadWidth(state, winW)
+    if state.active == "" {
+        return column(key = "thread-none", width = width, height = height, align = CENTER, justify = CENTER, children = [
+            box(width = 84.0, height = 84.0, radius = 42.0, fillColor = ICE, align = CENTER, justify = CENTER, marginBottom = 18.0, children = [svgIcon("message-circle", "none-icon", 32.0, INK)]),
+            text("Pick a chat", size = 26.0, fontWeight = 740.0, textColor = INK, letterSpacing = -0.5), box(height = 6.0),
+            text("Or start one with New chat.", size = 14.0, textColor = MUTED)])
+    }
+    let strips := (if state.editing != "" || state.replyTo != "" && messageAt(state, state.replyTo) >= 0 then 58.0 else 0.0) + (if state.attachment != "" then 58.0 else 0.0)
+    let note := banner(state, width)
+    let foot := 20.0 + 14.0 + state.draftHeight.max(20.0).min(152.0) + 18.0 + 20.0 + strips + (if note.length() > 0 then 76.0 else 0.0)
+    let view := (height - 73.0 - foot).max(80.0)
+    column(key = "thread", width = width, height = height, shrink = 0.0, position = 3, children = [threadHeader(state, winW), box(height = 1.0, fillColor = LINE, shrink = 0.0), threadBody(state, width, view), box(grow = 1.0)] + note + [composer(state, width, focused)] +
+        (if state.threadBack > 240.0 then [box(key = "to-bottom", position = 1, right = 12.0, bottom = foot + 12.0, zIndex = 5, children = [
+            box(key = "to-bottom-button", msg = MSG_BOTTOM, role = "button", label = "Newest messages", tooltip = "Newest messages", width = 40.0, height = 40.0, radius = 20.0, align = CENTER, justify = CENTER, cursor = 1, fillColor = WHITE, borderWidth = 1.0, borderColor = LINE, hoverFillColor = MIST,
+                shadowColor = 0x11131A26, shadowY = 6.0, shadowBlur = 18.0, children = [svgIcon("chevron", "to-bottom-icon", 18.0, INK)])])] else []))
+}
+
+public function threadView(state : ChatState, winH : double) : double {
+    let strips := (if state.editing != "" || state.replyTo != "" && messageAt(state, state.replyTo) >= 0 then 58.0 else 0.0) + (if state.attachment != "" then 58.0 else 0.0)
+    let foot := 52.0 + 20.0 + state.draftHeight.max(20.0).min(152.0) + strips + (if banner(state, 700.0).length() > 0 then 76.0 else 0.0)
+    (winH - NAV_H - 73.0 - foot).max(80.0)
+}
+
+// ---- details ----
+
+function toggleRow(key : String, title : String, note : String, on : Bool, msg : Int, iconName : String = "") : Node =
+    row(key = key, msg = msg, role = "switch", label = title, selected = on, minHeight = if note == "" then 50.0 else 62.0, gap = 14.0, align = CENTER, paddingLeft = 14.0, paddingRight = 14.0, paddingTop = 9.0, paddingBottom = 9.0, radius = 14.0, cursor = 1, hoverFillColor = HOVER, children =
+        (if iconName == "" then [] else [svgIcon(iconName, f"{key}-icon", 17.0, INK)]) + [
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 2.0, children = [text(title, size = 14.0, fontWeight = 600.0, textColor = INK)] + (if note == "" then [] else [text(note, size = 12.0, textColor = MUTED, lineHeight = 1.4)])),
+        box(key = f"{key}-track", width = 42.0, height = 25.0, radius = 12.5, shrink = 0.0, fillColor = if on then INK else 0x11131A2B, transitionMs = QUICK_MS, position = 3, children = [
+            box(key = f"{key}-knob", position = 1, left = 0.0, top = 3.0, translateX = if on then 20.0 else 3.0, width = 19.0, height = 19.0, radius = 9.5, fillColor = if on then LIME else WHITE, transitionMs = QUICK_MS)])])
+
+function detailsPanel(state : ChatState, width : double, height : double) : Node {
+    let c := state.chat
+    let group := isGroup(c.id)
+    let people := if group && state.peopleFor == state.active then range(state.people.length()).map(i => memberRow(state, i)).toList() else []
+    scroll(key = "side-scroll", width = width, height = height, scrollY = state.sideOffset, children = [column(key = "side-content", width = width, paddingBottom = 24.0, children = [
+        row(height = 44.0, align = CENTER, justify = BETWEEN, paddingLeft = 4.0, children = [text("Details", size = 14.0, fontWeight = 650.0, textColor = INK), iconButton("details-close", "close", "Close details", MSG_INFO, 14.0, 34.0)]),
+        column(align = CENTER, gap = 4.0, paddingTop = 14.0, paddingBottom = 18.0, children = [avatar("details-face", c.id, c.title, c.picture, 96.0), box(height = 8.0), text(c.title, size = 20.0, fontWeight = 720.0, textColor = INK, textAlign = 1, letterSpacing = -0.3),
+            text(if group then (if people.length() > 0 then f"Group · {people.length()} people" else "Group") else if c.title.startsWith("+") then "Not in your contacts" else phoneOf(c.id), size = 13.0, textColor = MUTED)]),
+        toggleRow("detail-pin", "Pin to the top", "", c.pinned, MSG_PIN, "pin"), toggleRow("detail-mute", "Mute", "", c.muted, MSG_MUTE, "bell-off"), toggleRow("detail-archive", "Archive", "", c.archived, MSG_ARCHIVE, "archive")] +
+        (if state.about == "" || !group then [] else [section("About"), box(paddingLeft = 12.0, paddingRight = 12.0, children = [text(state.about, size = 13.0, textColor = INK, lineHeight = 1.45, overflowWrap = 1)])]) +
+        (if people.length() == 0 then [] else [section("People")] + people))])
+}
+
+function memberRow(state : ChatState, i : Int) : Node {
+    let p := state.people[i]
+    let me := p.id == state.meId
+    row(key = f"member-{p.id}", msg = if me then 0 else MSG_MEMBER + i, role = "button", label = p.title, height = 48.0, gap = 12.0, align = CENTER, paddingLeft = 12.0, paddingRight = 12.0, radius = 14.0, cursor = if me then 0 else 1, hoverFillColor = if me then 0 else HOVER, children = [
+        avatar(f"member-face-{p.id}", p.id, p.title, p.picture, 32.0), line(if me then "You" else p.title, 14.0, INK, 550.0, 1.0)] + (if p.admin then [text("Admin", size = 11.0, fontWeight = 600.0, textColor = MUTED)] else []))
+}
+
+// ---- starred and sent ----
+
+function pageList(state : ChatState, winW : double, height : double) : Node {
+    let width := (winW - edge(winW) * 2.0).min(820.0)
+    let starred := state.page == PAGE_STARRED
+    let n := state.hits.length()
+    column(key = f"page-{state.page}", width = width, height = height, children = [
+        column(height = 92.0, justify = CENTER, gap = 2.0, shrink = 0.0, children = [text(if starred then "Starred" else "Sent", size = 38.0, fontWeight = 760.0, textColor = INK, letterSpacing = -1.1, lineHeight = 1.1), text(if starred then "Messages you wanted to keep close" else "What you wrote, newest first", size = 13.0, textColor = MUTED)]),
+        scroll(key = "list-scroll", width = width, height = height - 92.0, scrollY = state.listOffset, children = [column(key = "list-content", width = width, gap = 10.0, paddingBottom = 32.0, children =
+            if n == 0 then [if starred then nothing("Nothing starred", "Open a message's menu and choose Star to find it here later.", width) else nothing("Nothing sent yet", "Your messages show up here.", width)]
+            else range(n).map(i => card(state, i)).toList())])])
+}
+
+function card(state : ChatState, i : Int) : Node {
+    let h := state.hits[i]
+    let who := if h.who == "" then h.title else if h.who == "You" then "You to " + h.title else h.who + " in " + h.title
+    row(key = f"card-{h.chat}-{h.id}", msg = MSG_HIT + i, role = "button", label = who, gap = 14.0, padding = 16.0, radius = 20.0, fillColor = MIST, hoverFillColor = MIST_HI, cursor = 1, transitionMs = QUICK_MS, children = [avatar(f"card-face-{h.chat}-{h.id}", h.chat, h.title, h.picture, 40.0),
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 4.0, children = [row(gap = 10.0, align = CENTER, children = [line(who, 14.0, INK, 650.0, 1.0), text(dayName(h.at, state.zone, state.nowSeconds) + " · " + clock(h.at, state.zone), size = 11.0, textColor = MUTED, whiteSpace = 2, shrink = 0.0)]),
+            text(h.text, size = 15.0, textColor = INK, lineHeight = 1.42, overflowWrap = 1)])])
+}
+
+// ---- settings ----
+
+function group(title : String, children : List[Node]) : Node =
+    column(gap = 4.0, marginBottom = 26.0, children = [box(paddingLeft = 14.0, paddingBottom = 4.0, children = [text(title, size = 17.0, fontWeight = 700.0, textColor = INK, letterSpacing = -0.2)])] + children)
+
+const UNOFFICIAL : String = "Kestrel Chat is an independent, open-source app. It is not made, endorsed or supported by WhatsApp or Meta. WhatsApp is a trademark of WhatsApp LLC."
+
+function settingsPage(state : ChatState, winW : double, height : double) : Node {
+    let width := (winW - edge(winW) * 2.0).min(620.0)
+    let modes := ["System", "Light", "Dark"]
+    let sizes := ["Small", "Regular", "Large"]
+    scroll(key = "list-scroll", width = width, height = height, scrollY = state.listOffset, children = [column(key = "list-content", width = width, paddingBottom = 40.0, children = [
+        box(height = 92.0, justify = CENTER, children = [text("Settings", size = 38.0, fontWeight = 760.0, textColor = INK, letterSpacing = -1.1)]),
+        row(key = "profile", gap = if width < 400.0 then 8.0 else 16.0, align = CENTER, padding = 18.0, radius = 22.0, fillColor = MIST, marginBottom = 28.0, children = [avatar("profile-face", state.meId, if state.meName == "" then "You" else state.meName, "", 56.0),
+            column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 2.0, children = [line(if state.meName == "" then "You" else state.meName, 18.0, INK, 700.0), line(if state.demo then "Demo chats, no account" else phoneOf(state.meId) + (if state.link == "online" then " · Connected" else " · " + linkText(state)), 13.0, MUTED)])] +
+            (if state.demo then [pillSmall("settings-connect", if width < 400.0 then "Connect" else "Connect WhatsApp", MSG_CONNECT, LIME)] else [])),
+        group("Appearance", [row(height = 56.0, gap = 6.0, align = CENTER, paddingLeft = 10.0, paddingRight = 10.0, children = range(3).map(i =>
+            row(key = f"appearance-{i}", msg = MSG_APPEARANCE + i, role = "button", label = modes.at(i), selected = state.appearance == i,
+                grow = 1.0, flexBasis = 0.0, height = 36.0, radius = 18.0, justify = CENTER, align = CENTER, cursor = 1,
+                fillColor = if state.appearance == i then INK else MIST, hoverFillColor = if state.appearance == i then INK else MIST_HI,
+                children = [text(modes.at(i), size = 13.0, fontWeight = 600.0, textColor = if state.appearance == i then WHITE else INK)])).toList())]),
+        group("Notifications", [toggleRow("set-notify", "Notify me about new messages", "Only while Kestrel Chat is open and you are in another app. Muted chats stay quiet.", state.notify, MSG_NOTIFY),
+            toggleRow("set-notify-text", "Show what they say", "Off, a notification only says who wrote.", state.notifyText, MSG_NOTIFY_TEXT)]),
+        group("Chats", [toggleRow("set-receipts", "Send read receipts", "Off, people do not see that you read their messages here. Your phone has its own setting.", state.receipts, MSG_RECEIPTS),
+            toggleRow("set-return", "Return sends", "Shift and Return starts a new line. Off, it is the other way round.", state.returnSends, MSG_RETURN),
+            row(height = 62.0, align = CENTER, gap = 8.0, paddingLeft = 14.0, paddingRight = 14.0, children = [box(grow = 1.0, children = [text("Text size", size = 14.0, fontWeight = 600.0, textColor = INK)])] + range(3).map(i =>
+                row(key = f"size-{i}", msg = MSG_SIZE + i, role = "button", label = sizes.at(i), selected = state.textSize == i, height = 34.0, paddingLeft = 14.0, paddingRight = 14.0, radius = 17.0, align = CENTER, cursor = 1, fillColor = if state.textSize == i then INK else MIST,
+                    hoverFillColor = if state.textSize == i then INK else MIST_HI, children = [text(sizes.at(i), size = 12.0, fontWeight = 600.0, textColor = if state.textSize == i then WHITE else INK)])).toList())]),
+        group("This computer", [box(paddingLeft = 14.0, paddingRight = 14.0, paddingBottom = 12.0, children = [text(if state.demo then "The demo keeps its made-up chats in its own file. Your own chats would never mix with it."
+                else "Your chats and the key for this link are stored here, readable by your user account. Messages travel straight between this computer and WhatsApp, with end-to-end encryption.", size = 13.0, textColor = MUTED, lineHeight = 1.5)]),
+            row(paddingLeft = 14.0, children = [pillButton("unlink", if state.demo then "Leave the demo" else "Unlink and erase chats here", MSG_UNLINK, MIST, if state.demo then INK else DANGER)])]),
+        box(paddingLeft = 14.0, paddingRight = 14.0, children = [text(UNOFFICIAL, size = 12.0, textColor = MUTED, lineHeight = 1.5)])])])
+}
+
+// ---- menus and sheets ----
+
+function actionName(state : ChatState, action : Int) : String =
+    if action == DO_REPLY then "Reply" else if action == DO_COPY then "Copy text" else if action == DO_FORWARD then "Forward…" else if action == DO_STAR then "Star" else if action == DO_UNSTAR then "Remove star"
+    else if action == DO_EDIT then "Edit" else if action == DO_REVOKE then "Delete for everyone…" else if action == DO_OPEN then "Open file" else if action == DO_READ then "Mark as read" else if action == DO_UNREAD then "Mark as unread"
+    else if action == DO_PIN then "Pin to the top" else if action == DO_UNPIN then "Unpin" else if action == DO_MUTE then "Mute" else if action == DO_UNMUTE then "Unmute" else if action == DO_ARCHIVE then "Archive"
+    else if action == DO_UNARCHIVE then "Move to inbox" else "Details"
+
+function actionIcon(action : Int) : String =
+    if action == DO_REPLY then "reply" else if action == DO_COPY then "copy" else if action == DO_FORWARD then "forward" else if action == DO_STAR then "star" else if action == DO_UNSTAR then "star-filled"
+    else if action == DO_EDIT then "edit" else if action == DO_REVOKE then "trash" else if action == DO_OPEN then "external" else if action == DO_READ then "checks" else if action == DO_UNREAD then "message-circle"
+    else if action == DO_PIN || action == DO_UNPIN then "pin" else if action == DO_MUTE then "bell-off" else if action == DO_UNMUTE then "bell" else if action == DO_ARCHIVE then "archive" else if action == DO_UNARCHIVE then "archive" else "info"
+
+const MENU_W : double = 244.0
+
+function popup(state : ChatState, winW : double, winH : double) : Node {
+    if state.pop == POP_EMOJI { return emojiPopup(state, winW, winH) }
+    let quick := state.pop == POP_MESSAGE
+    let mut h := 14.0 + (if quick then 50.0 else 0.0)
+    for (a in state.actions) { h += if a == 0 then 11.0 else 38.0 }
+    let x := state.popX.toDouble().min(winW - MENU_W - 10.0).max(10.0)
+    let y := if state.popY.toDouble() + h > winH - 10.0 then (state.popY.toDouble() - h).max(10.0) else state.popY.toDouble()
+    column(key = "popup", position = 4, left = x, top = y, width = MENU_W, padding = 6.0, radius = 18.0, fillColor = WHITE, zIndex = 80, borderWidth = 1.0, borderColor = LINE, shadowColor = 0x11131A33, shadowY = 14.0, shadowBlur = 36.0, startOpacity = 0.0, startOffsetY = -4.0, transitionMs = 140.0, role = "menu", label = "Menu", children =
+        (if quick then [row(height = 50.0, align = CENTER, justify = BETWEEN, paddingLeft = 2.0, paddingRight = 2.0, borderSideBottom = 1.0, borderBottomColor = LINE, marginBottom = 4.0, children = range(6).map(i => glyph(f"quick-{i}", QUICK.at(i), MSG_QUICK + i, 34.0, 19.0)).toList())] else []) +
+        range(state.actions.length()).map(i => menuRow(state, i)).toList())
+}
+
+function menuRow(state : ChatState, i : Int) : Node {
+    let action := state.actions[i]
+    if action == 0 { return box(height = 1.0, marginTop = 5.0, marginBottom = 5.0, marginLeft = 8.0, marginRight = 8.0, fillColor = LINE) }
+    let color := if action == DO_REVOKE then DANGER else INK
+    row(key = f"action-{i}", msg = MSG_ACTION + i, role = "menuitem", label = actionName(state, action), height = 38.0, paddingLeft = 12.0, paddingRight = 10.0, gap = 12.0, align = CENTER, radius = 12.0, cursor = 1, hoverFillColor = MIST, children = [
+        svgIcon(actionIcon(action), f"action-{i}-icon", 15.0, color), line(actionName(state, action), 13.0, color, 550.0, 1.0)])
+}
+
+function glyph(key : String, value : String, msg : Int, side : double, size : double) : Node =
+    box(key = key, msg = msg, role = "button", label = value, width = side, height = side, radius = side / 2.0, align = CENTER, justify = CENTER, cursor = 1, hoverFillColor = MIST, activeVisualScale = 0.9, transitionMs = 100.0, children = [text(value, size = size, whiteSpace = 2)])
+
+function emojiPopup(state : ChatState, winW : double, winH : double) : Node {
+    let columns := 8
+    let rows := (GLYPHS.length() + columns - 1) / columns
+    let w := columns.toDouble() * 38.0 + 16.0
+    let h := rows.toDouble() * 38.0 + 16.0
+    let x := state.popX.toDouble().min(winW - w - 10.0).max(10.0)
+    let y := (state.popY.toDouble() - h - 8.0).max(10.0).min(winH - h - 10.0)
+    column(key = "popup", position = 4, left = x, top = y, width = w, padding = 8.0, radius = 20.0, fillColor = WHITE, zIndex = 80, borderWidth = 1.0, borderColor = LINE, shadowColor = 0x11131A33, shadowY = 14.0, shadowBlur = 36.0, startOpacity = 0.0, startOffsetY = 6.0, transitionMs = 140.0, role = "menu", label = "Emoji", children =
+        range(rows).map(r => row(children = range(columns).filter(c => r * columns + c < GLYPHS.length()).map(c => glyph(f"glyph-{r * columns + c}", GLYPHS.at(r * columns + c), MSG_GLYPH + r * columns + c, 38.0, 21.0)).toList())).toList())
+}
+
+function sheet(key : String, title : String, width : double, winW : double, winH : double, children : List[Node]) : Node =
+    box(key = "overlay", position = 4, left = 0.0, top = 0.0, width = winW, height = winH, zIndex = 70, fillColor = 0x11131A66, align = CENTER, justify = CENTER, startOpacity = 0.0, transitionMs = 160.0, children = [
+        column(key = key, role = "dialog", label = title, width = width, maxHeight = winH - 60.0, padding = 22.0, radius = 26.0, fillColor = WHITE, startOffsetY = 12.0, transitionMs = 220.0, ease = cubicBezier(0.32, 0.72, 0.0, 1.0), shadowColor = 0x11131A40, shadowY = 20.0, shadowBlur = 60.0, children = [
+            row(align = CENTER, justify = BETWEEN, marginBottom = 14.0, children = [text(title, size = 22.0, fontWeight = 740.0, textColor = INK, letterSpacing = -0.4), iconButton("sheet-close", "close", "Close", MSG_CLOSE, 14.0, 34.0)])] + children)])
+
+function digitsIn(value : String) : Int {
+    let mut n := 0
+    for (i in range(value.byteLength())) { if value.byteAt(i) >= 48 && value.byteAt(i) <= 57 { n += 1 } }
+    n
+}
+// Whether what was typed looks like a phone number rather than a name.
+public function looksLikePhone(value : String) : Bool {
+    for (i in range(value.byteLength())) {
+        let b := value.byteAt(i)
+        if !(b >= 48 && b <= 57 || b == 43 || b == 32 || b == 45 || b == 40 || b == 41) { return false }
+    }
+    digitsIn(value) >= 7
+}
+
+function finderSheet(state : ChatState, winW : double, winH : double, focused : Bool) : Node {
+    let forward := state.overlay == OVERLAY_FORWARD
+    let width := 440.0.min(winW - 40.0)
+    let typed := state.finder.value.trim()
+    let n := state.found.length()
+    let view := (winH - 320.0).min(400.0).max(160.0)
+    let rows := range(n).map(i => personRow(state, i)).toList()
+    sheet("finder", if forward then "Forward to" else "New chat", width, winW, winH, [
+        field("finder-input", if forward then "Search chats" else "Name or phone number", state.finder, focused, width - 44.0, if forward then "Search chats" else "Name or number, like +49 151 00000000", "search"),
+        box(height = 10.0)] +
+        (if !forward && looksLikePhone(typed) then [row(key = "finder-number", msg = if state.finding then 0 else MSG_FIND, role = "button", label = "Message " + typed, height = 54.0, gap = 12.0, align = CENTER, paddingLeft = 12.0, paddingRight = 12.0, radius = 16.0, cursor = 1, fillColor = LIME, hoverFillColor = LIME_HI, marginBottom = 8.0, children = [svgIcon("phone", "finder-number-icon", 17.0, INK),
+            line(if state.finding then "Looking for " + typed + "…" else "Message " + typed, 14.0, INK, 650.0, 1.0), svgIcon("arrow-right", "finder-number-go", 16.0, INK)])] else []) + [
+        scroll(key = "finder-scroll", width = width - 44.0, height = view, scrollY = state.sideOffset, children = [column(key = "finder-content", width = width - 44.0, children = if n == 0 then [nothing("Nobody found", if forward then "No chat has that name." else "Type a whole phone number with its country code to write to someone new.", width - 44.0)] else rows)])])
+}
+
+function personRow(state : ChatState, i : Int) : Node {
+    let p := state.found[i]
+    row(key = f"person-{p.id}", msg = MSG_PERSON + i, role = "button", label = p.title, height = 54.0, gap = 12.0, align = CENTER, paddingLeft = 10.0, paddingRight = 12.0, radius = 16.0, cursor = 1, hoverFillColor = MIST, children = [avatar(f"person-face-{p.id}", p.id, p.title, p.picture, 36.0),
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 1.0, children = [line(p.title, 14.0, INK, 620.0), line(if isGroup(p.id) then "Group" else phoneOf(p.id), 12.0, MUTED)])])
+}
+
+function photoSheet(state : ChatState, winW : double, winH : double) : Node {
+    let i := messageAt(state, state.photo)
+    let path := if i < 0 then "" else if state.thread[i].path != "" then state.thread[i].path else state.thread[i].thumb
+    box(key = "overlay", msg = MSG_CLOSE, label = "Close photo", position = 4, left = 0.0, top = 0.0, width = winW, height = winH, zIndex = 70, fillColor = 0x0B0D12F2, align = CENTER, justify = CENTER, startOpacity = 0.0, transitionMs = 160.0, children =
+        (if path == "" then [text("This photo is still loading", size = 14.0, textColor = 0xFAFAFAFF)] else [image("photo-full", path, width = (winW - 80.0).max(100.0), height = (winH - 140.0).max(100.0), fit = 2, label = "Photo")]) + [
+        row(position = 1, right = 24.0, top = 20.0, gap = 8.0, children = (if i >= 0 && state.thread[i].path != "" then [pillSmall("photo-open", "Open in Preview", MSG_OPEN_PHOTO, WHITE, "external")] else []) + [iconButton("photo-close", "close", "Close", MSG_CLOSE, 15.0, 34.0, INK, fill = WHITE, hover = MIST)])])
+}
+
+function confirmSheet(state : ChatState, winW : double, winH : double) : Node {
+    let erase := state.confirm == CONFIRM_UNLINK
+    sheet("confirm", if erase then "Unlink this computer?" else "Delete for everyone?", 420.0.min(winW - 40.0), winW, winH, [
+        text(if erase then "Kestrel Chat signs out, then deletes its copy of your chats, photos and keys from this computer. Your phone keeps everything."
+             else "The message disappears for everyone in the chat. They may already have read it, and they see that you deleted something.", size = 14.0, textColor = MUTED, lineHeight = 1.5),
+        row(gap = 10.0, marginTop = 22.0, justify = END, children = [pillButton("confirm-no", "Cancel", MSG_CLOSE, MIST, INK), pillButton("confirm-yes", if erase then "Unlink and erase" else "Delete", MSG_YES, DANGER, WHITE)])])
+}
+
+function toast(state : ChatState, winW : double) : Node =
+    box(key = "toast", position = 4, left = 0.0, bottom = 104.0, width = winW, align = CENTER, zIndex = 90, hidden = state.notice == "", children = [
+        box(key = "toast-body", msg = MSG_DISMISS, role = "status", label = state.notice, paddingLeft = 18.0, paddingRight = 18.0, paddingTop = 12.0, paddingBottom = 12.0, radius = 16.0, fillColor = INK, maxWidth = 480.0, startOpacity = 0.0, startOffsetY = 10.0, transitionMs = 200.0, shadowColor = 0x11131A4D, shadowY = 8.0, shadowBlur = 24.0, children = [
+            text(state.notice, size = 13.0, fontWeight = 550.0, textColor = WHITE, lineHeight = 1.35)])])
+
+// ---- before the first chat ----
+
+function setupStep(number : Int, title : String, note : String, current : Int) : Node {
+    let done := number < current
+    let on := number == current
+    row(gap = 14.0, children = [
+        box(width = 28.0, height = 28.0, radius = 14.0, shrink = 0.0, align = CENTER, justify = CENTER, fillColor = if on || done then INK else 0x11131A1A, children = [if done then svgIcon("check", f"step-{number}", 14.0, LIME) else text(f"{number}", size = 12.0, fontWeight = 700.0, textColor = if on then LIME else INK)]),
+        column(shrink = 1.0, gap = 2.0, paddingTop = 3.0, children = [text(title, size = 15.0, fontWeight = 650.0, textColor = INK), text(note, size = 12.0, textColor = 0x33414DFF, lineHeight = 1.35)])])
+}
+
+function title(value : String, body : String) : List[Node] =
+    [text(value, size = 38.0, fontWeight = 760.0, textColor = INK, letterSpacing = -1.1, lineHeight = 1.1), text(body, size = 15.0, textColor = MUTED, lineHeight = 1.5, marginTop = 10.0, marginBottom = 26.0)]
+
+function choice(key : String, name : String, body : String, iconName : String, strong : Bool, msg : Int) : Node =
+    row(key = key, msg = msg, role = "button", label = name, gap = 18.0, align = CENTER, padding = 20.0, radius = 22.0, cursor = 1, fillColor = if strong then LIME else MIST, hoverFillColor = if strong then LIME_HI else MIST_HI, activeVisualScale = 0.99, transitionMs = QUICK_MS, children = [svgIcon(iconName, f"{key}-icon", 22.0, INK),
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 3.0, children = [text(name, size = 18.0, fontWeight = 700.0, textColor = INK), text(body, size = 13.0, textColor = if strong then 0x2B3038FF else MUTED, lineHeight = 1.45)]), svgIcon("arrow-right", f"{key}-go", 18.0, INK)])
+
+function fact(iconName : String, name : String, body : String) : Node =
+    row(gap = 16.0, children = [box(paddingTop = 2.0, shrink = 0.0, children = [svgIcon(iconName, f"fact-{iconName}", 18.0, INK)]),
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 3.0, children = [text(name, size = 15.0, fontWeight = 650.0, textColor = INK), text(body, size = 14.0, textColor = MUTED, lineHeight = 1.5)])])
+
+function linkStep(number : Int, body : String) : Node =
+    row(gap = 12.0, children = [text(f"{number}", size = 14.0, fontWeight = 700.0, textColor = MUTED, width = 14.0, lineHeight = 1.5), box(grow = 1.0, shrink = 1.0, flexBasis = 0.0, children = [text(body, size = 14.0, textColor = INK, lineHeight = 1.5)])])
+
+function setupBody(state : ChatState, width : double, phoneFocused : Bool) : List[Node] {
+    if state.setup == SETUP_CONSENT {
+        return title("Before you connect", "Kestrel Chat joins your account the way WhatsApp Web does, as a linked device. It is not an official app, and that has consequences.") + [
+            column(gap = 20.0, children = [
+                fact("info", "WhatsApp did not make this", "Kestrel Chat is not endorsed or supported by WhatsApp or Meta. If something goes wrong, they will not help with it."),
+                fact("lock", "Your number could be restricted", "WhatsApp's terms restrict unofficial apps. It can limit or ban a number that uses one, and nobody here can undo that. Do not connect a number you cannot afford to lose."),
+                fact("laptop", "Your chats are copied to this computer", "They stay here until you unlink, readable by your user account. No Kestrel server is involved: messages go straight between this computer and WhatsApp, end-to-end encrypted."),
+                fact("phone", "Some things stay on your phone", "Calls, status posts, channels and view once messages are not part of this app.")]),
+            row(key = "agree", msg = MSG_SETUP_AGREE, role = "checkbox", label = "I understand the risk and want to connect", selected = state.agreed, gap = 14.0, align = CENTER, padding = 16.0, marginTop = 26.0, radius = 18.0, cursor = 1, fillColor = MIST, hoverFillColor = MIST_HI, children = [
+                box(width = 24.0, height = 24.0, radius = 8.0, shrink = 0.0, align = CENTER, justify = CENTER, fillColor = if state.agreed then INK else WHITE, borderWidth = 1.5, borderColor = INK, children = if state.agreed then [svgIcon("check", "agree-check", 14.0, LIME)] else []),
+                box(grow = 1.0, shrink = 1.0, flexBasis = 0.0, children = [text("I understand that WhatsApp could restrict or ban my number, and I want to connect anyway.", size = 14.0, fontWeight = 600.0, textColor = INK, lineHeight = 1.4)])]),
+            row(gap = 10.0, marginTop = 22.0, align = CENTER, children = [pillButton("setup-continue", "Continue", MSG_SETUP_CONTINUE, enabled = state.agreed), pillButton("setup-back", "Back", MSG_SETUP_BACK, MIST, INK), pillButton("setup-terms", "WhatsApp's terms", MSG_SETUP_TERMS, WHITE, INK, "external")])]
+    }
+    if state.setup == SETUP_LINK {
+        let failed := state.link == "failed" || state.link == "expired"
+        if state.byPhone {
+            let shown := if state.code.byteLength() == 8 then state.code.byteSlice(0, 4) + "-" + state.code.byteSlice(4, 8) else copyOf(state.code)
+            return title("Link with your number", "WhatsApp gives you a code to type on your phone. Nothing is sent by text message.") +
+                (if state.code != "" then [
+                    box(key = "pair-code", role = "status", label = "Your code is " + shown, height = 96.0, radius = 22.0, fillColor = LIME, align = CENTER, justify = CENTER, marginBottom = 22.0, children = [text(shown, size = 40.0, fontWeight = 750.0, textColor = INK, letterSpacing = 3.0, selectable = true)]),
+                    column(gap = 10.0, children = [linkStep(1, "On your phone, open WhatsApp and go to Settings, then Linked devices."), linkStep(2, "Tap Link a device, then Link with phone number instead."), linkStep(3, "Type this code. Your phone asks you to confirm.")])]
+                 else [
+                    row(gap = 10.0, align = CENTER, children = [field("phone-input", "Phone number with country code", state.phone, phoneFocused, (width - 150.0).min(360.0), "+49 151 00000000", "phone"), pillButton("get-code", if state.link == "connecting" && !failed then "Asking…" else "Get a code", MSG_SETUP_CODE, enabled = looksLikePhone(state.phone.value.trim()) && state.link != "connecting")]),
+                    box(height = 12.0), text(if failed then state.linkNote else "Use the number of the WhatsApp account you want to link, with its country code.", size = 13.0, textColor = if failed then DANGER else MUTED, lineHeight = 1.45)]) + [
+                row(gap = 10.0, marginTop = 28.0, children = [pillButton("setup-qr", "Scan a QR code instead", MSG_SETUP_QR, MIST, INK), pillButton("setup-back", "Back", MSG_SETUP_BACK, WHITE, INK)])]
+        }
+        let side := 280.0
+        let code := box(key = "qr-frame", width = side, height = side, radius = 22.0, shrink = 0.0, align = CENTER, justify = CENTER, fillColor = if state.qr == "" then MIST else WHITE, borderWidth = 1.0, borderColor = LINE, children = [
+            if state.qr != "" then image(f"qr-{state.qr}", state.qr, width = side - 24.0, height = side - 24.0, fit = 2, label = "QR code to scan with WhatsApp on your phone")
+            else if failed then column(gap = 14.0, align = CENTER, paddingLeft = 24.0, paddingRight = 24.0, children = [text(if state.link == "expired" then "The codes ran out" else if state.linkNote == "" then "That did not work" else state.linkNote, size = 13.0, textColor = INK, textAlign = 1, lineHeight = 1.4), pillSmall("setup-retry", "Show a new code", MSG_SETUP_RETRY, LIME)])
+            else text("Getting a code from WhatsApp…", size = 13.0, textColor = MUTED)])
+        let steps := column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, minWidth = 220.0, gap = 12.0, children = [linkStep(1, "Open WhatsApp on your phone."), linkStep(2, "Go to Settings, then Linked devices. On Android it is in the menu at the top."), linkStep(3, "Tap Link a device and point the camera at this code."), linkStep(4, "Keep both devices open while your chats arrive.")])
+        return title("Link your phone", "The code changes every few seconds. It works only for this computer.") + [
+            (if width < 520.0 then column(gap = 22.0, children = [code, steps]) else row(gap = 30.0, children = [code, steps])),
+            row(gap = 10.0, marginTop = 28.0, children = [pillButton("setup-phone", "Use my phone number instead", MSG_SETUP_PHONE, MIST, INK), pillButton("setup-back", "Back", MSG_SETUP_BACK, WHITE, INK)])]
+    }
+    if state.setup == SETUP_SYNC {
+        let done := state.progress.max(3).toDouble() / 100.0
+        return title("Bringing your chats over", "Your phone is sending them now. Keep WhatsApp open on it. You can start reading at any time, and the rest arrives behind the scenes.") + [
+            box(key = "sync-track", role = "progressbar", label = f"{state.progress} percent", width = width, height = 10.0, radius = 5.0, fillColor = MIST, clip = true, children = [box(key = "sync-bar", width = width * done, height = 10.0, radius = 5.0, fillColor = INK, transitionMs = 400.0)]),
+            row(marginTop = 14.0, children = [text(if state.progress == 0 then "Waiting for the first chats…" else f"{state.progress}% of recent history · {state.chats.length()}{if state.chats.length() >= state.chatLimit then "+" else ""} chats here", size = 13.0, textColor = MUTED)]),
+            row(marginTop = 28.0, children = [pillButton("setup-done", "Open my chats", MSG_SETUP_DONE, INK, WHITE)])]
+    }
+    title("All your chats, in a calmer place", "Link your own WhatsApp number, or look around first with made-up people.") + [
+        choice("setup-start", "Connect WhatsApp", "Links this computer to your account with a QR code or your phone number. Unofficial: read what that means first.", "smartphone", true, MSG_SETUP_START), box(height = 12.0),
+        choice("setup-demo", "Try the demo", "Invented people who write back. No account and no internet.", "message-circle", false, MSG_SETUP_DEMO)]
+}
+
+function setupView(state : ChatState, winW : double, winH : double, phoneFocused : Bool) : Node {
+    let small := winW < 860.0
+    let left := if small then 0.0 else if winW < 1080.0 then 280.0 else 360.0
+    let width := (winW - left - 80.0).min(600.0)
+    row(key = "setup", width = winW, height = winH, fillColor = WHITE, children = (if small then [] else [
+        column(key = "setup-side", width = left, height = winH, shrink = 0.0, fillColor = ICE, paddingTop = 84.0, paddingLeft = 40.0, paddingRight = 30.0, paddingBottom = 34.0, children = [
+            text("Kestrel Chat", size = 30.0, fontWeight = 780.0, textColor = INK, letterSpacing = -0.8, marginBottom = 44.0),
+            column(gap = 26.0, children = [setupStep(1, "Read what it means", "It is unofficial, with real risks", state.setup - 1), setupStep(2, "Link your phone", "With a QR code or a short code", state.setup - 1), setupStep(3, "Get your chats", "Your phone sends recent history", state.setup - 1)]),
+            box(grow = 1.0), text(UNOFFICIAL, size = 11.0, textColor = 0x33414DFF, lineHeight = 1.5)])]) + [
+        scroll(key = "list-scroll", width = winW - left, height = winH, scrollY = state.listOffset, children = [row(key = "list-content", width = winW - left, minHeight = winH, justify = CENTER, align = CENTER, paddingTop = 60.0, paddingBottom = 40.0, children = [
+            column(key = f"setup-{state.setup}", width = width, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 260.0, ease = cubicBezier(0.32, 0.72, 0.0, 1.0), children = setupBody(state, width, phoneFocused))])]),
+        toast(state, winW)])
+}
+
+// ---- the window ----
+
+public record Focus(search : Bool, draft : Bool, finder : Bool, phone : Bool)
+
+public function chatView(state : ChatState, winW : double, winH : double, focus : Focus) : Node {
+    if state.setup != SETUP_OFF { return setupView(state, winW, winH, focus.phone) }
+    let bodyH := winH - NAV_H
+    let lists := state.page == PAGE_INBOX || state.page == PAGE_ARCHIVE
+    let pad := edge(winW)
+    let single := narrow(winW)
+    let body := if state.page == PAGE_SETTINGS then row(justify = CENTER, width = winW, children = [settingsPage(state, winW, bodyH)])
+        else if !lists then row(justify = CENTER, width = winW, children = [pageList(state, winW, bodyH)])
+        else row(key = "panes", width = winW, height = bodyH, paddingLeft = pad, paddingRight = pad, gap = gapWidth(winW), children =
+            (if single && state.active != "" then [] else [chatList(state, listWidth(winW), bodyH, focus.search)]) +
+            (if single && state.active == "" then [] else [thread(state, winW, bodyH, focus.draft)]) +
+            (if detailsShown(state, winW) then [detailsPanel(state, 300.0, bodyH)] else []))
+    let float := state.details && state.active != "" && lists && !detailsShown(state, winW)
+    column(key = "window", width = winW, height = winH, fillColor = WHITE, children = [topBar(state, winW), body] +
+        (if float then [box(key = "details-float", position = 4, right = 0.0, top = 0.0, width = 340.0, height = winH, zIndex = 40, fillColor = WHITE, paddingTop = 16.0, paddingLeft = 20.0, paddingRight = 20.0, shadowColor = 0x11131A33, shadowBlur = 40.0, startOffsetX = 24.0, startOpacity = 0.0, transitionMs = 200.0, children = [detailsPanel(state, 300.0, winH - 16.0)])] else []) +
+        (if state.pop != POP_NONE then [popup(state, winW, winH)] else []) +
+        (if state.overlay == OVERLAY_NEW || state.overlay == OVERLAY_FORWARD then [finderSheet(state, winW, winH, focus.finder)] else if state.overlay == OVERLAY_PHOTO then [photoSheet(state, winW, winH)] else if state.overlay == OVERLAY_CONFIRM then [confirmSheet(state, winW, winH)] else []) +
+        [toast(state, winW)])
+}
+
+// The light palette is authored directly in the view. Leave artwork and unknown colours alone.
+public function darkColor(color : Int) : Int {
+    if color == 0x33414DFF { return 0xD6E8F4FF }
+    if color == 0x3A4049FF { return 0xD4E5CEFF }
+    if color == 0xEEF4F5A0 || color == 0xF8FBFBFF { return 0x363E48FF }
+    if color == WHITE { return 0x15181EFF }
+    if color == INK { return 0xF2F5FAFF }
+    if color == INK_HI { return 0xDFE6F0FF }
+    if color == MUTED { return 0xABB5C1FF }
+    if color == MIST { return 0x252C35FF }
+    if color == MIST_HI { return 0x333E4AFF }
+    if color == LIME { return 0x385C2BFF }
+    if color == LIME_HI { return 0x466F36FF }
+    if color == ICE { return 0x245678FF }
+    if color == LINE { return 0xFFFFFF22 }
+    if color == HOVER { return 0xFFFFFF10 }
+    if color == GREEN { return 0x7FE399FF }
+    if color == READ { return 0x6DBEFFFF }
+    if color == DANGER { return 0xFF8985FF }
+    if color == 0xFFFFFFB3 { return 0x10192399 }
+    if color == 0x2B3038FF { return 0xE4ECDFFF }
+    color
+}

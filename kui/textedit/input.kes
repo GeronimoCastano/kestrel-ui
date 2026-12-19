@@ -1,0 +1,192 @@
+import kui.ui.{Node}
+import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
+    backspace, deleteForward, undo, redo, cancelPreedit, insert}
+
+// The border, radius, placeholder and font are optional, and the defaults keep the field
+// as it was. The placeholder is placeholderText when one is given, and the label otherwise.
+/// `textEditor` builds a single-line or multiline text input node from a `TextBuffer` snapshot.
+///
+/// ## Discussion
+/// The returned node has kind `8` (input), role `"textbox"`, the buffer's current `value`,
+/// `secure` flag, caret, selection, preedit state and multiline flag, together with the supplied
+/// paint, font, gutter and focus options. `focused = true` includes the caret and preedit and
+/// starts the selection at the buffer anchor; `focused = false` hides the caret, omits preedit
+/// text and collapses `selectionStart` to the caret. The buffer is read only and is not modified
+/// by construction; use `handleKey` and `handlePointer` to edit it. The border, radius,
+/// placeholder and font are optional and defaults preserve the dark-palette field styling. The
+/// visible hint is `placeholderText` when non-empty and the accessibility `label` otherwise,
+/// unless `showPlaceholder` is false. No argument is validated here; colours follow
+/// `0xRRGGBBAA` and lengths are logical points.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | required | Source model read for value, caret, anchor, preedit, secure flag and length limits; not mutated by this call. |
+/// | `key` | `String` | required | Stable node key for tests, preview lookup and the source map; empty means the node has no public identity. |
+/// | `label` | `String` | required | Accessibility label for the textbox; also the placeholder fallback when `placeholderText` is empty. |
+/// | `focused` | `Bool` | `true` | When true the snapshot shows the caret and buffer preedit and anchors `selectionStart` at `buffer.anchor`; when false the caret is hidden, preedit omitted and `selectionStart` collapses to the caret. |
+/// | `width` | `double` | `280.0` | Field width in logical points. `0.0` leaves sizing to layout auto-size; negative values are passed through without validation. |
+/// | `height` | `double` | `44.0` | Field height in logical points. `0.0` leaves sizing to layout auto-size; negative values are passed through without validation. |
+/// | `multiline` | `Bool` | `false` | When true sets the input's multiline flag (and `handleKey` accepts Return as a line break); false keeps single-line behaviour. |
+/// | `focusRing` | `Bool` | `true` | When true draws the platform focus ring when focused; false suppresses it. |
+/// | `fillColor` | `Int` | `0x383A40FF` | Background fill in `0xRRGGBBAA` order; default opaque dark grey. `0` means unset and falls back to the token/default fill. |
+/// | `textColor` | `Int` | `0xDBDEE1FF` | Text colour in `0xRRGGBBAA` order; default opaque light grey. `0` means unset and keeps the default colour. |
+/// | `fontSize` | `double` | `16.0` | Font size in logical points; `0.0` uses the engine default size. |
+/// | `borderColor` | `Int` | `0` | Border colour in `0xRRGGBBAA` order; `0` means unset/no custom border colour. Visible only when a border is drawn. |
+/// | `borderWidth` | `double` | `0.0` | Border width in logical points; `0.0` draws no border and negative values are not validated here. |
+/// | `radius` | `double` | `8.0` | Corner radius in logical points; `0.0` gives square corners. |
+/// | `placeholderText` | `String` | `""` | Hint shown when the field is empty; empty falls back to `label` as the placeholder. |
+/// | `placeholderColor` | `Int` | `0` | Placeholder colour in `0xRRGGBBAA` order; `0` means unset and uses the default placeholder colour. |
+/// | `showPlaceholder` | `Bool` | `true` | When true the placeholder flag is enabled; false hides the hint regardless of `placeholderText`. |
+/// | `fontFamily` | `Int` | `0` | Engine font-family identifier; `0` selects the default family, negative values are not validated. |
+/// | `gutterWidth` | `double` | `0.0` | Width of the optional line-number gutter in logical points; `0.0` hides the gutter. |
+/// | `gutterFillColor` | `Int` | `0` | Gutter background in `0xRRGGBBAA` order; `0` means unset and keeps the default gutter fill. |
+/// | `gutterTextColor` | `Int` | `0` | Gutter text colour in `0xRRGGBBAA` order; `0` means unset and keeps the default gutter text colour. |
+///
+/// ## Return value
+/// A `Node` for the text input snapshot with the given style and gutter options.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The node is portable and native text input handling
+/// uses the platform's keyboard, IME and selection behaviour through `handleKey` and
+/// `handlePointer`.
+///
+/// ## See also
+/// - `kui.textedit.buffer.TextBuffer`
+/// - `kui.textedit.input.handleKey`
+/// - `kui.textedit.input.handlePointer`
+public function textEditor(buffer : TextBuffer, key : String, label : String,
+                           focused : Bool = true, width : double = 280.0,
+                           height : double = 44.0, multiline : Bool = false, focusRing : Bool = true,
+                           fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF,
+                           fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
+                           radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0,
+                           showPlaceholder : Bool = true, fontFamily : Int = 0,
+                           gutterWidth : double = 0.0, gutterFillColor : Int = 0, gutterTextColor : Int = 0) : Node =
+    Node(8, key = key, text = buffer.value, width = width, height = height, multiline = multiline,
+         fillColor = fillColor, textColor = textColor, radius = radius, placeholder = showPlaceholder,
+         hint = placeholderText, placeholderColor = placeholderColor,
+         gutterWidth = gutterWidth, gutterFillColor = gutterFillColor, gutterTextColor = gutterTextColor,
+         borderColor = borderColor, borderWidth = borderWidth, fontFamily = fontFamily,
+         focusRing = focusRing,
+         fontSize = fontSize, role = "textbox", label = label, secure = buffer.secure,
+         selectionStart = if focused then buffer.anchor else buffer.caret,
+         selectionEnd = buffer.caret, caretIndex = buffer.caret, caretVisible = focused,
+         preedit = if focused then buffer.preedit else "", preeditCaret = buffer.preeditCaret)
+
+// These are SDL's portable logical key codes, not hardware scancodes.
+/// `handleKey` applies one logical key press to a `TextBuffer` and reports whether it consumed it.
+///
+/// ## Discussion
+/// Key codes are SDL's portable logical key codes, not hardware scancodes. While an IME preedit is
+/// active, only Escape (`27`) is handled: it cancels the preedit and returns `true`; every other
+/// key returns `false` without changing text. Next, when `multiline` is true, Return (`13`) and
+/// keypad Enter (`1073741912`) insert `"\n"` and return the result of that insertion. With
+/// `primary` true, `A` (`97`) selects the whole buffer, `Z` (`122`) undoes or, with `shift`,
+/// redoes, and `Y` (`121`) redoes; any other primary chord returns `false`. Otherwise Left
+/// (`1073741904`) and Right (`1073741903`) move the caret or extend the selection when `shift`,
+/// Backspace (`8`) deletes backward, Delete (`127`) deletes forward, Home (`1073741898`) selects to
+/// the start (keeping the anchor when `shift` is held) and End (`1073741901`) selects to the end
+/// (keeping the anchor when `shift` is held). Unrecognized keys, including Tab, return `false`.
+/// All positions are clamped to Unicode grapheme boundaries by the buffer helpers.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | required | Mutable text buffer edited in place; secure buffers suppress undo/redo history and copied text. |
+/// | `key` | `Int` | required | SDL portable logical key code. Handled codes are Escape `27`, Return `13`, keypad Enter `1073741912`, `A` `97`, `Z` `122`, `Y` `121`, Left `1073741904`, Right `1073741903`, Backspace `8`, Delete `127`, Home `1073741898`, End `1073741901`; all others return `false`. |
+/// | `shift` | `Bool` | `false` | When true extends selection with Left/Right/Home/End and makes primary `Z` redo instead of undo. Ignored by other handled keys. |
+/// | `primary` | `Bool` | `false` | When true enables only the primary chords select-all, undo and redo; all other codes return `false` unless a multiline Return was handled first. |
+/// | `multiline` | `Bool` | `false` | When true Return or keypad Enter inserts a newline; when false those keys are unhandled. |
+///
+/// ## Return value
+/// `true` when the key was consumed by an edit, movement, selection, undo/redo or preedit cancel;
+/// `false` when the key is not handled or a multiline newline insertion fails its buffer limit.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS, and Android. Key codes are the shared SDL
+/// logical codes and the cut/copy/paste shortcuts are not handled here.
+///
+/// ## See also
+/// - `kui.textedit.input.handlePointer`
+/// - `kui.textedit.input.textEditor`
+/// - `kui.textedit.buffer.TextBuffer`
+public function handleKey(mut buffer : TextBuffer, key : Int, shift : Bool = false,
+                          primary : Bool = false, multiline : Bool = false) : Bool {
+    if buffer.preedit != "" {
+        if key == 27 { cancelPreedit(buffer); return true }
+        return false
+    }
+    // Return adds a line break in a multiline field. Keypad Enter does the same.
+    if multiline && (key == 13 || key == 1073741912) { return insert(buffer, "\n") }
+    if primary {
+        if key == 97 { select(buffer, 0, buffer.value.byteLength()); return true }
+        if key == 122 {
+            if shift { redo(buffer) } else { undo(buffer) }
+            return true
+        }
+        if key == 121 { redo(buffer); return true }
+        return false
+    }
+    if key == 1073741904 { moveLeft(buffer, shift); return true }
+    if key == 1073741903 { moveRight(buffer, shift); return true }
+    if key == 8 { backspace(buffer); return true }
+    if key == 127 { deleteForward(buffer); return true }
+    if key == 1073741898 { select(buffer, if shift then buffer.anchor else 0, 0); return true }
+    if key == 1073741901 {
+        let end := buffer.value.byteLength()
+        select(buffer, if shift then buffer.anchor else end, end)
+        return true
+    }
+    false
+}
+
+/// `handlePointer` applies a pointer press, drag move, release or cancel to a `TextBuffer`'s
+/// selection and dragging state.
+///
+/// ## Discussion
+/// Event kinds follow the editor binding: `2` is pointer down, `1` pointer move, `3` pointer up
+/// and `10` a drag cancel. Pointer down (`2`) selects the character index, preserving the old
+/// anchor when `shift` is held to extend a selection, starts dragging and returns `true`. Pointer
+/// move (`1`) or up (`3`) while dragging selects from the current anchor to the new index; up also
+/// ends the drag. Both return `true` only while a drag was active. Kind `10` clears the dragging
+/// flag without changing the selection and returns `false`. Any other kind, or a move/up when no
+/// drag is active, returns `false`. Indices are UTF-8 byte offsets from the hit test and are
+/// clamped to grapheme boundaries by the buffer selection helper, which also cancels any active
+/// preedit.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `buffer` | `TextBuffer` | required | Mutable text buffer whose selection, anchor, caret, preedit and `dragging` flag are updated. |
+/// | `kind` | `Int` | required | Pointer event kind: `2` down, `1` move, `3` up, `10` cancel drag. Other values are ignored and return `false`. |
+/// | `index` | `Int` | required | Candidate caret position as a UTF-8 byte offset in the buffer value. Negative or past-the-end values are clamped to `0` or the end and snapped to a grapheme boundary; the index selects a boundary, not a code point count. |
+/// | `shift` | `Bool` | `false` | When true, pointer down keeps the existing anchor to extend the selection from it; ignored for move, up and cancel. |
+///
+/// ## Return value
+/// `true` when the pointer event changed the selection or drag state; `false` for a cancel, an
+/// unsupported kind or a move/up with no active drag.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS, and Android. Pointer coordinates are
+/// resolved by the platform binding before this pure buffer helper is called.
+///
+/// ## See also
+/// - `kui.textedit.input.handleKey`
+/// - `kui.textedit.input.textEditor`
+/// - `kui.textedit.buffer.TextBuffer`
+public function handlePointer(mut buffer : TextBuffer, kind : Int, index : Int,
+                              shift : Bool = false) : Bool {
+    if kind == 10 { buffer.dragging = false; return false }
+    if kind == 2 {
+        select(buffer, if shift then buffer.anchor else index, index)
+        buffer.dragging = true
+        return true
+    }
+    if buffer.dragging && (kind == 1 || kind == 3) {
+        select(buffer, buffer.anchor, index)
+        if kind == 3 { buffer.dragging = false }
+        return true
+    }
+    false
+}

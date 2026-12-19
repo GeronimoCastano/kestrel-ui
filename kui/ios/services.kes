@@ -1,0 +1,171 @@
+boundary
+import trusted "services.h"
+import kui.session.{AppRef}
+
+/// `start` attaches the iOS native services to an application session and returns the active
+/// service mode.
+///
+/// ## Discussion
+/// The function registers `app` as the target for service-generated messages, installs the
+/// notification-centre delegate, and prepares the native mode chosen from the running bundle
+/// identifier: mode `0` for the music application (`lowline` bundle suffix) configures playback,
+/// remote commands, audio-route and interruption observation and loads the saved track; mode `1`
+/// for the focus timer (`still` suffix) restores the Live Activity timer, deadline and remaining
+/// seconds; every other bundle uses mode `2`. If a notification response arrived before startup,
+/// attaching the app immediately posts message code `98` to it. Native work stays on the SDL main
+/// thread.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | required | Live application session handle from `kui.session.beginSession`; it is stored as the native message target for subsequent service callbacks. |
+///
+/// ## Return value
+/// The service mode as an `Int`: `0` for the music player, `1` for the focus timer, or `2` for
+/// every other bundle. The signature is `Int or Error`.
+///
+/// ## Errors
+/// Returns the conversion error from `checkedToInt` if the native mode value cannot be
+/// represented as an `Int`; the Swift implementation returns `0`, `1` or `2`.
+///
+/// ## Availability
+/// iOS only. The function calls the trusted `ios_start` symbol from `kui/ios/services.h`
+/// and is not available on macOS, Windows, Linux, or Android.
+///
+/// ## See also
+/// - `kui.ios.services.profile`
+/// - `kui.ios.services.action`
+/// - `kui.session.AppRef`
+public function start(app : AppRef) : Int or Error with Effects = ios_start(app.toDouble()).checkedToInt()
+/// `profile` reads the currently stored profile identifier from the native user defaults.
+///
+/// ## Discussion
+/// This is a shorthand for reading field `12` with `read`. The value is the integer stored by
+/// `action(12, value)` (or zero when none has been saved). The music mode also uses profile `0`
+/// to restrict transport actions to pause, and the per-profile persistence keys are namespaced by
+/// this value. It takes no arguments and does not mutate native state.
+///
+/// ## Return value
+/// The stored profile identifier as an `Int`; `0` when no profile has been stored. The signature
+/// is `Int or Error`.
+///
+/// ## Errors
+/// Returns the conversion error from `checkedToInt` if the native value cannot be represented as
+/// an `Int`.
+///
+/// ## Availability
+/// iOS only. The function calls the trusted `ios_profile` symbol from
+/// `kui/ios/services.h` and is not available on macOS, Windows, Linux, or Android.
+///
+/// ## See also
+/// - `kui.ios.services.action`
+/// - `kui.ios.services.read`
+public function profile() : Int or Error with Effects = ios_profile().checkedToInt()
+/// `action` sends a control command with an integer argument to the iOS native services.
+///
+/// ## Discussion
+/// The native dispatcher recognises these action `code` values: `1` play, `2` pause (allowed even
+/// with profile `0`), `3` toggle play/pause, `4` next track, `5` previous track, `6` select track
+/// index (clamped to `0..2`) and play, `7` change gain by `value / 100` (clamped to `0..1`), `8`
+/// show the volume sheet, `9` seek by `value` seconds (current time clamped to `0..47`), `10`
+/// schedule a check-in notification after `value` seconds, `11` set the focus timer in seconds
+/// (`value <= 0` clears the deadline and ends the Live Activity; a negative value stores the
+/// current remaining seconds first), `12` switch profile to `value` and
+/// clear pending check-ins/query state, `13` through `20` store the integer `value` in the
+/// profile-scoped slot for plan, preference, saved, daily, total, setup, receipts or theme
+/// respectively, `21` select track index clamped to `0..2` without playing, and `22` open the
+/// native entry editor dialog. Transport actions (`1..5`) are no-ops in music mode while profile
+/// is `0`, except pause. Notifications are asynchronous and report progress through `read(8)`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `code` | `Int` | required | Action selector. Recognised values are `1..22` as listed in Discussion; any other value returns `0` without effect. |
+/// | `value` | `Int` | required | Action-specific integer argument; ignored by transport actions and dialogs. Track index for `6`/`21` clamps to `0..2`; gain delta for `7` is percent points divided by `100`; seek delta for `9` is seconds; notification delay for `10` and timer duration for `11` are seconds; profile id for `12`; stored integer for `13..20`. Negative and out-of-range values are clamped or stored as described by each action. |
+///
+/// ## Return value
+/// `1` when `code` is recognised and dispatched (including asynchronous scheduling), or `0` for an
+/// unknown code. The signature is `Int or Error`.
+///
+/// ## Errors
+/// Returns the conversion error from `checkedToInt` if the native return value cannot be
+/// represented as an `Int`; the Swift dispatcher returns `1` or `0`. Native audio and notification
+/// failures are reported through state read with `read(8)` and posted message `95`/`96`, not as
+/// Kestrel errors.
+///
+/// ## Availability
+/// iOS only. The function calls the trusted `ios_action` symbol from
+/// `kui/ios/services.h` and is not available on macOS, Windows, Linux, or Android.
+///
+/// ## See also
+/// - `kui.ios.services.read`
+/// - `kui.ios.services.profile`
+/// - `kui.ios.services.start`
+public function action(code : Int, value : Int) : Int or Error with Effects = ios_action(code.toDouble(),value.toDouble()).checkedToInt()
+/// `read` queries one integer field of the iOS native service state.
+///
+/// ## Discussion
+/// The native accessor recognises field `1` current track index (`0..2`), `2` whether audio is
+/// playing (`1` or `0`), `3` player position truncated to whole seconds, `4` gain as a rounded
+/// percentage (`0..100`), `5` remaining focus seconds (`0` when expired), `6` whether a timer
+/// deadline is stored (`1` or `0`), `7` whether a Live Activity is active (`1` or `0`), `8`
+/// notification state (`0` idle, `1` requesting authorization, `2` scheduled, `3` presented, `-1`
+/// denied or failed), `9` the preferred body font size in points, `12` the stored profile
+/// identifier, and `13..20` the profile-scoped stored integers for plan, preference, saved,
+/// daily, total, setup, receipts and theme. Any other field returns `0`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `field` | `Int` | required | Field selector. Recognised values are `1..9`, `12` and `13..20`; zero, negative, unsupported and out-of-range values return `0`. |
+///
+/// ## Return value
+/// The current integer value of the field, or `0` for an unknown field. The signature is
+/// `Int or Error`.
+///
+/// ## Errors
+/// Returns the conversion error from `checkedToInt` if the native value cannot be represented as
+/// an `Int`.
+///
+/// ## Availability
+/// iOS only. The function calls the trusted `ios_read` symbol from `kui/ios/services.h`
+/// and is not available on macOS, Windows, Linux, or Android.
+///
+/// ## See also
+/// - `kui.ios.services.action`
+/// - `kui.ios.services.profile`
+/// - `kui.ios.services.entry`
+public function read(field : Int) : Int or Error with Effects = ios_read(field.toDouble()).checkedToInt()
+
+/// `entry` reads the current profile-scoped text entry from the iOS native services as UTF-8.
+///
+/// ## Discussion
+/// The native side exposes the entry selected by the active mode and profile: in music mode it
+/// is the current search query string, and in the other modes it is the saved string under the
+/// `entry-<profile>` user-defaults key, or empty when unset. The function first asks for the
+/// UTF-8 byte count with index `-1`, then reads every byte by zero-based index, builds a byte
+/// buffer and decodes it as UTF-8. It takes no arguments and does not mutate native state.
+///
+/// ## Return value
+/// The current entry text decoded as a `String`; an empty entry returns `""`.
+///
+/// ## Errors
+/// Propagates conversion errors from `checkedToInt` for the byte count or any byte value, an
+/// error from constructing the byte buffer, and a UTF-8 decoding error if the stored bytes are
+/// malformed.
+///
+/// ## Availability
+/// iOS only. The function calls the trusted `ios_text_byte` symbol from
+/// `kui/ios/services.h` and is not available on macOS, Windows, Linux, or Android.
+///
+/// ## See also
+/// - `kui.ios.services.action`
+/// - `kui.ios.services.profile`
+/// - `kui.ios.services.read`
+public function entry() : String or Error with Effects {
+    let length := ios_text_byte(-1.0).checkedToInt()?
+    let mut bytes : Array[Int] = Array(0,0)
+    for (i in range(length)) { bytes.append(ios_text_byte(i.toDouble()).checkedToInt()?) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}

@@ -1,0 +1,29 @@
+import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeHaptic, notify, eventMsg}
+import kui.ui.{Node, column, text, button}
+
+public function view() : Node =
+    column(key = "ios-notify", width = 0.0, height = 0.0, grow = 1.0, gap = 12.0,
+           padding = 24.0, fillColor = 0x0B1020FF, children = [
+        text("iOS native notification", key = "title", size = 24.0, textColor = 0xFFFFFFFF),
+        text("The notification is posted through UNUserNotificationCenter.",
+             key = "copy", size = 15.0, textColor = 0xA5B4FCFF),
+        button("Post notification", key = "post", msg = 700, fontSize = 15.0),
+    ])
+
+let app := beginSession("Kestrel iOS Notify", 390, 844, mode = 2)?
+while running(app) {
+    beginFrame(app)
+    match render(app, view()) { RuntimeError.Io(message) => print(message), _ => {} }
+    endFrame(app)
+    while poll(app, 0.0) {
+        if eventMsg(app) == 700 {
+            if !notify(app, "Kestrel", "Native iOS notification") {
+                print("native notification unavailable")
+            }
+        }
+    }
+    waitFrame(app)
+}
+destroy(app)

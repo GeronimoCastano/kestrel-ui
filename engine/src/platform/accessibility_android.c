@@ -1,0 +1,122 @@
+#include "../internal.h"
+#include <jni.h>
+#include <SDL3/SDL_system.h>
+#include <android/log.h>
+
+static KuiApp g_accessibility_app;
+static unsigned long long g_accessibility_hash;
+static jclass g_accessibility_class;
+static jmethodID g_accessibility_update;
+
+static JNIEnv *android_env(void) {
+    return (JNIEnv *)SDL_GetAndroidJNIEnv();
+}
+
+static bool resolve(JNIEnv *env) {
+    if (g_accessibility_class != NULL) return true;
+    jclass cls = (*env)->FindClass(env, "org/libsdl/app/KestrelAccessibility");
+    if (cls == NULL) return false;
+    g_accessibility_class = (jclass)(*env)->NewGlobalRef(env, cls);
+    g_accessibility_update = (*env)->GetStaticMethodID(env, g_accessibility_class, "update",
+        "([Ljava/lang/String;[I[F[I)V");
+    return g_accessibility_update != NULL;
+}
+
+static void visual_bounds(KuiAppRec *app, const KuiNodeRec *node, float out[4]) {
+    double bounds[4] = {node->x, node->y, node->w, node->h};
+    kui_transform_rect(node->transform, bounds);
+    int pixel_width = 0, pixel_height = 0;
+    if (app->window != NULL) SDL_GetWindowSizeInPixels(app->window, &pixel_width, &pixel_height);
+    double sx = app->width > 0 && pixel_width > 0 ? (double)pixel_width / app->width : 1.0;
+    double sy = app->height > 0 && pixel_height > 0 ? (double)pixel_height / app->height : 1.0;
+    for (int i = 0; i < 2; i++) {
+        out[i * 2] = (float)(bounds[i * 2] * sx);
+        out[i * 2 + 1] = (float)(bounds[i * 2 + 1] * sy);
+    }
+}
+
+static unsigned long long tree_hash(KuiAppRec *app) {
+    unsigned long long hash = 1469598103934665603ULL;
+    for (int i = 0; i < app->node_count; i++) {
+        KuiNodeRec *node = &app->nodes[i];
+        if (!kui_accessibility_visible(app, i)) continue;
+        const char *label = kui_accessibility_name(app, i);
+        /* Negative screen coordinates are normal when content scrolls offscreen. */
+        float frame[4];
+        visual_bounds(app, node, frame);
+        const unsigned char *bytes = (const unsigned char *)frame;
+        for (size_t j = 0; j < sizeof(frame); j++)
+            hash = (hash ^ bytes[j]) * 1099511628211ULL;
+        hash ^= (unsigned long long)node->msg ^ ((unsigned long long)(node->kind == KUI_BUTTON) << 40);
+        for (const char *cursor = label; *cursor != '\0'; cursor++) {
+            hash ^= (unsigned char)*cursor;
+            hash *= 1099511628211ULL;
+        }
+    }
+    return hash;
+}
+
+void kui_accessibility_update(KuiAppRec *app) {
+    if (app == NULL) return;
+    unsigned long long hash = tree_hash(app);
+    if (hash == g_accessibility_hash) return;
+    JNIEnv *env = android_env();
+    if (env == NULL || !resolve(env)) return;
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    int capacity = 0;
+    for (int i = 0; i < app->node_count; i++) {
+        KuiNodeRec *node = &app->nodes[i];
+        if (kui_accessibility_visible(app, i) &&
+            (node->msg != 0 || kui_accessibility_name(app, i)[0] != '\0')) capacity++;
+    }
+    if (capacity == 0) return;
+    jobjectArray labels = (*env)->NewObjectArray(env, capacity, string_class, NULL);
+    jintArray types = (*env)->NewIntArray(env, capacity);
+    jfloatArray bounds = (*env)->NewFloatArray(env, capacity * 4);
+    jintArray messages = (*env)->NewIntArray(env, capacity);
+    jint *type_values = malloc(sizeof(jint) * (size_t)capacity);
+    jfloat *bound_values = malloc(sizeof(jfloat) * (size_t)capacity * 4);
+    jint *message_values = malloc(sizeof(jint) * (size_t)capacity);
+    int index = 0;
+    for (int i = 0; i < app->node_count; i++) {
+        KuiNodeRec *node = &app->nodes[i];
+        if (!kui_accessibility_visible(app, i)) continue;
+        const char *label = kui_accessibility_name(app, i);
+        if (label[0] == '\0' && node->msg == 0) continue;
+        (*env)->SetObjectArrayElement(env, labels, index, (*env)->NewStringUTF(env, label));
+        type_values[index] = node->kind == KUI_INPUT ? 2 :
+                             (node->msg != 0 || node->kind == KUI_BUTTON ? 1 : 0);
+        visual_bounds(app, node, bound_values + index * 4);
+        message_values[index] = node->msg;
+        index++;
+    }
+    (*env)->SetIntArrayRegion(env, types, 0, capacity, type_values);
+    (*env)->SetFloatArrayRegion(env, bounds, 0, capacity * 4, bound_values);
+    (*env)->SetIntArrayRegion(env, messages, 0, capacity, message_values);
+    (*env)->CallStaticVoidMethod(env, g_accessibility_class, g_accessibility_update,
+                                 labels, types, bounds, messages);
+    free(type_values);
+    free(bound_values);
+    free(message_values);
+    if (!(*env)->ExceptionCheck(env)) {
+        g_accessibility_hash = hash;
+        g_accessibility_app = app->handle;
+    }
+}
+
+void kui_accessibility_mark_stale(KuiAppRec *app) { (void)app; }
+
+void kui_accessibility_shutdown(KuiAppRec *app) {
+    (void)app;
+    g_accessibility_hash = 0;
+    g_accessibility_app = 0;
+}
+
+JNIEXPORT void JNICALL Java_org_libsdl_app_KestrelAccessibility_nativeActivate(
+    JNIEnv *env, jclass cls, jint message) {
+    (void)env; (void)cls;
+    if (g_accessibility_app != 0) {
+        kui_app_post_activation(g_accessibility_app, message);
+        kui_wake(g_accessibility_app);
+    }
+}

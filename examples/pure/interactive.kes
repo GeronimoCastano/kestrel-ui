@@ -1,0 +1,25 @@
+import kui.session.{beginSession, running, poll, eventMsg, frame, waitFrame, destroy}
+import kui.ui.{Node, column, row, box, text, button}
+import kui.icons.{svgIcon}
+
+// Interactive pure-Kestrel app: no unsafe, no C import.
+let app := beginSession("Pure Kestrel", 720, 520)?
+let mut count := 0
+
+while running(app) {
+    let scene := column(key = "pure", padding = 32.0, gap = 18.0, fillColor = 0x090C12FF, children = [
+        row(key = "pure-head", gap = 10.0, align = 2, children = [
+            svgIcon("headphones", "pure-logo", 24.0, 0x1ED760FF),
+            text("pure kestrel", key = "pure-name", size = 20.0, fontWeight = 700.0, textColor = 0xFFFFFFFF),
+        ]),
+        text(f"{count}", key = "pure-count", size = 64.0, fontWeight = 700.0, textColor = 0x1ED760FF),
+        button("Increment", 1, "pure-inc", width = 140.0, height = 40.0, radius = 20.0,
+               fillColor = 0x1ED760FF, textColor = 0x07130BFF, fontSize = 14.0, fontWeight = 700.0),
+    ])
+    frame(app, scene)?
+    while poll(app, 0.0) {
+        if eventMsg(app) == 1 { count += 1 }
+    }
+    waitFrame(app)
+}
+destroy(app)

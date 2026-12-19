@@ -1,0 +1,28 @@
+import std.test.{assertEq}
+import kui.application.{Application, runApp, Viewport}
+import kui.session.{AppRef, EventKind, eventCode}
+import kui.ui.{Node, text}
+
+class FailedStartup {
+    has Application
+    public var closed : Bool
+    public var drew : Bool
+    new() { this.closed = false; this.drew = false }
+    @override public mut function onStart(app : AppRef) : void or Error with Effects = RuntimeError.Io("startup failed")
+    public mut function view(viewport : Viewport) : Node or Error {
+        this.drew = true
+        text("unexpected")
+    }
+    public mut function onAction(message : Int) : void or Error with Effects {}
+    @override public mut function onClose(app : AppRef) : void or Error with Effects { this.closed = true }
+}
+assertEq(eventCode(EventKind.KeyDown), 4)
+assertEq(eventCode(EventKind.ImeCommit), 12)
+let mut state := FailedStartup()
+match runApp("Lifecycle test", 100, 100, state) {
+    RuntimeError.Io(message) => { assertEq(message, "startup failed") },
+    _ => { assertEq(true, false) },
+}
+assertEq(state.closed, true)
+assertEq(state.drew, false)
+print("lifecycle cleanup passed")

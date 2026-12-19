@@ -1,0 +1,257 @@
+{
+  "screen": "apps/tempo (Tempo) 390x844",
+  "runs": 5,
+  "results": {
+    "kestrel": {
+      "measured": true,
+      "cold_ms_median": 154.9,
+      "peak_rss_mb_median": 88.7,
+      "footprint_mb_median": 36.3,
+      "package_mb": 1.03,
+      "samples": [
+        {
+          "measured": true,
+          "cold_start_ms": 183.37037500168663,
+          "peak_rss_kb": 91376,
+          "footprint_kb": 38707,
+          "pids": [
+            20099
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 146.99362499231938,
+          "peak_rss_kb": 90800,
+          "footprint_kb": 37171,
+          "pids": [
+            20112
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 154.87250000296626,
+          "peak_rss_kb": 91040,
+          "footprint_kb": 37376,
+          "pids": [
+            20125
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 151.1055829905672,
+          "peak_rss_kb": 90816,
+          "footprint_kb": 36761,
+          "pids": [
+            20134
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 157.66216701013036,
+          "peak_rss_kb": 90832,
+          "footprint_kb": 36761,
+          "pids": [
+            20143
+          ]
+        }
+      ]
+    },
+    "electron": {
+      "measured": true,
+      "cold_ms_median": 394.5,
+      "peak_rss_mb_median": 385.7,
+      "footprint_mb_median": 138.2,
+      "package_mb": 95.32,
+      "samples": [
+        {
+          "measured": true,
+          "cold_start_ms": 835.5548749968875,
+          "peak_rss_kb": 395152,
+          "footprint_kb": 143360,
+          "pids": [
+            20159,
+            20160,
+            20161,
+            20162,
+            20164
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 396.77829200809356,
+          "peak_rss_kb": 395408,
+          "footprint_kb": 141540,
+          "pids": [
+            20181,
+            20182,
+            20183,
+            20184,
+            20185
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 369.23858399677556,
+          "peak_rss_kb": 392112,
+          "footprint_kb": 132893,
+          "pids": [
+            20202,
+            20203,
+            20204,
+            20205,
+            20206
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 394.47508301236667,
+          "peak_rss_kb": 394912,
+          "footprint_kb": 141476,
+          "pids": [
+            20218,
+            20219,
+            20221,
+            20222,
+            20223
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 365.98958299146034,
+          "peak_rss_kb": 392208,
+          "footprint_kb": 133857,
+          "pids": [
+            20235,
+            20236,
+            20237,
+            20238,
+            20239
+          ]
+        }
+      ]
+    },
+    "tauri": {
+      "measured": true,
+      "cold_ms_median": 510.5,
+      "peak_rss_mb_median": 109.3,
+      "footprint_mb_median": 74.5,
+      "package_mb": 15.63,
+      "samples": [
+        {
+          "measured": true,
+          "cold_start_ms": 498.7670840055216,
+          "peak_rss_kb": 113088,
+          "footprint_kb": 77299,
+          "pids": [
+            20282,
+            20284,
+            20285,
+            20286
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 544.3357499898411,
+          "peak_rss_kb": 111904,
+          "footprint_kb": 76339,
+          "pids": [
+            20295,
+            20298,
+            20299,
+            20300
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 510.5057909968309,
+          "peak_rss_kb": 111136,
+          "footprint_kb": 75331,
+          "pids": [
+            20314,
+            20316,
+            20317,
+            20318
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 474.7177079989342,
+          "peak_rss_kb": 111552,
+          "footprint_kb": 75811,
+          "pids": [
+            20324,
+            20326,
+            20327,
+            20328
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 557.4996659997851,
+          "peak_rss_kb": 111936,
+          "footprint_kb": 76252,
+          "pids": [
+            20344,
+            20349,
+            20351,
+            20353
+          ]
+        }
+      ]
+    },
+    "flutter": {
+      "measured": true,
+      "cold_ms_median": 267.5,
+      "peak_rss_mb_median": 133.5,
+      "footprint_mb_median": 102.8,
+      "package_mb": 14.92,
+      "samples": [
+        {
+          "measured": true,
+          "cold_start_ms": 272.494207994896,
+          "peak_rss_kb": 139856,
+          "footprint_kb": 107110,
+          "pids": [
+            20361
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 267.4554999975953,
+          "peak_rss_kb": 136672,
+          "footprint_kb": 105062,
+          "pids": [
+            20367
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 260.24108300043736,
+          "peak_rss_kb": 136848,
+          "footprint_kb": 105267,
+          "pids": [
+            20373
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 249.60287498834077,
+          "peak_rss_kb": 136320,
+          "footprint_kb": 104755,
+          "pids": [
+            20381
+          ]
+        },
+        {
+          "measured": true,
+          "cold_start_ms": 287.6609999948414,
+          "peak_rss_kb": 136480,
+          "footprint_kb": 108236,
+          "pids": [
+            20384
+          ]
+        }
+      ]
+    }
+  }
+}

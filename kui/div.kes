@@ -1,0 +1,1115 @@
+// CSS-shaped container API. Structure is a div; visual state is data.
+import kui.ui.{Node, KIND_ROW, KIND_COLUMN, KIND_BOX, KIND_BUTTON, INSET_UNSET}
+
+/// Identifies a column flex direction (`0`) for `div` and `Flex.direction`.
+///
+/// ## Discussion
+/// Use it when constructing `Flex` or `Style` directly; `stylevalues.FlexDirection.Column` encodes the same direction through the typed `flex` helper.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.DIV_ROW`
+/// - `kui.div.Flex`
+/// - `kui.stylevalues.FlexDirection`
+public const DIV_COLUMN : Int = 0
+/// Identifies a row flex direction (`1`) for `div` and `Flex.direction`.
+///
+/// ## Discussion
+/// Use it when constructing `Flex` or `Style` directly; `stylevalues.FlexDirection.Row` encodes the same direction through the typed `flex` helper.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.DIV_COLUMN`
+/// - `kui.div.Flex`
+/// - `kui.stylevalues.FlexDirection`
+public const DIV_ROW : Int = 1
+
+/// Holds the optional gradient background of a `Paint`.
+///
+/// ## Discussion
+/// A `mode` of `0` paints no gradient, `1` is a linear gradient, `2` is a radial gradient and the renderer also accepts `3` for a conic gradient. Use `linearGradient` or `radialGradient` for the common cases. The class stores raw codes and colours without validation.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.linearGradient`
+/// - `kui.div.radialGradient`
+/// - `kui.div.Paint`
+public class Background {
+    /// Gradient kind: `0` none, `1` linear, `2` radial, and `3` conic as interpreted by the renderer.
+    public final mode : Int
+    /// Gradient angle in CSS degrees, clockwise with `0.0` pointing bottom-to-top and `90.0` left-to-right; radial backgrounds ignore it.
+    public final angle : double
+    /// Start or center colour in `0xRRGGBBAA` order; `0` is transparent black rather than an unset sentinel.
+    public final start : Int
+    /// End or edge colour in `0xRRGGBBAA` order; `0` is transparent black rather than an unset sentinel.
+    public final end : Int
+
+    /// Creates a background description with the given gradient mode, angle and endpoint colours.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `mode` | `Int` | `0` | Gradient kind: `0` none, `1` linear, `2` radial, `3` conic. Other values are passed through without validation. |
+    /// | `angle` | `double` | `135.0` | Degrees clockwise from the CSS 0° bottom-to-top direction. Used by linear and conic gradients; ignored for modes 0 and 2. Negative and over-360 values are accepted periodically. |
+    /// | `start` | `Int` | `0` | Start or center colour in `0xRRGGBBAA` order. `0` is transparent black, and an alpha-zero start can make the gradient invisible. |
+    /// | `end` | `Int` | `0` | End or edge colour in `0xRRGGBBAA` order. `0` is transparent black, and an alpha-zero end can make the gradient invisible. |
+    ///
+    /// ## Return value
+    /// A new `Background` holding the supplied values, with no validation or clamping.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Background.copy`
+    /// - `kui.div.linearGradient`
+    new(mode : Int = 0, angle : double = 135.0, start : Int = 0, end : Int = 0) {
+        this.mode = mode
+        this.angle = angle
+        this.start = start
+        this.end = end
+    }
+
+    /// Returns an independent copy of this background.
+    ///
+    /// ## Return value
+    /// A new `Background` with the same `mode`, `angle`, `start` and `end` values.
+    public function copy() : Background = Background(mode = this.mode, angle = this.angle, start = this.start, end = this.end)
+}
+
+/// Creates a linear gradient background that runs from `start` to `end` at the given CSS angle.
+///
+/// ## Discussion
+/// The angle follows CSS: `0.0` points bottom-to-top, `90.0` left-to-right and increasing angles turn clockwise. Any finite angle is accepted; trigonometric periodicity handles values outside 0–360. Colours are `0xRRGGBBAA`, where `0` is transparent black rather than an unset sentinel.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `angle` | `double` | Required | Degrees clockwise from the CSS 0° bottom-to-top direction. Negative values and values above 360 are accepted periodically; no clamping. |
+/// | `start` | `Int` | Required | Start colour in `0xRRGGBBAA` order. `0` is fully transparent black, not an unset value. |
+/// | `end` | `Int` | Required | End colour in `0xRRGGBBAA` order. `0` is fully transparent black, not an unset value. |
+///
+/// ## Return value
+/// A `Background` with mode `1`, the supplied angle and the two colours.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.radialGradient`
+/// - `kui.div.Background`
+/// - `kui.div.Paint`
+public function linearGradient(angle : double, start : Int, end : Int) : Background =
+    Background(mode = 1, angle = angle, start = start, end = end)
+
+/// Creates a radial gradient background centered in the box that runs from `start` to `end`.
+///
+/// ## Discussion
+/// The gradient is centered at the box middle (`0.5, 0.5`). The returned background records `angle = 0.0` because the radial mode does not use an angle. Colours are `0xRRGGBBAA` and are not validated.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `start` | `Int` | Required | Center colour in `0xRRGGBBAA` order. `0` is fully transparent black, not an unset value. |
+/// | `end` | `Int` | Required | Edge colour in `0xRRGGBBAA` order. `0` is fully transparent black, not an unset value. |
+///
+/// ## Return value
+/// A `Background` with mode `2`, angle `0.0` and the two colours.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.linearGradient`
+/// - `kui.div.Background`
+/// - `kui.div.Paint`
+public function radialGradient(start : Int, end : Int) : Background =
+    Background(mode = 2, angle = 0.0, start = start, end = end)
+
+/// Holds the border width, colour and line style of a `Paint`.
+///
+/// ## Discussion
+/// The defaults paint no border because the width is `0.0`. Style codes are `0` solid, `1` dotted, `2` dashed and `3` double. Use `border(width, color)` for a solid border. Values are passed to the renderer without validation.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.border`
+/// - `kui.div.Paint`
+public class Border {
+    /// Border width in logical points; `0.0` draws no border and negative widths are not validated.
+    public final width : double
+    /// Border colour in `0xRRGGBBAA` order; `0` is transparent, so a visible border needs an alpha-bearing colour.
+    public final color : Int
+    /// Line style code: `0` solid, `1` dotted, `2` dashed, `3` double; other values are passed through to the renderer.
+    public final style : Int
+
+    /// Creates a border description with the given width, colour and line style.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | `0.0` | Border width in logical points. `0.0` paints no border; negative values are not validated. |
+    /// | `color` | `Int` | `0` | Border colour in `0xRRGGBBAA` order. `0` is transparent; a nonzero alpha is required to see the border. |
+    /// | `style` | `Int` | `0` | Line style code: `0` solid, `1` dotted, `2` dashed, `3` double. Other values are not validated. |
+    ///
+    /// ## Return value
+    /// A new `Border` holding the supplied width, colour and style.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Border.copy`
+    /// - `kui.div.border`
+    new(width : double = 0.0, color : Int = 0, style : Int = 0) {
+        this.width = width
+        this.color = color
+        this.style = style
+    }
+
+    /// Returns an independent copy of this border.
+    ///
+    /// ## Return value
+    /// A new `Border` with the same `width`, `color` and `style`.
+    public function copy() : Border = Border(width = this.width, color = this.color, style = this.style)
+}
+
+/// Creates a solid `Border` with the given width and colour.
+///
+/// ## Discussion
+/// This is the shorthand for `Border(width = width, color = color, style = 0)`. A width of `0.0` or a transparent colour paints nothing. Use `stylevalues.border` when checked typed input with a `BorderStyle` is wanted.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `width` | `double` | Required | Border width in logical points. `0.0` paints nothing; negative values are not validated. |
+/// | `color` | `Int` | Required | Border colour in `0xRRGGBBAA` order. `0` is transparent, not an unset state colour. |
+///
+/// ## Return value
+/// A new solid `Border` with the supplied width and colour.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Border`
+/// - `kui.div.Paint`
+/// - `kui.stylevalues.border`
+public function border(width : double, color : Int) : Border = Border(width = width, color = color)
+
+/// Holds the colour, offset, blur and spread of a drop shadow for a `Paint` or `State`.
+///
+/// ## Discussion
+/// The default all-zero shadow is transparent and paints nothing. In `overrideState`, an all-zero shadow is the unset value and keeps the base state shadow; any nonzero component replaces the whole shadow. Positive x moves the shadow right, positive y moves it down, positive spread expands it and positive blur softens its edge. Values are logical points and are not validated.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.shadow`
+/// - `kui.div.Paint`
+/// - `kui.div.State`
+public class Shadow {
+    /// Shadow colour in `0xRRGGBBAA` order; `0` is transparent and, with all zero metrics, the unset no-shadow value.
+    public final color : Int
+    /// Horizontal shadow offset in logical points; positive moves right, negative left, and `0.0` does not shift horizontally.
+    public final x : double
+    /// Vertical shadow offset in logical points; positive moves down, negative up, and `0.0` does not shift vertically.
+    public final y : double
+    /// Blur radius in logical points; `0.0` is a hard-edged shadow and larger positive values soften the edge; negative values are not validated.
+    public final blur : double
+    /// Shadow spread in logical points; positive expands the shadow box, negative contracts it, and `0.0` leaves it unchanged.
+    public final spread : double
+
+    /// Creates a drop-shadow description from a colour and optional offset, blur and spread.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `color` | `Int` | `0` | Shadow colour in `0xRRGGBBAA` order. `0` is transparent; combine a nonzero alpha with the metrics to see a shadow. |
+    /// | `x` | `double` | `0.0` | Horizontal offset in logical points; positive moves right, negative left, and zero has no horizontal shift. |
+    /// | `y` | `double` | `0.0` | Vertical offset in logical points; positive moves down, negative up, and zero has no vertical shift. |
+    /// | `blur` | `double` | `0.0` | Blur radius in logical points; zero is hard-edged and larger values soften; negatives are not validated. |
+    /// | `spread` | `double` | `0.0` | Spread in logical points; positive grows the shadow box, negative shrinks it, and zero leaves it at the original size. |
+    ///
+    /// ## Return value
+    /// A new `Shadow` holding the supplied colour and metrics.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Shadow.copy`
+    /// - `kui.div.shadow`
+    new(color : Int = 0, x : double = 0.0, y : double = 0.0,
+        blur : double = 0.0, spread : double = 0.0) {
+        this.color = color
+        this.x = x
+        this.y = y
+        this.blur = blur
+        this.spread = spread
+    }
+
+    /// Returns an independent copy of this shadow.
+    ///
+    /// ## Return value
+    /// A new `Shadow` with the same `color`, `x`, `y`, `blur` and `spread`.
+    public function copy() : Shadow = Shadow(color = this.color, x = this.x, y = this.y, blur = this.blur, spread = this.spread)
+}
+
+/// Creates a drop shadow with the given colour and optional offset, blur and spread.
+///
+/// ## Discussion
+/// The colour is `0xRRGGBBAA` and the four metrics are logical points. A zero blur produces a hard edge, a positive spread enlarges the shadow and a negative spread contracts it. No validation is performed; use `stylevalues` and typed colours when checked input is needed.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `color` | `Int` | Required | Shadow colour in `0xRRGGBBAA` order. `0` is transparent, so the shadow is invisible. |
+/// | `x` | `double` | `0.0` | Horizontal offset in logical points; positive moves right and negative left. |
+/// | `y` | `double` | `0.0` | Vertical offset in logical points; positive moves down and negative up. |
+/// | `blur` | `double` | `0.0` | Blur radius in logical points; `0.0` is hard-edged and larger values soften; negative values are not validated. |
+/// | `spread` | `double` | `0.0` | Spread in logical points; positive expands the shadow box, negative contracts it, and `0.0` keeps its size. |
+///
+/// ## Return value
+/// A new `Shadow` with the supplied colour and metrics.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Shadow`
+/// - `kui.div.Paint`
+/// - `kui.div.State`
+public function shadow(color : Int, x : double = 0.0, y : double = 0.0,
+                       blur : double = 0.0, spread : double = 0.0) : Shadow =
+    Shadow(color = color, x = x, y = y, blur = blur, spread = spread)
+
+/// Holds size, constraints, padding, margin and flex growth for a styled node.
+///
+/// ## Discussion
+/// `Frame` is the geometry part of a `Style`. Lengths are logical points and percentage fields use 0–100. Sentinel values distinguish auto or unset from an explicit zero: size `0.0` is auto, minimum `-1.0` is unset, maximum `0.0` means no maximum, and per-side padding `-1.0` inherits `padding`. The raw constructor performs no validation; `stylevalues.frame` validates typed lengths and spacing.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Style`
+/// - `kui.div.Paint`
+/// - `kui.stylevalues.frame`
+public class Frame {
+    /// Fixed width in logical points; `0.0` or a negative value leaves the native width to intrinsic content and layout.
+    public final width : double
+    /// Fixed height in logical points; `0.0` or a negative value leaves the native height to intrinsic content and layout.
+    public final height : double
+    /// Minimum width in logical points; `-1.0` leaves the minimum unset and `0.0` is an explicit zero minimum.
+    public final minWidth : double
+    /// Minimum height in logical points; `-1.0` leaves the automatic content minimum in effect and `0.0` is an explicit zero minimum.
+    public final minHeight : double
+    /// Maximum width in logical points; `0.0` means no maximum and nonpositive values are ignored at the layout boundary.
+    public final maxWidth : double
+    /// Maximum height in logical points; `0.0` means no maximum and nonpositive values are ignored at the layout boundary.
+    public final maxHeight : double
+    /// Width as a percentage of the parent width, 0–100; `-1.0` leaves it unset and a positive fixed `width` takes precedence.
+    public final widthPercent : double
+    /// Height as a percentage of the parent height, 0–100; `-1.0` leaves it unset and a positive fixed `height` takes precedence.
+    public final heightPercent : double
+    /// Minimum width as a percentage of the parent width, 0–100; `-1.0` leaves it unset and a positive fixed `minWidth` takes precedence.
+    public final minWidthPercent : double
+    /// Minimum height as a percentage of the parent height, 0–100; `-1.0` leaves it unset and a positive fixed `minHeight` takes precedence.
+    public final minHeightPercent : double
+    /// Maximum width as a percentage of the parent width, 0–100; `-1.0` leaves it unset and a positive fixed `maxWidth` takes precedence.
+    public final maxWidthPercent : double
+    /// Maximum height as a percentage of the parent height, 0–100; `-1.0` leaves it unset and a positive fixed `maxHeight` takes precedence.
+    public final maxHeightPercent : double
+    /// Uniform padding in logical points used for every side whose per-side value is unset (`-1.0`); `0.0` adds no padding.
+    public final padding : double
+    /// Top padding in logical points; `-1.0` inherits `padding`, `0.0` is an explicit zero and negative values other than the sentinel are not validated.
+    public final paddingTop : double
+    /// Right padding in logical points; `-1.0` inherits `padding`, `0.0` is an explicit zero and negative values other than the sentinel are not validated.
+    public final paddingRight : double
+    /// Bottom padding in logical points; `-1.0` inherits `padding`, `0.0` is an explicit zero and negative values other than the sentinel are not validated.
+    public final paddingBottom : double
+    /// Left padding in logical points; `-1.0` inherits `padding`, `0.0` is an explicit zero and negative values other than the sentinel are not validated.
+    public final paddingLeft : double
+    /// Top margin in logical points; `0.0` adds no margin and negative values pull the box upward.
+    public final marginTop : double
+    /// Right margin in logical points; `0.0` adds no margin and negative values pull the box rightward.
+    public final marginRight : double
+    /// Bottom margin in logical points; `0.0` adds no margin and negative values pull the box upward.
+    public final marginBottom : double
+    /// Left margin in logical points; `0.0` adds no margin and negative values pull the box leftward.
+    public final marginLeft : double
+    /// Unitless flex-grow factor; `0.0` does not grow, positive values share free space, and negative values are rejected by the typed helper but not validated here.
+    public final grow : double
+    /// Unitless flex-shrink factor; `0.0` does not shrink, positive values allow shrinking, and negative values are rejected by the typed helper but not validated here.
+    public final shrink : double
+    /// Cross-axis alignment code for this child: `0` auto, `1` start, `2` center, `3` end, `4` stretch and `5` baseline; `ALIGN` names the same codes.
+    public final alignSelf : Int
+
+    /// Creates a frame from optional point sizes, percentage sizes, spacing, flex factors and alignment.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | `0.0` | Logical points. `0.0` or less leaves the width auto; no validation. |
+    /// | `height` | `double` | `0.0` | Logical points. `0.0` or less leaves the height auto; no validation. |
+    /// | `minWidth` | `double` | `-1.0` | Logical points. `-1.0` leaves the minimum unset; `0.0` is an explicit zero minimum. |
+    /// | `minHeight` | `double` | `-1.0` | Logical points. `-1.0` keeps the automatic content minimum; `0.0` is an explicit zero minimum. |
+    /// | `padding` | `double` | `0.0` | Logical points. Uniform fallback for sides left at `-1.0`; `0.0` adds no padding. |
+    /// | `paddingTop` | `double` | `-1.0` | Logical points. `-1.0` inherits `padding`; `0.0` closes the side explicitly. |
+    /// | `paddingRight` | `double` | `-1.0` | Logical points. `-1.0` inherits `padding`; `0.0` closes the side explicitly. |
+    /// | `paddingBottom` | `double` | `-1.0` | Logical points. `-1.0` inherits `padding`; `0.0` closes the side explicitly. |
+    /// | `paddingLeft` | `double` | `-1.0` | Logical points. `-1.0` inherits `padding`; `0.0` closes the side explicitly. |
+    /// | `marginTop` | `double` | `0.0` | Logical points. `0.0` adds no margin; negative margins are allowed. |
+    /// | `marginRight` | `double` | `0.0` | Logical points. `0.0` adds no margin; negative margins are allowed. |
+    /// | `marginBottom` | `double` | `0.0` | Logical points. `0.0` adds no margin; negative margins are allowed. |
+    /// | `marginLeft` | `double` | `0.0` | Logical points. `0.0` adds no margin; negative margins are allowed. |
+    /// | `grow` | `double` | `0.0` | Unitless flex-grow factor. `0.0` disables growth; negative values are not validated here. |
+    /// | `shrink` | `double` | `0.0` | Unitless flex-shrink factor. `0.0` disables shrinking; negative values are not validated here. |
+    /// | `alignSelf` | `Int` | `0` | Alignment code: `0` auto, `1` start, `2` center, `3` end, `4` stretch, `5` baseline. Other values are not validated. |
+    /// | `maxWidth` | `double` | `0.0` | Logical points. `0.0` or less means no maximum. |
+    /// | `maxHeight` | `double` | `0.0` | Logical points. `0.0` or less means no maximum. |
+    /// | `widthPercent` | `double` | `-1.0` | Percent of parent width, 0–100. `-1.0` leaves it unset; a positive fixed `width` takes precedence. |
+    /// | `heightPercent` | `double` | `-1.0` | Percent of parent height, 0–100. `-1.0` leaves it unset; a positive fixed `height` takes precedence. |
+    /// | `minWidthPercent` | `double` | `-1.0` | Percent of parent width, 0–100. `-1.0` leaves it unset; a positive fixed `minWidth` takes precedence. |
+    /// | `minHeightPercent` | `double` | `-1.0` | Percent of parent height, 0–100. `-1.0` leaves it unset; a positive fixed `minHeight` takes precedence. |
+    /// | `maxWidthPercent` | `double` | `-1.0` | Percent of parent width, 0–100. `-1.0` leaves it unset; a positive fixed `maxWidth` takes precedence. |
+    /// | `maxHeightPercent` | `double` | `-1.0` | Percent of parent height, 0–100. `-1.0` leaves it unset; a positive fixed `maxHeight` takes precedence. |
+    ///
+    /// ## Return value
+    /// A new `Frame` holding the supplied geometry and flex values without validation.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Frame.copy`
+    /// - `kui.stylevalues.frame`
+    new(width : double = 0.0, height : double = 0.0,
+        minWidth : double = -1.0, minHeight : double = -1.0,
+        padding : double = 0.0,
+        paddingTop : double = -1.0, paddingRight : double = -1.0,
+        paddingBottom : double = -1.0, paddingLeft : double = -1.0,
+        marginTop : double = 0.0, marginRight : double = 0.0,
+        marginBottom : double = 0.0, marginLeft : double = 0.0,
+        grow : double = 0.0, shrink : double = 0.0, alignSelf : Int = 0,
+        maxWidth : double = 0.0, maxHeight : double = 0.0, widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0) {
+        this.width = width
+        this.height = height
+        this.minWidth = minWidth
+        this.minHeight = minHeight
+        this.maxWidth = maxWidth
+        this.maxHeight = maxHeight
+        this.widthPercent = widthPercent
+        this.heightPercent = heightPercent
+        this.minWidthPercent = minWidthPercent
+        this.minHeightPercent = minHeightPercent
+        this.maxWidthPercent = maxWidthPercent
+        this.maxHeightPercent = maxHeightPercent
+        this.padding = padding
+        this.paddingTop = paddingTop
+        this.paddingRight = paddingRight
+        this.paddingBottom = paddingBottom
+        this.paddingLeft = paddingLeft
+        this.marginTop = marginTop
+        this.marginRight = marginRight
+        this.marginBottom = marginBottom
+        this.marginLeft = marginLeft
+        this.grow = grow
+        this.shrink = shrink
+        this.alignSelf = alignSelf
+    }
+
+    /// Returns an independent copy of this frame.
+    ///
+    /// ## Return value
+    /// A new `Frame` with the same size, constraints, spacing, flex factors and alignment.
+    public function copy() : Frame = Frame(width = this.width, height = this.height,
+        minWidth = this.minWidth, minHeight = this.minHeight, maxWidth = this.maxWidth, maxHeight = this.maxHeight,
+        widthPercent = this.widthPercent, heightPercent = this.heightPercent,
+        minWidthPercent = this.minWidthPercent, minHeightPercent = this.minHeightPercent,
+        maxWidthPercent = this.maxWidthPercent, maxHeightPercent = this.maxHeightPercent,
+        padding = this.padding, paddingTop = this.paddingTop, paddingRight = this.paddingRight,
+        paddingBottom = this.paddingBottom, paddingLeft = this.paddingLeft,
+        marginTop = this.marginTop, marginRight = this.marginRight,
+        marginBottom = this.marginBottom, marginLeft = this.marginLeft,
+        grow = this.grow, shrink = this.shrink, alignSelf = this.alignSelf)
+}
+
+/// Holds the fill, corner radius, gradient, border, shadow and opacity of a styled node.
+///
+/// ## Discussion
+/// `Paint` is the visual part of a `Style`. The defaults are transparent and paint nothing. Colours use `0xRRGGBBAA`; the gradient draws over the solid fill and the border and children draw above it. The raw class stores values without validation; `stylevalues.paint` validates radius and opacity and accepts typed colours. It paints the supplied values rather than Liquid Glass, Mica, or Material.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Style`
+/// - `kui.div.Frame`
+/// - `kui.stylevalues.paint`
+public class Paint {
+    /// Solid fill colour in `0xRRGGBBAA` order; `0` is transparent, and a gradient background still paints independently.
+    public final fillColor : Int
+    /// Corner radius in logical points; `0.0` gives square corners and negative values are not validated.
+    public final radius : double
+    /// Gradient background drawn over the fill; the default `Background()` has mode `0` and paints no gradient.
+    public final background : Background
+    /// Border description drawn around the box; the default `Border()` has width `0.0` and paints no border.
+    public final border : Border
+    /// Drop shadow description; the default `Shadow()` has transparent colour and zero metrics, so it paints no shadow.
+    public final shadow : Shadow
+    /// Node opacity from `0.0` to `1.0`; `1.0` is opaque, `0.0` is invisible, and values outside the range are not rejected here.
+    public final opacity : double
+
+    /// Creates a paint description from an optional fill, radius, gradient, border, shadow and opacity.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `fillColor` | `Int` | `0` | Solid fill colour in `0xRRGGBBAA` order. `0` is transparent black; a gradient can still paint. |
+    /// | `radius` | `double` | `0.0` | Corner radius in logical points. `0.0` is square; negative values are not validated. |
+    /// | `background` | `Background` | `Background()` | Gradient description. The default has mode `0` and paints no gradient. |
+    /// | `border` | `Border` | `Border()` | Border description. The default has width `0.0` and paints no border. |
+    /// | `shadow` | `Shadow` | `Shadow()` | Drop shadow. The default is transparent with zero metrics and paints no shadow. |
+    /// | `opacity` | `double` | `1.0` | Opacity from `0.0` to `1.0`. `1.0` is opaque and `0.0` invisible; values outside the range are not rejected here. |
+    ///
+    /// ## Return value
+    /// A new `Paint` holding the supplied visual values.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Paint.copy`
+    /// - `kui.stylevalues.paint`
+    new(fillColor : Int = 0, radius : double = 0.0,
+        move background : Background = Background(),
+        move border : Border = Border(),
+        move shadow : Shadow = Shadow(), opacity : double = 1.0) {
+        this.fillColor = fillColor
+        this.radius = radius
+        this.background = background
+        this.border = border
+        this.shadow = shadow
+        this.opacity = opacity
+    }
+
+    /// Returns an independent copy of this paint with independent gradient, border and shadow values.
+    ///
+    /// ## Return value
+    /// A new `Paint` with the same fields and copies of its `background`, `border` and `shadow`.
+    public function copy() : Paint = Paint(fillColor = this.fillColor, radius = this.radius,
+        background = this.background.copy(), border = this.border.copy(), shadow = this.shadow.copy(),
+        opacity = this.opacity)
+}
+
+/// Holds flex direction, gap, alignment, justification and reversal for a styled node.
+///
+/// ## Discussion
+/// The main axis is vertical for `DIV_COLUMN` (`0`) and horizontal for `DIV_ROW` (`1`). `div` uses the direction to choose `KIND_COLUMN` or `KIND_ROW`; `styledNode` relies on its `kind` for non-reversed layouts and uses the direction only to choose the reverse code. Alignment and justification are raw codes; `stylevalues.flex` provides the typed enums. No validation is performed.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Style`
+/// - `kui.div.div`
+/// - `kui.stylevalues.flex`
+public class Flex {
+    /// Main-axis direction code: `DIV_COLUMN` (`0`) or `DIV_ROW` (`1`); `div` treats every value other than `DIV_ROW` as a column.
+    public final direction : Int
+    /// Gap between adjacent children in logical points; `0.0` adds no gap and negative values are not validated.
+    public final gap : double
+    /// Cross-axis alignment code: `0` auto, `1` start, `2` center, `3` end, `4` stretch and `5` baseline; `ALIGN` names these values.
+    public final align : Int
+    /// Main-axis distribution code: `1` start, `2` center, `3` end, `4` space-between, `5` space-around and `6` space-evenly; `0` falls back to start.
+    public final justify : Int
+    /// Whether the main axis is reversed; `false` keeps the forward direction and `true` maps a row to row-reverse and every other direction to column-reverse.
+    public final reverse : Bool
+
+    /// Creates a flex description with the given direction, gap, alignment, justification and reversal.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `direction` | `Int` | `DIV_COLUMN` | Direction code: `0` column or `1` row. Other values are treated as a column by `div` and not validated. |
+    /// | `gap` | `double` | `0.0` | Gap in logical points. `0.0` adds no gap; negative values are not validated. |
+    /// | `align` | `Int` | `0` | Cross-axis alignment code: `0` auto, `1` start, `2` center, `3` end, `4` stretch, `5` baseline. |
+    /// | `justify` | `Int` | `0` | Main-axis distribution code: `0` or `1` start, `2` center, `3` end, `4` space-between, `5` space-around, `6` space-evenly. |
+    /// | `reverse` | `Bool` | `false` | When `true`, reverses the main axis; `false` keeps the forward direction. |
+    ///
+    /// ## Return value
+    /// A new `Flex` holding the supplied values.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Flex.copy`
+    /// - `kui.stylevalues.flex`
+    new(direction : Int = DIV_COLUMN, gap : double = 0.0,
+        align : Int = 0, justify : Int = 0, reverse : Bool = false) {
+        this.direction = direction
+        this.gap = gap
+        this.align = align
+        this.justify = justify
+        this.reverse = reverse
+    }
+
+    /// Returns an independent copy of this flex description.
+    ///
+    /// ## Return value
+    /// A new `Flex` with the same `direction`, `gap`, `align`, `justify` and `reverse`.
+    public function copy() : Flex = Flex(direction = this.direction, gap = this.gap, align = this.align,
+        justify = this.justify, reverse = this.reverse)
+}
+
+/// Holds transition duration, delay and easing code for a styled node.
+///
+/// ## Discussion
+/// Times are milliseconds. A duration of `0.0` leaves the node without a transition, and a delay shifts its start. Easing codes match `stylevalues.easingCode`: `0` linear, `1` out, `2` in, `3` in-out, `4` ease, `5` ease-in, `6` ease-out and `7` ease-in-out. The raw fields are not validated.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Style`
+/// - `kui.stylevalues.transition`
+/// - `kui.div.State`
+public class Transition {
+    /// Transition duration in milliseconds; `0.0` disables the transition and negative values are not validated.
+    public final ms : double
+    /// Delay before the transition starts, in milliseconds; `0.0` starts immediately and negative values are not validated.
+    public final delay : double
+    /// Easing code from `stylevalues.easingCode`: `0` linear, `1` out, `2` in, `3` in-out, `4` ease, `5` ease-in, `6` ease-out, `7` ease-in-out; default `1` is out.
+    public final easing : Int
+
+    /// Creates a transition description from a duration, delay and easing code.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `ms` | `double` | `0.0` | Duration in milliseconds. `0.0` disables the transition; negatives are not validated. |
+    /// | `delay` | `double` | `0.0` | Delay in milliseconds. `0.0` starts immediately; negatives are not validated. |
+    /// | `easing` | `Int` | `1` | Easing code: `0` linear, `1` out, `2` in, `3` in-out, `4` ease, `5` ease-in, `6` ease-out, `7` ease-in-out. Values outside this set are not validated. |
+    ///
+    /// ## Return value
+    /// A new `Transition` holding the supplied timing values.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Transition.copy`
+    /// - `kui.stylevalues.transition`
+    new(ms : double = 0.0, delay : double = 0.0, easing : Int = 1) {
+        this.ms = ms
+        this.delay = delay
+        this.easing = easing
+    }
+
+    /// Returns an independent copy of this transition description.
+    ///
+    /// ## Return value
+    /// A new `Transition` with the same `ms`, `delay` and `easing`.
+    public function copy() : Transition = Transition(ms = this.ms, delay = this.delay, easing = this.easing)
+}
+
+/// Holds positioning, translation, transform origin, rotation, cursor and tooltip for a styled node.
+///
+/// ## Discussion
+/// Position codes are `0` static, `1` absolute, `2` sticky, `3` relative and `4` fixed. `left`, `top`, `right` and `bottom` are logical points and default to `INSET_UNSET`; an explicit `0.0` pins to the edge, while a negative value offsets outside it. Transform values apply after layout: translations and scale are point/unitless values and rotation is clockwise degrees about a normalized origin. A nonzero `offsetX` or `offsetY` is emitted after `translateX` or `translateY` on the same translation channel, so it takes precedence when both are set. The class performs no validation.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Style`
+/// - `kui.stylevalues.placement`
+/// - `kui.div.State`
+public class Placement {
+    /// Position type code: `0` static, `1` absolute, `2` sticky, `3` relative, `4` fixed; `0` is the default normal-flow position.
+    public final position : Int
+    /// Left inset in logical points; `INSET_UNSET` leaves it undefined, `0.0` pins to the left edge and negative values move outside it.
+    public final left : double
+    /// Top inset in logical points; `INSET_UNSET` leaves it undefined (sticky nodes default to `0.0` at the session boundary), `0.0` pins to the top and negative values move above it.
+    public final top : double
+    /// Right inset in logical points; `INSET_UNSET` leaves it undefined, `0.0` pins to the right edge and negative values move outside it.
+    public final right : double
+    /// Bottom inset in logical points; `INSET_UNSET` leaves it undefined, `0.0` pins to the bottom edge and negative values move outside it.
+    public final bottom : double
+    /// Horizontal translation in logical points on the same channel as `translateX`; `0.0` adds no offset and a negative value moves left. When both are nonzero this field is emitted last and wins.
+    public final offsetX : double
+    /// Vertical translation in logical points on the same channel as `translateY`; `0.0` adds no offset and a negative value moves up. When both are nonzero this field is emitted last and wins.
+    public final offsetY : double
+    /// Pointer cursor code: `0` auto, `1` pointer, `2` text, `3` crosshair, `4` move, `5` resize-ns, `6` resize-ew, `7` not-allowed, `8` grab, `9` default.
+    public final cursor : Int
+    /// Tooltip text shown on hover; the empty string means no tooltip.
+    public final tooltip : String
+    /// Horizontal translation in logical points applied as a transform; `0.0` adds no shift and negative values move left.
+    public final translateX : double
+    /// Vertical translation in logical points applied as a transform; `0.0` adds no shift and negative values move up.
+    public final translateY : double
+    /// Unitless visual scale factor; `1.0` keeps the original size, `0.0` collapses it to zero and negative values are not validated.
+    public final visualScale : double
+    // Degrees clockwise about the transform origin, as CSS rotate().
+    /// Clockwise rotation in degrees about the transform origin; `0.0` does not rotate and negative angles rotate counterclockwise.
+    public final rotate : double
+    /// Horizontal transform-origin fraction of the box width; `0.0` is the left edge, `0.5` the center and `1.0` the right edge. Values outside 0–1 are not clamped.
+    public final originX : double
+    /// Vertical transform-origin fraction of the box height; `0.0` is the top edge, `0.5` the center and `1.0` the bottom edge. Values outside 0–1 are not clamped.
+    public final originY : double
+
+    /// Creates a placement description from optional position, insets, translation, scale, rotation, origin, cursor and tooltip.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `position` | `Int` | `0` | Position code: `0` static, `1` absolute, `2` sticky, `3` relative, `4` fixed. Other values are not validated. |
+    /// | `left` | `double` | `INSET_UNSET` | Left inset in logical points. `INSET_UNSET` leaves it undefined; `0.0` pins to the left and negative values move outside. |
+    /// | `top` | `double` | `INSET_UNSET` | Top inset in logical points. `INSET_UNSET` leaves it undefined except sticky defaults to `0.0`; `0.0` pins to the top. |
+    /// | `right` | `double` | `INSET_UNSET` | Right inset in logical points. `INSET_UNSET` leaves it undefined; `0.0` pins to the right and negative values move outside. |
+    /// | `bottom` | `double` | `INSET_UNSET` | Bottom inset in logical points. `INSET_UNSET` leaves it undefined; `0.0` pins to the bottom and negative values move outside. |
+    /// | `offsetX` | `double` | `0.0` | Horizontal translation in logical points, on the same channel as `translateX`. `0.0` adds none; nonzero wins over `translateX`. |
+    /// | `offsetY` | `double` | `0.0` | Vertical translation in logical points, on the same channel as `translateY`. `0.0` adds none; nonzero wins over `translateY`. |
+    /// | `cursor` | `Int` | `0` | Pointer cursor code: `0` auto, `1` pointer, `2` text, `3` crosshair, `4` move, `5` resize-ns, `6` resize-ew, `7` not-allowed, `8` grab, `9` default. |
+    /// | `tooltip` | `String` | `""` | Tooltip text. Empty means no tooltip. |
+    /// | `translateX` | `double` | `0.0` | Horizontal translation in logical points. `0.0` adds no shift; negative values move left. |
+    /// | `translateY` | `double` | `0.0` | Vertical translation in logical points. `0.0` adds no shift; negative values move up. |
+    /// | `visualScale` | `double` | `1.0` | Unitless visual scale. `1.0` keeps the size, `0.0` collapses it; negatives are not validated. |
+    /// | `rotate` | `double` | `0.0` | Clockwise rotation in degrees about the origin. `0.0` does not rotate; negative angles turn counterclockwise. |
+    /// | `originX` | `double` | `0.5` | Horizontal transform-origin fraction: `0.0` left, `0.5` center, `1.0` right. Values outside 0–1 are not clamped. |
+    /// | `originY` | `double` | `0.5` | Vertical transform-origin fraction: `0.0` top, `0.5` center, `1.0` bottom. Values outside 0–1 are not clamped. |
+    ///
+    /// ## Return value
+    /// A new `Placement` holding the supplied layout, transform and pointer values.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.Placement.copy`
+    /// - `kui.stylevalues.placement`
+    new(position : Int = 0, left : double = INSET_UNSET, top : double = INSET_UNSET,
+        right : double = INSET_UNSET, bottom : double = INSET_UNSET,
+        offsetX : double = 0.0, offsetY : double = 0.0,
+        cursor : Int = 0, tooltip : String = "",
+        translateX : double = 0.0, translateY : double = 0.0,
+        visualScale : double = 1.0, rotate : double = 0.0,
+        originX : double = 0.5, originY : double = 0.5) {
+        this.position = position
+        this.left = left
+        this.top = top
+        this.right = right
+        this.bottom = bottom
+        this.offsetX = offsetX
+        this.offsetY = offsetY
+        this.cursor = cursor
+        this.tooltip = tooltip
+        this.translateX = translateX
+        this.translateY = translateY
+        this.visualScale = visualScale
+        this.rotate = rotate
+        this.originX = originX
+        this.originY = originY
+    }
+
+    /// Returns an independent copy of this placement description.
+    ///
+    /// ## Return value
+    /// A new `Placement` with the same position, insets, translation, scale, rotation, origin, cursor and tooltip.
+    public function copy() : Placement = Placement(position = this.position, left = this.left, top = this.top,
+        right = this.right, bottom = this.bottom, offsetX = this.offsetX, offsetY = this.offsetY,
+        cursor = this.cursor, tooltip = this.tooltip, translateX = this.translateX, translateY = this.translateY,
+        visualScale = this.visualScale, rotate = this.rotate, originX = this.originX, originY = this.originY)
+}
+
+/// Bundles the frame, paint, flex, transition and placement descriptions of a node.
+///
+/// ## Discussion
+/// A `Style` is a composition of independent value objects. The mutating helpers in `stylevalues` (`withBox`, `withPaint`, `withFlex`, `withTransition`, `withPlacement`) copy the untouched components, so a base style stays reusable. This raw class stores the values supplied to its constructor without validation or copying.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.Frame`
+/// - `kui.div.Paint`
+/// - `kui.div.Flex`
+/// - `kui.div.Transition`
+/// - `kui.div.Placement`
+public class Style {
+    /// Frame holding the size, constraints, spacing, growth and alignment of the styled node.
+    public final box : Frame
+    /// Paint holding the fill, corners, gradient, border, shadow and opacity of the styled node.
+    public final paint : Paint
+    /// Flex holding the direction, gap, alignment, justification and reversal of the styled node.
+    public final flex : Flex
+    /// Transition holding the duration, delay and easing used when visual properties change.
+    public final transition : Transition
+    /// Placement holding position, insets, translation, rotation, cursor and tooltip for the styled node.
+    public final placement : Placement
+
+    /// Creates a style from optional frame, paint, flex, transition and placement descriptions.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `box` | `Frame` | `Frame()` | Geometry and spacing; the default is an unconstrained auto-sized frame with no spacing. |
+    /// | `paint` | `Paint` | `Paint()` | Visual paint; the default has transparent fill, no border or shadow and full opacity. |
+    /// | `flex` | `Flex` | `Flex()` | Flex layout; the default is a column with no gap, auto alignment and start justification. |
+    /// | `transition` | `Transition` | `Transition()` | Animation timing; the default has `0.0` ms duration and therefore no transition. |
+    /// | `placement` | `Placement` | `Placement()` | Positioning and transforms; the default is static with no insets, translation, rotation or cursor override. |
+    ///
+    /// ## Return value
+    /// A new `Style` holding the supplied component values.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.stylevalues.withBox`
+    /// - `kui.stylevalues.overrideState`
+    new(move box : Frame = Frame(), move paint : Paint = Paint(),
+        move flex : Flex = Flex(), move transition : Transition = Transition(),
+        move placement : Placement = Placement()) {
+        this.box = box
+        this.paint = paint
+        this.flex = flex
+        this.transition = transition
+        this.placement = placement
+    }
+}
+
+/// Holds hover, active, focus or focus-visible overrides for a styled node.
+///
+/// ## Discussion
+/// Unset sentinels let a state keep the base style: colour `0` keeps the base fill, text or border colour (use `TRANSPARENT` to clear one), length and opacity `-1.0` keep the base, translation, rotation and margins default to `0.0`, and `visualScale` `1.0` is identity. `stylevalues.overrideState` layers one state over another using these sentinels. `styledNode` consumes every field for `hover` and `active`, but consumes only `fillColor`, `borderColor` and `radius` for `focus` and `focusVisible`. Hover applies only on pointer-hover platforms, while active and focus apply everywhere.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.styledNode`
+/// - `kui.div.Style`
+/// - `kui.stylevalues.overrideState`
+public class State {
+    /// State fill colour in `0xRRGGBBAA` order; `0` keeps the base fill and `TRANSPARENT` clears it with alpha zero.
+    public final fillColor : Int
+    /// State opacity from `0.0` to `1.0`; `-1.0` keeps the base opacity, `0.0` is fully transparent and `1.0` fully opaque.
+    public final opacity : double
+    /// State corner radius in logical points; `-1.0` keeps the base radius and `0.0` gives square corners.
+    public final radius : double
+    /// Uniform state padding in logical points; `-1.0` keeps the base padding and `0.0` removes it on the state.
+    public final padding : double
+    /// Top state padding in logical points; `-1.0` keeps the base or inherits the state uniform padding, and `0.0` is an explicit zero.
+    public final paddingTop : double
+    /// Right state padding in logical points; `-1.0` keeps the base or inherits the state uniform padding, and `0.0` is an explicit zero.
+    public final paddingRight : double
+    /// Bottom state padding in logical points; `-1.0` keeps the base or inherits the state uniform padding, and `0.0` is an explicit zero.
+    public final paddingBottom : double
+    /// Left state padding in logical points; `-1.0` keeps the base or inherits the state uniform padding, and `0.0` is an explicit zero.
+    public final paddingLeft : double
+    /// Top state margin in logical points; `0.0` is the default and the unset sentinel for `overrideState`; negative margins are allowed.
+    public final marginTop : double
+    /// Right state margin in logical points; `0.0` is the default and the unset sentinel for `overrideState`; negative margins are allowed.
+    public final marginRight : double
+    /// Bottom state margin in logical points; `0.0` is the default and the unset sentinel for `overrideState`; negative margins are allowed.
+    public final marginBottom : double
+    /// Left state margin in logical points; `0.0` is the default and the unset sentinel for `overrideState`; negative margins are allowed.
+    public final marginLeft : double
+    /// State width in logical points; `-1.0` keeps the base width and `0.0` requests zero width.
+    public final width : double
+    /// State height in logical points; `-1.0` keeps the base height and `0.0` requests zero height.
+    public final height : double
+    /// State drop shadow; an all-zero `Shadow` is unset in `overrideState`, while any nonzero component replaces the whole shadow.
+    public final shadow : Shadow
+    /// Horizontal state translation in logical points; `0.0` adds no translation and negative values move left.
+    public final translateX : double
+    /// Vertical state translation in logical points; `0.0` adds no translation and negative values move up.
+    public final translateY : double
+    /// State text colour in `0xRRGGBBAA` order; `0` keeps the base text colour and `TRANSPARENT` clears it.
+    public final textColor : Int
+    /// State border colour in `0xRRGGBBAA` order; `0` keeps the base border colour and `TRANSPARENT` clears it.
+    public final borderColor : Int
+    /// State visual scale factor; `1.0` keeps the base size, `0.0` collapses it, and negative values are not validated.
+    public final visualScale : double
+    // Degrees clockwise about the transform origin, as CSS rotate().
+    /// Clockwise state rotation in degrees about the transform origin; `0.0` adds no rotation and negative angles turn counterclockwise.
+    public final rotate : double
+
+    /// Creates a state override from optional colours, geometry, shadow, translation, scale and rotation.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `fillColor` | `Int` | `0` | Fill colour in `0xRRGGBBAA` order. `0` keeps the base fill; `TRANSPARENT` clears it. |
+    /// | `opacity` | `double` | `-1.0` | Opacity 0–1. `-1.0` keeps the base; `0.0` is transparent and `1.0` opaque. |
+    /// | `radius` | `double` | `-1.0` | Corner radius in logical points. `-1.0` keeps the base; `0.0` is square. |
+    /// | `padding` | `double` | `-1.0` | Uniform padding in logical points. `-1.0` keeps the base; `0.0` removes it. |
+    /// | `paddingTop` | `double` | `-1.0` | Top padding in logical points. `-1.0` keeps the base; `0.0` is an explicit zero. |
+    /// | `paddingRight` | `double` | `-1.0` | Right padding in logical points. `-1.0` keeps the base; `0.0` is an explicit zero. |
+    /// | `paddingBottom` | `double` | `-1.0` | Bottom padding in logical points. `-1.0` keeps the base; `0.0` is an explicit zero. |
+    /// | `paddingLeft` | `double` | `-1.0` | Left padding in logical points. `-1.0` keeps the base; `0.0` is an explicit zero. |
+    /// | `marginTop` | `double` | `0.0` | Top margin in logical points. `0.0` is the default and `overrideState` unset sentinel; negatives are allowed. |
+    /// | `marginRight` | `double` | `0.0` | Right margin in logical points. `0.0` is the default and `overrideState` unset sentinel; negatives are allowed. |
+    /// | `marginBottom` | `double` | `0.0` | Bottom margin in logical points. `0.0` is the default and `overrideState` unset sentinel; negatives are allowed. |
+    /// | `marginLeft` | `double` | `0.0` | Left margin in logical points. `0.0` is the default and `overrideState` unset sentinel; negatives are allowed. |
+    /// | `width` | `double` | `-1.0` | Width in logical points. `-1.0` keeps the base; `0.0` requests zero width. |
+    /// | `height` | `double` | `-1.0` | Height in logical points. `-1.0` keeps the base; `0.0` requests zero height. |
+    /// | `shadow` | `Shadow` | `Shadow()` | Drop shadow. The all-zero default is unset in `overrideState`; any nonzero component replaces the whole shadow. |
+    /// | `translateX` | `double` | `0.0` | Horizontal translation in logical points. `0.0` adds none; negative values move left. |
+    /// | `translateY` | `double` | `0.0` | Vertical translation in logical points. `0.0` adds none; negative values move up. |
+    /// | `textColor` | `Int` | `0` | Text colour in `0xRRGGBBAA` order. `0` keeps the base; `TRANSPARENT` clears it. |
+    /// | `borderColor` | `Int` | `0` | Border colour in `0xRRGGBBAA` order. `0` keeps the base; `TRANSPARENT` clears it. |
+    /// | `visualScale` | `double` | `1.0` | Visual scale factor. `1.0` keeps the size; `0.0` collapses it; negatives are not validated. |
+    /// | `rotate` | `double` | `0.0` | Clockwise rotation in degrees. `0.0` adds none; negative angles turn counterclockwise. |
+    ///
+    /// ## Return value
+    /// A new `State` holding the supplied overrides.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+    ///
+    /// ## See also
+    /// - `kui.div.styledNode`
+    /// - `kui.stylevalues.overrideState`
+    new(fillColor : Int = 0, opacity : double = -1.0, radius : double = -1.0,
+        padding : double = -1.0,
+        paddingTop : double = -1.0, paddingRight : double = -1.0,
+        paddingBottom : double = -1.0, paddingLeft : double = -1.0,
+        marginTop : double = 0.0, marginRight : double = 0.0,
+        marginBottom : double = 0.0, marginLeft : double = 0.0,
+        width : double = -1.0, height : double = -1.0,
+        move shadow : Shadow = Shadow(),
+        translateX : double = 0.0, translateY : double = 0.0,
+        textColor : Int = 0, borderColor : Int = 0, visualScale : double = 1.0, rotate : double = 0.0) {
+        this.fillColor = fillColor
+        this.opacity = opacity
+        this.radius = radius
+        this.padding = padding
+        this.paddingTop = paddingTop
+        this.paddingRight = paddingRight
+        this.paddingBottom = paddingBottom
+        this.paddingLeft = paddingLeft
+        this.marginTop = marginTop
+        this.marginRight = marginRight
+        this.marginBottom = marginBottom
+        this.marginLeft = marginLeft
+        this.width = width
+        this.height = height
+        this.shadow = shadow
+        this.translateX = translateX
+        this.translateY = translateY
+        this.textColor = textColor
+        this.borderColor = borderColor
+        this.visualScale = visualScale
+        this.rotate = rotate
+    }
+}
+
+/// Builds a `Node` from a `Style` and optional per-state overrides.
+///
+/// ## Discussion
+/// This is the common lowering used by `div`, `styledBox` and `styledButton`. It copies the style parts into the matching Node fields, applies the hover, active, focus and focus-visible states, and stores the supplied text, accessibility labels, disabled and clip flags. `kind` should be a valid `KIND_*` code; it determines the node base behavior and, for non-reversed flex layout, its row or column orientation. `style.flex.reverse` is the only case that writes `flexDirection`: a `DIV_ROW` direction yields row-reverse (`3`), every other direction yields column-reverse (`4`). Values are not validated. Hover only applies where pointer hover exists, typically not on touch-first iOS and Android; active and focus apply on every platform.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `kind` | `Int` | Required | Node kind code, for example `KIND_COLUMN`, `KIND_ROW`, `KIND_BOX` or `KIND_BUTTON`. It sets base layout and behavior; invalid codes are not rejected. |
+/// | `style` | `Style` | Required | The frame, paint, flex, transition and placement to copy into the node. |
+/// | `hover` | `State` | `State()` | Hover overrides. Its colour, opacity, radius, padding, margin, width, height, shadow, translation, scale and rotation fields are forwarded. |
+/// | `active` | `State` | `State()` | Active or pressed overrides forwarded in the same way as `hover`. |
+/// | `focus` | `State` | `State()` | Focus overrides. Only `fillColor`, `borderColor` and `radius` are used. |
+/// | `key` | `String` | `""` | Stable lookup key for tests, previews and the source map. Empty gives the node no public identity. |
+/// | `msg` | `Int` | `0` | Integer message posted when the node is activated. `0` posts no message; negative values are not validated. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in order. An empty list gives an empty container or leaf depending on `kind`. |
+/// | `text` | `String` | `""` | Text content or button label. Empty leaves the node without text. |
+/// | `role` | `String` | `""` | Accessibility role. Empty leaves it unspecified for platform inference. |
+/// | `label` | `String` | `""` | Accessible label. Empty adds no label. |
+/// | `disabled` | `Bool` | `false` | When `true`, marks the node disabled and blocks activation. |
+/// | `clip` | `Bool` | `false` | When `true`, clips descendants to this node bounds. |
+/// | `focusVisible` | `State` | `State()` | Keyboard focus-visible overrides. Only `fillColor`, `borderColor` and `radius` are used. |
+///
+/// ## Return value
+/// A new `Node` with the style, state overrides and content fields applied.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.div`
+/// - `kui.div.styledBox`
+/// - `kui.div.styledButton`
+/// - `kui.div.State`
+/// - `kui.div.Style`
+public function styledNode(kind : Int, style : Style, hover : State = State(), active : State = State(),
+    focus : State = State(), key : String = "", msg : Int = 0, children : List[Node] = [],
+    text : String = "", role : String = "", label : String = "", disabled : Bool = false, clip : Bool = false,
+    focusVisible : State = State()) : Node =
+    Node(kind, key = key, msg = msg, children = children, text = text, role = role, label = label, disabled = disabled, clip = clip,
+                   flexDirection = if style.flex.reverse then (if style.flex.direction == DIV_ROW then 3 else 4) else 0,
+                   width = style.box.width, height = style.box.height,
+                   marginTop = style.box.marginTop, marginRight = style.box.marginRight,
+                   marginBottom = style.box.marginBottom, marginLeft = style.box.marginLeft,
+                   minWidth = style.box.minWidth, minHeight = style.box.minHeight,
+                   maxWidth = style.box.maxWidth, maxHeight = style.box.maxHeight, widthPercent = style.box.widthPercent, heightPercent = style.box.heightPercent, minWidthPercent = style.box.minWidthPercent, minHeightPercent = style.box.minHeightPercent, maxWidthPercent = style.box.maxWidthPercent, maxHeightPercent = style.box.maxHeightPercent,
+                   padding = style.box.padding, paddingTop = style.box.paddingTop,
+                   paddingRight = style.box.paddingRight, paddingBottom = style.box.paddingBottom,
+                   paddingLeft = style.box.paddingLeft, gap = style.flex.gap,
+                   fillColor = style.paint.fillColor, radius = style.paint.radius,
+                   borderWidth = style.paint.border.width, borderColor = style.paint.border.color, borderStyle = style.paint.border.style,
+                   opacity = style.paint.opacity,
+                   gradientA = style.paint.background.start, gradientB = style.paint.background.end,
+                   gradientMode = style.paint.background.mode, gradientAngle = style.paint.background.angle,
+                   shadowColor = style.paint.shadow.color, shadowX = style.paint.shadow.x,
+                   shadowY = style.paint.shadow.y, shadowBlur = style.paint.shadow.blur,
+                   shadowSpread = style.paint.shadow.spread,
+                   position = style.placement.position, left = style.placement.left, top = style.placement.top,
+                   right = style.placement.right, bottom = style.placement.bottom,
+                   offsetX = style.placement.offsetX, offsetY = style.placement.offsetY,
+                   cursor = style.placement.cursor, tooltip = style.placement.tooltip,
+                   translateX = style.placement.translateX, translateY = style.placement.translateY,
+                   visualScale = style.placement.visualScale, rotate = style.placement.rotate,
+                   transformOriginX = style.placement.originX, transformOriginY = style.placement.originY,
+                   align = style.flex.align, justify = style.flex.justify,
+                   alignSelf = style.box.alignSelf, grow = style.box.grow, shrink = style.box.shrink,
+                   hoverFillColor = hover.fillColor, hoverOpacity = hover.opacity,
+                   hoverRadius = hover.radius, hoverPadding = hover.padding,
+                   hoverPaddingTop = hover.paddingTop, hoverPaddingRight = hover.paddingRight,
+                   hoverPaddingBottom = hover.paddingBottom, hoverPaddingLeft = hover.paddingLeft,
+                   hoverMarginTop = hover.marginTop, hoverMarginRight = hover.marginRight,
+                   hoverMarginBottom = hover.marginBottom, hoverMarginLeft = hover.marginLeft,
+                   hoverWidth = hover.width, hoverHeight = hover.height,
+                   hoverShadowColor = hover.shadow.color, hoverShadowX = hover.shadow.x,
+                   hoverShadowY = hover.shadow.y, hoverShadowBlur = hover.shadow.blur,
+                   hoverShadowSpread = hover.shadow.spread,
+                   hoverTranslateX = hover.translateX, hoverTranslateY = hover.translateY,
+                   activeFillColor = active.fillColor, activeOpacity = active.opacity,
+                   activeRadius = active.radius, activePadding = active.padding,
+                   activePaddingTop = active.paddingTop, activePaddingRight = active.paddingRight,
+                   activePaddingBottom = active.paddingBottom, activePaddingLeft = active.paddingLeft,
+                   activeMarginTop = active.marginTop, activeMarginRight = active.marginRight,
+                   activeMarginBottom = active.marginBottom, activeMarginLeft = active.marginLeft,
+                   activeWidth = active.width, activeHeight = active.height,
+                   activeShadowColor = active.shadow.color, activeShadowX = active.shadow.x,
+                   activeShadowY = active.shadow.y, activeShadowBlur = active.shadow.blur,
+                   activeShadowSpread = active.shadow.spread,
+                   activeTranslateX = active.translateX, activeTranslateY = active.translateY,
+                   transitionMs = style.transition.ms, transitionDelayMs = style.transition.delay,
+                   transitionEasing = style.transition.easing,
+                   hoverTextColor = hover.textColor, activeTextColor = active.textColor,
+                   hoverBorderColor = hover.borderColor, activeBorderColor = active.borderColor,
+                   hoverVisualScale = hover.visualScale, activeVisualScale = active.visualScale,
+                   hoverRotate = hover.rotate, activeRotate = active.rotate,
+                   focusFillColor = focus.fillColor, focusBorderColor = focus.borderColor, focusRadius = focus.radius,
+                   focusVisibleFillColor = focusVisible.fillColor, focusVisibleBorderColor = focusVisible.borderColor,
+                   focusVisibleRadius = focusVisible.radius)
+
+/// Builds a column or row `Node` from a `Style` and optional state overrides.
+///
+/// ## Discussion
+/// If `style.flex.direction` equals `DIV_ROW`, the node kind is `KIND_ROW`; every other value, including `DIV_COLUMN`, creates a `KIND_COLUMN` node. A `style.flex.reverse` then selects row-reverse or column-reverse through `styledNode`. The helper has no text, role, label or disabled arguments; use `styledNode` or `styledButton` when those are needed. Hover applies on pointer platforms, while active and focus apply on all platforms.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `style` | `Style` | Required | The frame, paint, flex, transition and placement to apply. |
+/// | `hover` | `State` | `State()` | Hover overrides for the node. |
+/// | `active` | `State` | `State()` | Active or pressed overrides for the node. |
+/// | `key` | `String` | `""` | Stable lookup key. Empty gives the node no public identity. |
+/// | `msg` | `Int` | `0` | Integer message posted when activated. `0` posts no message. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in order; empty creates an empty container. |
+/// | `focus` | `State` | `State()` | Focus overrides; only `fillColor`, `borderColor` and `radius` are used. |
+/// | `focusVisible` | `State` | `State()` | Keyboard focus-visible overrides; only `fillColor`, `borderColor` and `radius` are used. |
+///
+/// ## Return value
+/// A new row or column `Node` with the style and state overrides applied.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.styledNode`
+/// - `kui.div.styledBox`
+/// - `kui.div.Flex`
+public function div(style : Style, hover : State = State(), active : State = State(),
+    key : String = "", msg : Int = 0, children : List[Node] = [], focus : State = State(),
+    focusVisible : State = State()) : Node =
+    styledNode(if style.flex.direction == DIV_ROW then KIND_ROW else KIND_COLUMN, style, hover, active, focus,
+        key = key, msg = msg, children = children, focusVisible = focusVisible)
+
+/// Builds a box `Node` from a `Style` and optional state overrides.
+///
+/// ## Discussion
+/// It calls `styledNode` with `KIND_BOX`, so the node is a plain rectangle/container rather than a row or column. A `style.flex.direction` of `DIV_ROW` only changes the axis when `style.flex.reverse` is true; otherwise use `div` or `styledNode` with a row kind for horizontal children. The helper has no message or accessibility arguments. Hover applies on pointer platforms, while active and focus apply on all platforms.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `style` | `Style` | Required | The frame, paint, flex, transition and placement to apply. |
+/// | `key` | `String` | `""` | Stable lookup key. Empty gives the node no public identity. |
+/// | `children` | `List[Node]` | `[]` | Child nodes in order; empty creates an empty box. |
+/// | `hover` | `State` | `State()` | Hover overrides for the box. |
+/// | `active` | `State` | `State()` | Active or pressed overrides for the box. |
+/// | `focus` | `State` | `State()` | Focus overrides; only `fillColor`, `borderColor` and `radius` are used. |
+/// | `focusVisible` | `State` | `State()` | Keyboard focus-visible overrides; only `fillColor`, `borderColor` and `radius` are used. |
+///
+/// ## Return value
+/// A new `KIND_BOX` `Node` with the style and state overrides applied.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.styledNode`
+/// - `kui.div.div`
+/// - `kui.div.styledButton`
+public function styledBox(style : Style, key : String = "", children : List[Node] = [],
+    hover : State = State(), active : State = State(), focus : State = State(),
+    focusVisible : State = State()) : Node =
+    styledNode(KIND_BOX, style, hover, active, focus, key = key, children = children, focusVisible = focusVisible)
+
+/// Builds a button `Node` whose text and accessible label both use the given label.
+///
+/// ## Discussion
+/// It calls `styledNode` with `KIND_BUTTON`, sets `role` to `button`, sets the message to `msg`, and forwards the hover, active, focus, focus-visible and disabled arguments. The button has no children or clip argument; use `styledNode` for custom content. Hover applies on pointer platforms, while active and focus apply on all platforms.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `label` | `String` | Required | Visible button text and accessible label. |
+/// | `msg` | `Int` | Required | Integer message posted when the button is activated. `0` posts no message. |
+/// | `style` | `Style` | Required | The frame, paint, flex, transition and placement to apply. |
+/// | `key` | `String` | `""` | Stable lookup key. Empty gives the button no public identity. |
+/// | `hover` | `State` | `State()` | Hover overrides for the button. |
+/// | `active` | `State` | `State()` | Active or pressed overrides for the button. |
+/// | `focus` | `State` | `State()` | Focus overrides; only `fillColor`, `borderColor` and `radius` are used. |
+/// | `disabled` | `Bool` | `false` | When `true`, marks the button disabled and blocks activation. |
+/// | `focusVisible` | `State` | `State()` | Keyboard focus-visible overrides; only `fillColor`, `borderColor` and `radius` are used. |
+///
+/// ## Return value
+/// A new `KIND_BUTTON` `Node` with the label, role, message and state overrides applied.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS, and Android. The value model is platform-neutral; the supplied style is drawn rather than substituted with Liquid Glass, Mica, or Material.
+///
+/// ## See also
+/// - `kui.div.styledNode`
+/// - `kui.div.div`
+/// - `kui.div.stylevalues`
+public function styledButton(label : String, msg : Int, style : Style, key : String = "",
+    hover : State = State(), active : State = State(), focus : State = State(), disabled : Bool = false,
+    focusVisible : State = State()) : Node =
+    styledNode(KIND_BUTTON, style, hover, active, focus, key = key, msg = msg, text = label,
+        role = "button", label = label, disabled = disabled, focusVisible = focusVisible)

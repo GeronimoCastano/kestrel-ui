@@ -1,0 +1,103 @@
+import kui.ui.{Node, text, scroll, row, spacer}
+
+function firstVisible(offset : double, rowHeight : double) : Int =
+    match (offset / rowHeight).floor().checkedToInt() {
+        n => n,
+        _ => 0,
+    }
+
+function visibleCount(viewport : double, rowHeight : double) : Int =
+    match (viewport / rowHeight).ceil().checkedToInt() {
+        n => n,
+        _ => 0,
+    }
+
+function rowNode(prefix : String, index : Int, label : String) : Node =
+    row(key = f"{prefix}-{index}", height = 40.0, children = [
+        text(label, key = f"{prefix}-{index}-text"),
+    ])
+
+/// `virtualRows` builds the visible slice of a fixed-row-height list for a scroll offset.
+///
+/// ## Discussion
+/// The first visible index is `floor(offset / rowHeight)` and the visible count is
+/// `ceil(viewport / rowHeight)`; both fall back to `0` when the quotient cannot be converted to an
+/// `Int`. The mounted range is `[max(0, first - overscan), min(rows.length(), first + shown
+/// + overscan))`. Each mounted row is a `kui.ui.row` of fixed height `40.0` logical points,
+/// keyed `"{prefix}-{index}"`, containing one text node keyed `"{prefix}-{index}-text"` whose
+/// value is the row string. A leading `spacer` of `start * rowHeight` points, keyed
+/// `"{prefix}-pad"`, represents the off-screen rows above; there is no trailing spacer. The
+/// function only builds nodes and does not read or update a scroll position. `rowHeight` is used
+/// for the offset arithmetic and spacer, not for the emitted row height, which is always `40.0`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `rows` | `List[String]` | required | Full row labels in display order. Out-of-range indices are never read; an empty list produces only the spacer. |
+/// | `offset` | `double` | required | Current vertical scroll offset in logical points; negative values floor to a negative first row, which is clamped to start at `0`. |
+/// | `viewport` | `double` | required | Visible viewport height in logical points; divided by `rowHeight` and rounded up. Non-positive values are not rejected: zero gives a visible count of `0` but overscan rows can still mount, and negative counts shrink the slice. |
+/// | `rowHeight` | `double` | required | Nominal height of each row in logical points, used to compute indices and the top spacer. Must be positive; zero gives a non-finite quotient and the fallback counts `0`, and negative values are not validated. |
+/// | `overscan` | `Int` | required | Extra rows mounted above and below the visible range; positive values add rows, zero mounts exactly the visible range, and negative values shrink it without validation. |
+/// | `prefix` | `String` | required | Prefix for every generated node key: `"{prefix}-{index}"`, `"{prefix}-{index}-text"` and `"{prefix}-pad"`. Empty is accepted but gives unstable identity if reused. |
+///
+/// ## Return value
+/// A `List[Node]` containing one top spacer followed by the mounted row nodes in ascending index
+/// order. The list has at least the spacer node.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS, and Android. Node construction is
+/// platform-neutral; the surrounding `scroll` applies native scrolling where available.
+///
+/// ## See also
+/// - `kui.list.virtualList`
+/// - `kui.ui.row`
+/// - `kui.ui.text`
+/// - `kui.ui.spacer`
+public function virtualRows(rows : List[String], offset : double, viewport : double,
+                            rowHeight : double, overscan : Int, prefix : String) : List[Node] {
+    let first := firstVisible(offset, rowHeight)
+    let shown := visibleCount(viewport, rowHeight)
+    let start := (first - overscan).max(0)
+    let end := (first + shown + overscan).min(rows.length())
+    let mounted := range(start, end).map(i => rowNode(prefix, i, rows.at(i))).toList()
+    [spacer(start.toDouble() * rowHeight, key = f"{prefix}-pad")] + mounted
+}
+
+/// `virtualList` builds a keyed, clipped scroll node that mounts only the visible rows of a list.
+///
+/// ## Discussion
+/// This is the node-returning wrapper around `virtualRows`: it calls `scroll` with
+/// `children = virtualRows(rows, offset, viewport, rowHeight, overscan, key)`, `height = viewport`,
+/// `key = key` and `scrollY = offset`. The scroll offset is supplied by the caller and reflected in
+/// the spacer and slice; the function itself holds no scroll state and performs no validation.
+/// Because the prefix is the same `key`, the scroll node and its rows form one keyed subtree.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `rows` | `List[String]` | required | Full row labels in order; only rows in the computed visible range plus overscan are mounted. |
+/// | `offset` | `double` | required | Vertical scroll offset in logical points passed to `virtualRows` and as the scroll node's `scrollY`. Negative offsets clamp the first mounted row to index `0`. |
+/// | `viewport` | `double` | required | Viewport height in logical points; also becomes the scroll node's fixed height and determines how many rows are visible. Zero or negative values are passed through without validation and may still mount overscan rows. |
+/// | `rowHeight` | `double` | required | Nominal row height in logical points for slice arithmetic and spacer height. Must be positive; the emitted row nodes themselves remain `40.0` points high. |
+/// | `overscan` | `Int` | required | Number of extra rows mounted on each side of the visible range; zero mounts only visible rows, negative is not validated. |
+/// | `key` | `String` | required | Stable node key for the scroll container and the prefix for its row, text and spacer keys. Empty gives no public identity. |
+///
+/// ## Return value
+/// A `Node` for the clipped scroll viewport containing the mounted virtual rows.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS, and Android. The node is portable, while
+/// touch scrolling and bounce follow the platform's native scroll behaviour where enabled.
+///
+/// ## See also
+/// - `kui.list.virtualRows`
+/// - `kui.ui.scroll`
+/// - `kui.scroll.Scroller`
+public function virtualList(rows : List[String], offset : double, viewport : double,
+                            rowHeight : double, overscan : Int, key : String) : Node =
+    scroll(
+        children = virtualRows(rows, offset, viewport, rowHeight, overscan, key),
+        height = viewport,
+        key = key,
+        scrollY = offset,
+    )

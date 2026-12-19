@@ -1,0 +1,44 @@
+import kui.application.{Application, runApp, Viewport}
+import kui.actions.{Actions}
+import kui.ui.{Node, column, text}
+import kui.div.{Style, styledButton}
+import kui.stylevalues.{color, frame, paint, state, withBox, overrideState, dimensions, pixels}
+
+enum Action { Toggle }
+class Gallery {
+    has Application
+    private var wide : Bool
+    private var actions : Actions[Action]
+    new() {
+        this.wide = false
+        this.actions = Actions[Action]()
+    }
+
+    public mut function view(viewport : Viewport) : Node or Error {
+        this.actions.beginScene()
+        let toggleId := this.actions.register(Toggle)?
+        let base := Style(box = frame(size = dimensions(width = pixels(120), height = pixels(40)))?,
+            paint = paint(color("#6366F1")?, radius = 6)?)
+        let stretched := withBox(base, frame(size = dimensions(width = pixels(200), height = pixels(40)))?)
+        let style := if this.wide then stretched else base
+        let hover := overrideState(state(color("#4338CA")?, radius = 10.0)?,
+            state(color("#312E81")?, scale = 1.03)?)
+        let label := if this.wide then "wide" else "base"
+        let scene := column(gap = 16, padding = 24, children = [
+            text(label, key = "status"),
+            styledButton("Toggle", toggleId, style, key = "toggle", hover = hover),
+        ])
+        this.actions.endScene()
+        scene
+    }
+
+    public mut function onAction(message : Int) : void or Error with Effects {
+        match this.actions.resolve(message) {
+            Some(Toggle) => { this.wide = !this.wide },
+            None => {},
+        }
+    }
+}
+
+let mut gallery := Gallery()
+runApp("Composed styles", 400, 300, gallery)?

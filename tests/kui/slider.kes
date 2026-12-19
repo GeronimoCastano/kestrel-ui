@@ -1,0 +1,51 @@
+// Pure model checks for the framework slider: clamping, validation and notches.
+import kui.rangeslider.{RangeSlider}
+import kui.slider.{Slider}
+import std.test.{assertEq}
+
+let mut slider := Slider("volume", "Volume")
+assertEq(slider.value(), 0.0)
+assertEq(slider.setValue(0.25)?, true)
+assertEq(slider.value(), 0.25)
+assertEq(slider.setValue(0.25)?, false)
+assertEq(slider.setValue(2.0)?, true)
+assertEq(slider.value(), 1.0)
+assertEq(slider.setValue(-1.0)?, true)
+assertEq(slider.value(), 0.0)
+assertEq(match slider.setValue(1.0 / 0.0) { Error(_) => true, _ => false }, true)
+
+// A notched slider rounds to the nearest notch, and the last notch is the largest
+// whole step that fits.
+let mut notched := Slider("notched", "Steps", value = 0.44, notches = 10.0, inset = 8.0)
+assertEq(notched.value(), 0.4)
+assertEq(notched.setValue(0.36)?, false)
+assertEq(notched.setValue(0.97)?, true)
+assertEq(notched.value(), 1.0)
+let mut uneven := Slider("uneven", "Uneven", notches = 10.5)
+assertEq(uneven.setValue(1.0)?, true)
+assertEq(uneven.value(), 10.0 / 10.5)
+
+// The interaction flags describe one event at a time.
+assertEq(slider.dragging(), false)
+assertEq(slider.began(), false)
+assertEq(slider.ended(), false)
+assertEq(slider.adjusted(), false)
+let mut pair := RangeSlider(96, 24, 72, page = 4)
+assertEq(pair.press(26.0, 0.0, 6.0, false), false)
+assertEq(pair.dragTo(25.5), false)
+assertEq(pair.dragTo(90.0), true)
+assertEq(pair.start(), 71)
+assertEq(pair.finish(true), true)
+assertEq(pair.start(), 24)
+assertEq(pair.committed(), false)
+assertEq(pair.press(26.0, 0.0, 6.0, true), false)
+assertEq(pair.dragTo(-40.0), true)
+assertEq(pair.end(), 48)
+assertEq(pair.finish(false), false)
+assertEq(pair.committed(), true)
+assertEq(pair.adjust(1, 0), true)
+assertEq(pair.press(0.0, 30.0, 6.0, false), false)
+assertEq(pair.dragging(), 1)
+assertEq(pair.finish(false), false)
+assertEq(pair.committed(), false)
+print("slider passed")

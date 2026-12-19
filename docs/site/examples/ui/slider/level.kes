@@ -1,0 +1,28 @@
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.bindings.{SliderBinding}
+import kui.session.{AppRef}
+import kui.ui.{Node, column, text}
+
+class Volume {
+    public var level : SliderBinding
+    new() { this.level = SliderBinding("volume", "Volume", 0.25, notches = 4.0) }
+}
+
+function volumeEvent(mut s : Volume, app : AppRef) : Bool or Error with Effects =
+    s.level.applyEvent(app, 1)
+
+function view(s : Volume, mut ui : Ui[Volume]) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 18.0,
+           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [
+        text("Volume", size = 26.0, textColor = 0xFFFFFFFF),
+        s.level.input(1),
+        text(if s.level.value() <= 0.0 then "Muted"
+             else if s.level.value() <= 0.25 then "Low"
+             else if s.level.value() <= 0.5 then "Medium"
+             else if s.level.value() <= 0.75 then "High"
+             else "Maximum", size = 18.0, textColor = 0xD0FF5AFF),
+    ])
+
+run("KUI slider", 480, 300, Volume(), view,
+    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF, onEvent = volumeEvent)?

@@ -1,0 +1,462 @@
+import kui.textedit.buffer.{TextBuffer}
+import kui.scroll.{Scroller}
+import apps.kmusic.lyrics.{LyricLine, LYRIC_NONE, LYRIC_TINT}
+import apps.kmusic.spotify.{Item, Track, Device, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, emptyTrack}
+
+// What the main view shows.
+public const PAGE_HOME : Int = 0
+public const PAGE_SEARCH : Int = 1
+public const PAGE_PLAYLIST : Int = 2
+public const PAGE_ALBUM : Int = 3
+public const PAGE_ARTIST : Int = 4
+public const PAGE_LIKED : Int = 5
+public const PAGE_LIBRARY : Int = 6   // id: "albums", "artists" or "playlists"
+public const PAGE_BROWSE : Int = 7
+
+// The guided setup. SETUP_OFF shows the player.
+public const SETUP_OFF : Int = 0
+public const SETUP_WELCOME : Int = 1
+public const SETUP_CREATE : Int = 2
+public const SETUP_CONNECT : Int = 3
+public const SETUP_PLAYBACK : Int = 4
+
+// A shelf of cards on the home page.
+public class Shelf {
+    public final title : String
+    public var cards : Array[Item]
+    new(title : String) {
+        this.title = title
+        this.cards = Array.empty()
+    }
+}
+
+public class Page {
+    public var kind : Int
+    public var id : String
+    public var uri : String
+    public var title : String
+    public var kindLabel : String
+    public var image : String
+    public var owner : String
+    public var ownerId : String
+    public var description : String
+    public var detail : String
+    public var followers : Int
+    public var tracks : Array[Track]
+    public var related : Array[Item]
+    public var loading : Bool
+    public var failed : Bool
+    public var color : Int
+    new(kind : Int, id : String) {
+        this.kind = kind
+        this.id = id
+        this.uri = ""
+        this.title = ""
+        this.kindLabel = ""
+        this.image = ""
+        this.owner = ""
+        this.ownerId = ""
+        this.description = ""
+        this.detail = ""
+        this.followers = 0
+        this.tracks = Array.empty()
+        this.related = Array.empty()
+        this.loading = true
+        this.failed = false
+        this.color = 0x535353FF
+    }
+}
+
+// The player as Spotify last reported it, advanced locally between polls.
+public class Playback {
+    public var track : Track
+    // The track the user just asked for, shown at once; Spotify reports the previous track for a
+    // moment after a command, so polls must not put that one back on screen.
+    public var pending : Track
+    public var pendingSince : double
+    public var playing : Bool
+    public var progressMs : Int
+    public var shuffle : Bool
+    public var repeat : Int
+    public var deviceId : String
+    public var deviceName : String
+    public var volume : Int
+    public var contextUri : String
+    public var known : Bool
+    // Whether Spotify reports a device as active. An inactive player has nothing to resume, so
+    // play then names what to play.
+    public var active : Bool
+    new() {
+        this.track = emptyTrack()
+        this.pending = emptyTrack()
+        this.pendingSince = 0.0
+        this.playing = false
+        this.progressMs = 0
+        this.shuffle = false
+        this.repeat = 0
+        this.deviceId = ""
+        this.deviceName = ""
+        this.volume = 100
+        this.active = false
+        this.contextUri = ""
+        this.known = false
+    }
+}
+
+// What a running request is for, so its response lands in the right place.
+public class Pending {
+    public var id : Int
+    public var purpose : Int
+    public var key : String
+    new(id : Int, purpose : Int, key : String) {
+        this.id = id
+        this.purpose = purpose
+        this.key = key
+    }
+}
+
+public class Cover {
+    public final url : String
+    public final path : String
+    public var ready : Bool
+    public var requested : Bool
+    new(url : String, path : String) {
+        this.url = url
+        this.path = path
+        this.ready = false
+        this.requested = false
+    }
+}
+
+// A playlist of the demo library.
+public class DemoList {
+    public final id : String
+    public final name : String
+    public final description : String
+    public var tracks : Array[Track]
+    new(id : String, name : String, description : String) {
+        this.id = id
+        this.name = name
+        this.description = description
+        this.tracks = Array.empty()
+    }
+}
+
+// Spotify Soloist on this computer.
+public const PLAYER_UNKNOWN : Int = 0
+public const PLAYER_MISSING : Int = 1     // not installed
+public const PLAYER_NEEDS_KEY : Int = 2   // installed, no API key stored
+public const PLAYER_NEEDS_LINK : Int = 3  // has a key, never picked in a Spotify app
+public const PLAYER_READY : Int = 4
+public const PLAYER_EXPIRED : Int = 5     // the installed build has expired
+
+// The playing song's words and how they are shown.
+public class Lyrics {
+    public var trackId : String        // the song these are for
+    public var status : Int            // LYRIC_*
+    public var lines : Array[LyricLine]
+    public var line : Int              // the line being sung, or -1
+    public var artist : String
+    public var title : String
+    public var durationMs : Int
+    public var tint : Int              // the surface behind the words, from the cover
+    public var tinted : Bool           // the cover has been read
+    // The full view.
+    public var open : Bool
+    public var closeAt : double
+    public var placed : Bool           // the view has been put at the line being sung
+    public var following : Bool        // false for a moment after the listener scrolls
+    public var heldAt : double
+    public var shownLine : Int         // the line the view last moved to
+    public var scroll : Scroller
+    public var offset : double
+    public var contentHeight : double
+    // How far the card in the player has moved up.
+    public var cardShift : double
+    // The card draws only the lines near the one being sung; those before them are one empty box.
+    public var cardFrom : Int
+    public var cardSkipped : double
+    new() {
+        this.trackId = ""
+        this.status = LYRIC_NONE
+        this.lines = Array.empty()
+        this.line = -1
+        this.artist = ""
+        this.title = ""
+        this.durationMs = 0
+        this.tint = LYRIC_TINT
+        this.tinted = false
+        this.open = false
+        this.closeAt = 0.0
+        this.placed = false
+        this.following = true
+        this.heldAt = 0.0
+        this.shownLine = -1
+        this.scroll = Scroller()
+        this.offset = 0.0
+        this.contentHeight = 0.0
+        this.cardShift = 0.0
+        this.cardFrom = 0
+        this.cardSkipped = 0.0
+    }
+}
+
+public class MusicState {
+    // The user's own Spotify app: Kestrel Music ships no Client ID.
+    public var clientId : String
+    public var clientField : TextBuffer
+    // The ID to go back to when signing in with another one is given up.
+    public var previousClientId : String
+    public var setup : Int
+    // Music made up for this app, played on this computer without an account.
+    public var demo : Bool
+    public var demoQueue : Array[Track]   // the context being played
+    public var demoIndex : Int
+    public var demoNext : Array[Track]    // tracks added with "Add to queue", which play first
+    public var demoLiked : Array[String]  // ids, newest first
+    public var demoLists : Array[DemoList]
+    public var demoHistory : Array[Track]
+    // What is installed for playing on this computer: PLAYER_* below.
+    public var playerState : Int
+    // Sign-in.
+    public var accessToken : String
+    public var refreshToken : String
+    public var expiresAt : double
+    public var verifier : String
+    public var authState : String
+    public var signingIn : Bool
+    public var authError : String
+    public var userName : String
+    public var userImage : String
+    public var userId : String
+    public var market : String
+    // Library and pages.
+    public var library : Array[Item]
+    public var libraryLoaded : Bool
+    public var likedCount : Int
+    public var recentTracks : Array[Track]
+    public var shelves : Array[Shelf]
+    // Release dates (yyyymmdd) of the New releases shelf's cards, newest first, and how many
+    // followed artists were asked for their latest releases.
+    public var releaseDates : Array[Int]
+    public var releaseRequests : Int
+    public var releaseArtists : Array[String] // still to ask, one at a time
+    public var releaseInFlight : Bool
+    public var page : Page
+    // Back and forward stacks: page kinds and ids, reloaded when revisited.
+    public var historyKinds : Array[Int]
+    public var historyIds : Array[String]
+    public var futureKinds : Array[Int]
+    public var futureIds : Array[String]
+    public var search : TextBuffer
+    public var searchQuery : String
+    public var searchTracks : Array[Track]
+    public var searchItems : Array[Item]
+    public var searching : Bool
+    // The artist page's name had not arrived when its top tracks were refused.
+    public var artistSearch : Bool
+    // Player.
+    public var playback : Playback
+    public var devices : Array[Device]
+    public var devicesOpen : Bool
+    public var queueOpen : Bool
+    public var queue : Array[Track]
+    public var queueUris : Array[String]   // tracks added with "Add to queue", in order
+    public var appearance : Int
+    public var nowPlayingOpen : Bool
+    // A window as narrow as a phone shows one column; the player opens over it as a sheet.
+    public var phone : Bool
+    public var sheet : Bool
+    public var lastPoll : double
+    public var pollEvery : double
+    public var seeking : Bool
+    public var seekFraction : double
+    public var volumeDragging : Bool
+    public var lastProgressTime : double
+    public var commandHold : double
+    public var notice : String
+    // Kestrel's own player (Soloist) and its Connect device id, known before Spotify lists it.
+    public var ownDeviceId : String
+    // A command Spotify answered 404 while a player was still registering, sent again quietly.
+    public var retryMethod : String
+    public var retryPath : String
+    public var retryBody : String
+    public var retryKey : String
+    public var retryCount : Int
+    public var retryAt : double
+    // Play/pause go out one at a time; presses while one is in flight only change the wish.
+    public var toggleInFlight : Bool
+    public var toggleSent : Bool
+    public var toggleWant : Int
+    public var toggleAt : double
+    public var noticeAt : double
+    // Network.
+    public var pending : Array[Pending]
+    public var covers : Array[Cover]
+    public var cacheDir : String
+    // Scrolling.
+    public var mainScroll : Scroller
+    public var libraryScroll : Scroller
+    public var panelScroll : Scroller
+    public var mainOffset : double
+    public var libraryOffset : double
+    public var panelOffset : double
+    public var mainContentHeight : double
+    public var libraryContentHeight : double
+    public var panelContentHeight : double
+    public var frameMs : double    // the frame's time on the input clock, for the scroll bars
+    public var rowsTop : double    // where a list page's rows start in its content, for drawing only those in view
+    public var lyrics : Lyrics
+    // Context menu target.
+    public var menuTrack : Int
+    // The open context menu: where it sits, its actions (MENU_* codes, 0 for a divider) and
+    // what it acts on.
+    public var menuOpen : Bool
+    public var menuX : double
+    public var menuY : double
+    public var menuActions : Array[Int]
+    public var menuUri : String
+    public var menuId : String
+    public var menuArtistId : String
+    public var menuAlbumId : String
+    public var menuLink : String
+    public var menuSaved : Bool
+    public var menuOpenedAt : double
+    public var menuTitle : String
+    // Playlists the open menu offers for "Add to playlist", as library indexes.
+    public var menuLists : Array[Int]
+    new() {
+        this.clientId = ""
+        this.clientField = TextBuffer("")
+        this.previousClientId = ""
+        this.setup = SETUP_OFF
+        this.demo = false
+        this.demoQueue = Array.empty()
+        this.demoIndex = 0
+        this.demoNext = Array.empty()
+        this.demoLiked = Array.empty()
+        this.demoLists = Array.empty()
+        this.demoHistory = Array.empty()
+        this.playerState = PLAYER_UNKNOWN
+        this.accessToken = ""
+        this.refreshToken = ""
+        this.expiresAt = 0.0
+        this.verifier = ""
+        this.authState = ""
+        this.signingIn = false
+        this.authError = ""
+        this.userName = ""
+        this.userImage = ""
+        this.userId = ""
+        this.market = ""
+        this.library = Array.empty()
+        this.libraryLoaded = false
+        this.likedCount = 0
+        this.recentTracks = Array.empty()
+        this.shelves = Array.empty()
+        this.releaseDates = Array.empty()
+        this.releaseRequests = 0
+        this.releaseArtists = Array.empty()
+        this.releaseInFlight = false
+        this.page = Page(PAGE_HOME, "")
+        this.historyKinds = Array.empty()
+        this.historyIds = Array.empty()
+        this.futureKinds = Array.empty()
+        this.futureIds = Array.empty()
+        this.search = TextBuffer("")
+        this.searchQuery = ""
+        this.searchTracks = Array.empty()
+        this.searchItems = Array.empty()
+        this.searching = false
+        this.artistSearch = false
+        this.playback = Playback()
+        this.devices = Array.empty()
+        this.devicesOpen = false
+        this.queueOpen = false
+        this.queue = Array.empty()
+        this.queueUris = Array.empty()
+        this.appearance = 0
+        this.nowPlayingOpen = true
+        this.phone = false
+        this.sheet = false
+        this.lastPoll = -100000.0
+        this.pollEvery = 1500.0
+        this.seeking = false
+        this.seekFraction = 0.0
+        this.volumeDragging = false
+        this.lastProgressTime = 0.0
+        this.commandHold = 0.0
+        this.notice = ""
+        this.ownDeviceId = ""
+        this.retryMethod = ""
+        this.retryPath = ""
+        this.retryBody = ""
+        this.retryKey = ""
+        this.retryCount = 0
+        this.retryAt = 0.0
+        this.toggleInFlight = false
+        this.toggleSent = false
+        this.toggleWant = -1
+        this.toggleAt = 0.0
+        this.noticeAt = 0.0
+        this.pending = Array.empty()
+        this.covers = Array.empty()
+        this.cacheDir = ""
+        this.mainScroll = Scroller()
+        this.libraryScroll = Scroller()
+        this.panelScroll = Scroller()
+        this.mainOffset = 0.0
+        this.frameMs = 0.0
+        this.rowsTop = 400.0
+        this.libraryOffset = 0.0
+        this.panelOffset = 0.0
+        this.mainContentHeight = 0.0
+        this.libraryContentHeight = 0.0
+        this.panelContentHeight = 0.0
+        this.lyrics = Lyrics()
+        this.menuTrack = -1
+        this.menuOpen = false
+        this.menuX = 0.0
+        this.menuY = 0.0
+        this.menuActions = Array.empty()
+        this.menuUri = ""
+        this.menuId = ""
+        this.menuArtistId = ""
+        this.menuAlbumId = ""
+        this.menuLink = ""
+        this.menuSaved = false
+        this.menuOpenedAt = 0.0
+        this.menuTitle = ""
+        this.menuLists = Array.empty()
+    }
+}
+
+public function signedIn(state : MusicState) : Bool = state.accessToken != "" || state.demo
+
+// The cached file for an image URL, or "" while it downloads.
+public function coverPath(state : MusicState, url : String) : String {
+    if url == "" { return "" }
+    for (cover in state.covers) {
+        if cover.url == url { return if cover.ready then cover.path else "" }
+    }
+    ""
+}
+
+// The library entries of one kind, as indexes into state.library.
+public function libraryOf(state : MusicState, kind : Int) : Array[Int] {
+    let out : Array[Int] = Array.empty()
+    let mut index := 0
+    for (item in state.library) {
+        if item.kind == kind { out.append(index) }
+        index += 1
+    }
+    out
+}
+
+public function inLibrary(state : MusicState, uri : String) : Bool {
+    for (item in state.library) { if item.uri == uri { return true } }
+    false
+}
+
+public function libraryKind(id : String) : Int =
+    if id == "artists" then KIND_ARTIST else if id == "playlists" then KIND_PLAYLIST else KIND_ALBUM

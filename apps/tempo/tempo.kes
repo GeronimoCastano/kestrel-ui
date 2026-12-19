@@ -1,0 +1,218 @@
+// Tempo, written the way a React developer would: one state class, one view function, inline
+// handlers. Adaptive dashboard.
+import kui.app.{run, Ui, ALIGN, JUSTIFY, ABSOLUTE, RELATIVE}
+import kui.ui.{Node, ShadowLayer, column, row, box, scroll, text, image, background, conicLayer, stop, cubicBezier, EASE}
+
+let BG := 0xF7F5F0FF
+let HERO := 0x28252BFF
+let SURFACE := 0xFFFFFFFF
+let INK := 0x1C1916FF
+let INK_2 := 0x6B645CFF
+let HAIRLINE := 0x1C191614
+let FILL := 0x1C19160F
+let ACCENT := 0xBB411AFF
+let MOVE := cubicBezier(0.77, 0.0, 0.175, 1.0)
+let OUT := cubicBezier(0.32, 0.72, 0.0, 1.0)
+let CARD_SHADOW := [ShadowLayer(color = 0x1C19160F, x = 0.0, y = 4.0, blur = 16.0, spread = 0.0, inset = false)]
+
+let RANGES := ["Day", "Week", "Month"]
+let PERCENTS := [72.0, 58.0, 64.0]
+let TIMES := ["3h 36m", "20h 18m", "96h 0m"]
+let GOALS := ["Goal 5h", "Goal 35h", "Goal 150h"]
+let HABITS := ["Water", "Read", "Walk", "Meditate"]
+let DETAILS := ["8 of 8 glasses", "20 minutes", "6,240 of 8,000 steps", "10 minutes"]
+let TINTS := [0xE3EEF8FF, 0xF4ECDCFF, 0xE4F1E6FF, 0xEEE7F6FF]
+let GLYPHS := ["droplet", "book", "route", "leaf"]
+
+class Tempo {
+    public var range : Int
+    public var done : Array[Bool]
+    /// The habit ticked last in this session, whose check sends out a ring; -1 for none.
+    public var ticked : Int
+    /// Which way the done count last moved (1 up, -1 down, 0 not yet), for its digit roll.
+    public var moved : Int
+    new() {
+        this.range = 0
+        this.ticked = -1
+        this.moved = 0
+        this.done = Array.empty()
+        for (d in [true, true, false, true]) { this.done.append(d) }
+    }
+}
+
+function label(value : String, size : double, line : double, weight : double, color : Int,
+               tracking : double = 0.0, num : Bool = false) : Node =
+    text(value, size = size, lineHeight = line / size, fontWeight = weight, textColor = color,
+         letterSpacing = tracking, tabularNums = num)
+
+function icon(name : String, side : double) : Node = image("", f"assets/baseline/icons/{name}.svg", width = side, height = side)
+
+function card(w : double, padding : double, children : List[Node]) : Node =
+    column(width = w, padding = padding, radius = if padding > 0.0 then 20.0 else 16.0, fillColor = SURFACE,
+           clip = padding == 0.0, shadowColor = 0x1C19160F, shadowY = 1.0, shadowBlur = 2.0, extraShadows = CARD_SHADOW,
+           children = children)
+
+function header(w : double) : Node =
+    row(width = w, height = 56.0, align = ALIGN.end, justify = JUSTIFY.spaceBetween, children = [
+        column(gap = 4.0, children = [
+            label("TUESDAY, 17 DECEMBER", 12.0, 16.0, 600.0, INK_2, tracking = 0.96),
+            label("Today", 32.0, 36.0, 700.0, INK, tracking = -0.32),
+        ]),
+        box(width = 40.0, height = 40.0, radius = 20.0, fillColor = 0xE9DED3FF, align = ALIGN.center, justify = JUSTIFY.center,
+            children = [label("GC", 14.0, 20.0, 600.0, 0x7A4A2AFF)]),
+    ])
+
+function segmented(s : Tempo, mut ui : Ui[Tempo], w : double) : Node or Error {
+    let segment := (w - 6.0) / 3.0
+    let mut tabs : List[Node] := []
+    for (i in range(0, 3)) {
+        tabs = tabs + [box(key = f"segment-{i}", width = segment, height = 30.0, align = ALIGN.center, justify = JUSTIFY.center,
+                           role = "tab", label = RANGES.at(i), msg = ui.on(move t => { t.range = i })?,
+                           children = [label(RANGES.at(i), 14.0, 20.0, 500.0, if i == s.range then INK else INK_2)])]
+    }
+    box(position = RELATIVE, width = w, height = 36.0, padding = 3.0, radius = 10.0, fillColor = FILL, children = [
+        box(position = ABSOLUTE, left = 3.0, top = 3.0, width = segment, height = 30.0, radius = 7.0, fillColor = SURFACE,
+            translateX = s.range.toDouble() * segment, transitionMs = 280.0, ease = MOVE,
+            shadowColor = 0x1C191614, shadowY = 1.0, shadowBlur = 2.0,
+            extraShadows = [ShadowLayer(color = 0x1C19160F, x = 0.0, y = 2.0, blur = 6.0, spread = 0.0, inset = false)]),
+        row(width = w - 6.0, height = 30.0, children = tabs),
+    ])
+}
+
+function focus(s : Tempo, mut ui : Ui[Tempo], w : double) : Node {
+    let percent := ui.animate("ring", PERCENTS.at(s.range), ms = 400.0, ease = MOVE)
+    let shown := ui.animate("count", PERCENTS.at(s.range), ms = 400.0, ease = cubicBezier(0.65, 0.0, 0.35, 1.0))
+    let p := percent / 100.0
+    column(width = w, padding = 20.0, radius = 24.0, fillColor = HERO, children = [
+        row(align = ALIGN.center, gap = if w < 320.0 then 12.0 else 20.0, children = [
+            box(position = RELATIVE, width = 96.0, height = 96.0, radius = 48.0, children = [
+                column(position = ABSOLUTE, left = 8.0, top = 8.0, width = 80.0, height = 80.0, radius = 40.0, fillColor = HERO,
+                       align = ALIGN.center, justify = JUSTIFY.center, children = [
+                    label(f"{shown:.0f}%", 20.0, 24.0, 600.0, SURFACE, num = true),
+                    label("of goal", 12.0, 16.0, 400.0, 0xD4CED7FF),
+                ]),
+            ], paint = background(96.0, 96.0, [conicLayer(0.0, [stop(0.0, 0xFFBE83FF), stop(p, 0xFF774AFF), stop(p, 0x47424CFF),
+                                                                stop(1.0, 0x47424CFF)])], repeat = false)),
+            column(gap = 4.0, children = [
+                label("Focus time", 14.0, 20.0, 400.0, 0xD4CED7FF),
+                label(TIMES.at(s.range), if w < 320.0 then 26.0 else 34.0, 36.0, 700.0, SURFACE, tracking = -0.32, num = true),
+                label(GOALS.at(s.range), 14.0, 20.0, 400.0, 0xD4CED7FF, num = true),
+            ]),
+        ]),
+        row(key = "primary", width = w - 40.0, height = 48.0, marginTop = 20.0, radius = 24.0, fillColor = 0xB9411AFF,
+            align = ALIGN.center, justify = JUSTIFY.center, gap = 8.0, role = "button", label = "Start focus",
+            activeVisualScale = 0.97, transitionMs = 150.0, children = [
+            box(width = 17.0, height = 16.0, align = ALIGN.center, justify = JUSTIFY.end, children = [icon("play", 16.0)]),
+            label("Start focus", 16.0, 22.0, 600.0, 0xFFFFFFFF),
+        ]),
+    ])
+}
+
+function check(done : Bool, ring : Bool) : Node =
+    box(position = RELATIVE, width = 28.0, height = 28.0, children = [
+        box(position = ABSOLUTE, width = 28.0, height = 28.0, radius = 14.0, borderWidth = 1.5, borderColor = 0x1C191633),
+        box(position = ABSOLUTE, width = 28.0, height = 28.0, opacity = if done then 1.0 else 0.0, transitionMs = 150.0, children = [
+            box(width = 28.0, height = 28.0, radius = 14.0, fillColor = ACCENT, align = ALIGN.center, justify = JUSTIFY.center,
+                visualScale = if done then 1.0 else 0.6, transitionMs = 200.0, ease = OUT,
+                children = [icon("check", 18.0)]),
+        ]),
+    ] + (if done && ring then [
+        // Ticking sends a ring out from the check: it starts at the check's size and fades as
+        // it grows (it exists only while done, so it plays once, on the tick).
+        box(position = ABSOLUTE, width = 28.0, height = 28.0, radius = 14.0, borderWidth = 2.0, borderColor = ACCENT,
+            visualScale = 1.4, opacity = 0.0, startScale = 1.0, startOpacity = 0.7, transitionMs = 500.0, ease = EASE),
+    ] else []))
+
+function habit(s : Tempo, mut ui : Ui[Tempo], i : Int, w : double) : Node or Error =
+    row(key = f"row-{i}", position = RELATIVE, width = w, height = if ui.safeWidth >= 700.0 then 86.0 else (if ui.safeHeight > 810.0 then 78.0 else 70.0), paddingLeft = 16.0, paddingRight = 16.0,
+        align = ALIGN.center, gap = 12.0, role = "button", label = HABITS.at(i), activeFillColor = FILL, transitionMs = 150.0,
+        msg = ui.on(move t => { t.done[i] = !t.done[i]; t.ticked = if t.done[i] then i else -1; t.moved = if t.done[i] then 1 else -1 })?, children = [
+        box(position = ABSOLUTE, left = 64.0, top = 0.0, width = w - 64.0, height = if i > 0 then 1.0 else 0.0, fillColor = HAIRLINE),
+        // A finished habit recedes so what is left stands out.
+        box(width = 36.0, height = 36.0, radius = 10.0, fillColor = TINTS.at(i), align = ALIGN.center, justify = JUSTIFY.center,
+            opacity = if s.done[i] then 0.92 else 1.0, transitionMs = 200.0, ease = OUT,
+            children = [icon(GLYPHS.at(i), 20.0)]),
+        column(grow = 1.0, opacity = if s.done[i] then 0.92 else 1.0, transitionMs = 200.0, ease = OUT, children = [label(HABITS.at(i), if ui.safeWidth >= 700.0 then 20.0 else 17.0, 22.0, 500.0, INK), label(DETAILS.at(i), if ui.safeWidth >= 700.0 then 16.0 else 14.0, 20.0, 400.0, INK_2, num = true)]),
+        check(s.done[i], s.ticked == i),
+    ])
+
+function tabbar(w : double, bottom : double) : Node {
+    let names := ["Today", "Stats", "Settings"]
+    let glyphs := ["sun", "chart", "sliders"]
+    let mut tabs : List[Node] := []
+    for (i in range(0, 3)) {
+        tabs = tabs + [column(width = w / 3.0, height = 49.0, paddingTop = 6.0, gap = 2.0, align = ALIGN.center, role = "tab",
+                              label = names.at(i), children = [
+            icon(glyphs.at(i) + (if i == 0 then "-active" else "-idle"), 24.0),
+            label(names.at(i), 12.0, 16.0, 500.0, if i == 0 then ACCENT else INK_2),
+        ])]
+    }
+    column(position = RELATIVE, width = w, height = 49.0 + bottom, fillColor = BG, children = [
+        row(width = w, height = 49.0, children = tabs),
+        box(position = ABSOLUTE, left = 0.0, top = 0.0, width = w, height = 1.0, fillColor = HAIRLINE),
+    ])
+}
+
+// Fixture summaries for the two activity charts.
+function history(w : double, h : double, hourly : Bool = false) : Node {
+    let days := ["W", "T", "F", "S", "S", "M", "T"]
+    let hours := ["8 am", "10 am", "Noon", "2 pm", "4 pm", "6 pm", "8 pm"]
+    let values := if hourly then [0.2, 0.85, 0.42, 0.6, 0.93, 0.4, 0.2] else [0.56, 0.78, 0.46, 0.28, 0.38, 0.88, 0.72]
+    let mut bars : List[Node] := []
+    for (i in range(7)) {
+        let bw := (w - 40.0) / 7.0
+        bars = bars + [column(width = bw, gap = 10.0, align = ALIGN.center, justify = JUSTIFY.end, children = [
+            box(width = bw * 0.52, height = (h - 110.0) * values.at(i), radius = 7.0,
+                fillColor = if i == (if hourly then 4 else 6) then ACCENT else 0xF3BA98FF),
+            label(if hourly then hours.at(i) else days.at(i), 14.0, 18.0, 500.0, INK_2),
+        ])]
+    }
+    card(w, 20.0, [
+        label(if hourly then "Focus by time of day" else "Last 7 days", 18.0, 24.0, 600.0, INK),
+        row(height = h - 64.0, align = ALIGN.end, children = bars),
+    ])
+}
+
+function view(s : Tempo, mut ui : Ui[Tempo]) : Node or Error {
+    let w := ui.safeWidth
+    let wide := w >= 700.0
+    let inner := (w - (if wide then 80.0 else 40.0)).min(940.0)
+    let bottom := ui.safeBottom
+    let mut done := 0
+    for (d in s.done) { if d { done += 1 } }
+    let mut habits : List[Node] := []
+    for (i in range(0, 4)) { habits = habits + [habit(s, ui, i, inner)?] }
+    column(position = RELATIVE, width = w, height = ui.safeHeight, fillColor = BG, align = ALIGN.center, children = [
+        scroll(key = "overview", width = w, height = ui.safeHeight - 49.0, children = [
+        column(width = w, align = ALIGN.center, paddingTop = if wide then 36.0 else 16.0, paddingBottom = 24.0, children = [
+            header(inner),
+            box(height = 20.0),
+            segmented(s, ui, inner)?,
+            box(height = 20.0),
+            if wide then row(width = inner, gap = 20.0, children = [
+                focus(s, ui, (inner - 20.0) * 0.5), history((inner - 20.0) * 0.5, 204.0),
+            ]) else focus(s, ui, inner),
+            row(width = inner, marginTop = 32.0, marginBottom = 12.0, align = ALIGN.baseline, justify = JUSTIFY.spaceBetween, children = [
+                label("Habits", 20.0, 24.0, 600.0, INK),
+                // Only the digit rolls: up when the count grows, down when it shrinks. It is keyed
+                // by its value, so each change enters once; the first frame's digit just appears.
+                row(align = ALIGN.baseline, children = [
+                    box(height = 20.0, clip = true, children = [
+                        box(key = f"count-{done}", startOffsetY = (s.moved * 10).toDouble(),
+                            startOpacity = if s.moved != 0 then 0.0 else -1.0, transitionMs = 250.0, ease = OUT,
+                            children = [label(f"{done}", 14.0, 20.0, 400.0, INK_2, num = true)])]),
+                    label(" of 4 done", 14.0, 20.0, 400.0, INK_2, num = true),
+                ]),
+            ]),
+            card(inner, 0.0, habits),
+        ] + (if wide && ui.safeHeight > 900.0 then [
+            box(height = 28.0),
+            history(inner, (ui.safeHeight - 882.0).max(190.0).min(360.0), true),
+
+        ] else []))]),
+        box(position = ABSOLUTE, left = 0.0, top = ui.safeHeight - 49.0,
+            children = [tabbar(w, bottom)]),
+    ])
+}
+
+run("Tempo", 390, 844, Tempo(), view, barColor = BG, textColor = INK)?

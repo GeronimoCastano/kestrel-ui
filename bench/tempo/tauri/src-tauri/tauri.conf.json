@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TempoTauri",
+  "version": "0.1.0",
+  "identifier": "com.geronimocastano.tempo.tauri",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Tempo", "width": 390, "height": 844, "resizable": false }],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": true, "targets": ["app"], "icon": [] }
+}

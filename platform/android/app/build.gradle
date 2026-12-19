@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'com.geronimocastano.kestrelui'
+    compileSdk = 35
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId = project.findProperty('kuiApplicationId') ?: 'com.geronimocastano.kestrelui'
+        manifestPlaceholders = [kuiAppName: project.findProperty('kuiAppName') ?: 'Kestrel UI Smoke']
+        minSdk = 31
+        targetSdk = 35
+        versionCode = 1
+        versionName = '1.0.0'
+        externalNativeBuild {
+            cmake {
+                // Which app's emitted C to build (tools/package/android_apps.sh passes -PkuiApp).
+                arguments '-DANDROID_PLATFORM=android-31', '-DANDROID_STL=c++_static',
+                          "-DKUI_APP=${project.findProperty('kuiApp') ?: 'music'}"
+                abiFilters 'arm64-v8a'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'jni/CMakeLists.txt'
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+
+    // tools/package/android_apps.sh stages each app's own assets and passes their folder.
+    if (project.hasProperty('kuiAssets')) {
+        sourceSets.main.assets.srcDirs = [project.property('kuiAssets')]
+    }
+    // The same script stages the app's launcher icon, which replaces the default one in res/.
+    if (project.hasProperty('kuiRes')) {
+        sourceSets.debug.res.srcDirs += [project.property('kuiRes')]
+    }
+}
+
+
+dependencies {
+    implementation 'com.google.android.material:material:1.12.0'
+}

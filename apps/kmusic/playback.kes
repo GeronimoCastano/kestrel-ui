@@ -1,0 +1,66 @@
+// Playing on this computer.
+//
+// Spotify Soloist is Spotify's own headless Spotify Connect client: it signs in, streams and plays
+// audio itself, so no Spotify app has to stay open. Kestrel Music never bundles it. The user
+// installs their own copy, stores their own API key in it, and picks it once in a Spotify app;
+// this module starts that copy with the window and reports how far its setup has come.
+//
+// The engine stops the command's process group when the window is destroyed. The loop is the second
+// guard: if the app dies without cleaning up, the shell sees its parent gone and stops Soloist too.
+// It also starts Soloist again, after a short, growing pause, if it exits while the window is open.
+// Exit code 10 means the build expired (builds last 90 days); that is recorded and not retried.
+import std.process
+import std.fs.{exists, listDir}
+import apps.kmusic.state.{PLAYER_UNKNOWN, PLAYER_MISSING, PLAYER_NEEDS_KEY, PLAYER_NEEDS_LINK, PLAYER_READY, PLAYER_EXPIRED}
+
+public const INSTALL_COMMAND : String = "brew install --cask spotify-soloist"
+public const UPDATE_COMMAND : String = "brew upgrade --cask --greedy spotify-soloist"
+public const KEY_PAGE : String = "https://developer.spotify.com/dashboard/soloist"
+// Reads the key from the keyboard, so it stays out of the shell's history.
+public const KEY_COMMAND : String = "soloist setup-api-key --data-dir \"$HOME/Library/Application Support/KestrelUI/kmusic/playback/soloist\""
+
+function home() : String with Effects = match process.env("HOME") { Some(value) => value, None => "" }
+
+public function playerDirectory() : String with Effects =
+    home() + "/Library/Application Support/KestrelUI/kmusic/playback"
+
+function soloist() : String with Effects {
+    match process.env("KMUSIC_SOLOIST") {
+        Some(value) => { return value },
+        None => {},
+    }
+    for (path in ["/opt/homebrew/bin/soloist", "/usr/local/bin/soloist"]) { if exists(path) { return path } }
+    ""
+}
+
+public function playerSetup() : Int with Effects {
+    if home() == "" { return PLAYER_UNKNOWN }
+    let bin := soloist()
+    if bin == "" || !exists(bin) { return PLAYER_MISSING }
+    let dir := playerDirectory()
+    if exists(dir + "/expired") { return PLAYER_EXPIRED }
+    if !exists(dir + "/soloist/credentials/api_key") { return PLAYER_NEEDS_KEY }
+    // Soloist keeps a folder for each account that picked it.
+    let users := match listDir(dir + "/soloist/settings/Users") { Error(_) => 0, names => names.length() }
+    if users == 0 then PLAYER_NEEDS_LINK else PLAYER_READY
+}
+
+public function playbackCommand() : String with Effects {
+    "BASE=\"$HOME/Library/Application Support/KestrelUI/kmusic/playback\"; " +
+    "mkdir -p \"$BASE/soloist\" \"$BASE/soloist-cache\" \"$HOME/Library/Logs/Kestrel Music\"; " +
+    "LOG=\"$HOME/Library/Logs/Kestrel Music/playback.log\"; rm -f \"$BASE/expired\"; " +
+    "BIN=\"" + soloist() + "\"; [ -x \"$BIN\" ] || { echo \"soloist is not installed\" >>\"$LOG\"; exit 78; }; " +
+    "pause=1; " +
+    "while kill -0 $PPID 2>/dev/null; do " +
+    "\"$BIN\" --device-name \"Kestrel Music\" --data-dir \"$BASE/soloist\" " +
+    "--cache-dir \"$BASE/soloist-cache\" --cache-size 2048 --initial-volume 70 >>\"$LOG\" 2>&1 & child=$!; " +
+    "started=$(date +%s); " +
+    "while kill -0 $PPID 2>/dev/null && kill -0 $child 2>/dev/null; do sleep 1; done; " +
+    "if ! kill -0 $PPID 2>/dev/null; then kill $child 2>/dev/null; exit 0; fi; " +
+    "wait $child; code=$?; " +
+    "if [ $code -eq 10 ]; then touch \"$BASE/expired\"; echo \"soloist build expired\" >>\"$LOG\"; exit 10; fi; " +
+    "[ $(( $(date +%s) - started )) -gt 60 ] && pause=1; " +
+    "echo \"soloist exited ($code); starting it again in ${pause}s\" >>\"$LOG\"; " +
+    "sleep $pause; [ $pause -lt 30 ] && pause=$((pause * 2)); " +
+    "done"
+}

@@ -1,0 +1,14 @@
+# Built apps, toolchains and benchmark packages are not source.
+tauri/node_modules/
+tauri/src-tauri/target/
+tauri/src-tauri/gen/
+tauri/dist/
+flutter/build/
+flutter/.dart_tool/
+flutter/macos/Flutter/ephemeral/
+flutter/macos/Runner.xcworkspace/xcuserdata/
+flutter/.flutter-plugins-dependencies
+flutter/.metadata
+electron-package/
+*.zip
+__pycache__/

@@ -1,0 +1,513 @@
+// React-style apps. State is an ordinary class, the view is a function of it, and handlers are
+// inline closures that change it:
+//
+//     class Counter { public var count : Int  new() { this.count = 0 } }
+//     function view(s : Counter, mut ui : Ui[Counter]) : Node or Error =
+//         box(msg = ui.on(move c => { c.count += 1 }), children = [text(f"{s.count}")])
+//     run("Counter", 400, 300, Counter(), view)?
+//
+// `run` owns the window and the event loop and draws again after every handler, as a React
+// render follows a state change. Properties that CSS can transition (layout, colour, opacity,
+// transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
+// the rest, such as a number counting up or a CSS `@property` driving a gradient.
+import kui.session.{AppRef, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
+    eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
+    waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial}
+import kui.look.{look}
+import kui.bindings.{TextBinding}
+import kui.ui.{Node, Ease, EASE}
+
+// Names for the layout codes nodes take, grouped so each group holds only values that are valid
+// where it is used: align = ALIGN.center, justify = JUSTIFY.spaceBetween, position = ABSOLUTE.
+/// The named cross-axis alignment codes accepted by layout containers.
+///
+/// ## Discussion
+/// Use the members `auto`, `start`, `center`, `end`, `stretch` and `baseline` for
+/// an `align` argument. The codes are `0`, `1`, `2`, `3`, `4` and `5`
+/// respectively, matching `kui.stylevalues.Alignment`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.ALIGN`
+/// - `kui.stylevalues.Alignment`
+public record AlignCodes(
+    /// The automatic alignment code `0`, where the layout chooses the child's cross-axis alignment.
+    auto : Int,
+    /// The start alignment code `1`.
+    start : Int,
+    /// The center alignment code `2`.
+    center : Int,
+    /// The end alignment code `3`.
+    end : Int,
+    /// The stretch alignment code `4`, which stretches the child across the cross axis.
+    stretch : Int,
+    /// The baseline alignment code `5`, which aligns children by their text baselines.
+    baseline : Int
+)
+/// The alignment code table: use `ALIGN.center`, `ALIGN.start` and the other members instead of raw numbers.
+///
+/// ## Discussion
+/// The value is `AlignCodes(0, 1, 2, 3, 4, 5)`; its members name the cross-axis
+/// alignment values accepted by layout containers.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.AlignCodes`
+/// - `kui.app.JUSTIFY`
+public const ALIGN : AlignCodes = AlignCodes(0, 1, 2, 3, 4, 5)
+/// The named main-axis distribution codes accepted by layout containers.
+///
+/// ## Discussion
+/// Use the members `start`, `center`, `end`, `spaceBetween`, `spaceAround` and
+/// `spaceEvenly` for a `justify` argument. The codes are `1` to `6`, with `0`
+/// falling back to start.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.JUSTIFY`
+/// - `kui.stylevalues.Justification`
+public record JustifyCodes(
+    /// The start justification code `1`, packing children at the main-axis start.
+    start : Int,
+    /// The center justification code `2`.
+    center : Int,
+    /// The end justification code `3`.
+    end : Int,
+    /// The space-between justification code `4`, putting free space between children.
+    spaceBetween : Int,
+    /// The space-around justification code `5`, putting equal space around each child.
+    spaceAround : Int,
+    /// The space-evenly justification code `6`, putting equal space between and around children.
+    spaceEvenly : Int
+)
+/// The justification code table: use `JUSTIFY.center`, `JUSTIFY.spaceBetween` and the other members instead of raw numbers.
+///
+/// ## Discussion
+/// The value is `JustifyCodes(1, 2, 3, 4, 5, 6)`; its members name the main-axis
+/// distribution values accepted by layout containers.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.JustifyCodes`
+/// - `kui.app.ALIGN`
+public const JUSTIFY : JustifyCodes = JustifyCodes(1, 2, 3, 4, 5, 6)
+/// The default normal-flow positioning code `0`.
+///
+/// ## Discussion
+/// A static box stays in normal flow and is not a containing block for absolute
+/// descendants.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.RELATIVE`
+/// - `kui.div.Style`
+public const STATIC : Int = 0
+/// The absolute positioning code `1`.
+///
+/// ## Discussion
+/// The box leaves normal flow and is placed relative to its containing block.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.FIXED`
+public const ABSOLUTE : Int = 1
+/// The sticky positioning code `2`.
+///
+/// ## Discussion
+/// The box stays in flow and is pinned by its top inset while its scroll
+/// container scrolls.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.ABSOLUTE`
+public const STICKY : Int = 2
+/// The relative positioning code `3`.
+///
+/// ## Discussion
+/// The box is offset from its normal position and anchors absolute descendants.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.STATIC`
+public const RELATIVE : Int = 3
+/// The fixed positioning code `4`.
+///
+/// ## Discussion
+/// The box leaves normal flow and is positioned relative to the window viewport.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.ABSOLUTE`
+public const FIXED : Int = 4
+
+// Window flags for `run`. A resizable window lets the user drag its edges and use the
+// system zoom control.
+/// The `run` window flag `2` for a resizable window.
+///
+/// ## Discussion
+/// The user can drag the window edges and use the system zoom control. Add it
+/// to the `mode` argument of `run`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.WINDOW_FULLSCREEN`
+/// - `kui.app.run`
+public const WINDOW_RESIZABLE : Int = 2
+/// The `run` window flag `8` for a fullscreen window.
+///
+/// ## Discussion
+/// Add it to the `mode` argument of `run` to open the window fullscreen.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.WINDOW_RESIZABLE`
+/// - `kui.app.run`
+public const WINDOW_FULLSCREEN : Int = 8
+
+// The curve's value at progress t: solve x(s) = t for s by Newton's method, then return y(s).
+/// Evaluates a cubic-Bézier easing curve at a progress value.
+///
+/// ## Discussion
+/// Solves the curve's x coordinate for `t` with up to eight Newton iterations, then
+/// returns its y coordinate. `t` is clamped to `0...1`; the curve's control points
+/// are not validated and y values may overshoot `0...1`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ease` | `Ease` | Required | Cubic-Bézier control points. x values are typically in `0...1`; no validation is performed here. |
+/// | `t` | `double` | Required | Progress in `0...1`; clamped to that range (`0` returns `0`, `1` returns `1`). |
+///
+/// ## Return value
+/// The eased progress at `t`; it can overshoot `0` or `1` when the curve's y control points do.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function eased(ease : Ease, t : double) : double {
+    let c := t.max(0.0).min(1.0)
+    let mut s := c
+    for (_ in range(0, 8)) {
+        let x := 3.0 * (1.0 - s) * (1.0 - s) * s * ease.x1 + 3.0 * (1.0 - s) * s * s * ease.x2 + s * s * s
+        let dx := 3.0 * (1.0 - s) * (1.0 - s) * ease.x1 + 6.0 * (1.0 - s) * s * (ease.x2 - ease.x1) +
+                  3.0 * s * s * (1.0 - ease.x2)
+        if dx.abs() < 0.000001 { break }
+        s = (s - (x - c) / dx).max(0.0).min(1.0)
+    }
+    3.0 * (1.0 - s) * (1.0 - s) * s * ease.y1 + 3.0 * (1.0 - s) * s * s * ease.y2 + s * s * s
+}
+
+// One animated value: where it started, where it is going, and when.
+record Motion(from : double, to : double, start : double, ms : double, ease : Ease)
+
+function valueAt(m : Motion, now : double) : double =
+    if m.ms <= 0.0 || now - m.start >= m.ms then m.to
+    else m.from + (m.to - m.from) * eased(m.ease, (now - m.start) / m.ms)
+
+// What a view can ask of the app while it builds the scene.
+/// The per-scene builder a view uses to register handlers, text fields and animated values.
+///
+/// ## Discussion
+/// A view receives the `Ui` from `run`; call `on`, `textField` and `animate` while
+/// building the scene. Each new scene clears the handler and text-binding lists
+/// and refreshes the time and size fields from the frame. Handler IDs are
+/// allocated across scenes from a running even counter.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public class Ui[S] {
+    private var handlers : Array[(mut state : S) -> void or Error with Effects]
+    private var first : Int
+    private var nextId : Int
+    private var motions : MutMap[String, Motion]
+    private var textBindings : Array[TextBinding]
+    private var inFlight : Bool
+    // The time of this scene, in milliseconds.
+    /// The timestamp in milliseconds of the current scene (`frameTimeMs`).
+    public var now : double
+    // The window's size, and the part of it the system leaves free (status bar, home indicator).
+    /// The window width in logical points for the current scene.
+    public var width : double
+    /// The window height in logical points for the current scene.
+    public var height : double
+    /// The width in logical points inside the system safe area for the current scene.
+    public var safeWidth : double
+    /// The height in logical points inside the system safe area for the current scene.
+    public var safeHeight : double
+    /// The top system safe-area inset in logical points (status bar, notch) for the current scene.
+    public var safeTop : double
+    /// The bottom system safe-area inset in logical points (home indicator) for the current scene.
+    public var safeBottom : double
+
+    /// Creates an empty scene builder with zeroed time and size fields.
+    new() {
+        this.handlers = Array.empty()
+        this.first = 2
+        this.nextId = 2
+        this.motions = MutMap()
+        this.textBindings = Array.empty()
+        this.inFlight = false
+        this.now = 0.0
+        this.width = 0.0
+        this.height = 0.0
+        this.safeWidth = 0.0
+        this.safeHeight = 0.0
+        this.safeTop = 0.0
+        this.safeBottom = 0.0
+    }
+
+    // A text field whose durable buffer lives in the state. Call it while building the scene:
+    // it registers the binding for this frame and returns the editor node.
+    /// Builds a text editor node from a durable binding and registers the binding for this scene.
+    ///
+    /// ## Discussion
+    /// Call while building the scene: this builds the editor with
+    /// `binding.input(...)`, appends the binding to the frame's text-binding list
+    /// so the run loop can apply editing events, and returns the node.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `binding` | `TextBinding` | Required | The binding moved into this scene's text-binding list; its current buffer feeds the editor node. |
+    /// | `width` | `double` | `280.0` | Logical points; passed to `binding.input`, values at or below zero are not validated here. |
+    /// | `height` | `double` | `44.0` | Logical points; passed to `binding.input`, values at or below zero are not validated here. |
+    /// | `multiline` | `Bool` | `false` | `true` allows line breaks; `false` is a single-line field. |
+    /// | `fillColor` | `Int` | `0x383A40FF` | Colour in `0xRRGGBBAA`; `0` leaves the fill unset. |
+    /// | `textColor` | `Int` | `0xDBDEE1FF` | Colour in `0xRRGGBBAA`; `0` keeps the state colour. |
+    /// | `fontSize` | `double` | `16.0` | Logical points; zero or negative values are not validated here. |
+    /// | `borderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the border colour unset. |
+    /// | `borderWidth` | `double` | `0.0` | Logical points; `0.0` draws no border and negative values are not validated here. |
+    /// | `radius` | `double` | `8.0` | Corner radius in logical points; negative values are not validated here. |
+    /// | `placeholderText` | `String` | `""` | Placeholder text; an empty string uses the binding's label. |
+    /// | `placeholderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the placeholder colour unset. |
+    /// | `focusRing` | `Bool` | `true` | `true` draws the focus ring when the field is focused. |
+    ///
+    /// ## Return value
+    /// A new text input `Node` for the binding.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function textField(move binding : TextBinding, width : double = 280.0,
+            height : double = 44.0, multiline : Bool = false,
+            fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF,
+            fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
+            radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0,
+            focusRing : Bool = true) : Node {
+        let node := binding.input(width = width, height = height, multiline = multiline,
+            fillColor = fillColor, textColor = textColor, fontSize = fontSize,
+            borderColor = borderColor, borderWidth = borderWidth, radius = radius,
+            placeholderText = placeholderText, placeholderColor = placeholderColor,
+            focusRing = focusRing)
+        this.textBindings.append(binding)
+        return node
+    }
+
+    // A handler for a node's msg: it runs with the state when the node is clicked or activated.
+    /// Registers an activation handler for the scene and returns the message ID that invokes it.
+    ///
+    /// ## Discussion
+    /// Call while building the view. The handler receives `mut state` when a node
+    /// carrying the returned `msg` is activated; `run` rebuilds the scene after a
+    /// handler runs. IDs are even, start at 2 and are not reused, so IDs from an
+    /// earlier scene no longer dispatch after the scene resets the list.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `handler` | `(mut state : S) -> void or Error with Effects` | Required | Activation callback that mutates the state; its errors propagate out of the event loop when invoked. |
+    ///
+    /// ## Return value
+    /// An even message ID for a node's `msg`.
+    ///
+    /// ## Errors
+    /// Returns `RuntimeError.Arithmetic("UI handler ID space exhausted")` once the even ID counter passes 2147483646.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error {
+        if this.nextId > 2147483646 { return RuntimeError.Arithmetic("UI handler ID space exhausted") }
+        let id := this.nextId
+        this.handlers.append(handler)
+        this.nextId += 2
+        id
+    }
+
+    // A value that eases toward target over ms whenever target changes, starting from wherever it
+    // is at that moment, as a CSS transition restarts mid-flight. Each key names one value.
+    /// Eases a keyed value toward a target over a duration, restarting from its current value when the target changes.
+    ///
+    /// ## Discussion
+    /// Call every frame while building the view with the same `key` for the same
+    /// value. The first call jumps straight to `target`. When `target` changes, a
+    /// new motion starts from the value at `now` with the given duration and curve;
+    /// an unchanged target continues the existing motion. The run loop keeps
+    /// ticking while a motion is in flight.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Stable nonempty identifier for this value; reusing a key animates the same motion. |
+    /// | `target` | `double` | Required | Destination value in the caller's unit; no clamping or conversion is applied. |
+    /// | `ms` | `double` | `250.0` | Duration in milliseconds; `0.0` or less returns `target` immediately. |
+    /// | `ease` | `Ease` | `EASE` | Easing curve for the interpolation, evaluated by `eased`. |
+    ///
+    /// ## Return value
+    /// The current interpolated value at `now`; equals `target` on the first call or when the duration has elapsed.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double {
+        match this.motions.get(key) {
+            None => {
+                this.motions.put(key, Motion(target, target, this.now - ms, ms, ease))
+                target
+            },
+            Some(m) => {
+                let current := valueAt(m, this.now)
+                let motion := if m.to != target then Motion(current, target, this.now, ms, ease) else m
+                if m.to != target { this.motions.put(key, motion) }
+                if this.now - motion.start < motion.ms { this.inFlight = true }
+                valueAt(motion, this.now)
+            },
+        }
+    }
+
+    package mut function beginScene(app : AppRef) : void with Effects {
+        this.handlers = Array.empty()
+        this.first = this.nextId
+        this.textBindings = Array.empty()
+        this.inFlight = false
+        this.now = frameTimeMs(app)
+        this.width = width(app).toDouble()
+        this.height = height(app).toDouble()
+        this.safeWidth = safeWidth(app)
+        this.safeHeight = safeHeight(app)
+        this.safeTop = safeTop(app)
+        this.safeBottom = safeBottom(app)
+    }
+
+    package function moving() : Bool = this.inFlight
+
+    package mut function editText(app : AppRef) : Bool or Error with Effects {
+        let mut edited := false
+        for (i in range(this.textBindings.length())) {
+            if this.textBindings[i].applyEvent(app)? { edited = true }
+        }
+        edited
+    }
+
+    package function dispatch(id : Int, mut state : S) : Bool or Error with Effects {
+        if id < this.first || id >= this.nextId || id % 2 != 0 { return false }
+        this.handlers[(id - this.first) / 2](state)?
+        true
+    }
+}
+
+// Opens a window and runs the app until it closes. view builds the scene from the state; every
+// handler a view registered with ui.on may change the state, and the scene is built again after.
+// barColor and textColor colour the system bars (the status bar on a phone, the title bar on a
+// desktop) when barColor is not zero.
+/// Opens a window and runs the state-and-view app until the window closes.
+///
+/// ## Discussion
+/// `view` builds the scene from `state`; every handler a view registers with
+/// `ui.on` may change the state, and the scene is rebuilt after. The loop also
+/// polls events, applies registered text-field editing, calls `onEvent` for each
+/// polled event and ticks animations; `view` is called again whenever the scene
+/// must be redrawn. The session is destroyed when the loop ends.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `title` | `String` | Required | Window title shown in the title bar. |
+/// | `width` | `Int` | Required | Initial window width in logical points; must fit a signed 32-bit Int. |
+/// | `height` | `Int` | Required | Initial window height in logical points; must fit a signed 32-bit Int. |
+/// | `state` | `S` | Required | Mutable application state passed to the view and handlers. |
+/// | `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | Builds the scene for the current state; an `Error` ends the loop. |
+/// | `barColor` | `Int` | `0` | System bar colour in `0xRRGGBBAA`; `0` leaves the platform chrome unchanged. |
+/// | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
+/// | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
+/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
+///
+/// ## Return value
+/// `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
+///
+/// ## Errors
+/// Propagates errors from `beginSession`, `setChrome`, `nativeWindowMaterial`, `view`, handlers, `onEvent` and rendering; an error raised in the loop is returned after `destroy` closes the window.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function run[S](title : String, width : Int, height : Int, mut state : S,
+                       view : (state : S, mut ui : Ui[S]) -> Node or Error,
+                       barColor : Int = 0, textColor : Int = 0xFFFFFFFF,
+                       mode : Int = 0,
+                       onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
+                           (mut s : S, a : AppRef) => false) : void or Error with Effects {
+    let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
+    if barColor != 0 { setChrome(app, barColor, textColor)? }
+    // The platform's window material (Mica on Windows 11); false where there is none.
+    let platform := look()
+    if platform.windowMaterial != 0 && !headless(app) {
+        let _ := nativeWindowMaterial(app, platform.windowMaterial)?
+    }
+    let ui := Ui[S]()
+    let result := loop(app, state, view, ui, onEvent)
+    destroy(app)
+    result
+}
+
+function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
+                 mut ui : Ui[S],
+                 onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects) : void or Error with Effects {
+    let mut redraw := true
+    let mut last := time(app)
+    while running(app) {
+        // The engine's clock steps with tick, so engine transitions and ui.animate read the same
+        // time (a fixed step in headless runs, which keeps them deterministic).
+        if animating(app) || ui.moving() {
+            tick(app, time(app) - last)
+            redraw = true
+        }
+        last = time(app)
+        if redraw || ui.moving() || headless(app) {
+            ui.beginScene(app)
+            let scene := view(state, ui)?
+            beginFrame(app)
+            let drawn := render(app, scene)
+            endFrame(app)
+            if !drawn? { return RuntimeError.Io("UI render failed") }
+            redraw = false
+        }
+        if !running(app) { break }
+        let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else -1.0
+        while poll(app, wait) {
+            wait = 0.0
+            redraw = true
+            let _edited := ui.editText(app)?
+            let _handled := onEvent(state, app)?
+            if eventActivated(app) { let _ := ui.dispatch(eventMsg(app), state)? }
+        }
+        if ui.moving() || animating(app) { waitFrame(app) }
+    }
+}

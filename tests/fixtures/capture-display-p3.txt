@@ -1,0 +1,4 @@
+ICC profile exported by Electron 33.4.11 / Skia from a local test capture.
+Original: evidence/G17/iteration-08/profile-reference.png
+Profile SHA256: 4c0ff0fead968dfabb20d3534cab8e0287146c4cfcdce51a61fd1caa9ba1de7c
+Used only to verify conversion of a wide-gamut capture into sRGB.

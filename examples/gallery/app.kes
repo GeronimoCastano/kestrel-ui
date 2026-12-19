@@ -1,0 +1,49 @@
+import kui.session.{beginSession, running, poll, eventIs, eventMsg, beginFrame, endFrame, render, waitFrame, destroy}
+import kui.ui.{Node, column, box, text, button}
+
+// G0 gallery, rebuilt on the safe Kestrel builder surface.
+
+let app := beginSession("kestrel-ui G0", 720, 520)?
+let mut count := 0
+
+while running(app) {
+    while poll(app, 16.0) {
+        if eventIs(app, 3) && eventMsg(app) == 7 {
+            count = count + 1
+        }
+    }
+
+    beginFrame(app)
+    let scene := column(
+        key = "root",
+        width = 720.0,
+        height = 520.0,
+        fillColor = 0x11151DFF,
+        paddingLeft = 40.0,
+        paddingTop = 36.0,
+        paddingRight = 40.0,
+        paddingBottom = 36.0,
+        gap = 18.0,
+        children = [
+            text("kestrel-ui", key = "title", size = 34.0, textColor = 0xF4F6FAFF),
+            text("A C11 engine with a Kestrel app layer", key = "subtitle", size = 16.0,
+                 textColor = 0x9AA4B2FF),
+            box(key = "card", width = 360.0, height = 104.0, padding = 20.0,
+                fillColor = 0x1F8F6AFF,
+                label = "Green rectangle", children = [
+                text("Native pixels, no webview", key = "card-text", size = 18.0,
+                     textColor = 0xE9FFF7FF),
+            ]),
+            button(f"Clicked {count} times", 7, "counter", width = 180.0, paddingLeft = 18.0,
+                   paddingTop = 12.0, paddingRight = 18.0, paddingBottom = 12.0,
+                   fillColor = 0x2F6BFFFF, textColor = 0xFFFFFFFF, fontSize = 14.0),
+        ])
+    match render(app, scene) {
+        RuntimeError.Io(message) => print(message),
+        _ => {},
+    }
+    endFrame(app)
+    waitFrame(app)
+}
+
+destroy(app)

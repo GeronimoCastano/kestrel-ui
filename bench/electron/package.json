@@ -1,0 +1,9 @@
+{
+  "name": "kestrel-electron-baseline",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "33.4.11"
+  }
+}

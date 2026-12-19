@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Render the real Kestrel UI examples under docs/site/examples/ui to clips.
+
+Each `<name>.kes` with a sibling `<name>.script` becomes
+docs/site/assets/clips/<relative-path>.mp4 and a matching `.png` poster. The
+example runs headless at scale 2 with a fixed frame clock. `--check` re-renders
+and fails when a committed clip or poster differs.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLES = ROOT / "docs/site/examples/ui"
+CLIPS = ROOT / "docs/site/assets/clips"
+FRAME_MS = 33
+FRAMES = 90
+SCALE = 2
+
+
+def compiler() -> str:
+    return os.environ.get("KESTREL_BIN", str(ROOT.parent / "kestrel/target/release/kestrel"))
+
+
+def environment(frames: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    env.update({
+        "KUI_HEADLESS": "1", "KUI_FRAME_MS": str(FRAME_MS), "KUI_FRAMES": str(FRAMES),
+        "KUI_SCALE": str(SCALE), "KUI_SNAPSHOT_DIR": str(frames), "KUI_SNAPSHOT_FROM": "0",
+    })
+    libs = [Path("/opt/homebrew/lib"), ROOT / "build/engine", ROOT / "build/yoga", ROOT / "build/third_party/quickjs"]
+    existing = env.get("LIBRARY_PATH", "")
+    env["LIBRARY_PATH"] = os.pathsep.join(str(p) for p in libs if p.exists()) + (os.pathsep + existing if existing else "")
+    return env
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def render(source: Path, script: Path, destination: Path, poster: Path, check: bool) -> bool:
+    with tempfile.TemporaryDirectory(prefix="kui-docs-clip-") as temp:
+        temp = Path(temp)
+        frames = temp / "frames"; frames.mkdir()
+        binary = temp / "example"
+        env = environment(frames)
+        subprocess.run([compiler(), "build", "--root", str(ROOT), str(source), "-o", str(binary)],
+                       cwd=ROOT, env=env, check=True)
+        run_env = {**env, "KUI_SCRIPT": str(script)}
+        subprocess.run([str(binary)], cwd=ROOT, env=run_env, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        made = temp / "clip.mp4"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "30", "-i", str(frames / "frame-%05d.png"),
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28", "-preset", "slow",
+                        "-movflags", "+faststart", "-an", str(made)], check=True)
+        if check:
+            return digest(made) == digest(destination) and digest(frames / "frame-00000.png") == digest(poster)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(made, destination)
+        shutil.copyfile(frames / "frame-00000.png", poster)
+        return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    ok = True
+    for source in sorted(EXAMPLES.rglob("*.kes")):
+        script = source.with_suffix(".script")
+        if not script.exists():
+            continue
+        stem = "ui-" + source.relative_to(EXAMPLES).with_suffix("").as_posix().replace("/", "-")
+        destination = CLIPS / f"{stem}.mp4"
+        poster = CLIPS / f"{stem}.png"
+        good = render(source, script, destination, poster, args.check)
+        print(("ok " if good else "changed ") + str(destination.relative_to(ROOT)))
+        ok &= good
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

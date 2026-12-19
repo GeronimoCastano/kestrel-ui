@@ -1,0 +1,38 @@
+import kui.application.{Application, runApp, Viewport}
+import kui.actions.{Actions, actionButton}
+import kui.ui.{Node, column, row, text}
+
+enum Action { Increment, Decrement }
+class Counter {
+    has Application
+    private var count : Int
+    private var actions : Actions[Action]
+    new() {
+        this.count = 0
+        this.actions = Actions[Action]()
+    }
+
+    public mut function view(viewport : Viewport) : Node or Error {
+        this.actions.beginScene()
+        let scene := column(gap = 16, padding = 24, children = [
+            text(f"{this.count}", size = 48),
+            row(gap = 8, children = [
+                actionButton(this.actions, "−", onClick = Decrement, key = "minus", width = 60)?,
+                actionButton(this.actions, "+", onClick = Increment, key = "plus", width = 60)?,
+            ]),
+        ])
+        this.actions.endScene()
+        scene
+    }
+
+    public mut function onAction(message : Int) : void or Error with Effects {
+        match this.actions.resolve(message) {
+            Some(Increment) => { this.count += 1 },
+            Some(Decrement) => { this.count -= 1 },
+            None => {},
+        }
+    }
+}
+
+let mut state := Counter()
+runApp("Counter", 400, 300, state)?

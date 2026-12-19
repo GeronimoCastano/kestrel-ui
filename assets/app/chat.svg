@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#5cf5c2"/><stop offset=".48" stop-color="#04bdbb"/><stop offset="1" stop-color="#1262dd"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".1" cy=".35" r=".79">
+      <stop stop-color="#3ffda6"/><stop offset="1" stop-color="#3ffda6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".65"/><stop offset=".5" stop-color="white" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#005aba" stop-opacity=".4"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x2=".25" y2="1">
+      <stop stop-color="white"/><stop offset=".65" stop-color="#fffaff"/><stop offset="1" stop-color="#e6edff"/>
+    </linearGradient>
+    <filter id="shadow" x="-35%" y="-35%" width="170%" height="180%">
+      <feGaussianBlur stdDeviation="19"/>
+    </filter>
+    <path id="base" d="M512 100H370C178 100 100 178 100 370V654C100 846 178 924 370 924H654C846 924 924 846 924 654V370C924 178 846 100 654 100Z"/>
+    <linearGradient id="reply" x2=".8" y2="1">
+      <stop stop-color="#13c0e0"/><stop offset="1" stop-color="#a1fff1"/>
+    </linearGradient>
+    <path id="back" d="M573 421C708 421 804 493 804 601Q804 672 743 723L765 786Q770 803 752 797L648 760Q614 769 573 769C447 769 353 695 353 601S447 421 573 421Z"/>
+    <path id="mark" d="M470 257C615 257 722 345 722 461S615 665 470 665Q431 665 390 655L271 704Q249 712 257 690L287 604Q218 547 218 461C218 345 325 257 470 257Z"/>
+  </defs>
+  <use xlink:href="#base" fill="url(#tile)"/>
+  <use xlink:href="#base" fill="url(#light)" stroke="url(#rim)" stroke-width="6"/>
+  <use xlink:href="#back" fill="url(#reply)" stroke="#adfff6" stroke-width="4"/>
+  <use xlink:href="#mark" y="23" fill="#005aba" opacity=".58" filter="url(#shadow)"/>
+  <use xlink:href="#mark" y="7" fill="#d2d7ff"/>
+  <use xlink:href="#mark" fill="url(#porcelain)" stroke="white" stroke-width="4"/>
+</svg>
