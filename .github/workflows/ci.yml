@@ -15,11 +15,6 @@ on:
 permissions:
   contents: read
 
-# A newer push replaces a run that has not finished.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   macos:
     runs-on: macos-15
