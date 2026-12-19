@@ -155,8 +155,8 @@ bool kui_native_platform_haptic(KuiAppRec *app, int style) {
 
 bool kui_native_platform_available(KuiAppRec *app, int control) {
     (void)app;
-    if (control == KUI_NATIVE_GLASS) return NSClassFromString(@"NSGlassEffectView") != nil;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+    if (control == KUI_NATIVE_GLASS) return NSClassFromString(@"NSGlassEffectView") != nil;
     if (control == KUI_NATIVE_BUTTON) {
         if (@available(macOS 26.0, *)) return mac_window(app).contentView != nil;
         return false;
@@ -686,7 +686,9 @@ bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const cha
             NSGlassEffectView *surface = [[NSGlassEffectView alloc] initWithFrame:NSZeroRect];
             surface.style = NSGlassEffectViewStyleRegular;
             surface.cornerRadius = 18.0;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
             if (@available(macOS 27.0, *)) surface.effectIsInteractive = YES;
+#endif
             surface.contentView = [[NSView alloc] initWithFrame:NSZeroRect];
             record.surface = surface;
             [record.clipView addSubview:surface];

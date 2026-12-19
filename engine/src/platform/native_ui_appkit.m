@@ -13,6 +13,7 @@
  * The calls return false on systems without NSGlassEffectView. The look comes from
  * AppKit, not from drawing: style, tint and corner radius only pass through. */
 
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
 static NSString *const KuiGlassIDRoot = @"kestrel.native.glass";
 static NSString *const KuiGlassIDCluster = @"kestrel.native.glass.cluster";
 
@@ -99,7 +100,11 @@ static NSGlassEffectView *kui_glass_view(int style, uint32_t tint, double corner
     glass.style = style == 1 ? NSGlassEffectViewStyleClear : NSGlassEffectViewStyleRegular;
     if (tint != 0) glass.tintColor = kui_glass_color(tint);
     glass.cornerRadius = corner_radius > 0.0 ? (CGFloat)corner_radius : 28.0;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
     if (@available(macOS 27.0, *)) glass.effectIsInteractive = interactive;
+#else
+    (void)interactive;
+#endif
     return glass;
 }
 
@@ -113,9 +118,11 @@ static NSTextField *kui_glass_label(const char *value, NSFont *font, NSColor *co
     label.accessibilityIdentifier = identifier;
     return label;
 }
+#endif
 
 bool kui_native_platform_glass_styled(KuiAppRec *app, const char *title, const char *body,
                                       int style, uint32_t tint, double corner_radius, bool interactive) {
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
         NSView *host = kui_glass_host(app);
         if (host == nil) return false;
@@ -164,6 +171,7 @@ bool kui_native_platform_glass_styled(KuiAppRec *app, const char *title, const c
         NSAccessibilityPostNotification(heading, NSAccessibilityLayoutChangedNotification);
         return true;
     }
+#endif
     (void)app; (void)title; (void)body; (void)style; (void)tint;
     (void)corner_radius; (void)interactive;
     return false;
@@ -175,6 +183,7 @@ bool kui_native_platform_glass(KuiAppRec *app, const char *title, const char *bo
 
 bool kui_native_platform_glass_cluster(KuiAppRec *app, const char *first, const char *second,
                                        int style, uint32_t tint, double corner_radius, double spacing) {
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
         NSView *host = kui_glass_host(app);
         if (host == nil) return false;
@@ -241,6 +250,7 @@ bool kui_native_platform_glass_cluster(KuiAppRec *app, const char *first, const 
         NSAccessibilityPostNotification(container, NSAccessibilityLayoutChangedNotification);
         return true;
     }
+#endif
     (void)app; (void)first; (void)second; (void)style; (void)tint;
     (void)corner_radius; (void)spacing;
     return false;
