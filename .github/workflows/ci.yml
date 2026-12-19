@@ -148,9 +148,13 @@ jobs:
           brew tap-new --no-git kestrel/local
           tap="$(brew --repository)/Library/Taps/kestrel/homebrew-local"
           tools/package/homebrew_formula.sh "$ui" "$out/SHA256SUMS" "file://$out" > "$tap/Formula/kestrel-ui.rb"
-          kestrel/tools/homebrew-formula.sh "$version" "$out/SHA256SUMS" "file://$out" kestrel/local/kestrel-ui > "$tap/Formula/kestrel.rb"
-          brew trust kestrel/local
+          kestrel/tools/homebrew-formula.sh "$version" "$out/SHA256SUMS" "file://$out" "$out/kestrel-ui-$ui.tar.gz" > "$tap/Formula/kestrel.rb"
+          # Trust each formula and not the tap, as naming it in brew install does.
+          brew trust --formula kestrel/local/kestrel
           brew install kestrel/local/kestrel
+          brew test kestrel/local/kestrel
+          brew trust --formula kestrel/local/kestrel-ui
+          brew install kestrel/local/kestrel-ui
           brew test kestrel/local/kestrel-ui
       - name: Run the README counter
         run: |
