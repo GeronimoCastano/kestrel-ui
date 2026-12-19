@@ -10,14 +10,16 @@ class Preferences {
 function view(s : Preferences, mut ui : Ui[Preferences]) : Node or Error {
     let flipped := ui.on(t => { t.reduceMotion = !t.reduceMotion })?
     column(width = ui.safeWidth, height = ui.safeHeight, gap = 18.0,
-           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           fillColor = 0x0D0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
            children = [
-        text("Preferences", size = 28.0, textColor = 0xFFFFFFFF),
-        toggle("Reduce motion", s.reduceMotion, flipped, key = "toggle"),
+        text("Preferences", size = 26.0, fontWeight = 600.0, lineHeight = 1.2,
+             textColor = 0xFFFFFFFF),
+        toggle("Reduce motion", s.reduceMotion, flipped, key = "toggle",
+               fontSize = 18.0),
         text(if s.reduceMotion then "Reduced motion is on" else "Reduced motion is off",
-             size = 18.0, textColor = 0xD0FF5AFF),
+             size = 18.0, lineHeight = 1.4, textColor = 0xD0FF5AFF),
     ])
 }
 
 run("KUI toggle", 480, 300, Preferences(), view,
-    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF)?
+    barColor = 0x0D0C11FF, textColor = 0xFFFFFFFF, fontSmoothing = false)?

@@ -1,5 +1,7 @@
 import kui.app.{run, Ui, ALIGN, JUSTIFY}
-import kui.ui.{Node, column, button, text}
+import kui.ui.{Node, EASE, cubicBezier, column, button, text}
+
+let PRESS_EASE := cubicBezier(0.32, 0.72, 0.0, 1.0)
 
 class Counter {
     public var count : Int
@@ -8,15 +10,17 @@ class Counter {
 
 function view(s : Counter, mut ui : Ui[Counter]) : Node or Error {
     let add := ui.on(t => { t.count += 1 })?
-    column(width = ui.safeWidth, height = ui.safeHeight, gap = 16.0,
-           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 18.0,
+           fillColor = 0x0D0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
            children = [
-        text(f"Count {s.count}", size = 42.0, textColor = 0xFFFFFFFF),
+        text(f"Count {s.count}", size = 42.0, lineHeight = 1.2, textColor = 0xFFFFFFFF),
         button("Add one", add, key = "add", width = 200.0, height = 70.0,
-               fontSize = 22.0, fillColor = 0xD0FF5AFF,
-               textColor = 0x0C0C11FF, radius = 35.0),
+               fontSize = 22.0, fillColor = 0xD0FF5AFF, hoverFillColor = 0xE2FF86FF,
+               textColor = 0x0C0C11FF, radius = 35.0, cursor = 1,
+               activeVisualScale = 0.97, transitionMs = 150.0,
+               ease = PRESS_EASE, transitionFillEase = EASE),
     ])
 }
 
-run("KUI button", 420, 300, Counter(), view,
-    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF)?
+run("KUI button", 480, 300, Counter(), view,
+    barColor = 0x0D0C11FF, textColor = 0xFFFFFFFF, fontSmoothing = false)?

@@ -3,7 +3,9 @@
 
 Each `<name>.kes` with a sibling `<name>.script` becomes
 docs/site/assets/clips/<relative-path>.mp4 and a matching `.png` poster. The
-example runs headless at scale 2 with a fixed frame clock. `--check` re-renders
+example runs headless at scale 2 with a fixed clock of 60 frames a second, the
+rate a browser animates at, so a clip moves as smoothly as the app does. The
+script gives each frame its own pointer or scroll event. `--check` re-renders
 and fails when a committed clip or poster differs. Fonts and encoders change the
 bytes between macOS versions, so `--min-ssim` accepts a clip whose every frame is
 at least that similar to the committed one.
@@ -23,8 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLES = ROOT / "docs/site/examples/ui"
 CLIPS = ROOT / "docs/site/assets/clips"
-FRAME_MS = 33
-FRAMES = 90
+FPS = 60
+FRAMES = 240
 SCALE = 2
 
 
@@ -35,10 +37,11 @@ def compiler() -> str:
 def environment(frames: Path) -> dict[str, str]:
     env = os.environ.copy()
     env.update({
-        "KUI_HEADLESS": "1", "KUI_FRAME_MS": str(FRAME_MS), "KUI_FRAMES": str(FRAMES),
+        "KUI_HEADLESS": "1", "KUI_FRAME_MS": f"{1000 / FPS:.6f}", "KUI_FRAMES": str(FRAMES),
         "KUI_SCALE": str(SCALE), "KUI_SNAPSHOT_DIR": str(frames), "KUI_SNAPSHOT_FROM": "0",
     })
-    libs = [Path("/opt/homebrew/lib"), ROOT / "build/engine", ROOT / "build/yoga", ROOT / "build/third_party/quickjs"]
+    # The build folder comes first, so an installed Kestrel UI never stands in for this checkout.
+    libs = [ROOT / "build/engine", ROOT / "build/yoga", ROOT / "build/third_party/quickjs", Path("/opt/homebrew/lib")]
     existing = env.get("LIBRARY_PATH", "")
     env["LIBRARY_PATH"] = os.pathsep.join(str(p) for p in libs if p.exists()) + (os.pathsep + existing if existing else "")
     return env
@@ -73,8 +76,12 @@ def render(source: Path, script: Path, destination: Path, poster: Path, check: b
         subprocess.run([str(binary)], cwd=ROOT, env=run_env, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         made = temp / "clip.mp4"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "30", "-i", str(frames / "frame-%05d.png"),
-                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28", "-preset", "slow",
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(frames / "frame-%05d.png"),
+                        # The tags say how to read the colours. With the sRGB curve a browser shows the
+                        # same colours as the page around the clip; without one it shows them darker.
+                        "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,"
+                               "setparams=color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "slow",
                         "-movflags", "+faststart", "-an", str(made)], check=True)
         if check and min_ssim is not None:
             lowest = lowest_ssim(made, destination)

@@ -21,4 +21,8 @@ Native scroll and bounce are controlled by `scrollNative` and
 `setNativeScroll`. On iOS and Android the system's scroll and bounce are used;
 the same Kestrel view code works on the desktop software path.
 
+A wheel notch eases to its new offset over 100 to 200 ms, the way Chromium
+moves a page. Trackpad and touch input moves the content with your fingers, in
+whole and fractional pixels. With reduced motion on, a notch moves at once.
+
 Try the [live scrollable library example](../examples/components.md#scrollable-list).

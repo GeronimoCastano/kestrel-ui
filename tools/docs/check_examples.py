@@ -17,7 +17,8 @@ def compiler() -> str:
 
 def environment() -> dict[str, str]:
     env = os.environ.copy()
-    libs = [Path("/opt/homebrew/lib"), ROOT / "build/engine", ROOT / "build/yoga", ROOT / "build/third_party/quickjs"]
+    # The build folder comes first, so an installed Kestrel UI never stands in for this checkout.
+    libs = [ROOT / "build/engine", ROOT / "build/yoga", ROOT / "build/third_party/quickjs", Path("/opt/homebrew/lib")]
     existing = env.get("LIBRARY_PATH", "")
     env["LIBRARY_PATH"] = os.pathsep.join(str(p) for p in libs if p.exists()) + (os.pathsep + existing if existing else "")
     return env
