@@ -26,6 +26,7 @@ endif()
 add_library(kui STATIC
     ../../engine/src/app.c
     ../../engine/src/input/focus.c
+    ../../engine/src/input/glide.c
     ../../engine/src/input/selection.c
     ../../engine/src/net/http.c
     ../../engine/src/media/decode.c

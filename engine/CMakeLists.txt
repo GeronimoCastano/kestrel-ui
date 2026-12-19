@@ -8,6 +8,7 @@ add_subdirectory(${CMAKE_SOURCE_DIR}/third_party/yoga/yoga ${CMAKE_BINARY_DIR}/y
 add_library(kui STATIC
     src/app.c
     src/input/focus.c
+    src/input/glide.c
     src/input/selection.c
     src/net/http.c
     src/media/decode.c

@@ -1069,8 +1069,11 @@ bool kui_text_frame_begin(KuiAppRec *app) {
  * dilation than dark text, at DPR 1 and 2 and at every size. */
 #define KUI_LIGHT_DILATION 0.29
 
+/* The light level of a glyph drawn without font smoothing: its plain outline, whatever its colour. */
+#define KUI_PLAIN_GLYPH 5
+
 static void stem_darkening(double size, int light_level, double density, double *x, double *y) {
-    if (!KUI_STEM_DARKENING) {
+    if (!KUI_STEM_DARKENING || light_level == KUI_PLAIN_GLYPH) {
         *x = *y = 0.0;
         return;
     }
@@ -1085,7 +1088,7 @@ static void stem_darkening(double size, int light_level, double density, double 
  * steeper (p = 1.5) than dark ones (p = 1.1); both held at DPR 1 and 2 and
  * at every size tested. */
 static double mask_contrast(int light_level) {
-    if (!KUI_STEM_DARKENING) return 1.0;
+    if (!KUI_STEM_DARKENING || light_level == KUI_PLAIN_GLYPH) return 1.0;
     return light_level > 0 ? 1.5 : 1.1;
 }
 
@@ -1408,7 +1411,7 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
 
 static KuiGlyph *glyph_get(KuiAppRec *app, int size, int face_index, unsigned int glyph_id,
                            uint32_t codepoint, int phase, uint32_t color) {
-    int light = light_on_dark(color);
+    int light = app->plain_glyphs ? KUI_PLAIN_GLYPH : light_on_dark(color);
     KuiGlyph *glyph = glyph_find(app, size, face_index, glyph_id, phase, light, app->text_italic);
     if (glyph == NULL) {
         glyph = glyph_add(app, size, face_index, glyph_id, codepoint, phase, light, app->text_italic);
@@ -2753,9 +2756,8 @@ static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLay
         /* The field's own padding, not a fixed inset: a design that asks for 16 px gets its text — and
          * its caret — at 16 px, which is where the browser puts them. Ten points is the floor for a
          * field that sets no padding at all. */
-        double pad_left = node->style.explicit_left || node->style.padding[0] > 0.0 ? node->style.padding[0] : 10.0;
-        double pad_right = node->style.explicit_right || node->style.padding[2] > 0.0 ? node->style.padding[2] : 10.0;
-        if (node->style.has_focus_border_width) { pad_left += node->style.border[0]; pad_right += node->style.border[2]; }
+        double pad_left = kui_input_inset(&node->style, 0);
+        double pad_right = kui_input_inset(&node->style, 2);
         layout->x = node->x + pad_left;
         layout->y = node->multiline ? node->y + 10.0 : node->y + (node->h - layout->height) * 0.5;
         layout->width = fmax(0.0, node->w - pad_left - pad_right);
@@ -2771,6 +2773,13 @@ static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLay
     app->text_span_count = layout->span_count;
     layout_lines(app, node, layout);
     layout_follow_caret(node, layout, display_index(layout, node->caret_index));
+}
+
+/* CSS puts a field's text inside its border and padding. A field that sets no padding gets ten points. */
+double kui_input_inset(const KuiStyle *style, int side) {
+    bool set = side == 0 ? style->explicit_left : style->explicit_right;
+    if (!set && style->padding[side] <= 0.0) return 10.0;
+    return style->padding[side] + style->border[side];
 }
 
 static double node_line_x(const KuiNodeRec *node, const NodeTextLayout *layout, int line) {
