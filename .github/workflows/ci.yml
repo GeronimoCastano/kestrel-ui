@@ -104,6 +104,62 @@ jobs:
           cmake -S . -B build-win -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
           cmake --build build-win --config Release
 
+  # Installs this tree and the current compiler through the release formulas, then runs
+  # the counter from the README with the installed `kestrel`.
+  homebrew:
+    name: homebrew (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ENV_HINTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: GeronimoCastano/kestrel
+          path: kestrel
+      - name: Put Homebrew on PATH
+        if: runner.os == 'Linux'
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - name: Build Kestrel
+        run: cargo build --release --manifest-path kestrel/Cargo.toml
+      - name: Install both formulas from a local tap
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          ui=$(sed -n 's/^#define KUI_VERSION "\(.*\)"/\1/p' engine/include/kui/kui.h)
+          git archive --format=tar.gz --prefix="kestrel-ui-$ui/" -o "$out/kestrel-ui-$ui.tar.gz" HEAD
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' kestrel/Cargo.toml | head -1)
+          folder="kestrel-$version"
+          mkdir -p "$RUNNER_TEMP/$folder"
+          cp kestrel/target/release/kestrel kestrel/README.md kestrel/LICENSE "$RUNNER_TEMP/$folder/"
+          for target in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu; do
+            tar -czf "$out/kestrel-$target.tar.gz" -C "$RUNNER_TEMP" "$folder"
+          done
+          (cd "$out" && shasum -a 256 *.tar.gz > SHA256SUMS)
+          brew tap-new --no-git kestrel/local
+          tap="$(brew --repository)/Library/Taps/kestrel/homebrew-local"
+          tools/package/homebrew_formula.sh "$ui" "$out/SHA256SUMS" "file://$out" > "$tap/Formula/kestrel-ui.rb"
+          kestrel/tools/homebrew-formula.sh "$version" "$out/SHA256SUMS" "file://$out" kestrel/local/kestrel-ui > "$tap/Formula/kestrel.rb"
+          brew trust kestrel/local
+          brew install kestrel/local/kestrel
+          brew test kestrel/local/kestrel-ui
+      - name: Run the README counter
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/app"
+          awk '/^```kestrel/{f=1;next}/^```/{if(f)exit}f' README.md > "$RUNNER_TEMP/app/counter.kes"
+          cd "$RUNNER_TEMP/app"
+          KUI_HEADLESS=1 KUI_HEADLESS_OFFSCREEN=1 KUI_FRAMES=2 KUI_SNAPSHOT=counter.png kestrel run counter.kes
+          test -s counter.png
+
   docs:
     runs-on: ubuntu-latest
     steps:

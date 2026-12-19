@@ -6,15 +6,13 @@ and opens a window from a single `.kes` file.
 
 ## Homebrew on macOS and Linux
 
-The command below needs a tap with both `kestrel` and `kestrel-ui`. If
-`brew info GeronimoCastano/kestrel/kestrel-ui` cannot find the formula,
-use the [source build](../reference/build.md) until the tap is updated.
+One command installs the compiler, the UI libraries and their dependencies.
 
 ```sh
 brew install GeronimoCastano/kestrel/kestrel
 ```
 
-After the combined formula is installed, try a window that displays the initial count.
+Then try a window that displays the initial count.
 
 ```kestrel
 import kui.app.{run, Ui}

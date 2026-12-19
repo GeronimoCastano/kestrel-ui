@@ -36,6 +36,8 @@ class KestrelUi < Formula
   depends_on "fribidi"
   depends_on "sqlite"
 
+  uses_from_macos "curl"
+
   def install
     system "cmake", "-S", ".", "-B", "build", "-G", "Ninja",
       "-DCMAKE_BUILD_TYPE=Release", *std_cmake_args

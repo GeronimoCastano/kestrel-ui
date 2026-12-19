@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0 - 2026-12-19
 
-Planned first public release.
+First public release. It targets Kestrel 0.7.0.
 
 ### Write apps
 

@@ -2,9 +2,9 @@
 
 The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCastano/kestrel-ui/blob/main/CHANGELOG.md).
 
-## 1.0.0 (unreleased)
+## 1.0.0 - 2026-12-19
 
-Planned first public release. The app model, C engine, five platform targets, native
+First public release. The app model, C engine, five platform targets, native
 controls, documentation site and Live Preview are documented here.
 
 [Chat](samples/chat.md) animates outgoing messages and jumps to quoted

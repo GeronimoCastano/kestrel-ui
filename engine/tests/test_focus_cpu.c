@@ -207,13 +207,19 @@ int main(void) {
     CHECK(!kui_focus_scope_pop(0));
 #if defined(__APPLE__)
     /* The grab cursor is an SDL colour cursor built from AppKit's closed hand, not a
-     * per-frame NSCursor set. Its 32px bitmap carries the native 15,16 hotspot. */
+     * per-frame NSCursor set. Each macOS version sets its own hotspot inside the bitmap. */
     size_t cursor_bytes = 0;
     int hot_x = -1, hot_y = -1;
     unsigned char *cursor_png = kui_platform_apple_cursor_image(KUI_CURSOR_GRAB, &cursor_bytes, &hot_x, &hot_y);
     CHECK(cursor_png != NULL && cursor_bytes > 8);
     CHECK(cursor_png != NULL && cursor_png[0] == 0x89 && cursor_png[1] == 'P' && cursor_png[2] == 'N' && cursor_png[3] == 'G');
-    CHECK(hot_x == 15 && hot_y == 16);
+    /* The PNG header stores the width and height as big-endian words at bytes 16 and 20. */
+    CHECK(cursor_png != NULL && cursor_bytes > 24);
+    if (cursor_png != NULL && cursor_bytes > 24) {
+        int width = cursor_png[18] << 8 | cursor_png[19];
+        int height = cursor_png[22] << 8 | cursor_png[23];
+        CHECK(hot_x > 0 && hot_x < width && hot_y > 0 && hot_y < height);
+    }
     free(cursor_png);
 #endif
     /* A view asks for focus while it rebuilds the tree: the last frame answers until the node is back. */
