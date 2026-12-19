@@ -1448,6 +1448,8 @@ typedef struct KuiAppRec {
     double primary_x;
     double primary_y;
     int event_key;
+    int event_scancode;
+    bool event_repeat;
     int event_mods;
     uint32_t event_pointer_id;
     /* Opt-in raw finger stream: each touch is an ordinary pointer event with its own identity. */

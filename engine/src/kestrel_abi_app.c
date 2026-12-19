@@ -445,9 +445,19 @@ bool kk_event_primary(double app) {
     return kui_event_primary(c_app);
 }
 
+bool kk_event_repeat(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_event_repeat(c_app);
+}
+
 double kk_event_scale(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_event_scale(c_app);
+}
+
+double kk_event_scancode(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_event_scancode(c_app);
 }
 
 double kk_event_scroll_momentum(double app) {
@@ -1243,6 +1253,11 @@ double kk_pointer_x(double app) {
 double kk_pointer_y(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_pointer_y(c_app);
+}
+
+void kk_prevent_activation(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_prevent_activation(c_app);
 }
 
 double kk_script(double app, const char *path) {

@@ -1003,6 +1003,63 @@ unavailable.
 ## See also
 - `multiPointer`
 
+## `eventScancode`
+
+```kestrel
+public function eventScancode(app : AppRef) : Int with Effects
+```
+
+Returns the physical SDL scancode, independent of the current typing layout.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+SDL scancode for live keyboard input, or zero when unavailable.
+
+## See also
+- `eventKey`
+
+## `eventRepeat`
+
+```kestrel
+public function eventRepeat(app : AppRef) : Bool with Effects
+```
+
+Tests whether the current key event is an automatic repeat.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+True for a repeated key event on platforms that report repeats.
+
+## See also
+- `eventKey`
+
+## `preventActivation`
+
+```kestrel
+public function preventActivation(app : AppRef) : void with Effects
+```
+
+Suppresses control activation for this event. Call from onEvent before dispatch. Focus and text edits already performed are unchanged.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+No value.
+
+## See also
+- `eventKey`
+
 ## `eventKey`
 
 ```kestrel

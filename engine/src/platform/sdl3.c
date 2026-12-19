@@ -44,6 +44,8 @@ static void set_event_base(KuiAppRec *app, int kind) {
     app->event_msg = 0;
     app->event_activated = false;
     app->event_key = 0;
+    app->event_scancode = 0;
+    app->event_repeat = false;
     app->event_mods = 0;
     app->event_pointer_id = 0;
     app->event_text_len = 0;
@@ -1107,6 +1109,8 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         set_event_base(app, event->type == SDL_EVENT_KEY_DOWN ? KUI_EVENT_KEY_DOWN
                                                               : KUI_EVENT_KEY_UP);
         app->event_key = (int)event->key.key;
+        app->event_scancode = (int)event->key.scancode;
+        app->event_repeat = event->key.repeat;
         app->event_mods = (int)event->key.mod;
         app->event_node = app->focused;
         if (event->type == SDL_EVENT_KEY_DOWN) {

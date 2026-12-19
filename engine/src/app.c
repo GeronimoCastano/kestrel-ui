@@ -7353,6 +7353,21 @@ double kui_event_y(KuiApp handle) {
     return app != NULL ? app->event_y : 0.0;
 }
 
+int kui_event_scancode(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app != NULL ? app->event_scancode : 0;
+}
+
+bool kui_event_repeat(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app != NULL && app->event_repeat;
+}
+
+void kui_prevent_activation(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    if (app != NULL) app->event_activated = false;
+}
+
 int kui_event_key(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     return app != NULL ? app->event_key : 0;

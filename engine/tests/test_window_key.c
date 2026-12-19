@@ -38,8 +38,11 @@ int main(void) {
     SDL_Event event = {0};
     event.type = SDL_EVENT_KEY_DOWN;
     event.key.key = SDLK_Z;
+    event.key.scancode = SDL_SCANCODE_Y;
+    event.key.repeat = true;
     if (!SDL_PushEvent(&event) || !kui_event_poll(app, 0.0) ||
         !kui_event_is(app, KUI_EVENT_KEY_DOWN) || kui_event_key(app) != SDLK_Z ||
+        kui_event_scancode(app) != SDL_SCANCODE_Y || !kui_event_repeat(app) ||
         !kui_event_poll(app, 0.0) || !kui_event_is(app, KUI_EVENT_WORKER) ||
         kui_event_msg(app) != 91) {
         fprintf(stderr, "the native key must arrive before the post made during its handler\n");
@@ -54,6 +57,8 @@ int main(void) {
             return 1;
         }
     }
+    kui_prevent_activation(app);
+    if (kui_event_activated(app)) return 1;
     /* A step reuses one of those slots and must still arrive as a step. */
     kui_app_post_step(app, 92, -1);
     if (!kui_event_poll(app, 0.0) || !kui_event_is(app, KUI_EVENT_WORKER) || kui_event_activated(app) ||

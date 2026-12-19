@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 406 functions in the public headers, with the comments from the source.
+The 409 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1256,11 +1256,29 @@ bool kui_event_primary(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_event_repeat`
+
+```c
+bool kui_event_repeat(KuiApp app);
+```
+
+Declared in `kui.h`.
+
 ### `kui_event_scale`
 
 ```c
 double kui_event_scale(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_event_scancode`
+
+```c
+int kui_event_scancode(KuiApp app);
+```
+
+Physical SDL key position (zero if unavailable) and OS auto-repeat.
 
 Declared in `kui.h`.
 
@@ -3221,6 +3239,16 @@ Declared in `kui.h`.
 ```c
 double kui_pointer_y(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_prevent_activation`
+
+```c
+void kui_prevent_activation(KuiApp app);
+```
+
+Suppress activation dispatch for the current event only.
 
 Declared in `kui.h`.
 

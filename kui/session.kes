@@ -859,6 +859,48 @@ public function multiPointer(app : AppRef) : Bool with Effects {
 /// - `multiPointer`
 public function eventPointerId(app : AppRef) : Int with Effects = intFromNative(kk_app_event_pointer_id(app.toDouble()))
 
+/// Returns the physical SDL scancode, independent of the current typing layout.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// SDL scancode for live keyboard input, or zero when unavailable.
+///
+/// ## See also
+/// - `eventKey`
+public function eventScancode(app : AppRef) : Int with Effects = intFromNative(kk_event_scancode(app.toDouble()))
+
+/// Tests whether the current key event is an automatic repeat.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// True for a repeated key event on platforms that report repeats.
+///
+/// ## See also
+/// - `eventKey`
+public function eventRepeat(app : AppRef) : Bool with Effects = kk_event_repeat(app.toDouble())
+
+/// Suppresses control activation for this event. Call from onEvent before dispatch. Focus and text edits already performed are unchanged.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// No value.
+///
+/// ## See also
+/// - `eventKey`
+public function preventActivation(app : AppRef) : void with Effects = kk_prevent_activation(app.toDouble())
+
 /// Returns the platform key code of the current keyboard event.
 ///
 /// ## Parameters

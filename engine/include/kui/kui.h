@@ -875,6 +875,11 @@ void kui_app_touch2_down(KuiApp app, double x, double y);
 void kui_app_touch2_move(KuiApp app, double x, double y);
 void kui_app_touch2_up(KuiApp app, double x, double y);
 int kui_event_key(KuiApp app);
+/* Physical SDL key position (zero if unavailable) and OS auto-repeat. */
+int kui_event_scancode(KuiApp app);
+bool kui_event_repeat(KuiApp app);
+/* Suppress activation dispatch for the current event only. */
+void kui_prevent_activation(KuiApp app);
 int kui_event_mods(KuiApp app);
 int kui_event_clicks(KuiApp app);
 bool kui_event_primary(KuiApp app);
