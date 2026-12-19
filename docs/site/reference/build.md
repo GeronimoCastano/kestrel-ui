@@ -51,7 +51,7 @@ explains the source. If the compiler lives elsewhere, use
 | `make verify` | Run the engine and framework tests |
 | `make docs.build` | Build this site |
 | `make docs.check` | Build the site and check its local links |
-| `make docs.examples` | Compile the documentation examples and compare their clips |
+| `make docs.examples` | Compile the documentation examples and compare their clips byte for byte. `CLIP_CHECK="--min-ssim 0.97"` compares frames instead, for another macOS version |
 | `make docs.coverage` | Check that the reference is complete and current |
 | `make docs.reference` | Rewrite the generated reference pages |
 | `make clean` | Delete the build directory |

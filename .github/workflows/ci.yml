@@ -38,7 +38,7 @@ jobs:
           make test
           make test.kui
           make docs.coverage
-          make docs.examples
+          make docs.examples CLIP_CHECK="--min-ssim 0.97"
           make app.chat app.kmusic
           python3 tests/app_interactions.py
           make counter

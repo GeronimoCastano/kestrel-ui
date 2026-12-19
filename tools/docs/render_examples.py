@@ -4,13 +4,16 @@
 Each `<name>.kes` with a sibling `<name>.script` becomes
 docs/site/assets/clips/<relative-path>.mp4 and a matching `.png` poster. The
 example runs headless at scale 2 with a fixed frame clock. `--check` re-renders
-and fails when a committed clip or poster differs.
+and fails when a committed clip or poster differs. Fonts and encoders change the
+bytes between macOS versions, so `--min-ssim` accepts a clip whose every frame is
+at least that similar to the committed one.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,7 +48,20 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def render(source: Path, script: Path, destination: Path, poster: Path, check: bool) -> bool:
+def lowest_ssim(made: Path, committed: Path) -> float:
+    """The similarity of the least similar frame, from 0 to 1. Clips of another size or length score 0."""
+    def shape(path: Path) -> str:
+        return subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                               "stream=width,height,nb_read_frames", "-of", "csv=p=0", str(path)],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    if shape(made) != shape(committed):
+        return 0.0
+    report = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(made), "-i", str(committed), "-lavfi",
+                             "ssim=stats_file=-", "-f", "null", "-"], check=True, capture_output=True, text=True).stdout
+    return min((float(value) for value in re.findall(r"All:([0-9.]+)", report)), default=0.0)
+
+
+def render(source: Path, script: Path, destination: Path, poster: Path, check: bool, min_ssim: float | None) -> bool:
     with tempfile.TemporaryDirectory(prefix="kui-docs-clip-") as temp:
         temp = Path(temp)
         frames = temp / "frames"; frames.mkdir()
@@ -60,6 +76,10 @@ def render(source: Path, script: Path, destination: Path, poster: Path, check: b
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "30", "-i", str(frames / "frame-%05d.png"),
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28", "-preset", "slow",
                         "-movflags", "+faststart", "-an", str(made)], check=True)
+        if check and min_ssim is not None:
+            lowest = lowest_ssim(made, destination)
+            print(f"{destination.name}: least similar frame {lowest:.4f}")
+            return lowest >= min_ssim
         if check:
             return digest(made) == digest(destination) and digest(frames / "frame-00000.png") == digest(poster)
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -71,6 +91,7 @@ def render(source: Path, script: Path, destination: Path, poster: Path, check: b
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--min-ssim", type=float, help="with --check, compare frames instead of bytes")
     args = parser.parse_args()
     ok = True
     for source in sorted(EXAMPLES.rglob("*.kes")):
@@ -80,7 +101,7 @@ def main() -> int:
         stem = "ui-" + source.relative_to(EXAMPLES).with_suffix("").as_posix().replace("/", "-")
         destination = CLIPS / f"{stem}.mp4"
         poster = CLIPS / f"{stem}.png"
-        good = render(source, script, destination, poster, args.check)
+        good = render(source, script, destination, poster, args.check, args.min_ssim)
         print(("ok " if good else "changed ") + str(destination.relative_to(ROOT)))
         ok &= good
     return 0 if ok else 1

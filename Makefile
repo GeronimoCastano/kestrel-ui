@@ -94,4 +94,4 @@ docs.reference:
 
 docs.examples:
 	$(PYTHON) tools/docs/check_examples.py
-	$(PYTHON) tools/docs/render_examples.py --check
+	$(PYTHON) tools/docs/render_examples.py --check $(CLIP_CHECK)
