@@ -68,8 +68,8 @@ static bool window_background_requested(void) {
 /* The display's current refresh rate paces the frame loop: 120 Hz on a ProMotion panel, 60 on a
  * plain one, 360 on a fast monitor. SDL reports 0 when it cannot say, and 60 stays the fallback. */
 void kui_platform_update_refresh_rate(KuiAppRec *app) {
-    if (app == NULL || app->window == NULL) return;
-    SDL_DisplayID display = SDL_GetDisplayForWindow(app->window);
+    if (app == NULL || (app->window == NULL && app->live == NULL)) return;
+    SDL_DisplayID display = app->window != NULL ? SDL_GetDisplayForWindow(app->window) : SDL_GetPrimaryDisplay();
     const SDL_DisplayMode *mode = display != 0 ? SDL_GetCurrentDisplayMode(display) : NULL;
     int hz = mode != NULL && mode->refresh_rate > 1.0f ? (int)SDL_lroundf(mode->refresh_rate) : 60;
     if (hz < 24) hz = 24;
@@ -142,8 +142,11 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
      * offscreen target/readback and never present. Creating a hidden native window for those
      * runs cost ~30–45 ms per launch and retained its window allocations. Default KUI_HEADLESS
      * still creates its hidden window because native AppKit control tests attach views to it. */
-    if (app->headless && getenv("KUI_HEADLESS_OFFSCREEN") != NULL && atoi(getenv("KUI_HEADLESS_OFFSCREEN")) != 0) {
+    if (app->live != NULL ||
+        (app->headless && getenv("KUI_HEADLESS_OFFSCREEN") != NULL && atoi(getenv("KUI_HEADLESS_OFFSCREEN")) != 0)) {
         if (g_sdl_users == 0) {
+            /* Without this, SDL adds a Dock icon and brings the process to the front on macOS. */
+            SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
             /* GPU device creation insists that SDL's video subsystem exists, but headless output
              * never opens a window. A Linux server or container has no display for the normal
              * backend, so use SDL's dummy one there; SDL tries it only when asked. */
@@ -161,6 +164,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         app->renderer = NULL;
         app->software = false;
         app->scale = 1.0;
+        kui_platform_update_refresh_rate(app);
         set_event_base(app, KUI_EVENT_NONE);
         app->press_node = -1;
         /* Keep the GPU command/render path and its offscreen target, but do not claim a window:
@@ -391,6 +395,12 @@ static void focus_key(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mods) {
     }
 }
 
+/* SDL's modifier bits as the KUI_MOD_ bits that shortcuts are stored with. */
+static int shortcut_mods(int mods) {
+    return (mods & SDL_KMOD_SHIFT ? KUI_MOD_SHIFT : 0) | (mods & SDL_KMOD_CTRL ? KUI_MOD_CTRL : 0) |
+           (mods & SDL_KMOD_ALT ? KUI_MOD_ALT : 0) | (mods & SDL_KMOD_GUI ? KUI_MOD_GUI : 0);
+}
+
 bool kui_platform_primary_mods(int mods) {
 #ifdef __APPLE__
     return (mods & SDL_KMOD_GUI) != 0;
@@ -399,16 +409,16 @@ bool kui_platform_primary_mods(int mods) {
 #endif
 }
 
-#if !KUI_APPKIT_PROTOTYPE
-void kui_platform_sync_cursor(KuiAppRec *app) {
-    if (app->headless || app->window == NULL || !app->pointer_present) return;
+/* The KUI_CURSOR_ value the pointer's place asks for. `custom` becomes the node whose own image
+ * the pointer shows, and the value is then the cursor to use when that image cannot load. */
+int kui_requested_cursor(KuiAppRec *app, const KuiNodeRec **custom) {
+    *custom = NULL;
     KuiNodeRec *node = app->hovered >= 0 && app->hovered < app->node_count ? &app->nodes[app->hovered] : NULL;
     /* A link run under the pointer shows the pointer, as a link does in a browser. */
     int requested = kui_drag_cursor(app);
     if (!requested && app->hovered_link) requested = KUI_CURSOR_POINTER;
-    const KuiNodeRec *custom = NULL;
     for (KuiNodeRec *it = node; it != NULL && requested == 0; it = it->parent >= 0 ? &app->nodes[it->parent] : NULL) {
-        if (it->style.cursor_image[0] != '\0') { custom = it; break; }
+        if (it->style.cursor_image[0] != '\0') { *custom = it; break; }
         int node_index = (int)(it - app->nodes);
         if (it->style.active_cursor != 0 && kui_active_target(app, node_index)) {
             requested = it->style.active_cursor;
@@ -417,7 +427,21 @@ void kui_platform_sync_cursor(KuiAppRec *app) {
         if (it->style.cursor != 0) { requested = it->style.cursor; break; }
     }
     /* Selectable text shows the I-beam, as text in a browser does, unless a node sets a cursor. */
-    if (requested == 0 && custom == NULL && kui_text_selectable(app, app->hovered)) requested = 2;
+    if (requested == 0 && *custom == NULL && kui_text_selectable(app, app->hovered)) requested = KUI_CURSOR_TEXT;
+    if (requested == 0) {
+        while (node != NULL && node->kind != KUI_INPUT && node->kind != KUI_BUTTON && node->msg == 0)
+            node = node->parent >= 0 ? &app->nodes[node->parent] : NULL;
+        if (node != NULL && node->kind == KUI_INPUT) requested = KUI_CURSOR_TEXT;
+        else if (node != NULL && (node->kind == KUI_BUTTON || node->msg != 0)) requested = KUI_CURSOR_POINTER;
+    }
+    return requested;
+}
+
+#if !KUI_APPKIT_PROTOTYPE
+void kui_platform_sync_cursor(KuiAppRec *app) {
+    if (app->headless || app->window == NULL || !app->pointer_present) return;
+    const KuiNodeRec *custom = NULL;
+    int requested = kui_requested_cursor(app, &custom);
     if (custom != NULL) {
         static struct {
             char path[256];
@@ -452,12 +476,6 @@ void kui_platform_sync_cursor(KuiAppRec *app) {
                 SDL_SetCursor(custom_cursors[slot].cursor);
             return;
         }
-    }
-    if (requested == 0) {
-        while (node != NULL && node->kind != KUI_INPUT && node->kind != KUI_BUTTON && node->msg == 0)
-            node = node->parent >= 0 ? &app->nodes[node->parent] : NULL;
-        if (node != NULL && node->kind == KUI_INPUT) requested = KUI_CURSOR_TEXT;
-        else if (node != NULL && (node->kind == KUI_BUTTON || node->msg != 0)) requested = KUI_CURSOR_POINTER;
     }
 #if defined(__APPLE__)
     /* SDL's MOVE cursor is the four-way move arrow; CSS grabbing is a closed hand. Build the
@@ -1081,11 +1099,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
                 app->light_theme = !app->light_theme;
                 return true;
             }
-            int mods = (event->key.mod & SDL_KMOD_SHIFT ? KUI_MOD_SHIFT : 0) |
-                       (event->key.mod & SDL_KMOD_CTRL ? KUI_MOD_CTRL : 0) |
-                       (event->key.mod & SDL_KMOD_ALT ? KUI_MOD_ALT : 0) |
-                       (event->key.mod & SDL_KMOD_GUI ? KUI_MOD_GUI : 0);
-            if (kui_shortcut_key(app, (int)event->key.key, mods)) {
+            if (kui_shortcut_key(app, (int)event->key.key, shortcut_mods((int)event->key.mod))) {
                 return true;
             }
         }
@@ -1179,6 +1193,7 @@ bool kui_platform_script(KuiAppRec *app) {
     case KUI_EVENT_BLUR:
     case KUI_EVENT_POINTER_CANCEL:
         app->press_node = -1;
+        if (scripted->precise) app->pointer_present = false; /* "pointer_leave" */
         if (scripted->kind == KUI_EVENT_BLUR) kui_press_focus(app, -1);
         else app->event_pointer_id = (uint32_t)scripted->pointer;
         return true;
@@ -1211,16 +1226,22 @@ bool kui_platform_script(KuiAppRec *app) {
         app->event_preedit_caret = scripted->key;
         app->event_node = app->focused;
         return true;
-    case KUI_EVENT_KEY_DOWN:
+    case KUI_EVENT_KEY_UP:
         app->event_key = scripted->key;
         app->event_mods = scripted->mods;
-        if (scripted->key == SDLK_L && (scripted->mods & KUI_MOD_CTRL) &&
-            (scripted->mods & KUI_MOD_ALT)) {
+        app->event_node = app->focused;
+        return true;
+    case KUI_EVENT_KEY_DOWN: {
+        app->event_key = scripted->key;
+        app->event_mods = scripted->mods;
+        /* A test script writes KUI_MOD_ values. A live run sends what a window reports, SDL's. */
+        int mods = app->live != NULL ? shortcut_mods(scripted->mods) : scripted->mods;
+        if (scripted->key == SDLK_L && (mods & KUI_MOD_CTRL) && (mods & KUI_MOD_ALT)) {
             app->light_theme = !app->light_theme;
             return true;
         }
         kui_text_selection_key(app, scripted->key, kui_platform_primary_mods(scripted->mods));
-        if (kui_shortcut_key(app, scripted->key, scripted->mods)) {
+        if (kui_shortcut_key(app, scripted->key, mods)) {
             return true;
         }
         /* As in the platform's key path, a key press is keyboard use, so focus shows its ring. */
@@ -1228,6 +1249,7 @@ bool kui_platform_script(KuiAppRec *app) {
         focus_key(app, (SDL_Keycode)scripted->key, (SDL_Keymod)scripted->mods);
         kui_dispatch_key_handler(app, scripted->key, scripted->mods);
         return true;
+    }
     case KUI_EVENT_SCROLL:
         /* Mirror the wheel path: read the pointer, hit-test it, then leave the deltas in event_x and
          * event_y, with the same values in event_dx and event_dy. A script without pixels scrolls
@@ -1287,6 +1309,7 @@ static bool headless_wait_initialized(void) {
 }
 
 bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
+    if (app->live != NULL) return kui_live_poll(app, timeout_ms);
     if (kui_platform_script(app)) {
         return true;
     }
@@ -1403,6 +1426,10 @@ void kui_platform_present(KuiAppRec *app) {
 }
 
 void kui_platform_wake(KuiAppRec *app) {
+    if (app->live != NULL) {
+        kui_live_wake(app);
+        return;
+    }
     if (app->window == NULL && !app->agent) return;
     SDL_Event event;
     memset(&event, 0, sizeof(event));

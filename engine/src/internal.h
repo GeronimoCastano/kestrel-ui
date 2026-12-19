@@ -1082,6 +1082,8 @@ typedef struct KuiAppRec {
     SDL_GPUTransferBuffer *upload;
     Uint32 vbo_capacity;
     SDL_GPUTexture *gpu_target;
+    int gpu_target_width;
+    int gpu_target_height;
     SDL_GPUTextureFormat gpu_format;
     SDL_GPUTexture *atlas_texture;
     /* Filter layers: per nesting depth, a content layer and two downsampled layers. */
@@ -1501,6 +1503,10 @@ typedef struct KuiAppRec {
     int menu_answer_next;
     char last_popup[1024];
     int script_pos;
+    /* KUI_LIVE: a hidden run that takes its input from standard input and streams its frames. It
+     * behaves as a window does (real time, idle until input), so `headless` alone does not say
+     * whether a run is a test. */
+    struct KuiLive *live;
     int headless_frames;
     /* The selection in non-editable text (input/selection.c). */
     char text_sel_key[KUI_KEY_CAP];
@@ -1637,6 +1643,7 @@ void kui_platform_trim_drawables(KuiAppRec *app);  /* macOS */
 void kui_android_forward_stdio(void);
 #endif
 void kui_platform_sync_cursor(KuiAppRec *app);
+int kui_requested_cursor(KuiAppRec *app, const KuiNodeRec **custom);
 #if defined(__APPLE__)
 /* PNG bytes and pixel hotspot for AppKit's open/closed-hand cursor, so SDL can own the cursor. */
 unsigned char *kui_platform_apple_cursor_image(int requested, size_t *length, int *hot_x, int *hot_y);
@@ -1793,6 +1800,12 @@ void kui_image_trim(KuiAppRec *app, size_t budget);
 void kui_image_shutdown(KuiAppRec *app);
 
 /* headless.c */
+bool kui_live_open(KuiAppRec *app, int fd);
+void kui_live_close(KuiAppRec *app);
+bool kui_live_poll(KuiAppRec *app, double timeout_ms);
+void kui_live_present(KuiAppRec *app);
+void kui_live_wake(KuiAppRec *app);
+bool kui_live_paced(const KuiAppRec *app);
 int kui_write_snapshot(KuiAppRec *app, const char *path);
 int kui_write_tree(KuiAppRec *app, const char *path);
 
@@ -1810,6 +1823,7 @@ void kui_text_selection_resolve(KuiAppRec *app);
 bool kui_text_selection_range(const KuiAppRec *app, const KuiNodeRec *node, int *start, int *end);
 bool kui_text_selection_key(KuiAppRec *app, int key, bool primary);
 int kui_script_load(KuiAppRec *app, const char *path);
+bool kui_script_line(KuiAppRec *app, char *line);
 KuiNode kui_node_handle(int index);
 
 /* input/focus.c */

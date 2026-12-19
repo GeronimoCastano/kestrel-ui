@@ -680,7 +680,7 @@ static bool caret_blink_on(KuiAppRec *app, const KuiNodeRec *node) {
         app->caret_blink_reset_ns = now;
     }
     app->caret_blink_drawn = true;
-    if (app->headless) return true;
+    if (app->headless && app->live == NULL) return true;
     bool on = caret_phase_on(now - app->caret_blink_reset_ns);
     if (on != app->caret_blink_drawn_on && getenv("KUI_FOCUS_TRACE") != NULL)
         fprintf(stderr, "caret %s %s at %llu ms\n", node->key, on ? "on" : "off",
@@ -690,7 +690,7 @@ static bool caret_blink_on(KuiAppRec *app, const KuiNodeRec *node) {
 }
 
 uint64_t kui_caret_blink_wait_ns(KuiAppRec *app) {
-    if (app == NULL || !app->caret_blink_drawn || app->headless) return UINT64_MAX;
+    if (app == NULL || !app->caret_blink_drawn || (app->headless && app->live == NULL)) return UINT64_MAX;
     uint64_t elapsed = SDL_GetTicksNS() - app->caret_blink_reset_ns;
     /* An edge can pass between the animation query and entering poll.
      * Draw the pending phase before scheduling the following edge. */
@@ -701,7 +701,7 @@ uint64_t kui_caret_blink_wait_ns(KuiAppRec *app) {
 /* True once the clock has crossed a blink edge since the caret was last drawn, so the run loop
  * treats the edge as a frame to draw; a wake with no event would otherwise draw nothing. */
 bool kui_caret_blink_due(KuiAppRec *app) {
-    if (app == NULL || !app->caret_blink_drawn || app->headless) return false;
+    if (app == NULL || !app->caret_blink_drawn || (app->headless && app->live == NULL)) return false;
     return caret_phase_on(SDL_GetTicksNS() - app->caret_blink_reset_ns) != app->caret_blink_drawn_on;
 }
 

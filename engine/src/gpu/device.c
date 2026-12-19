@@ -1164,6 +1164,28 @@ static void trim_after_burst(KuiAppRec *app) {
 }
 #endif
 
+/* A hidden run draws into a texture of its own, which follows the app's size as a window's does. */
+static bool ensure_headless_target(KuiAppRec *app) {
+    int width = (int)(app->width * app->render_scale), height = (int)(app->height * app->render_scale);
+    if (app->gpu_target != NULL && app->gpu_target_width == width && app->gpu_target_height == height) return true;
+    SDL_GPUTexture *target = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = app->gpu_format,
+        .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+        .width = (Uint32)width,
+        .height = (Uint32)height,
+        .layer_count_or_depth = 1,
+        .num_levels = 1,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    });
+    if (target == NULL) return false;
+    if (app->gpu_target != NULL) SDL_ReleaseGPUTexture(app->gpu, app->gpu_target);
+    app->gpu_target = target;
+    app->gpu_target_width = width;
+    app->gpu_target_height = height;
+    return true;
+}
+
 bool kui_gpu_init(KuiAppRec *app) {
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV;
     app->gpu = SDL_CreateGPUDevice(formats, false, NULL);
@@ -1214,21 +1236,7 @@ bool kui_gpu_init(KuiAppRec *app) {
     if (!grow_instance_buffer(app, (int)KUI_INITIAL_QUADS)) {
         return false;
     }
-    if (app->headless) {
-        app->gpu_target = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
-            .type = SDL_GPU_TEXTURETYPE_2D,
-            .format = app->gpu_format,
-            .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
-            .width = (Uint32)(app->width * app->render_scale),
-            .height = (Uint32)(app->height * app->render_scale),
-            .layer_count_or_depth = 1,
-            .num_levels = 1,
-            .sample_count = SDL_GPU_SAMPLECOUNT_1,
-        });
-        if (app->gpu_target == NULL) {
-            return false;
-        }
-    }
+    if (app->headless && !ensure_headless_target(app)) return false;
     if (!app->headless) SDL_Log("kui: GPU backend %s", SDL_GetGPUDeviceDriver(app->gpu));
     return true;
 }
@@ -2768,6 +2776,10 @@ static void quad_census(KuiAppRec *app, const KuiQuad *quads, int count, float c
 
 void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads, int count) {
     if (app == NULL || app->gpu == NULL || command == NULL) {
+        return;
+    }
+    if (app->headless && !ensure_headless_target(app)) {
+        SDL_SubmitGPUCommandBuffer(command);
         return;
     }
     app->draw_calls = 0;

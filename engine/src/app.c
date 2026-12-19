@@ -391,8 +391,16 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     if (headless != NULL && headless[0] != '\0' && strcmp(headless, "0") != 0) {
         app->headless = true;
     }
+    const char *live = getenv("KUI_LIVE");
+    if (app->headless && live != NULL && atoi(live) > 0 && !kui_live_open(app, atoi(live))) {
+        SDL_DestroyMutex(app->post_lock);
+        free(app->nodes);
+        free(app);
+        return 0;
+    }
     double phase_start = (double)SDL_GetTicksNS() / 1e6;
     if (!kui_platform_open(app, title, app->width, app->height, flags)) {
+        kui_live_close(app);
         kui_platform_close(app);
         SDL_DestroyMutex(app->post_lock);
         free(app->nodes);
@@ -405,6 +413,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     if (!app->agent && !kui_text_init(app)) {
         SDL_Log("kui: no usable text font (bundled assets/fonts/InterVariable.ttf or a system sans)");
         kui_text_shutdown(app);
+        kui_live_close(app);
         kui_platform_close(app);
         SDL_DestroyMutex(app->post_lock);
         free(app->nodes);
@@ -415,7 +424,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         if (app->agent) fprintf(stderr, "start:   fonts skipped (agent)\n");
         else fprintf(stderr, "start: text %.1f ms\n", (double)SDL_GetTicksNS() / 1e6 - phase_start);
     }
-    app->headless_frames = 1;
+    app->headless_frames = app->live != NULL ? 0 : 1;
     const char *frames = getenv("KUI_FRAMES");
     if (frames != NULL) {
         int parsed = atoi(frames);
@@ -449,6 +458,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     KuiApp handle = app_store(app);
     app->handle = handle;
     if (handle == 0) {
+        kui_live_close(app);
         kui_platform_close(app);
         kui_text_shutdown(app);
         SDL_DestroyMutex(app->post_lock);
@@ -1366,6 +1376,7 @@ int kui_native_glass_selection(KuiApp handle) {
 bool kui_native_window_material(KuiApp handle, int material) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return false;
+    if (app->live != NULL) return true; /* No window to paint behind, and nothing the app should handle. */
     if (app->headless) {
         native_error(app, "native window material is unavailable in headless mode");
         return false;
@@ -1641,7 +1652,7 @@ static void kui_clock_advance(KuiAppRec *app) {
         app->time_ms = (double)app->frame * fixed;
         return;
     }
-    if (app->headless) {
+    if (app->headless && !kui_live_paced(app)) {
         /* A hidden run does not sleep between frames, so a wall-clock step would be zero. It
          * advances by one display frame per wait, as a visible 60 Hz loop would. */
         app->time_ms += 1000.0 / 60.0;
@@ -1662,7 +1673,7 @@ void kui_app_wait_frame(KuiApp handle) {
     }
     /* A visible window is paced by its presenter and the display; a hidden run draws its frames
      * as fast as the test asks, and the clock below still advances by its fixed step. */
-    if (!app->headless) {
+    if (!app->headless || kui_live_paced(app)) {
         double interval = kui_app_frame_interval(handle) / 1000.0;
         int refresh = kui_app_refresh_rate(handle);
         double period = refresh > 0 ? 1.0 / (double)refresh : interval;
@@ -1847,6 +1858,7 @@ void kui_app_destroy(KuiApp handle) {
         return;
     }
     if (app->headless && app->headless_dump_pending) headless_dump(app);
+    kui_live_close(app);
     kui_http_shutdown(handle);
     const char *metrics_path = getenv("KUI_INPUT_METRICS");
     if (metrics_path != NULL && app->input_latency_count > 0) {
@@ -2088,7 +2100,7 @@ void kui_app_timer_cancel(KuiApp handle, int timer_id) {
 
 bool kui_app_headless(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL && app->headless;
+    return app != NULL && app->headless && app->live == NULL;
 }
 
 bool kui_app_is_agent(KuiApp handle) {
@@ -6599,7 +6611,9 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     }
     /* A headless run writes its snapshot and tree once, for the last frame (or at exit when the
      * app stops first). Writing them every frame cost a PNG encode and a file per frame. */
-    if (app->headless) {
+    if (app->live != NULL) {
+        kui_live_present(app);
+    } else if (app->headless) {
         bool last = app->headless_frames <= 0 || app->frame + 1 >= (unsigned long long)app->headless_frames;
         app->headless_dump_pending = !last;
         if (last) headless_dump(app);
@@ -6971,7 +6985,7 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
         if (timeout_ms < 0.0 || timeout_ms > remaining) timeout_ms = remaining;
     }
     /* Inside a batch the poll takes only what is already queued. */
-    if (app->input_batch_open && !app->headless) timeout_ms = 0.0;
+    if (app->input_batch_open && (!app->headless || app->live != NULL)) timeout_ms = 0.0;
     /* A native scroll view reports its movement at the display's rate. Wake once per frame while
      * one is moving, so a coalesced notification never leaves the content a frame behind. */
     if (!app->headless && app->native_scroll_active_ns > SDL_GetTicksNS()) {
@@ -7767,6 +7781,110 @@ static void json_string_value(const char *line, const char *key, char *out, size
     out[used] = '\0';
 }
 
+/* Queues the events one script line describes. False only when there is no memory for them. */
+bool kui_script_line(KuiAppRec *app, char *line) {
+    /* Room for the two events a click adds. */
+    if (app->script_count + 2 > app->script_capacity) {
+        int capacity = app->script_capacity > 0 ? app->script_capacity * 2 : 256;
+        KuiScriptEvent *grown = realloc(app->script, (size_t)capacity * sizeof(KuiScriptEvent));
+        if (grown == NULL) return false;
+        memset(grown + app->script_capacity, 0, (size_t)(capacity - app->script_capacity) * sizeof(KuiScriptEvent));
+        app->script = grown;
+        app->script_capacity = capacity;
+    }
+    char *p = line;
+    while (*p == ' ' || *p == '\t') {
+        p++;
+    }
+    if (*p == '\0' || *p == '\n' || *p == '#') {
+        return true;
+    }
+    char type[32];
+    json_string_value(p, "\"type\"", type, sizeof(type));
+    if (strcmp(type, "click") == 0) {
+        double x = json_number(p, "\"x\"");
+        double y = json_number(p, "\"y\"");
+        KuiScriptEvent *down = &app->script[app->script_count++];
+        down->kind = KUI_EVENT_POINTER_DOWN;
+        down->x = x;
+        down->y = y;
+        json_string_value(p, "\"target\"", down->text, sizeof(down->text));
+        KuiScriptEvent *up = &app->script[app->script_count++];
+        up->kind = KUI_EVENT_POINTER_UP;
+        up->x = x;
+        up->y = y;
+        json_string_value(p, "\"target\"", up->text, sizeof(up->text));
+    } else if (strcmp(type, "pointer_down") == 0 ||
+               strcmp(type, "pointer_move") == 0 || strcmp(type, "pointer_up") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = strcmp(type, "pointer_down") == 0 ? KUI_EVENT_POINTER_DOWN :
+                      strcmp(type, "pointer_move") == 0 ? KUI_EVENT_POINTER_MOVE : KUI_EVENT_POINTER_UP;
+        event->x = json_number(p, "\"x\"");
+        event->y = json_number(p, "\"y\"");
+        event->mods = (int)json_number(p, "\"mods\"");
+        event->key = (int)json_number(p, "\"clicks\"");
+        event->pointer = (int)json_number(p, "\"pointer\"");
+        json_string_value(p, "\"target\"", event->text, sizeof(event->text));
+    } else if (strcmp(type, "pointer_cancel") == 0 || strcmp(type, "pointer_leave") == 0 ||
+               strcmp(type, "blur") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = strcmp(type, "blur") == 0 ? KUI_EVENT_BLUR : KUI_EVENT_POINTER_CANCEL;
+        event->precise = strcmp(type, "pointer_leave") == 0;
+        event->pointer = (int)json_number(p, "\"pointer\"");
+    } else if (strcmp(type, "context_menu") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = KUI_EVENT_CONTEXT_MENU;
+        event->x = json_number(p, "\"x\"");
+        event->y = json_number(p, "\"y\"");
+        json_string_value(p, "\"target\"", event->text, sizeof(event->text));
+    } else if (strcmp(type, "text") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = KUI_EVENT_TEXT;
+        json_string_value(p, "\"text\"", event->text, sizeof(event->text));
+    } else if (strcmp(type, "ime_preedit") == 0 || strcmp(type, "ime_commit") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = strcmp(type, "ime_preedit") == 0 ? KUI_EVENT_IME_PREEDIT : KUI_EVENT_IME_COMMIT;
+        json_string_value(p, "\"text\"", event->text, sizeof(event->text));
+        event->key = (int)json_number(p, "\"caret\"");
+    } else if (strcmp(type, "key") == 0 || strcmp(type, "key_up") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = strcmp(type, "key") == 0 ? KUI_EVENT_KEY_DOWN : KUI_EVENT_KEY_UP;
+        event->key = (int)json_number(p, "\"key\"");
+        event->mods = (int)json_number(p, "\"mods\"");
+    } else if (strcmp(type, "scroll") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = KUI_EVENT_SCROLL;
+        event->x = json_number(p, "\"x\"");
+        event->y = json_number(p, "\"y\"");
+        event->dx = json_number(p, "\"dx\"");
+        event->dy = json_number(p, "\"dy\"");
+        event->px = json_number(p, "\"px\"");
+        event->py = json_number(p, "\"py\"");
+        event->phase = (int)json_number(p, "\"phase\"");
+        event->momentum = (int)json_number(p, "\"momentum\"");
+        /* Pixel deltas mean a trackpad unless the line says "precise": 0, as a mouse wheel's do. */
+        event->precise = json_field(p, "\"precise\"") != NULL ? json_number(p, "\"precise\"") != 0.0
+                                                              : event->px != 0.0 || event->py != 0.0;
+    } else if (strcmp(type, "wait") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = KUI_EVENT_NONE;
+        event->key = (int)fmin(10000.0, fmax(1.0, json_number(p, "\"frames\"")));
+    } else if (strcmp(type, "menu") == 0) {
+        /* Not an input event: the answer the next headless popup menu gives. */
+        if (app->menu_answer_count < 16)
+            json_string_value(p, "\"choose\"", app->menu_answers[app->menu_answer_count++],
+                              sizeof(app->menu_answers[0]));
+    } else if (strcmp(type, "resize") == 0) {
+        double width = json_number(p, "\"width\""), height = json_number(p, "\"height\"");
+        if (width >= 1 && height >= 1 && width <= 8192 && height <= 8192) {
+            KuiScriptEvent *event = &app->script[app->script_count++];
+            event->kind = KUI_EVENT_RESIZE;
+            event->x = width; event->y = height;
+        }
+    }
+    return true;
+}
+
 int kui_script_load(KuiAppRec *app, const char *path) {
     if (app == NULL || path == NULL) {
         return 0;
@@ -7777,103 +7895,7 @@ int kui_script_load(KuiAppRec *app, const char *path) {
     }
     char line[2048];
     while (fgets(line, sizeof(line), file) != NULL) {
-        /* Room for the two events a click adds. */
-        if (app->script_count + 2 > app->script_capacity) {
-            int capacity = app->script_capacity > 0 ? app->script_capacity * 2 : 256;
-            KuiScriptEvent *grown = realloc(app->script, (size_t)capacity * sizeof(KuiScriptEvent));
-            if (grown == NULL) break;
-            memset(grown + app->script_capacity, 0, (size_t)(capacity - app->script_capacity) * sizeof(KuiScriptEvent));
-            app->script = grown;
-            app->script_capacity = capacity;
-        }
-        char *p = line;
-        while (*p == ' ' || *p == '\t') {
-            p++;
-        }
-        if (*p == '\0' || *p == '\n' || *p == '#') {
-            continue;
-        }
-        char type[32];
-        json_string_value(p, "\"type\"", type, sizeof(type));
-        if (strcmp(type, "click") == 0) {
-            double x = json_number(p, "\"x\"");
-            double y = json_number(p, "\"y\"");
-            KuiScriptEvent *down = &app->script[app->script_count++];
-            down->kind = KUI_EVENT_POINTER_DOWN;
-            down->x = x;
-            down->y = y;
-            json_string_value(p, "\"target\"", down->text, sizeof(down->text));
-            KuiScriptEvent *up = &app->script[app->script_count++];
-            up->kind = KUI_EVENT_POINTER_UP;
-            up->x = x;
-            up->y = y;
-            json_string_value(p, "\"target\"", up->text, sizeof(up->text));
-        } else if (strcmp(type, "pointer_down") == 0 ||
-                   strcmp(type, "pointer_move") == 0 || strcmp(type, "pointer_up") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = strcmp(type, "pointer_down") == 0 ? KUI_EVENT_POINTER_DOWN :
-                          strcmp(type, "pointer_move") == 0 ? KUI_EVENT_POINTER_MOVE : KUI_EVENT_POINTER_UP;
-            event->x = json_number(p, "\"x\"");
-            event->y = json_number(p, "\"y\"");
-            event->mods = (int)json_number(p, "\"mods\"");
-            event->key = (int)json_number(p, "\"clicks\"");
-            event->pointer = (int)json_number(p, "\"pointer\"");
-            json_string_value(p, "\"target\"", event->text, sizeof(event->text));
-        } else if (strcmp(type, "pointer_cancel") == 0 || strcmp(type, "blur") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = strcmp(type, "blur") == 0 ? KUI_EVENT_BLUR : KUI_EVENT_POINTER_CANCEL;
-            event->pointer = (int)json_number(p, "\"pointer\"");
-        } else if (strcmp(type, "context_menu") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = KUI_EVENT_CONTEXT_MENU;
-            event->x = json_number(p, "\"x\"");
-            event->y = json_number(p, "\"y\"");
-            json_string_value(p, "\"target\"", event->text, sizeof(event->text));
-        } else if (strcmp(type, "text") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = KUI_EVENT_TEXT;
-            json_string_value(p, "\"text\"", event->text, sizeof(event->text));
-        } else if (strcmp(type, "ime_preedit") == 0 || strcmp(type, "ime_commit") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = strcmp(type, "ime_preedit") == 0 ? KUI_EVENT_IME_PREEDIT : KUI_EVENT_IME_COMMIT;
-            json_string_value(p, "\"text\"", event->text, sizeof(event->text));
-            event->key = (int)json_number(p, "\"caret\"");
-        } else if (strcmp(type, "key") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = KUI_EVENT_KEY_DOWN;
-            event->key = (int)json_number(p, "\"key\"");
-            event->mods = (int)json_number(p, "\"mods\"");
-        } else if (strcmp(type, "scroll") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = KUI_EVENT_SCROLL;
-            event->x = json_number(p, "\"x\"");
-            event->y = json_number(p, "\"y\"");
-            event->dx = json_number(p, "\"dx\"");
-            event->dy = json_number(p, "\"dy\"");
-            event->px = json_number(p, "\"px\"");
-            event->py = json_number(p, "\"py\"");
-            event->phase = (int)json_number(p, "\"phase\"");
-            event->momentum = (int)json_number(p, "\"momentum\"");
-            /* Pixel deltas mean a trackpad unless the line says "precise": 0, as a mouse wheel's do. */
-            event->precise = json_field(p, "\"precise\"") != NULL ? json_number(p, "\"precise\"") != 0.0
-                                                                  : event->px != 0.0 || event->py != 0.0;
-        } else if (strcmp(type, "wait") == 0) {
-            KuiScriptEvent *event = &app->script[app->script_count++];
-            event->kind = KUI_EVENT_NONE;
-            event->key = (int)fmin(10000.0, fmax(1.0, json_number(p, "\"frames\"")));
-        } else if (strcmp(type, "menu") == 0) {
-            /* Not an input event: the answer the next headless popup menu gives. */
-            if (app->menu_answer_count < 16)
-                json_string_value(p, "\"choose\"", app->menu_answers[app->menu_answer_count++],
-                                  sizeof(app->menu_answers[0]));
-        } else if (strcmp(type, "resize") == 0) {
-            double width = json_number(p, "\"width\""), height = json_number(p, "\"height\"");
-            if (width >= 1 && height >= 1 && width <= 8192 && height <= 8192) {
-                KuiScriptEvent *event = &app->script[app->script_count++];
-                event->kind = KUI_EVENT_RESIZE;
-                event->x = width; event->y = height;
-            }
-        }
+        if (!kui_script_line(app, line)) break;
     }
     fclose(file);
     return app->script_count;

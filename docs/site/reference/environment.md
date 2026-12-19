@@ -20,6 +20,7 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_TREE` | file | Write the last frame's nodes as JSON: key, role, label, frame and state |
 | `KUI_TREE_PRECISE` | set | Write node frames with full precision instead of one decimal |
 | `KUI_HTTP_LIVE` | set | Let a headless run reach the network. Without it, requests settle at once with status 0 |
+| `KUI_LIVE` | file descriptor | With `KUI_HEADLESS`, run in real time, read input lines from standard input and write each changed frame to this descriptor. The editor preview uses it |
 | `KUI_CLEAR_COLOR` | `RRGGBB` | Colour behind the app's own content |
 
 ## Input

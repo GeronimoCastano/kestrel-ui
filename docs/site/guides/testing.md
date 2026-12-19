@@ -15,6 +15,12 @@ and accessibility tree as JSON.
 `KUI_SNAPSHOT_DIR` plus `KUI_SNAPSHOT_FROM` writes one PNG per frame. Use
 `KUI_SCALE=2` for docs clips. Compare a committed image by hash or PSNR.
 
+`KUI_LIVE=3` with `KUI_HEADLESS=1` keeps the app running without a window. It
+reads the same JSON lines from standard input as they arrive, and writes frames
+to file descriptor 3: one JSON line with the size, the cursor and the changed
+rectangles, then the RGBA bytes of those rectangles. Answer each frame with
+`{"type":"ack"}`. The VS Code preview runs this way.
+
 The engine tests use CTest. Framework tests run through `make test.kui`.
 The `docs/site/examples/` directory is the source of truth for docs examples;
 CI compiles every `.kes` file and re-renders clips in check mode. A headless
