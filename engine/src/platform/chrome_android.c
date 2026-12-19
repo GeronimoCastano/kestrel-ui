@@ -88,3 +88,33 @@ bool kui_platform_wheel_take(KuiAppRec *app, double sdl_x, double sdl_y, KuiWhee
     (void)app; (void)sdl_x; (void)sdl_y; (void)out;
     return false;
 }
+
+/* "Remove animations" in the accessibility settings sets the animator scale to zero. */
+bool kui_platform_reduced_motion(void) {
+    JNIEnv *env = android_env();
+    jobject activity = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
+    if (activity == NULL) return false;
+    bool reduced = false;
+    if ((*env)->PushLocalFrame(env, 8) == 0) {
+        jclass context = (*env)->GetObjectClass(env, activity);
+        jmethodID get_resolver = (*env)->GetMethodID(env, context, "getContentResolver",
+                                                     "()Landroid/content/ContentResolver;");
+        jobject resolver = get_resolver != NULL ? (*env)->CallObjectMethod(env, activity, get_resolver) : NULL;
+        jclass global = (*env)->FindClass(env, "android/provider/Settings$Global");
+        jmethodID get_float = global != NULL
+            ? (*env)->GetStaticMethodID(env, global, "getFloat",
+                                        "(Landroid/content/ContentResolver;Ljava/lang/String;F)F")
+            : NULL;
+        if (resolver != NULL && get_float != NULL) {
+            jstring name = (*env)->NewStringUTF(env, "animator_duration_scale");
+            reduced = (*env)->CallStaticFloatMethod(env, global, get_float, resolver, name, (jfloat)1.0f) == 0.0f;
+        }
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            reduced = false;
+        }
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    (*env)->DeleteLocalRef(env, activity);
+    return reduced;
+}

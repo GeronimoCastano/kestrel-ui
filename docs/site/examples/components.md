@@ -1,20 +1,23 @@
 # Live components
 
-These browser demos mirror the KUI controls in the snippets beside them. They
-use plain HTML and JavaScript so they run here, but the Kestrel calls are the
-real API in `kui.ui`, `kui.bindings` and `kui.app`.
+You can use each demo below in the browser. It runs on HTML, CSS and JavaScript.
+The clip under it records the Kestrel version at 60 frames a second, and the
+snippet above it comes from that app. Both use the same sizes, colours and
+timing.
 
 ## Button
 
 ```kestrel
 let add := ui.on(t => { t.count += 1 })?
-column(width = ui.safeWidth, height = ui.safeHeight, gap = 16.0,
-       fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+column(width = ui.safeWidth, height = ui.safeHeight, gap = 18.0,
+       fillColor = 0x0D0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
        children = [
-    text(f"Count {s.count}", size = 42.0, textColor = 0xFFFFFFFF),
+    text(f"Count {s.count}", size = 42.0, lineHeight = 1.2, textColor = 0xFFFFFFFF),
     button("Add one", add, key = "add", width = 200.0, height = 70.0,
-           fontSize = 22.0, fillColor = 0xD0FF5AFF,
-           textColor = 0x0C0C11FF, radius = 35.0),
+           fontSize = 22.0, fillColor = 0xD0FF5AFF, hoverFillColor = 0xE2FF86FF,
+           textColor = 0x0C0C11FF, radius = 35.0, cursor = 1,
+           activeVisualScale = 0.97, transitionMs = 150.0,
+           ease = PRESS_EASE, transitionFillEase = EASE),
 ])
 ```
 
@@ -43,11 +46,14 @@ class Notes {
 }
 
 // in the view
-s.query.input(width = 360.0, height = 54.0, fillColor = 0x1B1D24FF,
-               textColor = 0xFFFFFFFF, fontSize = 18.0,
-               borderColor = 0x4A4E58FF, borderWidth = 1.0, radius = 12.0,
-               placeholderText = "Try typing here")
+s.query.input(width = 360.0, height = 54.0, paddingX = 14.0, fillColor = 0x1B1D24FF,
+              textColor = 0xFFFFFFFF, fontSize = 18.0,
+              borderColor = 0x4A4E58FF, borderWidth = 1.0, radius = 12.0,
+              placeholderText = "Try typing here", placeholderColor = 0xAEB4C0FF)
 ```
+
+A focused field takes an accent border and a soft glow. `focusColor` sets the
+colour.
 
 <div class="kui-live" data-kui-live="input">
 <p class="kui-live-title">Write a note</p>
@@ -70,7 +76,7 @@ The rendered text input example.
 
 ```kestrel
 let flipped := ui.on(t => { t.reduceMotion = !t.reduceMotion })?
-toggle("Reduce motion", s.reduceMotion, flipped, key = "toggle")
+toggle("Reduce motion", s.reduceMotion, flipped, key = "toggle", fontSize = 18.0)
 ```
 
 <div class="kui-live" data-kui-live="toggle">
@@ -97,7 +103,7 @@ The rendered toggle example.
 
 ```kestrel
 this.notifications = CheckboxBinding("notifications", "Show notifications", false)
-s.notifications.input(1)
+s.notifications.input(1, fontSize = 15.0)
 ```
 
 <div class="kui-live" data-kui-live="checkbox">
@@ -153,9 +159,9 @@ The rendered slider example.
 
 ```kestrel
 row(gap = 12.0, children = [
-    box(width = 64.0, height = 64.0, fillColor = 0xFF6B6BFF),
-    box(width = 64.0, height = 64.0, fillColor = 0x6BCB77FF),
-    box(width = 64.0, height = 64.0, fillColor = 0x4D96FFFF),
+    box(width = 64.0, height = 64.0, radius = 12.0, fillColor = 0xFF6B6BFF),
+    box(width = 64.0, height = 64.0, radius = 12.0, fillColor = 0x6BCB77FF),
+    box(width = 64.0, height = 64.0, radius = 12.0, fillColor = 0x4D96FFFF),
 ])
 ```
 
@@ -183,7 +189,8 @@ The rendered row and column example.
 
 ```kestrel
 scroll(key = "tracks", width = 322.0, height = 188.0, padding = 11.0,
-       gap = 8.0, radius = 16.0, fillColor = 0x15171DFF, children = [
+       gap = 8.0, radius = 16.0, fillColor = 0x15171DFF,
+       scrollbar = 1, scrollbarColor = 0x3A3F4AFF, children = [
     item(1, "Harbor Lights", 0xFF6B6BFF),
     item(2, "Golden Waves", 0xFFB648FF),
     // ...
@@ -219,13 +226,15 @@ The rendered scrollable list example.
 
 ```kestrel
 let MOVE_EASE := cubicBezier(0.32, 0.72, 0.0, 1.0)
-let progress := ui.animate("progress", if s.playing then 1.0 else 0.0, 500.0, MOVE_EASE)
-box(width = 1.0 + 319.0 * progress, height = 8.0, radius = 4.0,
-    fillColor = 0xD0FF5AFF)
+box(width = 320.0, height = 8.0, radius = 4.0, clip = true,
+    fillColor = 0x2C2F38FF, children = [
+    box(width = 320.0, height = 8.0, radius = 4.0, fillColor = 0xD0FF5AFF,
+        transformOriginX = 0.0, scaleX = if s.playing then 1.0 else 0.003,
+        transitionMs = 500.0, ease = MOVE_EASE),
+])
 ```
 
-A zero `width` asks for intrinsic size, so the bar keeps a 1-point floor at zero
-progress.
+The bar scales from its left edge, so the layout stays put while it moves.
 
 <div class="kui-live" data-kui-live="motion">
 <p class="kui-live-title" data-kui-live-state aria-live="polite">Paused</p>

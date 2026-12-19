@@ -1,5 +1,7 @@
 import kui.app.{run, Ui, ALIGN, JUSTIFY}
-import kui.ui.{Node, column, row, box, text, button}
+import kui.ui.{Node, EASE, cubicBezier, column, row, box, button}
+
+let PRESS_EASE := cubicBezier(0.32, 0.72, 0.0, 1.0)
 
 class Layout {
     public var vertical : Bool
@@ -14,16 +16,18 @@ function view(s : Layout, mut ui : Ui[Layout]) : Node or Error {
         box(width = 64.0, height = 64.0, radius = 12.0, fillColor = 0x4D96FFFF),
     ]
     column(width = ui.safeWidth, height = ui.safeHeight, gap = 18.0,
-           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           fillColor = 0x0D0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
            children = [
         if s.vertical then column(gap = 12.0, children = cells)
         else row(gap = 12.0, children = cells),
         button(if s.vertical then "Switch to row" else "Switch to column",
                flip, key = "direction", width = 220.0, height = 50.0,
-               fontSize = 16.0, fillColor = 0xD0FF5AFF,
-               textColor = 0x0C0C11FF, radius = 25.0),
+               fontSize = 16.0, fillColor = 0xD0FF5AFF, hoverFillColor = 0xE2FF86FF,
+               textColor = 0x0C0C11FF, radius = 25.0, cursor = 1,
+               activeVisualScale = 0.97, transitionMs = 150.0,
+               ease = PRESS_EASE, transitionFillEase = EASE),
     ])
 }
 
-run("KUI layout", 480, 300, Layout(), view,
-    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF)?
+run("KUI layout", 480, 332, Layout(), view,
+    barColor = 0x0D0C11FF, textColor = 0xFFFFFFFF, fontSmoothing = false)?

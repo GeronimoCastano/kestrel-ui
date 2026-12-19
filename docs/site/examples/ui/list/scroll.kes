@@ -7,7 +7,7 @@ class Library {
 }
 
 function item(index : Int, title : String, accent : Int) : Node =
-    row(width = 300.0, height = 40.0, padding = 12.0, gap = 12.0,
+    row(height = 40.0, shrink = 0.0, paddingLeft = 12.0, paddingRight = 12.0, gap = 12.0,
         radius = 12.0, fillColor = 0x1D2028FF, align = ALIGN.center,
         children = [
         box(width = 10.0, height = 10.0, radius = 5.0, fillColor = accent),
@@ -15,12 +15,14 @@ function item(index : Int, title : String, accent : Int) : Node =
     ])
 
 function view(s : Library, mut ui : Ui[Library]) : Node or Error =
-    column(width = ui.safeWidth, height = ui.safeHeight, gap = 14.0,
-           fillColor = 0x0C0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 18.0,
+           fillColor = 0x0D0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
            children = [
-        text("Library", size = 26.0, textColor = 0xFFFFFFFF),
+        text("Library", size = 26.0, fontWeight = 600.0, lineHeight = 1.2,
+             textColor = 0xFFFFFFFF),
         scroll(key = "tracks", width = 322.0, height = 188.0, padding = 11.0,
-               gap = 8.0, radius = 16.0, fillColor = 0x15171DFF, children = [
+               gap = 8.0, radius = 16.0, fillColor = 0x15171DFF,
+               scrollbar = 1, scrollbarColor = 0x3A3F4AFF, children = [
             item(1, "Harbor Lights", 0xFF6B6BFF),
             item(2, "Golden Waves", 0xFFB648FF),
             item(3, "Northern Corners", 0x6BCB77FF),
@@ -33,4 +35,4 @@ function view(s : Library, mut ui : Ui[Library]) : Node or Error =
     ])
 
 run("KUI list", 480, 300, Library(), view,
-    barColor = 0x0C0C11FF, textColor = 0xFFFFFFFF)?
+    barColor = 0x0D0C11FF, textColor = 0xFFFFFFFF, fontSmoothing = false)?

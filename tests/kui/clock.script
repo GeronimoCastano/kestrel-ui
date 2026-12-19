@@ -1,0 +1,4 @@
+{"type":"wait","frames":30}
+{"type":"pointer_down","x":50,"y":50}
+{"type":"wait","frames":2}
+{"type":"pointer_move","x":60,"y":60}

@@ -1,4 +1,4 @@
-import kui.ui.{Node}
+import kui.ui.{Node, ShadowLayer, SHADOW_FOCUS}
 import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
     backspace, deleteForward, undo, redo, cancelPreedit, insert}
 
@@ -42,6 +42,9 @@ import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
 /// | `gutterWidth` | `double` | `0.0` | Width of the optional line-number gutter in logical points; `0.0` hides the gutter. |
 /// | `gutterFillColor` | `Int` | `0` | Gutter background in `0xRRGGBBAA` order; `0` means unset and keeps the default gutter fill. |
 /// | `gutterTextColor` | `Int` | `0` | Gutter text colour in `0xRRGGBBAA` order; `0` means unset and keeps the default gutter text colour. |
+/// | `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points. A negative value keeps the engine's default inset of `10.0`. |
+/// | `focusBorderColor` | `Int` | `0` | Border colour while the field has focus, in `0xRRGGBBAA` order; `0` keeps `borderColor`. |
+/// | `focusGlowColor` | `Int` | `0` | Colour of a 3-point ring around the field while it has focus; `0` draws none. |
 ///
 /// ## Return value
 /// A `Node` for the text input snapshot with the given style and gutter options.
@@ -62,13 +65,18 @@ public function textEditor(buffer : TextBuffer, key : String, label : String,
                            fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
                            radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0,
                            showPlaceholder : Bool = true, fontFamily : Int = 0,
-                           gutterWidth : double = 0.0, gutterFillColor : Int = 0, gutterTextColor : Int = 0) : Node =
+                           gutterWidth : double = 0.0, gutterFillColor : Int = 0, gutterTextColor : Int = 0,
+                           paddingX : double = -1.0, focusBorderColor : Int = 0,
+                           focusGlowColor : Int = 0) : Node =
     Node(8, key = key, text = buffer.value, width = width, height = height, multiline = multiline,
          fillColor = fillColor, textColor = textColor, radius = radius, placeholder = showPlaceholder,
          hint = placeholderText, placeholderColor = placeholderColor,
          gutterWidth = gutterWidth, gutterFillColor = gutterFillColor, gutterTextColor = gutterTextColor,
          borderColor = borderColor, borderWidth = borderWidth, fontFamily = fontFamily,
-         focusRing = focusRing,
+         focusRing = focusRing, paddingLeft = paddingX, paddingRight = paddingX,
+         focusBorderColor = focusBorderColor,
+         extraShadows = if focusGlowColor == 0 then []
+                        else [ShadowLayer(focusGlowColor, 0.0, 0.0, 0.0, 3.0, false, when = SHADOW_FOCUS)],
          fontSize = fontSize, role = "textbox", label = label, secure = buffer.secure,
          selectionStart = if focused then buffer.anchor else buffer.caret,
          selectionEnd = buffer.caret, caretIndex = buffer.caret, caretVisible = focused,

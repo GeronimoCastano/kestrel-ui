@@ -482,8 +482,10 @@ public function time(app : AppRef) : double with Effects =  kk_app_time(app.toDo
 /// Whether the host asks for reduced motion; springs and snaps should commit without animation.
 ///
 /// ## Discussion
-/// When enabled, animations and transitions jump to their final value instead of easing; the frame
-/// clock and events still run normally.
+/// The session follows the system's reduced-motion setting and reads it again when the window gains
+/// focus. `KUI_REDUCED_MOTION` overrides the setting. While it is on, transitions of size, position,
+/// transform, radius and filter jump to their final value, and wheel scrolling moves at once. Colour
+/// and opacity still fade, because they move nothing. The frame clock and events run normally.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -491,7 +493,7 @@ public function time(app : AppRef) : double with Effects =  kk_app_time(app.toDo
 /// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 ///
 /// ## Return value
-/// `true` when the session was created with reduced motion requested; `false` otherwise.
+/// `true` while the system or `KUI_REDUCED_MOTION` asks for reduced motion; `false` otherwise.
 ///
 /// ## See also
 /// - `animating`
@@ -3748,6 +3750,12 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.activeCursor != 0 {  kk_node_f32(app, handle, 632, node.activeCursor.toDouble())  }
     if node.transitionMs != 0.0 {  kk_node_f32(app, handle, 79, node.transitionMs)  }
     if node.transitionFillMs >= 0.0 { kk_node_f32(app, handle, 604, node.transitionFillMs) }
+    if node.transitionFillEase.x1 >= 0.0 {
+        kk_node_f32(app, handle, 635, node.transitionFillEase.x1)
+        kk_node_f32(app, handle, 636, node.transitionFillEase.y1)
+        kk_node_f32(app, handle, 637, node.transitionFillEase.x2)
+        kk_node_f32(app, handle, 638, node.transitionFillEase.y2)
+    }
     if node.hoverLetterSpacing > -1000000.0 { kk_node_f32(app, handle, 605, node.hoverLetterSpacing) }
     if node.hoverTransitionDelayMs >= 0.0 { kk_node_f32(app, handle, 603, node.hoverTransitionDelayMs) }
     if node.transitionDelayMs != 0.0 {  kk_node_f32(app, handle, 80, node.transitionDelayMs)  }
@@ -4147,9 +4155,15 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
          kk_node_color(app, handle, 42, border) 
     }
     if node.alignSelf != 0 {  kk_node_f32(app, handle, 19, node.alignSelf.toDouble())  }
-     kk_node_f32(app, handle, 7, if node.paddingLeft >= 0.0 then node.paddingLeft else node.padding) 
+    // A field that asks for no padding keeps the engine's inset, so its text never touches its edge.
+    let insetField := node.kind == KIND_INPUT && node.padding == 0.0
+    if !insetField || node.paddingLeft >= 0.0 {
+        kk_node_f32(app, handle, 7, if node.paddingLeft >= 0.0 then node.paddingLeft else node.padding)
+    }
      kk_node_f32(app, handle, 8, if node.paddingTop >= 0.0 then node.paddingTop else node.padding) 
-     kk_node_f32(app, handle, 9, if node.paddingRight >= 0.0 then node.paddingRight else node.padding) 
+    if !insetField || node.paddingRight >= 0.0 {
+        kk_node_f32(app, handle, 9, if node.paddingRight >= 0.0 then node.paddingRight else node.padding)
+    }
      kk_node_f32(app, handle, 10, if node.paddingBottom >= 0.0 then node.paddingBottom else node.padding) 
      kk_node_f32(app, handle, 11, node.marginLeft) 
      kk_node_f32(app, handle, 12, node.marginTop) 
@@ -4880,6 +4894,26 @@ public function bindDom(app : AppRef, dom : DomRef) : void with Effects {  kk_ap
 /// ## Availability
 /// All platforms.
 public function setLineHeightRounding(app : AppRef, enabled : Bool) : void with Effects {  kk_app_set_line_height_rounding(app.toDouble(), enabled)  }
+
+/// Enables or disables the heavier strokes macOS gives text.
+///
+/// ## Discussion
+/// Sessions start with smoothing on, which matches the system's own text and text in a browser.
+/// Turn it off for the thinner strokes a web page gets from `-webkit-font-smoothing: antialiased`.
+/// The setting applies to the whole session from the next frame.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `enabled` | `Bool` | Required | `true` draws text with the system's weight; `false` draws the plain outline coverage. |
+///
+/// ## Availability
+/// All platforms accept the call. It changes text where the engine applies macOS smoothing.
+///
+/// ## See also
+/// - `setLineHeightRounding`
+public function setFontSmoothing(app : AppRef, enabled : Bool) : void with Effects {  kk_app_set_font_smoothing(app.toDouble(), enabled)  }
 
 // Loads a @font-face file into custom face slot 17 to 39. Text whose fontFamily is 100 + slot draws
 // from it. A file that does not open returns false, and that text stays on the sans face.

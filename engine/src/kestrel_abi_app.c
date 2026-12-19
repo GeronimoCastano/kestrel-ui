@@ -140,6 +140,11 @@ void kk_app_set_chrome(double app, double titlebar_visible, double bar_color, do
     kui_app_set_chrome(c_app, c_titlebar_visible, c_bar_color, c_text_color);
 }
 
+void kk_app_set_font_smoothing(double app, bool enabled) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_app_set_font_smoothing(c_app, enabled);
+}
+
 bool kk_app_set_fullscreen(double app, bool fullscreen) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_app_set_fullscreen(c_app, fullscreen);

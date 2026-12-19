@@ -186,7 +186,7 @@ function field(key : String, label : String, buffer : TextBuffer, focused : Bool
     row(key = f"{key}-shell", height = 44.0, radius = 22.0, fillColor = MIST, paddingLeft = 16.0, paddingRight = 8.0, gap = 6.0, align = CENTER, shrink = 0.0,
         borderWidth = 1.5, borderColor = if focused then INK else 0x00000000, children = [
         svgIcon(iconName, f"{key}-glyph", 16.0, MUTED),
-        textEditor(buffer, key, label, focused = focused, width = width - 62.0 - (if clearMsg != 0 && buffer.value != "" then 34.0 else 0.0), height = 40.0, fillColor = 0, textColor = INK,
+        textEditor(buffer, key, label, focused = focused, paddingX = 0.0, width = width - 62.0 - (if clearMsg != 0 && buffer.value != "" then 34.0 else 0.0), height = 40.0, fillColor = 0, textColor = INK,
                    fontSize = 14.0, radius = 0.0, placeholderText = hint, placeholderColor = MUTED, focusRing = false)] +
         (if clearMsg != 0 && buffer.value != "" then [iconButton(f"{key}-clear", "close", "Clear", clearMsg, 13.0, 28.0, MUTED, hover = MIST_HI)] else []))
 
@@ -590,7 +590,7 @@ function composer(state : ChatState, width : double, focused : Bool) : Node {
             box(key = "attach", msg = MSG_ATTACH, filePicker = true, role = "button", label = "Attach a file", tooltip = "Attach a file", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER, cursor = 1, hoverFillColor = MIST_HI, activeVisualScale = 0.92,
                 transitionMs = QUICK_MS, children = [svgIcon("plus", "attach-icon", 19.0, INK)]),
             box(grow = 1.0, shrink = 1.0, position = 3, children = [
-                textEditor(state.draft, "draft-input", "Message", focused = focused, width = editorW, height = tall + 2.0 * EDITOR_PAD, multiline = true, fillColor = 0, textColor = INK, fontSize = 15.0, radius = 0.0, placeholderText = if state.attachment == "" then "Write a message…" else "Add a caption…", placeholderColor = MUTED, focusRing = false),
+                textEditor(state.draft, "draft-input", "Message", focused = focused, paddingX = 0.0, width = editorW, height = tall + 2.0 * EDITOR_PAD, multiline = true, fillColor = 0, textColor = INK, fontSize = 15.0, radius = 0.0, placeholderText = if state.attachment == "" then "Write a message…" else "Add a caption…", placeholderColor = MUTED, focusRing = false),
                 box(key = "draft-ruler", position = 1, left = EDITOR_PAD, top = EDITOR_PAD, width = editorW - 2.0 * EDITOR_PAD, opacity = 0.0, children = [text(state.draft.value + "\u200b", size = 15.0, whiteSpace = 4, overflowWrap = 1)])]),
             iconButton("emoji", "smile", "Emoji", MSG_EMOJI, 19.0, 40.0, hover = MIST_HI, selected = state.pop == POP_EMOJI),
             box(key = "send", msg = if ready then MSG_SEND else 0, role = "button", label = if state.editing != "" then "Save changes" else "Send", tooltip = if state.editing != "" then "Save changes" else "Send", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER,

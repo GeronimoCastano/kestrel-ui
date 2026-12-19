@@ -33,6 +33,7 @@ test.kui: engine
 	$(KESTREL_RUN) tests/kui/stylevalues.kes
 	$(KESTREL_RUN) tests/kui/stylecompose.kes
 	$(KESTREL_RUN) tests/kui/controlbindings.kes
+	$(KESTREL_RUN) tests/kui/widgets.kes
 	$(KESTREL_RUN) tests/kui/filterlayers.kes
 	$(KESTREL_RUN) tests/kui/scrollglide.kes
 	$(KESTREL_RUN) tests/kui/lyrics.kes
@@ -40,6 +41,8 @@ test.kui: engine
 	./$(BUILD)/test-textedit
 	$(KESTREL_APP) tests/kui/slider.kes -o $(BUILD)/test-slider
 	./$(BUILD)/test-slider
+	$(KESTREL_APP) tests/kui/clock.kes -o $(BUILD)/test-clock
+	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/clock.script ./$(BUILD)/test-clock
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q

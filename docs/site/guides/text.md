@@ -8,6 +8,11 @@ points, `textAlign` is `0` start, `1` center or `2` end.
 
 Set `multiline = true` and a finite width to wrap. `textOverflow` and
 `textEndReserve` control truncation; `whiteSpace` selects the CSS-like policy.
+
+On macOS text has the fuller strokes of a native app. Pass
+`fontSmoothing = false` to `run` for the thin strokes of a web page that sets
+`-webkit-font-smoothing: antialiased`.
+
 `textSpans` applies font, color and decoration to ranges inside one node.
 
 Fonts are selected by the `fontFamily` slot. Zero is the UI sans, 1 the mono or

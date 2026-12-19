@@ -130,6 +130,8 @@ typedef struct KuiStyle {
     int box_sizing;
     int italic;
     float transition_bezier[4];
+    float fill_bezier[4];
+    bool has_fill_bezier;
     int transition_steps;
     int transition_steps_jump;
     uint32_t text_shadow_color;
@@ -708,7 +710,18 @@ typedef struct KuiFocusScope {
     uint64_t restore_identity;
 } KuiFocusScope;
 
-#define KUI_SCROLL_STORE_CAP 64
+/* The eased motion of one axis after a mouse wheel notch (input/glide.c). */
+typedef struct KuiGlide {
+    bool active;
+    bool pending; /* set but not drawn yet; the first frame starts its clock */
+    double from, to;
+    double start, ms;
+    double y1; /* the curve's first control point, which carries over the speed it took up */
+} KuiGlide;
+
+/* Offsets of containers that are gone are kept up to this many, so a page shown again returns to
+ * where it was. Containers on screen always have an entry: the store grows for them. */
+#define KUI_SCROLL_STORE_KEEP 64
 
 /* The offset the engine holds for one scroll container. */
 typedef struct KuiScrollEntry {
@@ -720,6 +733,8 @@ typedef struct KuiScrollEntry {
     double app_x;
     double app_y;
     unsigned long long seen; /* the last frame that laid the container out */
+    KuiGlide glide_x;
+    KuiGlide glide_y;
 } KuiScrollEntry;
 
 typedef struct KuiScriptEvent {
@@ -746,6 +761,8 @@ typedef struct KuiWheel {
     double px;
     double py;
     bool precise;
+    /* The platform gave px and py itself. Otherwise they are estimated from the wheel's ticks. */
+    bool pixels;
     int phase;
     int momentum;
     /* Where the pointer was, in window points, when the platform knows it better than SDL:
@@ -804,6 +821,14 @@ typedef struct KuiBoxTransition {
     bool initialized;
 } KuiBoxTransition;
 
+/* One colour easing toward its target, as a CSS transition on `color` or `border-color`. */
+typedef struct KuiColorEase {
+    bool active;
+    bool initialized;
+    uint32_t value, from, target;
+    double start;
+} KuiColorEase;
+
 /* What the engine keeps for each node index between frames: the layout cache, the geometry it was
  * painted with, and its transition state. The table grows with the node count (kui_node_state),
  * so a window pays for the nodes it builds rather than for KUI_MAX_NODES. */
@@ -836,12 +861,8 @@ typedef struct KuiNodeState {
     double transition_start;
     bool transition_active;
     /* Text ink follows its own transition, as CSS `color` does. */
-    bool text_tr_active;
-    bool text_tr_initialized;
-    uint32_t text_tr_value;
-    uint32_t text_tr_from;
-    uint32_t text_tr_target;
-    double text_tr_start;
+    KuiColorEase text_tr;
+    KuiColorEase border_tr;
     bool shadow_color_active;
     bool shadow_color_initialized;
     uint32_t shadow_color_value;
@@ -1149,6 +1170,8 @@ typedef struct KuiAppRec {
     bool ready_written;
     bool hold_done;
     bool reduced_motion;
+    bool reduced_motion_set; /* the app or KUI_REDUCED_MOTION chose it, so the system setting does not */
+    bool plain_glyphs;       /* no font smoothing: CSS -webkit-font-smoothing: antialiased */
     bool round_line_height;
     char native_error[192];
     int native_glass_selection;
@@ -1293,7 +1316,10 @@ typedef struct KuiAppRec {
      * renders when the batch closes, so the events handled together share one frame. */
     bool input_batch_open;
     /* Offsets the engine holds for scroll containers, keyed by node identity. */
-    KuiScrollEntry scroll_store[KUI_SCROLL_STORE_CAP];
+    KuiScrollEntry *scroll_store; /* grows with the containers on screen */
+    int scroll_store_capacity;
+    KuiScrollEntry scroll_spare;  /* stands in for an entry when memory runs out */
+    bool scroll_gliding;          /* a wheel glide moved a container this frame */
     /* Until this time a native scroll view moved, so the loop keeps drawing at the display rate. */
     Uint64 native_scroll_active_ns;
     double input_latency_ms[1024];
@@ -1705,6 +1731,11 @@ uint32_t kui_platform_selection_color(KuiAppRec *app);
  * (sdl_x and sdl_y are its deltas, both zero for a phase-only wake). False when the platform
  * reports nothing beyond SDL's deltas. */
 bool kui_platform_wheel_take(KuiAppRec *app, double sdl_x, double sdl_y, KuiWheel *out);
+/* Whether the system asks apps for less motion. */
+bool kui_platform_reduced_motion(void);
+void kui_reduced_motion_refresh(KuiAppRec *app);
+/* The space between a text field's edge and its text on the left or right (side 0 or 2). */
+double kui_input_inset(const KuiStyle *style, int side);
 void kui_platform_present(KuiAppRec *app);
 void kui_platform_wake(KuiAppRec *app);
 
@@ -1813,6 +1844,9 @@ int kui_write_tree(KuiAppRec *app, const char *path);
 int kui_hit_test(KuiAppRec *app, double x, double y);
 int kui_hover_test(KuiAppRec *app, double x, double y);
 double kui_wheel_pixels(double ticks);
+double kui_glide_at(const KuiGlide *glide, double now);
+void kui_glide_to(KuiGlide *glide, double here, double goal, double now);
+void kui_glide_step(KuiGlide *glide, double now, double *value);
 bool kui_text_selectable(const KuiAppRec *app, int index);
 void kui_text_word_at(const char *text, int at, int *start, int *end);
 void kui_text_selection_clear(KuiAppRec *app);

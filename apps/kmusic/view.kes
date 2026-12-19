@@ -330,7 +330,7 @@ function searchPill(state : MusicState, width : double, searchFocused : Bool) : 
         svgIcon("search", "search-glyph", 16.0, if searchFocused then INK else MUTED),
         box(grow = 1.0, shrink = 1.0, children = [
             textEditor(state.search, "search-input", "Search songs, artists and albums", focused = searchFocused,
-                       width = width, height = 40.0, fillColor = 0,
+                       paddingX = 0.0, width = width, height = 40.0, fillColor = 0,
                        textColor = INK, fontSize = 14.0, radius = 0.0, placeholderText = "Songs, artists, albums", placeholderColor = MUTED,
                        focusRing = false)]),
     ] + (if state.search.value != "" then [iconButton("search-clear", "close", "Clear search", MSG_CLEAR_SEARCH, 15.0, 30.0)] else []))
@@ -1189,7 +1189,7 @@ function setupBody(state : MusicState, clientFocused : Bool, width : double) : L
             row(key = "client-row", gap = 10.0, align = CENTER, children = [
                 row(key = "client-shell", grow = 1.0, shrink = 1.0, height = 52.0, radius = 14.0, fillColor = SURFACE, borderWidth = 1.0, align = CENTER, paddingLeft = 6.0, paddingRight = 10.0,
                     borderColor = if note != "" then DANGER else if clientFocused then INK else 0x14161B33, children = [
-                    textEditor(state.clientField, "client-input", "Client ID", focused = clientFocused, width = (width - 130.0).max(200.0), height = 48.0, fillColor = 0, textColor = INK,
+                    textEditor(state.clientField, "client-input", "Client ID", focused = clientFocused, paddingX = 0.0, width = (width - 130.0).max(200.0), height = 48.0, fillColor = 0, textColor = INK,
                                fontSize = 15.0, radius = 0.0, placeholderText = "32-character Client ID", placeholderColor = MUTED, focusRing = false, fontFamily = 1)] +
                     (if valid then [svgIcon("check", "client-ok", 18.0, 0x3E7A1BFF)] else [])),
                 outlineButton("client-paste", "Paste", "", MSG_SETUP_PASTE)]),

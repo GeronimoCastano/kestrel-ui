@@ -785,6 +785,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     switch (event->type) {
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
         kui_focus_window(app, true);
+        kui_reduced_motion_refresh(app);
         set_event_base(app, KUI_EVENT_NONE);
         return true;
     case SDL_EVENT_WINDOW_MOUSE_ENTER:
@@ -1258,6 +1259,7 @@ bool kui_platform_script(KuiAppRec *app) {
             .px = scripted->px != 0.0 || scripted->py != 0.0 || scripted->phase || scripted->momentum ? scripted->px : -scripted->dx * 48.0,
             .py = scripted->px != 0.0 || scripted->py != 0.0 || scripted->phase || scripted->momentum ? scripted->py : scripted->dy * 48.0,
             .precise = scripted->precise || (scripted->px == 0.0 && scripted->py == 0.0 && !scripted->phase && !scripted->momentum),
+            .pixels = scripted->px != 0.0 || scripted->py != 0.0,
             .phase = scripted->phase, .momentum = scripted->momentum};
         read_pointer(app, (float)scripted->x, (float)scripted->y);
         app->event_node = kui_hit_test(app, app->event_x, app->event_y);

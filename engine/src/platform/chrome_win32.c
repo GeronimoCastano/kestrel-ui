@@ -46,3 +46,8 @@ bool kui_platform_wheel_take(KuiAppRec *app, double sdl_x, double sdl_y, KuiWhee
     (void)app; (void)sdl_x; (void)sdl_y; (void)out;
     return false;
 }
+
+bool kui_platform_reduced_motion(void) {
+    BOOL animate = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
+}

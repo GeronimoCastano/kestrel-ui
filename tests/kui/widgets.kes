@@ -1,0 +1,68 @@
+// The shape of the ready-made controls: where a switch puts its knob, how far a slider fills, what a
+// disabled control does, and the inset and focus style of a bound text field. Both palettes share it.
+import kui.bindings.{CheckboxBinding, SliderBinding, TextBinding}
+import kui.ui.{Node}
+import kui.widgets
+import kui.widgetslight
+import std.test.{assertEq}
+
+function part(node : Node, key : String) : Node {
+    if node.key == key { return node }
+    for (child in node.children) {
+        let found := part(child, key)
+        if found.key == key { return found }
+    }
+    return node
+}
+
+function near(a : double, b : double) : Bool = (a - b).abs() < 0.001
+
+// A knob 18 points wide sits 3 points inside a 43 by 24 track at both ends, and slides between them.
+for (pair in [(widgets.toggle("Sync", false, 1, key = "t"), widgets.toggle("Sync", true, 1, key = "t")),
+             (widgetslight.toggle("Sync", false, 1, key = "t"), widgetslight.toggle("Sync", true, 1, key = "t"))]) {
+    let (off, on) := pair
+    let track := part(off, "t-track")
+    let left := part(off, "t-knob")
+    let right := part(on, "t-knob")
+    assertEq(left.left + left.translateX, 3.0)
+    assertEq(track.width - right.left - right.translateX - right.width, 3.0)
+    assertEq(left.top * 2.0 + left.height, track.height)
+    assertEq(left.transitionMs > 0.0, true)
+    assertEq(track.transitionMs > 0.0, true)
+    assertEq(part(on, "t-track").fillColor != track.fillColor, true)
+}
+
+// The fill of a slider is a share of its rail, so zero is empty and nothing runs past the end.
+for (step in [(0.0, 0.0), (0.25, 25.0), (1.0, 100.0), (1.5, 100.0), (-1.0, 0.0)]) {
+    let (value, share) := step
+    assertEq(part(widgets.slider(value, "Volume", 1, key = "s"), "s-fill").widthPercent, share)
+    assertEq(part(widgetslight.slider(value, "Volume", 1, key = "s"), "s-fill").widthPercent, share)
+}
+for (step in [(0.0, "0.0"), (0.25, "0.25"), (0.4, "0.4"), (1.0 / 3.0, "0.33"), (1.0, "1.0")]) {
+    let (value, shown) := step
+    assertEq(part(widgets.slider(value, "Volume", 1, key = "s"), "s-value").text, shown)
+}
+
+// The tick is there only when checked, and the label keeps its distance from the box.
+assertEq(part(widgets.checkbox("Mail", true, 1, key = "c"), "c-label").text, "Mail")
+assertEq(widgets.checkbox("Mail", true, 1, key = "c").gap, 8.0)
+assertEq(part(widgets.checkbox("Mail", true, 1, key = "c"), "c-mark").visualScale, 1.0)
+assertEq(part(widgets.checkbox("Mail", false, 1, key = "c"), "c-mark").visualScale < 0.01, true)
+
+// A disabled control dims, ignores the pointer and does not shrink under a press.
+let disabled := widgets.button("Save", 1, key = "b", state = widgets.W_DISABLED)
+assertEq(disabled.disabled, true)
+assertEq(disabled.fillColor != widgets.button("Save", 1, key = "b").fillColor, true)
+assertEq(disabled.hoverFillColor, 0)
+assertEq(widgets.toggle("Sync", true, 1, key = "t", state = widgets.W_DISABLED).opacity < 1.0, true)
+assertEq(disabled.activeVisualScale, -1.0)
+
+// A bound field passes on its inset and shows focus in the colour it was given.
+let field := TextBinding("note", "Note").input(paddingX = 14.0, borderWidth = 1.0, borderColor = 0x4A4E58FF)
+assertEq(near(field.paddingLeft, 14.0), true)
+assertEq(near(field.paddingRight, 14.0), true)
+assertEq(field.focusBorderColor, 0x2E6BFFFF)
+assertEq(TextBinding("note", "Note").input(borderWidth = 1.0, focusColor = 0xFF0000FF).focusBorderColor, 0xFF0000FF)
+assertEq(CheckboxBinding("c", "Mail").input(1, fontSize = 15.0).key, "c")
+assertEq(SliderBinding("v", "Volume", 0.5).input(1).key, "v")
+print("widgets passed")

@@ -489,6 +489,11 @@ typedef int64_t KuiDb;
 #define KUI_PROP_ACTIVE_CURSOR 632 /* CSS :active cursor override */
 #define KUI_PROP_TABULAR_NUMS 633 /* OpenType tnum */
 #define KUI_PROP_DRAG_CURSOR 634 /* Cursor held across the press subtree during pointer capture */
+/* Cubic-bezier easing for the fill alone, as a CSS transition list gives background-color its own curve. */
+#define KUI_PROP_TRANSITION_FILL_BEZIER_X1 635
+#define KUI_PROP_TRANSITION_FILL_BEZIER_Y1 636
+#define KUI_PROP_TRANSITION_FILL_BEZIER_X2 637
+#define KUI_PROP_TRANSITION_FILL_BEZIER_Y2 638
 #define KUI_PROP_FILE_PICKER 628 /* activation opens a single-file dialog, result via KUI_EVENT_DROP_FILES */
 /* What an input takes, so the platform keyboard, autofill and screen reader know: an email
  * address opens an email keyboard with an @ key, a password offers password managers and hides
@@ -1102,6 +1107,10 @@ bool kui_app_animating(KuiApp app);
 bool kui_app_reduced_motion(KuiApp app);
 void kui_app_set_reduced_motion(KuiApp app, bool enabled);
 void kui_app_set_line_height_rounding(KuiApp app, bool enabled);
+/* Whether macOS text is drawn with font smoothing, which thickens it as native apps and browsers do
+ * by default. Off draws the plain glyph outlines, as CSS `-webkit-font-smoothing: antialiased`. Other
+ * platforms always draw the plain outlines. */
+void kui_app_set_font_smoothing(KuiApp app, bool enabled);
 /* Monotonic milliseconds, independent of the manually advanced animation clock. */
 double kui_app_time(KuiApp app);
 void kui_app_set_safe_area(KuiApp app, double top, double right, double bottom, double left);

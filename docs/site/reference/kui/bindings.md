@@ -11,7 +11,7 @@ public class TextBinding {
     new(key : String, label : String, value : String = "", secure : Bool = false)
     public function value() : String
     public mut function setValue(value : String) : void
-    public function input(width : double = 280, height : double = 44, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true) : Node
+    public function input(width : double = 280, height : double = 44, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
     public mut function applyEvent(app : AppRef) : Bool or Error with Effects
 }
 ```
@@ -103,7 +103,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `input`
 
 ```kestrel
-public function input(width : double = 280, height : double = 44, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true) : Node
+public function input(width : double = 280, height : double = 44, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
 ```
 
 Builds the text editor node for the binding's current value, selection and focus state.
@@ -128,7 +128,9 @@ view on every frame.
 | `radius` | `double` | `8.0` | Corner radius in logical points; negative values are not validated here. |
 | `placeholderText` | `String` | `""` | Placeholder text; an empty string uses the binding's label. |
 | `placeholderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the placeholder colour unset. |
-| `focusRing` | `Bool` | `true` | `true` draws the focus ring when the field is focused. |
+| `focusRing` | `Bool` | `true` | `true` shows focus: a field with a border recolours it and draws a soft glow, and a field without one gets the engine's ring. `false` shows neither. |
+| `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points; a negative value keeps the default inset of `10.0`. |
+| `focusColor` | `Int` | `0x2E6BFFFF` | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
 
 ## Return value
 A new text input `Node` for this binding.
@@ -172,7 +174,7 @@ public class CheckboxBinding {
     new(key : String, label : String, value : Bool = false)
     public function value() : Bool
     public mut function setValue(value : Bool) : void
-    public function input(msg : Int) : Node
+    public function input(msg : Int, fontSize : double = 14.0) : Node
     public mut function activate() : Bool
     public mut function applyEvent(app : AppRef, msg : Int) : Bool with Effects
 }
@@ -258,7 +260,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `input`
 
 ```kestrel
-public function input(msg : Int) : Node
+public function input(msg : Int, fontSize : double = 14.0) : Node
 ```
 
 Builds the checkbox node with the current state, label and message ID.
@@ -267,6 +269,7 @@ Builds the checkbox node with the current state, label and message ID.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `msg` | `Int` | Required | Message ID posted when the checkbox is activated; `0` posts no message. |
+| `fontSize` | `double` | `14.0` | Label size in logical points. |
 
 ## Return value
 A new checkbox `Node`.

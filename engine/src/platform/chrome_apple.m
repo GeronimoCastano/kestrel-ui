@@ -288,6 +288,7 @@ bool kui_platform_wheel_take(KuiAppRec *app, double sdl_x, double sdl_y, KuiWhee
             merged.px = head.wheel.px;
             merged.py = head.wheel.py;
             merged.precise = head.wheel.precise;
+            merged.pixels = true;
             merged.has_point = head.wheel.has_point;
             merged.x = head.wheel.x;
             merged.y = head.wheel.y;
@@ -305,4 +306,8 @@ bool kui_platform_wheel_take(KuiAppRec *app, double sdl_x, double sdl_y, KuiWhee
     if (!found && moved) return false;
     *out = merged;
     return true;
+}
+
+bool kui_platform_reduced_motion(void) {
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
 }

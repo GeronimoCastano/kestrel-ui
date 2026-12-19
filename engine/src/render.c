@@ -978,6 +978,8 @@ static void settle_hidden_paint(KuiAppRec *app, int index) {
         kui_node_state(app, index)->shadow_color_active = false;
         kui_node_state(app, index)->shadow_color_value = kui_node_state(app, index)->shadow_color_target;
     }
+    kui_node_state(app, index)->text_tr.active = false;
+    kui_node_state(app, index)->border_tr.active = false;
     for (int child = app->nodes[index].first_child; child >= 0 && child < app->node_count; child = app->nodes[child].next_sibling)
         settle_hidden_paint(app, child);
 }
@@ -1032,8 +1034,10 @@ static void add_fill(KuiAppRec *app, KuiNodeRec *node, double opacity, const flo
                     t = 1.0;
                     kui_node_state(app, node_index)->transition_active = false;
                 }
-                fill = mix_color(kui_node_state(app, node_index)->transition_from, kui_node_state(app, node_index)->transition_target,
-                                 transition_ease(s->transition_easing, s->transition_bezier, s->transition_steps, s->transition_steps_jump, t));
+                double eased = s->has_fill_bezier
+                    ? transition_ease(8 /* cubic-bezier */, s->fill_bezier, 0, 0, t)
+                    : transition_ease(s->transition_easing, s->transition_bezier, s->transition_steps, s->transition_steps_jump, t);
+                fill = mix_color(kui_node_state(app, node_index)->transition_from, kui_node_state(app, node_index)->transition_target, eased);
                 kui_node_state(app, node_index)->transition_color = fill;
             } else {
                 kui_node_state(app, node_index)->transition_active = false;
@@ -1102,44 +1106,40 @@ static bool active_text_color(KuiAppRec *app, const KuiNodeRec *node, uint32_t *
     return true;
 }
 
+/* The colour a transition shows this frame on its way to `color`. The first colour a node has shows at once. */
+static uint32_t ease_color(const KuiAppRec *app, const KuiStyle *s, KuiColorEase *ease, uint32_t color) {
+    if (!(s->transition_ms > 0.0 && s->transition_fill) || !ease->initialized) {
+        *ease = (KuiColorEase){.initialized = true, .value = color, .target = color};
+        return color;
+    }
+    if (color != ease->target) {
+        /* Group-opacity preblending drifts the target slightly; keep the timeline. */
+        if (!(ease->active && color_close(color, ease->target, 4))) {
+            ease->from = ease->active ? ease->value : ease->target;
+            ease->start = app->time_ms;
+            ease->active = true;
+        }
+        ease->target = color;
+    }
+    if (!ease->active) return ease->value = color;
+    double t = fmax(0.0, app->time_ms - ease->start - s->transition_delay_ms) / s->transition_ms;
+    if (t >= 1.0) {
+        t = 1.0;
+        ease->active = false;
+    }
+    ease->value = mix_color(ease->from, ease->target,
+                            transition_ease(s->transition_easing, s->transition_bezier, s->transition_steps,
+                                            s->transition_steps_jump, t));
+    return ease->value;
+}
+
 /* The ink a text node paints this frame. A node that transitions its colour (the framework's
  * transitionTextColor) eases from the colour it showed toward its new state colour over the node's
  * transition, on the node's easing, as CSS transitions `color`. */
 static uint32_t step_text_color(KuiAppRec *app, const KuiNodeRec *node, uint32_t color) {
     int i = (int)(node - app->nodes);
     if (i < 0 || i >= KUI_MAX_NODES) return color;
-    const KuiStyle *s = &node->style;
-    if (!(s->transition_ms > 0.0 && s->transition_fill) || !kui_node_state(app, i)->text_tr_initialized) {
-        kui_node_state(app, i)->text_tr_initialized = true;
-        kui_node_state(app, i)->text_tr_value = kui_node_state(app, i)->text_tr_target = color;
-        kui_node_state(app, i)->text_tr_active = false;
-        return color;
-    }
-    if (color != kui_node_state(app, i)->text_tr_target) {
-        if (kui_node_state(app, i)->text_tr_active && color_close(color, kui_node_state(app, i)->text_tr_target, 4)) {
-            /* Group-opacity preblending drifts the target slightly; keep the timeline. */
-            kui_node_state(app, i)->text_tr_target = color;
-        } else {
-            kui_node_state(app, i)->text_tr_from = kui_node_state(app, i)->text_tr_active ? kui_node_state(app, i)->text_tr_value : kui_node_state(app, i)->text_tr_target;
-            kui_node_state(app, i)->text_tr_target = color;
-            kui_node_state(app, i)->text_tr_start = app->time_ms;
-            kui_node_state(app, i)->text_tr_active = true;
-        }
-    }
-    if (!kui_node_state(app, i)->text_tr_active) {
-        kui_node_state(app, i)->text_tr_value = color;
-        return color;
-    }
-    double elapsed = app->time_ms - kui_node_state(app, i)->text_tr_start - s->transition_delay_ms;
-    double t = elapsed <= 0.0 ? 0.0 : elapsed / s->transition_ms;
-    if (t >= 1.0) {
-        t = 1.0;
-        kui_node_state(app, i)->text_tr_active = false;
-    }
-    kui_node_state(app, i)->text_tr_value = mix_color(kui_node_state(app, i)->text_tr_from, kui_node_state(app, i)->text_tr_target,
-                                      transition_ease(s->transition_easing, s->transition_bezier,
-                                                      s->transition_steps, s->transition_steps_jump, t));
-    return kui_node_state(app, i)->text_tr_value;
+    return ease_color(app, &node->style, &kui_node_state(app, i)->text_tr, color);
 }
 
 static bool state_text_color(KuiAppRec *app, const KuiNodeRec *node, uint32_t *color) {
@@ -1879,6 +1879,7 @@ static void add_border(KuiAppRec *app, KuiNodeRec *node, double opacity, const f
             if (widest < 0 || s->border[i] > s->border[widest]) widest = i;
         border_color = paint[widest];
     }
+    border_color = ease_color(app, s, &kui_node_state(app, (int)(node - app->nodes))->border_tr, border_color);
     set_color(quad->color, border_color, opacity);
     resolved_radii(quad->radii, s->radius, box[2], box[3]);
     quad->border[0] = (float)s->border[0];
@@ -2490,7 +2491,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         }
     }
     /* A node that takes an index another node held starts its paint transitions fresh, so it never
-     * inherits the fill, radius, opacity or shadow motion of the element it replaced. */
+     * inherits the colour, radius, opacity or shadow motion of the element it replaced. */
     uint64_t identity = layout_identity_of(app, index);
     bool identity_changed = kui_node_state(app, index)->paint_identity != identity;
     if (identity_changed) {
@@ -2505,6 +2506,8 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         kui_node_state(app, index)->transition_target = 0;
         kui_node_state(app, index)->transition_color = 0;
         kui_node_state(app, index)->transition_from = 0;
+        kui_node_state(app, index)->text_tr.initialized = false;
+        kui_node_state(app, index)->border_tr.initialized = false;
         kui_node_state(app, index)->shadow_color_initialized = false;
         kui_node_state(app, index)->shadow_color_active = false;
         kui_node_state(app, index)->entered = false;
@@ -2596,7 +2599,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         kui_node_state(app, index)->radius_start = app->time_ms;
         kui_node_state(app, index)->radius_active = true;
     }
-    if (!style->transition_radius || style->transition_ms <= 0.0) kui_node_state(app, index)->radius_active = false;
+    if (!style->transition_radius || style->transition_ms <= 0.0 || app->reduced_motion) kui_node_state(app, index)->radius_active = false;
     if (kui_node_state(app, index)->radius_active) {
         double elapsed = app->time_ms - kui_node_state(app, index)->radius_start - style->transition_delay_ms;
         double t = fmax(0.0, elapsed / style->transition_ms);
@@ -2833,6 +2836,10 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         if (node->kind != KUI_IMAGE) {
             style->text_color = preblend_color(style->text_color, backdrop, group_factor);
         }
+        if (style->placeholder_color != 0)
+            style->placeholder_color = preblend_color(style->placeholder_color, backdrop, group_factor);
+        if ((style->focus_placeholder_color & 0xFFu) != 0)
+            style->focus_placeholder_color = preblend_color(style->focus_placeholder_color, backdrop, group_factor);
         style->border_color = preblend_color(style->border_color, backdrop, group_factor);
         style->gradient_a = preblend_color(style->gradient_a, backdrop, group_factor);
         style->gradient_b = preblend_color(style->gradient_b, backdrop, group_factor);
@@ -2975,8 +2982,8 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         float text_clip[4];
         memcpy(text_clip, clip, sizeof(text_clip));
         if (node->kind == KUI_INPUT) {
-            double pad_left = style->explicit_left || style->padding[0] > 0.0 ? style->padding[0] : 10.0;
-            double pad_right = style->explicit_right || style->padding[2] > 0.0 ? style->padding[2] : 10.0;
+            double pad_left = kui_input_inset(style, 0);
+            double pad_right = kui_input_inset(style, 2);
             if (node->multiline && style->gutter_width > 0.0) pad_left = 0.0; /* the gutter is inside the clip */
             intersect_clip(text_clip, node->transform,
                            (double[4]){node->x + pad_left, node->y,
@@ -3051,19 +3058,19 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         if (node->kind == KUI_INPUT && node->placeholder && node->text[0] == '\0' && node->preedit[0] == '\0') {
             uint32_t placeholder_color = node->style.placeholder_color != 0
                                              ? node->style.placeholder_color
-                                             : node->style.text_color;
+                                             : (node->style.text_color & 0xFFFFFF00u) |
+                                               (uint32_t)((node->style.text_color & 0xFFu) * 3 / 5);
             /* `input:focus::placeholder` is a colour the field itself carries; alpha 0 hides the
              * hint without the renderer mistaking it for an unnamed placeholder colour. */
             if (app->focused == (int)(node - app->nodes) && style->has_focus_placeholder_color)
                 placeholder_color = style->focus_placeholder_color;
             int saved_face = app->text_face;
             app->text_face = kui_family_face_for(app, style->font_family, style->italic);
-            double pad_left = style->explicit_left || style->padding[0] > 0.0 ? style->padding[0] : 10.0;
+            double pad_left = kui_input_inset(style, 0);
             double label_width = 0.0, label_height = 0.0;
             kui_text_measure(app, node->label, (int)node->style.font_size, &label_width, &label_height);
             const char *hint = node->hint[0] != '\0' ? node->hint : node->label;
             kui_text_measure(app, hint, (int)node->style.font_size, &label_width, &label_height);
-            if (style->has_focus_border_width) pad_left += style->border[0];
             add_text(app, hint, (int)node->style.font_size, node->x + pad_left,
                      node->multiline ? node->y + fmin(10.0, fmax((node->h - label_height) * 0.5, 0.0))
                                      : node->y + fmax((node->h - label_height) * 0.5, 0.0),

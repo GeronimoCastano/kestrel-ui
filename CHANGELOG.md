@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Controls
+
+- The controls in `kui.widgets` and `kui.widgetslight` have a new look: a switch with an inset
+  knob that slides, a checkbox with a drawn tick, a radio with a dot, icons with
+  drawn strokes, and hover, press and keyboard focus states that fade.
+- `toggle`, `checkbox` and `radio` take a `fontSize`. `TextBinding.input`,
+  `Ui.textField` and `textEditor` take a `paddingX`. A bound field with a border
+  shows focus with an accent border and a glow; `focusColor` sets the colour.
+- `transitionFillEase` gives a fill a curve of its own. `run` takes
+  `fontSmoothing = false` for the thin strokes of web text on macOS.
+
+### Engine
+
+- A wheel notch eases to its new offset. A trackpad moves content by its exact
+  pixels, where ten pixels used to count as a wheel notch.
+- Border colours fade with the fill. A node that takes the place of another no
+  longer fades from the old node's text colour.
+- The engine follows the system's reduced motion setting. Transitions that move or
+  resize a node jump to the end; colours and opacity still fade.
+- Text in a field starts inside the border and the padding. A placeholder is
+  fainter than the text by default and dims with a disabled field.
+- A window can hold more than 64 scroll containers without losing an offset.
+- Transitions in a headless run start at their first frame after an idle stretch.
+
+### Documentation
+
+- The live components match their web versions in size, colour and timing, and
+  their clips run at 60 frames a second.
+
 ## 1.0.0 - 2026-12-19
 
 First public release. It targets Kestrel 0.7.0.
