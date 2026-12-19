@@ -10,7 +10,7 @@ The result runs as a native app without bundling a browser.
 
 [Run the counter](#run-the-counter) · [Performance](#performance) · [Live components](https://geronimocastano.github.io/kestrel-ui/examples/components/) · [Documentation](https://geronimocastano.github.io/kestrel-ui/)
 
-[![Watch Kestrel UI in action. A hover animation expands one landscape panel as the others shrink.](docs/site/assets/poster.jpg)](https://geronimocastano.github.io/kestrel-ui/#launch-film)
+https://github.com/user-attachments/assets/9f8f12a8-42c9-4e25-9088-bcdb4f445049
 
 **[Watch the 67-second film](https://geronimocastano.github.io/kestrel-ui/#launch-film)** · [Download MP4 · 720p60 · 7.97 MB](docs/site/assets/kestrel-ui-720p60.mp4?raw=true)
 
