@@ -2142,12 +2142,20 @@ public class Node {
     }
 }
 
-/// Creates a `KIND_COLUMN` flex container that stacks its children vertically.
+/// Stacks `children` from top to bottom, like a CSS flex column.
+///
+/// ## Example
+/// ```kestrel
+/// column(gap = 12.0, padding = 16.0, children = [
+///     text("Inbox", size = 24.0),
+///     text("3 new messages"),
+/// ])
+/// ```
 ///
 /// ## Discussion
-/// Equivalent to `Node.new(KIND_COLUMN, ...)` with the like-named fields. Setting `reverse`
-/// selects column-reverse. Arguments are stored directly on the node without validation; use
-/// `kui.stylevalues.column` for typed inputs.
+/// `align` places the children from left to right and `justify` from top to bottom.
+/// `kui.stylevalues.column` is the same container with typed arguments, such as
+/// `align = Alignment.Center`.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -2423,7 +2431,7 @@ public class Node {
 /// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_COLUMN`.
+/// The column, ready to be a child of another node.
 ///
 /// ## See also
 /// - `kui.ui.row`
@@ -2499,12 +2507,20 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
          shadowInset = shadowInset, shadow2Inset = shadow2Inset, shadow3Color = shadow3Color, shadow3Y = shadow3Y, shadow3Blur = shadow3Blur, shadow3X = shadow3X, shadow3Spread = shadow3Spread, shadow3Inset = shadow3Inset, opacity = opacity, fontWeight = fontWeight, justify = justify, position = position, left = left, top = top,
          right = right, bottom = bottom, grow = grow, shrink = shrink, minHeight = minHeight, cursor = cursor, hoverFillColor = hoverFillColor, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor, hoverBorderColor = hoverBorderColor, hoverTextColor = hoverTextColor, activeFillColor = activeFillColor, focusFillColor = focusFillColor, focusBorderColor = focusBorderColor, focusRadius = focusRadius, focusVisibleFillColor = focusVisibleFillColor, focusVisibleBorderColor = focusVisibleBorderColor, focusVisibleRadius = focusVisibleRadius, transitionMs = transitionMs, transitionDelayMs = transitionDelayMs, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1, transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1, transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2, transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, transitionSteps = transitionSteps, transitionStepsJump = transitionStepsJump, transitionEasing = transitionEasing, transitionFill = transitionFill, transitionOpacity = transitionOpacity, transitionRadius = transitionRadius, transitionLayout = transitionLayout, transitionShadow = transitionShadow, transitionTransform = transitionTransform, transitionFilter = transitionFilter, transitionBasis = transitionBasis, transformOriginX = transformOriginX, transformOriginY = transformOriginY, transformOriginXPx = transformOriginXPx, transformOriginYPx = transformOriginYPx, cursorImage = cursorImage, cursorHotspotX = cursorHotspotX, cursorHotspotY = cursorHotspotY, zIndex = zIndex, flexBasis = flexBasis, overflowWrap = overflowWrap, wordBreak = wordBreak, hoverOpacity = hoverOpacity, activeOpacity = activeOpacity, hoverRadius = hoverRadius, activeRadius = activeRadius, hoverWidth = hoverWidth, activeWidth = activeWidth, hoverHeight = hoverHeight, activeHeight = activeHeight, hoverPadding = hoverPadding, activePadding = activePadding, hoverMargin = hoverMargin, activeMargin = activeMargin, hoverTranslateX = hoverTranslateX, activeTranslateX = activeTranslateX, hoverRotate = hoverRotate, activeRotate = activeRotate, hoverVisualScale = hoverVisualScale, activeVisualScale = activeVisualScale, hoverFlexBasis = hoverFlexBasis, activeFlexBasis = activeFlexBasis, hoverTranslateY = hoverTranslateY, activeTranslateY = activeTranslateY, hoverPaddingLeft = hoverPaddingLeft, hoverPaddingTop = hoverPaddingTop, hoverPaddingRight = hoverPaddingRight, hoverPaddingBottom = hoverPaddingBottom, activePaddingLeft = activePaddingLeft, activePaddingTop = activePaddingTop, activePaddingRight = activePaddingRight, activePaddingBottom = activePaddingBottom, hoverMarginLeft = hoverMarginLeft, hoverMarginTop = hoverMarginTop, hoverMarginRight = hoverMarginRight, hoverMarginBottom = hoverMarginBottom, activeMarginLeft = activeMarginLeft, activeMarginTop = activeMarginTop, activeMarginRight = activeMarginRight, activeMarginBottom = activeMarginBottom, hoverMinWidth = hoverMinWidth, activeMinWidth = activeMinWidth, hoverMinHeight = hoverMinHeight, activeMinHeight = activeMinHeight, hoverMaxWidth = hoverMaxWidth, activeMaxWidth = activeMaxWidth, hoverMaxHeight = hoverMaxHeight, activeMaxHeight = activeMaxHeight, hoverShadowColor = hoverShadowColor, activeShadowColor = activeShadowColor, hoverShadowX = hoverShadowX, activeShadowX = activeShadowX, hoverShadowY = hoverShadowY, activeShadowY = activeShadowY, hoverShadowBlur = hoverShadowBlur, activeShadowBlur = activeShadowBlur, hoverShadowSpread = hoverShadowSpread, activeShadowSpread = activeShadowSpread, tooltip = tooltip, hoverScope = hoverScope, activeTextColor = activeTextColor, activeBorderColor = activeBorderColor, activeScope = activeScope, hoverBorderSideColors = hoverBorderSideColors, activeBorderSideColors = activeBorderSideColors, borderSideLeft = borderSideLeft, borderSideTop = borderSideTop, borderSideRight = borderSideRight, borderSideBottom = borderSideBottom, borderLeftColor = borderLeftColor, borderTopColor = borderTopColor, borderRightColor = borderRightColor, borderBottomColor = borderBottomColor, offsetX = offsetX, offsetY = offsetY, visualScale = visualScale, scaleX = scaleX, scaleY = scaleY, hoverScaleX = hoverScaleX, hoverScaleY = hoverScaleY, activeScaleX = activeScaleX, activeScaleY = activeScaleY, rotate = rotate, transformMatrix = transformMatrix, extraShadows = extraShadows, hidden = hidden, pointerEvents = pointerEvents, hoverPointerEvents = hoverPointerEvents, pointerEventsAuto = pointerEventsAuto, hoverZIndex = hoverZIndex, hoverElsewhere = hoverElsewhere, hoverElsewhereScale = hoverElsewhereScale, hoverElsewhereBlur = hoverElsewhereBlur, paint = paint, selectable = selectable, allowDiscrete = allowDiscrete, startOpacity = startOpacity, startScale = startScale, startOffsetX = startOffsetX, startOffsetY = startOffsetY)
 
-/// Creates a `KIND_ROW` flex container that lays its children out horizontally.
+/// Places `children` side by side, like a CSS flex row.
+///
+/// ## Example
+/// ```kestrel
+/// row(gap = 8.0, align = ALIGN.center, children = [
+///     image("avatar", "ana.png", width = 32.0, height = 32.0),
+///     text("Ana"),
+/// ])
+/// ```
 ///
 /// ## Discussion
-/// Equivalent to `Node.new(KIND_ROW, ...)` with the like-named fields. Setting `reverse`
-/// selects row-reverse. Arguments are stored directly on the node without validation; use
-/// `kui.stylevalues.row` for typed inputs.
+/// `justify` places the children from left to right and `align` from top to bottom.
+/// `kui.stylevalues.row` is the same container with typed arguments, such as
+/// `align = Alignment.Center`.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -2774,7 +2790,7 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
 /// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_ROW`.
+/// The row, ready to be a child of another node.
 ///
 /// ## See also
 /// - `kui.ui.column`
@@ -2849,12 +2865,19 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
          shadowBlur = shadowBlur, shadowX = shadowX, shadowSpread = shadowSpread, shadow2Color = shadow2Color, shadow2Y = shadow2Y, shadow2Blur = shadow2Blur, shadow2X = shadow2X, shadow2Spread = shadow2Spread, shadowInset = shadowInset, shadow2Inset = shadow2Inset, shadow3Color = shadow3Color, shadow3Y = shadow3Y, shadow3Blur = shadow3Blur, shadow3X = shadow3X, shadow3Spread = shadow3Spread, shadow3Inset = shadow3Inset, opacity = opacity, fontWeight = fontWeight, justify = justify, position = position, left = left, top = top,
          right = right, bottom = bottom, grow = grow, shrink = shrink, minHeight = minHeight, cursor = cursor, hoverFillColor = hoverFillColor, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor, hoverBorderColor = hoverBorderColor, hoverTextColor = hoverTextColor, activeFillColor = activeFillColor, focusFillColor = focusFillColor, focusBorderColor = focusBorderColor, focusRadius = focusRadius, focusVisibleFillColor = focusVisibleFillColor, focusVisibleBorderColor = focusVisibleBorderColor, focusVisibleRadius = focusVisibleRadius, transitionMs = transitionMs, transitionDelayMs = transitionDelayMs, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1, transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1, transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2, transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, transitionSteps = transitionSteps, transitionStepsJump = transitionStepsJump, transitionEasing = transitionEasing, transitionFill = transitionFill, transitionOpacity = transitionOpacity, transitionRadius = transitionRadius, transitionLayout = transitionLayout, transitionShadow = transitionShadow, transitionTransform = transitionTransform, transitionFilter = transitionFilter, transitionBasis = transitionBasis, transformOriginX = transformOriginX, transformOriginY = transformOriginY, transformOriginXPx = transformOriginXPx, transformOriginYPx = transformOriginYPx, cursorImage = cursorImage, cursorHotspotX = cursorHotspotX, cursorHotspotY = cursorHotspotY, hoverOpacity = hoverOpacity, activeOpacity = activeOpacity, hoverRadius = hoverRadius, activeRadius = activeRadius, hoverWidth = hoverWidth, activeWidth = activeWidth, hoverHeight = hoverHeight, activeHeight = activeHeight, hoverPadding = hoverPadding, activePadding = activePadding, hoverMargin = hoverMargin, activeMargin = activeMargin, hoverTranslateX = hoverTranslateX, activeTranslateX = activeTranslateX, hoverRotate = hoverRotate, activeRotate = activeRotate, hoverVisualScale = hoverVisualScale, activeVisualScale = activeVisualScale, hoverFlexBasis = hoverFlexBasis, activeFlexBasis = activeFlexBasis, hoverTranslateY = hoverTranslateY, activeTranslateY = activeTranslateY, hoverPaddingLeft = hoverPaddingLeft, hoverPaddingTop = hoverPaddingTop, hoverPaddingRight = hoverPaddingRight, hoverPaddingBottom = hoverPaddingBottom, activePaddingLeft = activePaddingLeft, activePaddingTop = activePaddingTop, activePaddingRight = activePaddingRight, activePaddingBottom = activePaddingBottom, hoverMarginLeft = hoverMarginLeft, hoverMarginTop = hoverMarginTop, hoverMarginRight = hoverMarginRight, hoverMarginBottom = hoverMarginBottom, activeMarginLeft = activeMarginLeft, activeMarginTop = activeMarginTop, activeMarginRight = activeMarginRight, activeMarginBottom = activeMarginBottom, hoverMinWidth = hoverMinWidth, activeMinWidth = activeMinWidth, hoverMinHeight = hoverMinHeight, activeMinHeight = activeMinHeight, hoverMaxWidth = hoverMaxWidth, activeMaxWidth = activeMaxWidth, hoverMaxHeight = hoverMaxHeight, activeMaxHeight = activeMaxHeight, hoverShadowColor = hoverShadowColor, activeShadowColor = activeShadowColor, hoverShadowX = hoverShadowX, activeShadowX = activeShadowX, hoverShadowY = hoverShadowY, activeShadowY = activeShadowY, hoverShadowBlur = hoverShadowBlur, activeShadowBlur = activeShadowBlur, hoverShadowSpread = hoverShadowSpread, activeShadowSpread = activeShadowSpread, tooltip = tooltip, hoverScope = hoverScope, focusScope = focusScope, focusRotate = focusRotate, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, focusScale = focusScale, hasFocusScale = hasFocusScale, hasFocusRotate = hasFocusRotate, focusMs = focusMs, focusEasing = focusEasing, activeTextColor = activeTextColor, activeBorderColor = activeBorderColor, activeScope = activeScope, hoverBorderSideColors = hoverBorderSideColors, activeBorderSideColors = activeBorderSideColors, borderSideLeft = borderSideLeft, borderSideTop = borderSideTop, borderSideRight = borderSideRight, borderSideBottom = borderSideBottom, borderLeftColor = borderLeftColor, borderTopColor = borderTopColor, borderRightColor = borderRightColor, borderBottomColor = borderBottomColor, offsetX = offsetX, offsetY = offsetY, visualScale = visualScale, scaleX = scaleX, scaleY = scaleY, hoverScaleX = hoverScaleX, hoverScaleY = hoverScaleY, activeScaleX = activeScaleX, activeScaleY = activeScaleY, rotate = rotate, transformMatrix = transformMatrix, extraShadows = extraShadows, hidden = hidden, pointerEvents = pointerEvents, hoverPointerEvents = hoverPointerEvents, pointerEventsAuto = pointerEventsAuto, hoverZIndex = hoverZIndex, hoverElsewhere = hoverElsewhere, hoverElsewhereScale = hoverElsewhereScale, hoverElsewhereBlur = hoverElsewhereBlur, paint = paint, selectable = selectable, zIndex = zIndex, allowDiscrete = allowDiscrete, startOpacity = startOpacity, startScale = startScale, startOffsetX = startOffsetX, startOffsetY = startOffsetY)
 
-/// Creates a `KIND_BOX` node, the general container with paint, border, shadow, sizing and interaction arguments.
+/// A plain container, like an HTML `div`: a card, a badge or a coloured area.
+///
+/// ## Example
+/// ```kestrel
+/// box(width = 240.0, padding = 16.0, radius = 12.0, fillColor = 0x1B1D24FF, children = [
+///     text("A card"),
+/// ])
+/// ```
 ///
 /// ## Discussion
-/// Equivalent to `Node.new(KIND_BOX, ...)` with the like-named fields. The builder stores its
-/// arguments directly and performs no validation; use `kui.stylevalues.box` for typed,
-/// checked input.
+/// A value that starts with `hover`, `active` or `focus` applies in that state, and
+/// `transitionMs` animates the change. `kui.stylevalues.box` is the same container with
+/// typed arguments.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -3175,7 +3198,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `focusOrFilled` | `Bool` | `false` | Whether the focus scope also counts as focused while it contains a nonempty text input, as a required field that stays valid after blur. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_BOX`.
+/// The container, ready to be a child of another node.
 ///
 /// ## See also
 /// - `kui.ui.column`
@@ -3284,11 +3307,16 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
                 accent = if accentColor == 0 then 1 else 0)
         ])
 
-/// Creates a `KIND_TEXT` node that shows one run of text.
+/// Shows text.
+///
+/// ## Example
+/// ```kestrel
+/// text("Good morning", size = 28.0, fontWeight = 700.0, textColor = 0xFFFFFFFF)
+/// ```
 ///
 /// ## Discussion
-/// `value` becomes `Node.text` and `size` becomes `Node.fontSize`. Arguments are stored
-/// directly without validation; use `kui.stylevalues.text` for typed input.
+/// The text wraps at the width its container gives it. `kui.stylevalues.text` takes typed
+/// arguments, such as `align = TextAlignment.Center`.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -3508,7 +3536,7 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// | `textStrokeWidth` | `double` | `0.0` | The text outline stroke width in points; `0.0` draws no outline. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_TEXT`.
+/// The text node.
 ///
 /// ## See also
 /// - `kui.ui.textSpan`
@@ -3592,11 +3620,18 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
          transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, transitionOpacity = transitionOpacity,
          transitionFill = transitionTextColor)
 
-/// Creates a `KIND_BUTTON` node that shows `label` and posts `msg` when activated.
+/// A button that shows `label` and sends `msg` when someone clicks it or presses Enter.
+///
+/// ## Example
+/// ```kestrel
+/// let save := ui.on(t => { t.saved = true })?
+/// button("Save", save, width = 120.0, height = 40.0, radius = 8.0,
+///        fillColor = 0x3B82F6FF, hoverFillColor = 0x60A5FAFF, transitionMs = 150.0)
+/// ```
 ///
 /// ## Discussion
-/// `label` becomes both the node's text and its accessible name; `msg` is the integer posted
-/// on activation, where `0` posts nothing.
+/// Get `msg` from `ui.on`. A button draws only what you set, so give it a size and a fill.
+/// A screen reader reads `label`.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -3812,7 +3847,7 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
 /// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_BUTTON`.
+/// The button node.
 ///
 /// ## See also
 /// - `kui.ui.text`
@@ -3883,12 +3918,19 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
          shadowBlur = shadowBlur, shadowX = shadowX, shadowSpread = shadowSpread, shadow2Color = shadow2Color, shadow2Y = shadow2Y, shadow2Blur = shadow2Blur, shadow2X = shadow2X, shadow2Spread = shadow2Spread, shadowInset = shadowInset, shadow2Inset = shadow2Inset, shadow3Color = shadow3Color, shadow3Y = shadow3Y, shadow3Blur = shadow3Blur, shadow3X = shadow3X, shadow3Spread = shadow3Spread, shadow3Inset = shadow3Inset, opacity = opacity, borderWidth = borderWidth,
          borderColor = borderColor, outlineWidth = outlineWidth, outlineColor = outlineColor, outlineOffset = outlineOffset, outlineStyle = outlineStyle, fontWeight = fontWeight, italic = italic, shrink = shrink, grow = grow, minHeight = minHeight, cursor = cursor, tooltip = tooltip, hoverFillColor = hoverFillColor, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor, hoverBorderColor = hoverBorderColor, hoverTextColor = hoverTextColor, activeFillColor = activeFillColor, focusFillColor = focusFillColor, focusBorderColor = focusBorderColor, focusRadius = focusRadius, focusVisibleFillColor = focusVisibleFillColor, focusVisibleBorderColor = focusVisibleBorderColor, focusVisibleRadius = focusVisibleRadius, transitionMs = transitionMs, transitionDelayMs = transitionDelayMs, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1, transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1, transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2, transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, transitionSteps = transitionSteps, transitionStepsJump = transitionStepsJump, transitionEasing = transitionEasing, transitionFill = transitionFill, transitionOpacity = transitionOpacity, transitionRadius = transitionRadius, transitionLayout = transitionLayout, transitionShadow = transitionShadow, transitionTransform = transitionTransform, transitionFilter = transitionFilter, transitionBasis = transitionBasis, transformOriginX = transformOriginX, transformOriginY = transformOriginY, transformOriginXPx = transformOriginXPx, transformOriginYPx = transformOriginYPx, cursorImage = cursorImage, cursorHotspotX = cursorHotspotX, cursorHotspotY = cursorHotspotY, hoverOpacity = hoverOpacity, activeOpacity = activeOpacity, hoverRadius = hoverRadius, activeRadius = activeRadius, hoverWidth = hoverWidth, activeWidth = activeWidth, hoverHeight = hoverHeight, activeHeight = activeHeight, hoverPadding = hoverPadding, activePadding = activePadding, hoverMargin = hoverMargin, activeMargin = activeMargin, hoverTranslateX = hoverTranslateX, activeTranslateX = activeTranslateX, hoverRotate = hoverRotate, activeRotate = activeRotate, hoverVisualScale = hoverVisualScale, activeVisualScale = activeVisualScale, hoverFlexBasis = hoverFlexBasis, activeFlexBasis = activeFlexBasis, hoverTranslateY = hoverTranslateY, activeTranslateY = activeTranslateY, hoverPaddingLeft = hoverPaddingLeft, hoverPaddingTop = hoverPaddingTop, hoverPaddingRight = hoverPaddingRight, hoverPaddingBottom = hoverPaddingBottom, activePaddingLeft = activePaddingLeft, activePaddingTop = activePaddingTop, activePaddingRight = activePaddingRight, activePaddingBottom = activePaddingBottom, hoverMarginLeft = hoverMarginLeft, hoverMarginTop = hoverMarginTop, hoverMarginRight = hoverMarginRight, hoverMarginBottom = hoverMarginBottom, activeMarginLeft = activeMarginLeft, activeMarginTop = activeMarginTop, activeMarginRight = activeMarginRight, activeMarginBottom = activeMarginBottom, hoverMinWidth = hoverMinWidth, activeMinWidth = activeMinWidth, hoverMinHeight = hoverMinHeight, activeMinHeight = activeMinHeight, hoverMaxWidth = hoverMaxWidth, activeMaxWidth = activeMaxWidth, hoverMaxHeight = hoverMaxHeight, activeMaxHeight = activeMaxHeight, hoverShadowColor = hoverShadowColor, activeShadowColor = activeShadowColor, hoverShadowX = hoverShadowX, activeShadowX = activeShadowX, hoverShadowY = hoverShadowY, activeShadowY = activeShadowY, hoverShadowBlur = hoverShadowBlur, activeShadowBlur = activeShadowBlur, hoverShadowSpread = hoverShadowSpread, activeShadowSpread = activeShadowSpread, align = align, textAlign = textAlign, justify = justify, borderSideLeft = borderSideLeft, borderSideTop = borderSideTop, borderSideRight = borderSideRight, borderSideBottom = borderSideBottom, borderLeftColor = borderLeftColor, borderTopColor = borderTopColor, borderRightColor = borderRightColor, borderBottomColor = borderBottomColor, offsetX = offsetX, offsetY = offsetY, visualScale = visualScale, scaleX = scaleX, scaleY = scaleY, hoverScaleX = hoverScaleX, hoverScaleY = hoverScaleY, activeScaleX = activeScaleX, activeScaleY = activeScaleY, rotate = rotate, transformMatrix = transformMatrix, extraShadows = extraShadows, hoverScope = hoverScope, activeTextColor = activeTextColor, activeBorderColor = activeBorderColor, activeScope = activeScope, hoverBorderSideColors = hoverBorderSideColors, activeBorderSideColors = activeBorderSideColors)
 
-/// Creates a `KIND_INPUT` text field bound to a `value`.
+/// A text field that shows `value`.
+///
+/// ## Example
+/// ```kestrel
+/// input(s.email, key = "email", placeholderText = "Email", kind = InputKind.Email,
+///       width = 280.0, height = 44.0)
+/// ```
 ///
 /// ## Discussion
-/// `value` becomes the node's text and `placeholderText` its hint; `kind` is converted with
-/// `inputKindCode` so the platform keyboard, autofill and screen-reader behaviour match.
-/// The label defaults to `placeholderText` when `label` is empty.
+/// This draws the field but does not keep what someone types. `kui.bindings.TextBinding`
+/// does, with selection, undo and input methods; its `input` method returns this node.
+/// `kind` picks the keyboard and autofill. `placeholderText` names the field for a screen
+/// reader when `label` is empty.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -3984,7 +4026,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `hoverFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the hover scope is hovered; `0` keeps the base fill. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_INPUT`.
+/// The text field node.
 ///
 /// ## See also
 /// - `kui.ui.InputKind`
@@ -4034,11 +4076,17 @@ public function input(value : String, key : String = "", fill : String = "",
 public function spacer(height : double, key : String = "") : Node =
     Node(KIND_SPACER, key = key, height = height)
 
-/// Creates a `KIND_SCROLL` container that scrolls its children.
+/// A container whose `children` scroll when they are taller or wider than it.
+///
+/// ## Example
+/// ```kestrel
+/// scroll(key = "messages", height = 400.0, gap = 8.0,
+///        children = messages.map(m => text(m)).toList())
+/// ```
 ///
 /// ## Discussion
-/// The children are laid out in the container and scrolled by `scrollX` and `scrollY`; the
-/// scrollbar style and colour come from `scrollbar` and `scrollbarColor`.
+/// Give it a `height`, or `grow = 1.0` inside a column. The wheel, trackpad and touch work
+/// without any code. Set `scrollX` or `scrollY` only to control the position yourself.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -4089,7 +4137,7 @@ public function spacer(height : double, key : String = "") : Node =
 /// | `transitionTransform` | `Bool` | `false` | Whether transform changes transition over `transitionMs`; true enables them. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_SCROLL`.
+/// The scrolling container.
 ///
 /// ## See also
 /// - `kui.ui.column`
@@ -4113,12 +4161,16 @@ public function scroll(children : List[Node], height : double = 0.0, key : Strin
          transitionEasing = transitionEasing, transitionOpacity = transitionOpacity,
          transitionTransform = transitionTransform)
 
-/// Creates a `KIND_IMAGE` node that draws the image at `path`.
+/// Shows the picture at `path`.
+///
+/// ## Example
+/// ```kestrel
+/// image("cover", "covers/album.jpg", width = 200.0, height = 200.0, radius = 12.0)
+/// ```
 ///
 /// ## Discussion
-/// `path` becomes the node's text. `tint` sets the tint colour, `fit` and the object-position
-/// values drive how it is fitted, and `repeat` with the tile arguments tiles it as a
-/// background.
+/// `key` identifies the picture between frames. `fit` decides how it fills a size with other
+/// proportions, `tint` colours an icon, and `repeat` tiles the picture as a background.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -4174,7 +4226,7 @@ public function scroll(children : List[Node], height : double = 0.0, key : Strin
 /// | `transitionTransform` | `Bool` | `false` | Whether transform changes transition over `transitionMs`; true enables them. |
 ///
 /// ## Return value
-/// A new `Node` of kind `KIND_IMAGE`.
+/// The image node.
 ///
 /// ## See also
 /// - `kui.ui.svg`

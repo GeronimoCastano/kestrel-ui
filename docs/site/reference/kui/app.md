@@ -518,14 +518,17 @@ macOS, Windows, Linux, iOS and Android.
 public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false) : void or Error with Effects
 ```
 
-Opens a window and runs the state-and-view app until the window closes.
+Opens a window and runs your app until someone closes it.
+
+## Example
+```kestrel
+run("Counter", 320, 180, Counter(), view)?
+```
 
 ## Discussion
-`view` builds the scene from `state`; every handler a view registers with
-`ui.on` may change the state, and the scene is rebuilt after. The loop also
-polls events, applies registered text-field editing, calls `onEvent` for each
-polled event and ticks animations; `view` is called again whenever the scene
-must be redrawn. The session is destroyed when the loop ends.
+`view` describes the screen for the current `state`. After a handler that you registered
+with `ui.on` changes the state, `run` calls `view` again and draws the difference.
+`onEvent` sees each event first, for keys and other input that no control handles.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
