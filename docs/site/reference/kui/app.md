@@ -338,7 +338,7 @@ public class Ui[S] {
     public var safeTop : double
     public var safeBottom : double
     new()
-    public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true) : Node
+    public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
 }
@@ -422,7 +422,7 @@ Creates an empty scene builder with zeroed time and size fields.
 ### `textField`
 
 ```kestrel
-public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true) : Node
+public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
 ```
 
 Builds a text editor node from a durable binding and registers the binding for this scene.
@@ -447,7 +447,9 @@ so the run loop can apply editing events, and returns the node.
 | `radius` | `double` | `8.0` | Corner radius in logical points; negative values are not validated here. |
 | `placeholderText` | `String` | `""` | Placeholder text; an empty string uses the binding's label. |
 | `placeholderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the placeholder colour unset. |
-| `focusRing` | `Bool` | `true` | `true` draws the focus ring when the field is focused. |
+| `focusRing` | `Bool` | `true` | `true` shows focus: a field with a border recolours it and draws a soft glow, and a field without one gets the engine's ring. `false` shows neither. |
+| `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points; a negative value keeps the default inset of `10.0`. |
+| `focusColor` | `Int` | `0x2E6BFFFF` | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
 
 ## Return value
 A new text input `Node` for the binding.
@@ -515,7 +517,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `run`
 
 ```kestrel
-public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false) : void or Error with Effects
+public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true) : void or Error with Effects
 ```
 
 Opens a window and runs the state-and-view app until the window closes.
@@ -539,6 +541,7 @@ must be redrawn. The session is destroyed when the loop ends.
 | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
+| `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 
 ## Return value
 `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.

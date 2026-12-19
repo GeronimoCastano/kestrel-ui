@@ -538,8 +538,10 @@ public function reducedMotion(app : AppRef) : Bool with Effects
 Whether the host asks for reduced motion; springs and snaps should commit without animation.
 
 ## Discussion
-When enabled, animations and transitions jump to their final value instead of easing; the frame
-clock and events still run normally.
+The session follows the system's reduced-motion setting and reads it again when the window gains
+focus. `KUI_REDUCED_MOTION` overrides the setting. While it is on, transitions of size, position,
+transform, radius and filter jump to their final value, and wheel scrolling moves at once. Colour
+and opacity still fade, because they move nothing. The frame clock and events run normally.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -547,7 +549,7 @@ clock and events still run normally.
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 
 ## Return value
-`true` when the session was created with reduced motion requested; `false` otherwise.
+`true` while the system or `KUI_REDUCED_MOTION` asks for reduced motion; `false` otherwise.
 
 ## See also
 - `animating`
@@ -4768,6 +4770,31 @@ frames.
 
 ## Availability
 All platforms.
+
+## `setFontSmoothing`
+
+```kestrel
+public function setFontSmoothing(app : AppRef, enabled : Bool) : void with Effects
+```
+
+Enables or disables the heavier strokes macOS gives text.
+
+## Discussion
+Sessions start with smoothing on, which matches the system's own text and text in a browser.
+Turn it off for the thinner strokes a web page gets from `-webkit-font-smoothing: antialiased`.
+The setting applies to the whole session from the next frame.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `enabled` | `Bool` | Required | `true` draws text with the system's weight; `false` draws the plain outline coverage. |
+
+## Availability
+All platforms accept the call. It changes text where the engine applies macOS smoothing.
+
+## See also
+- `setLineHeightRounding`
 
 ## `fontLoad`
 

@@ -12,7 +12,7 @@
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{AppRef, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
-    waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial}
+    waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing}
 import kui.look.{look}
 import kui.bindings.{TextBinding}
 import kui.ui.{Node, Ease, EASE}
@@ -301,7 +301,9 @@ public class Ui[S] {
     /// | `radius` | `double` | `8.0` | Corner radius in logical points; negative values are not validated here. |
     /// | `placeholderText` | `String` | `""` | Placeholder text; an empty string uses the binding's label. |
     /// | `placeholderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the placeholder colour unset. |
-    /// | `focusRing` | `Bool` | `true` | `true` draws the focus ring when the field is focused. |
+    /// | `focusRing` | `Bool` | `true` | `true` shows focus: a field with a border recolours it and draws a soft glow, and a field without one gets the engine's ring. `false` shows neither. |
+    /// | `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points; a negative value keeps the default inset of `10.0`. |
+    /// | `focusColor` | `Int` | `0x2E6BFFFF` | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
     ///
     /// ## Return value
     /// A new text input `Node` for the binding.
@@ -313,12 +315,13 @@ public class Ui[S] {
             fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF,
             fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
             radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0,
-            focusRing : Bool = true) : Node {
+            focusRing : Bool = true, paddingX : double = -1.0,
+            focusColor : Int = 0x2E6BFFFF) : Node {
         let node := binding.input(width = width, height = height, multiline = multiline,
             fillColor = fillColor, textColor = textColor, fontSize = fontSize,
             borderColor = borderColor, borderWidth = borderWidth, radius = radius,
             placeholderText = placeholderText, placeholderColor = placeholderColor,
-            focusRing = focusRing)
+            focusRing = focusRing, paddingX = paddingX, focusColor = focusColor)
         this.textBindings.append(binding)
         return node
     }
@@ -449,6 +452,7 @@ public class Ui[S] {
 /// | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 /// | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
+/// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
@@ -463,8 +467,10 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                        barColor : Int = 0, textColor : Int = 0xFFFFFFFF,
                        mode : Int = 0,
                        onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
-                           (mut s : S, a : AppRef) => false) : void or Error with Effects {
+                           (mut s : S, a : AppRef) => false,
+                       fontSmoothing : Bool = true) : void or Error with Effects {
     let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
+    if !fontSmoothing { setFontSmoothing(app, false) }
     if barColor != 0 { setChrome(app, barColor, textColor)? }
     // The platform's window material (Mica on Windows 11); false where there is none.
     let platform := look()
@@ -484,8 +490,10 @@ function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S])
     let mut last := time(app)
     while running(app) {
         // The engine's clock steps with tick, so engine transitions and ui.animate read the same
-        // time (a fixed step in headless runs, which keeps them deterministic).
-        if animating(app) || ui.moving() {
+        // time (a fixed step in headless runs, which keeps them deterministic). A headless run ticks
+        // on idle frames too: its clock follows the frame count, so a clock left behind would start the
+        // next transition part way through.
+        if animating(app) || ui.moving() || headless(app) {
             tick(app, time(app) - last)
             redraw = true
         }

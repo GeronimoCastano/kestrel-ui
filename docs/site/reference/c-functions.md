@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 405 functions in the public headers, with the comments from the source.
+The 406 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -239,6 +239,16 @@ void kui_app_set_chrome(KuiApp app, int titlebar_visible, uint32_t bar_color, ui
 ```
 
 Native window chrome. Colors are 0xRRGGBBAA.
+
+Declared in `kui.h`.
+
+### `kui_app_set_font_smoothing`
+
+```c
+void kui_app_set_font_smoothing(KuiApp app, bool enabled);
+```
+
+Whether macOS text is drawn with font smoothing, which thickens it as native apps and browsers do by default. Off draws the plain glyph outlines, as CSS `-webkit-font-smoothing: antialiased`. Other platforms always draw the plain outlines.
 
 Declared in `kui.h`.
 

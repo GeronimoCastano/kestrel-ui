@@ -47,7 +47,7 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_SYSTEM_THEME` | `light` or `dark` | Report this system theme to the app |
 | `KUI_LIGHT` | `1` | Start in the light theme |
 | `KUI_ACCENT` | `RRGGBB` | Use this accent colour instead of the system's |
-| `KUI_REDUCED_MOTION` | `1` | Run as if the system asked for reduced motion |
+| `KUI_REDUCED_MOTION` | `1` or `0` | Turn reduced motion on or off, whatever the system setting says |
 | `KUI_NATIVE_SCROLL` | `0` | macOS and iOS: scroll in the engine instead of a platform scroll view |
 
 ## Fonts and text

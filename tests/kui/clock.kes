@@ -1,0 +1,27 @@
+// The clock of a headless run follows its frames while nothing moves. Without that, the first
+// transition after an idle stretch starts part way through. tests/kui/clock.script clicks after 30
+// idle frames and moves the pointer two frames later.
+import kui.app.{run, Ui}
+import kui.session.{AppRef, EventKind, eventIs, frameTimeMs}
+import kui.ui.{Node, box}
+import std.test.{assertEq}
+
+class Clock {
+    public var pressed : double
+    public var moved : double
+    new() { this.pressed = 0.0; this.moved = 0.0 }
+}
+
+function record(mut s : Clock, app : AppRef) : Bool or Error with Effects {
+    if eventIs(app, EventKind.PointerDown) { s.pressed = frameTimeMs(app) }
+    if eventIs(app, EventKind.PointerMove) { s.moved = frameTimeMs(app) }
+    return false
+}
+
+let mut clock := Clock()
+run("clock", 100, 100, clock, (s, mut ui) => box(width = 100.0, height = 100.0), onEvent = record)?
+// 16 ms a frame: the press comes after the idle stretch, and the move at most three frames after it.
+assertEq(clock.pressed >= 30.0 * 16.0, true)
+assertEq(clock.moved > clock.pressed, true)
+assertEq(clock.moved - clock.pressed <= 3.0 * 16.0, true)
+print("headless clock passed")

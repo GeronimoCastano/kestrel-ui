@@ -93,9 +93,11 @@ public function button(label : String, msg : Int, key : String = "", state : Int
 
 ## Discussion
 The button is one `button`-role node, 44 points tall with 8-point corners, 10-point padding and
-14-point text; its fill is the accent colour unless disabled. `W_LOADING` replaces the label
-with `Loading`; `W_DISABLED` disables the node and mutes its text; `W_ERROR` has no distinct
-button styling. The width is fixed to `width` points.
+white 14-point text on the accent colour. The fill lightens under the pointer and darkens while
+pressed, and a press scales the button to 0.97; each change takes 150 ms. Keyboard focus
+outlines it. `W_LOADING` replaces the label with `Loading` and fades the button to 0.7 opacity;
+`W_DISABLED` disables the node, greys its fill and mutes its text; `W_ERROR` fills it red. The
+width is fixed to `width` points.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -103,7 +105,7 @@ button styling. The width is fixed to `width` points.
 | `label` | `String` | required | Visible button text and accessible label; `W_LOADING` displays `Loading` instead. |
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes; `W_LOADING` shows `Loading`; `W_ERROR` looks like the default; other values fall through to default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes; `W_LOADING` shows `Loading`; `W_ERROR` fills the button red; other values fall through to default. |
 | `width` | `double` | `150.0` | Width in logical points; used directly with no clamping. `0.0` is allowed and follows normal layout sizing. |
 
 ## Return value
@@ -127,9 +129,9 @@ activated.
 
 ## Discussion
 The node is 44 by 44 points with 8-point corners, 10-point padding and 16-point text on a
-raised-surface fill. Only `W_DISABLED` changes it: the node is disabled and the glyph is muted.
-`W_LOADING` and `W_ERROR` have no distinct styling, and the glyph is never replaced with
-`Loading`.
+raised-surface fill. The fill lightens under the pointer and again while pressed, and a press
+scales the button to 0.97. `W_DISABLED` disables the node and mutes the glyph, `W_LOADING` mutes
+the glyph and `W_ERROR` paints it red. The glyph is never replaced with `Loading`.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -137,7 +139,7 @@ raised-surface fill. Only `W_DISABLED` changes it: the node is disabled and the 
 | `glyph` | `String` | required | Glyph text painted as the button caption and stored as its accessibility label; shown verbatim in every state. |
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: only `W_DISABLED` changes it (disabled and muted glyph); loading, error and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables the button and mutes the glyph; `W_LOADING` mutes the glyph; `W_ERROR` paints it red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` for an icon button.
@@ -152,26 +154,28 @@ All supported platforms.
 ## `toggle`
 
 ```kestrel
-public function toggle(label : String, on : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function toggle(label : String, on : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0) : Node
 ```
 
 `toggle` builds a labelled light-palette switch styled on or off according to `on`.
 
 ## Discussion
-The row has `switch` role, a 10-point gap, a 14-point label, and a 44-by-24-point pill track
-with an 18-point square knob. When on, the track is accent-filled and an 18-point spacer places
-the knob on the right; when off, the track uses the raised-surface colour and the knob stays
-left. The label is not replaced while loading; only `W_DISABLED` affects it, disabling the row
-and muting its text.
+The row has `switch` role and a 12-point gap between the label and a 43-by-24-point track. The
+white 18-point knob sits 3 points inside the track and slides to the other end in 200 ms while
+the track fades between grey and the accent colour. With reduced motion the knob moves at once
+and the colour still fades. Keyboard focus outlines the track. `W_LOADING` replaces the label
+with `Loading`, `W_ERROR` rings the track in red, and `W_DISABLED` disables the row and dims it
+to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `label` | `String` | required | Visible label and accessible name; shown verbatim in every state. |
-| `on` | `Bool` | required | True fills the track with the accent colour and places the knob after the 18-point spacer; false uses the raised-surface track. |
+| `label` | `String` | required | Visible label and accessible name; `W_LOADING` displays `Loading` instead. |
+| `on` | `Bool` | required | True fills the track with the accent colour, puts the knob at the right end and marks the row selected; false shows a grey track with the knob at the left end. |
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: only `W_DISABLED` changes it (disabled and muted label); loading, error and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` rings the track in red; out-of-range values behave as default. |
+| `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
 
 ## Return value
 A `Node` row containing the label and switch track.
@@ -187,26 +191,28 @@ All supported platforms.
 ## `checkbox`
 
 ```kestrel
-public function checkbox(label : String, checked : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function checkbox(label : String, checked : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0) : Node
 ```
 
-`checkbox` builds a labelled light-palette checkbox with a 20-point box and an `x` mark when
+`checkbox` builds a labelled light-palette checkbox with a 20-point box and a white tick when
 `checked`.
 
 ## Discussion
-The row has `checkbox` role and an 8-point gap; its 20-by-20-point box has 4-point corners, a
-1-point border and an `x` mark when checked. A checked box is accent-filled, otherwise it keeps
-the surface fill. `W_LOADING` replaces the label with `Loading`, `W_ERROR` turns the box border
-red, and `W_DISABLED` disables the row and mutes its text.
+The row has `checkbox` role and an 8-point gap between a 20-by-20-point box with 5-point corners
+and the label. Checking it fades the box to the accent colour and grows a white tick from its
+centre in 120 ms. With reduced motion the tick appears at once and the colour still fades.
+Keyboard focus outlines the box. `W_LOADING` replaces the label with `Loading`, `W_ERROR` turns
+the box border red, and `W_DISABLED` disables the row and dims it to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `label` | `String` | required | Visible label and accessible name; `W_LOADING` displays `Loading` instead. |
-| `checked` | `Bool` | required | True shows the accent fill and `x` mark; false leaves the empty box on the surface fill. |
+| `checked` | `Bool` | required | True shows the accent fill and the white tick and marks the row selected; false leaves the box empty. |
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes the row; `W_LOADING` shows `Loading`; `W_ERROR` makes the box border red; out-of-range values behave as default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` makes the box border red; out-of-range values behave as default. |
+| `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
 
 ## Return value
 A `Node` row containing the box and label.
@@ -221,26 +227,28 @@ All supported platforms.
 ## `radio`
 
 ```kestrel
-public function radio(label : String, selected : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function radio(label : String, selected : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0) : Node
 ```
 
-`radio` builds a labelled light-palette radio button with a 20-point ring that uses the accent
-colour when `selected`.
+`radio` builds a labelled light-palette radio button with a 20-point circle and a white dot when
+`selected`.
 
 ## Discussion
-The row has `radio` role and an 8-point gap; the 20-point ring has a 2-point border and no inner
-dot. A selected ring is accent-coloured regardless of state; an unselected ring uses the normal
-border, or red in `W_ERROR`. `W_LOADING` replaces the label with `Loading`, and `W_DISABLED`
-disables the row and mutes its text.
+The row has `radio` role and an 8-point gap between a 20-point circle with a 1-point border and
+the label. Selecting it fades the circle to the accent colour and grows a white 8-point dot from
+its centre in 120 ms. With reduced motion the dot appears at once and the colour still fades.
+Keyboard focus outlines the circle. `W_LOADING` replaces the label with `Loading`, `W_ERROR`
+turns the border red, and `W_DISABLED` disables the row and dims it to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `label` | `String` | required | Visible label and accessible name; `W_LOADING` displays `Loading` instead. |
-| `selected` | `Bool` | required | True draws the ring border in the accent colour; false uses the normal border, or red under `W_ERROR`. |
+| `selected` | `Bool` | required | True shows the accent fill and the white dot and marks the row selected; false leaves the circle empty. |
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes the row; `W_LOADING` shows `Loading`; `W_ERROR` makes an unselected ring red; out-of-range values behave as default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` makes the border red; out-of-range values behave as default. |
+| `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
 
 ## Return value
 A `Node` row containing the ring and label.
@@ -259,24 +267,25 @@ All supported platforms.
 public function slider(value : double, label : String, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node
 ```
 
-`slider` builds a labelled light-palette value read-out and a 220-point bar filled to the
-`value` fraction.
+`slider` builds a labelled light-palette value read-out and a 220-point bar filled to the `value`
+fraction.
 
 ## Discussion
-The column has `slider` role, 6-point gap, a 13-point label/value heading and an 8-point-tall
-rail with 4-point corners; the accent fill is `220.0 * value` points wide. `value` is not
-clamped here, so values outside 0 to 1 under-fill or overflow the rail. The displayed value text
-is the raw number. Only `W_DISABLED` changes styling: it disables the column, uses the
-raised-surface fill and mutes the label. `W_LOADING` and `W_ERROR` look like the default.
+The column has `slider` role, a 6-point gap, a 13-point label and value heading, and an
+8-point-tall rail with 4-point corners. The accent fill covers the `value` fraction of the rail
+and follows `value` at once, so it stays under the pointer during a drag. The heading shows
+`value` to two decimals. Keyboard focus outlines the rail. `W_LOADING` shows `Loading` in place
+of the number, `W_ERROR` paints the fill red, and `W_DISABLED` disables the column and dims it
+to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `value` | `double` | required | Fill fraction; the fill width is `220.0 * value` logical points and is not clamped. Intended range is 0.0 to 1.0. |
+| `value` | `double` | required | Fill fraction from 0.0 to 1.0. The fill stops at the ends of the rail for a value outside that range, and the heading still shows the number given. |
 | `label` | `String` | required | Visible label in the heading and node label; shown verbatim in every state. |
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: only `W_DISABLED` changes it (disabled flag, raised-surface fill, muted label); loading, error and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the column; `W_LOADING` shows `Loading` as the value; `W_ERROR` paints the fill red; out-of-range values behave as default. |
 
 ## Return value
 A `Node` column with the heading and rail.
@@ -297,19 +306,20 @@ public function textInput(value : String, placeholder : String, key : String = "
 `textInput` builds a light-palette single-line input showing `value` in a 44-point field.
 
 ## Discussion
-The node is a text input (`KIND_INPUT`, role `textbox`) with 8-point corners, 10-point padding,
-14-point text and the given `width`; `secure` sets the node secure flag for hidden entry.
-`placeholder` becomes the accessibility label and is not painted as a hint. `W_LOADING` replaces
-the displayed value with `Loading`; `W_DISABLED` disables the field and mutes its text;
-`W_ERROR` has no distinct styling.
+The node is a text input (`KIND_INPUT`, role `textbox`) with a 1-point border, 8-point corners,
+12 points of space on each side, 14-point text and the given `width`; `secure` sets the node
+secure flag for hidden entry. An empty field shows `placeholder` in a muted colour. Focus turns
+the border to the accent colour with a soft 3-point glow. `W_LOADING` replaces the displayed
+value with `Loading`; `W_ERROR` turns the border and glow red; `W_DISABLED` disables the field
+and dims it to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `value` | `String` | required | Current text shown in the field; `W_LOADING` replaces it with `Loading`. |
-| `placeholder` | `String` | required | Accessibility label for the field; not rendered as visible placeholder text by this builder. |
+| `placeholder` | `String` | required | Text shown while the field is empty, and the accessibility label. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes the field; `W_LOADING` shows `Loading`; `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the field; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
 | `secure` | `Bool` | `false` | When true, marks the input as secure so the engine hides its characters. |
 | `width` | `double` | `280.0` | Field width in logical points; used directly with no clamping. `0.0` follows normal layout sizing. |
 
@@ -332,17 +342,17 @@ public function textArea(value : String, key : String = "", state : Int = W_DEFA
 `textArea` builds a light-palette 320-by-90-point text area displaying `value`.
 
 ## Discussion
-The column has `textbox` role, accessible label `Text area`, 10-point padding, 8-point corners
-and 14-point text on a raised-surface fill. It contains a static text child rather than an input
-node. `W_LOADING` replaces the shown text with `Loading`; `W_DISABLED` disables the column and
-mutes its text; `W_ERROR` has no distinct styling.
+The column has `textbox` role, accessible label `Text area`, a 1-point border, 12-point padding,
+8-point corners and 14-point text on a raised-surface fill. It contains a static text child
+rather than an input node. `W_LOADING` replaces the shown text with `Loading`; `W_ERROR` turns
+the border red; `W_DISABLED` disables the column and dims it to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `value` | `String` | required | Text displayed inside the area; `W_LOADING` replaces it with `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes the column; `W_LOADING` shows `Loading`; `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the column; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` column containing the text.
@@ -362,17 +372,18 @@ public function select(value : String, key : String = "", state : Int = W_DEFAUL
 `select` builds a light-palette 240-by-40-point combobox showing `value` and a small arrow.
 
 ## Discussion
-The row has `combobox` role and accessible label `Select`, 10-point padding, 8-point corners,
-14-point text on a raised-surface fill, and a 12-point muted `v` arrow. It always posts message
-`1`; there is no message parameter. Only `W_DISABLED` changes styling: it disables the row and
-mutes the value and arrow.
+The row has `combobox` role and accessible label `Select`, a 1-point border, 8-point corners,
+14-point text on a raised-surface fill, and a muted chevron at the right edge. The fill lightens
+under the pointer. It always posts message `1`; there is no message parameter. `W_LOADING`
+replaces the value with `Loading`; `W_ERROR` turns the border red; `W_DISABLED` disables the row
+and dims it to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `value` | `String` | required | Selected value text shown before the arrow; shown verbatim in every state. |
+| `value` | `String` | required | Selected value text shown before the chevron; `W_LOADING` displays `Loading` instead. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State flag: only `W_DISABLED` changes it (disabled flag and muted text); loading, error and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` row for a combobox.
@@ -395,10 +406,11 @@ public function menu(items : List[String], msgBase : Int, key : String = "", sta
 
 ## Discussion
 The column has `menu` role and accessible label `Menu`, 240-point width, 6-point padding,
-2-point gap and 10-point corners on a surface fill. Each item is a `menuitem` row with 10-point
-padding, 6-point corners and 14-point text, keyed `{key}-item-{i}` and posting `msgBase + i`.
-`W_DISABLED` disables every item and mutes its text; `W_LOADING` replaces each label with
-`Loading`; `W_ERROR` has no distinct styling and an empty list builds an empty menu.
+2-point gap, 10-point corners and a 1-point border on a surface fill. Each item is a `menuitem`
+row with 10-point padding, 6-point corners and 14-point text, keyed `{key}-item-{i}` and posting
+`msgBase + i`. An item has no fill until the pointer is over it. `W_DISABLED` disables every
+item and dims it to 0.55 opacity; `W_LOADING` replaces each label with `Loading`; `W_ERROR`
+paints the labels red; an empty list builds an empty menu.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -406,7 +418,7 @@ padding, 6-point corners and 14-point text, keyed `{key}-item-{i}` and posting `
 | `items` | `List[String]` | required | Item labels in display order; an empty list adds no item rows. |
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes every item; `W_LOADING` shows `Loading` for every item; `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` column containing the menu items.
@@ -438,7 +450,7 @@ attachment applied by this builder.
 | `items` | `List[String]` | required | Item labels in display order; an empty list adds no item rows. |
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes every item; `W_LOADING` shows `Loading` for every item; `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` column containing the menu items, identical to the result of `menu`.
@@ -461,11 +473,11 @@ buttons.
 ## Discussion
 The column has `dialog` role and accessible label from `title`, 420-point width, 20-point
 padding, 12-point gap, 14-point corners, surface fill and a 1-point border. The title is
-20-point text, the body 14-point muted text, and the action row holds `Confirm` (message `1`,
-key `{key}-confirm`) and `Cancel` (message `2`, key `{key}-cancel`). `state` applies to the
-title and Confirm: `W_LOADING` shows `Loading` in both, `W_DISABLED` mutes the title and
-disables Confirm, and `W_ERROR` draws a red border. Cancel stays default and enabled, and the
-dialog column itself is not marked disabled.
+semibold 20-point text and the body 14-point muted text. The action row ends at the right edge
+and holds `Cancel` (message `2`, key `{key}-cancel`) and `Confirm` (message `1`, key
+`{key}-confirm`). `state` applies to the title and Confirm: `W_LOADING` shows `Loading` in both,
+`W_DISABLED` mutes the title and disables Confirm, and `W_ERROR` draws a red border and a red
+Confirm. Cancel stays default and enabled, and the dialog column itself is not marked disabled.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -473,7 +485,7 @@ dialog column itself is not marked disabled.
 | `title` | `String` | required | Dialog title and accessible label; `W_LOADING` shows `Loading` in the heading. |
 | `body` | `String` | required | Secondary body text painted in muted 14-point text; shown verbatim in every state. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State forwarded to the title and Confirm button and to the border: `W_ERROR` makes the border red, `W_DISABLED` mutes the title and disables Confirm, `W_LOADING` shows `Loading` in the title and Confirm; Cancel stays default; out-of-range values behave as default. |
+| `state` | `Int` | `W_DEFAULT` | State forwarded to the title and Confirm button and to the border: `W_ERROR` makes the border and Confirm red, `W_DISABLED` mutes the title and disables Confirm, `W_LOADING` shows `Loading` in the title and Confirm; Cancel stays default; out-of-range values behave as default. |
 
 ## Return value
 A `Node` column for the dialog.
@@ -494,18 +506,18 @@ public function toast(message : String, key : String = "", state : Int = W_DEFAU
 `toast` builds a 360-point light-palette notification row with `message` and a Dismiss button.
 
 ## Discussion
-The row has `status` role and accessible label `message`, 12-point padding, 10-point gap,
-10-point corners, a raised-surface fill and a 1-point border; its text is 14-point and the
-`Dismiss` button posts message `3` with key `{key}-dismiss`. `W_LOADING` replaces the message
-and Dismiss caption with `Loading`; `W_ERROR` turns the border red; `W_DISABLED` mutes the text
-and disables Dismiss while the row itself is not marked disabled.
+The row has `status` role and accessible label `message`, a 10-point gap, 10-point corners, a
+raised-surface fill and a 1-point border. Its 14-point text wraps in the space left of the
+`Dismiss` button, which posts message `3` with key `{key}-dismiss`. `W_LOADING` replaces the
+message with `Loading`; `W_ERROR` turns the border red; `W_DISABLED` dims the row to 0.55
+opacity and disables Dismiss while the row itself is not marked disabled.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `message` | `String` | required | Notification text and accessible label; `W_LOADING` replaces it with `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the border red; `W_DISABLED` mutes the text and disables Dismiss; out-of-range values behave as default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the border red; `W_DISABLED` dims the row and disables Dismiss; out-of-range values behave as default. |
 
 ## Return value
 A `Node` status row.
@@ -530,8 +542,9 @@ posting a consecutive message from `msgBase`.
 The row has `tablist` role and label `Tabs`, a 6-point gap, and one 110-point tab per label;
 each tab is a 14-point `tab`-role node with 8-point corners, keyed `{key}-tab-{i}`, posting
 `msgBase + i`, and selected when `i == active`. `W_LOADING` replaces every caption with
-`Loading`; `W_ERROR` fills every tab red; `W_DISABLED` dims the row to 0.55 opacity and marks
-tabs disabled. An `active` outside the list leaves no tab selected.
+`Loading`; `W_ERROR` fills the active tab red and paints the other captions red; `W_DISABLED`
+dims the row to 0.55 opacity and marks tabs disabled. An inactive tab lightens under the
+pointer. An `active` outside the list leaves no tab selected.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -540,7 +553,7 @@ tabs disabled. An `active` outside the list leaves no tab selected.
 | `active` | `Int` | required | Zero-based selected tab index; negative or out-of-range values select none. |
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading` on every tab; `W_ERROR` fills every tab red; `W_DISABLED` dims the row and disables tabs; out-of-range values behave as default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading` on every tab; `W_ERROR` shows the tabs in red; `W_DISABLED` dims the row and disables tabs; out-of-range values behave as default. |
 
 ## Return value
 A `Node` row containing the tabs.
@@ -562,11 +575,11 @@ public function list(items : List[String], msgBase : Int, key : String = "", sta
 at `msgBase`.
 
 ## Discussion
-The column has `list` role and label `List`, 4-point gap, and rows that are `menuitem` nodes 300
+The column has `list` role and label `List`, 4-point gap, and rows that are `listitem` nodes 300
 points wide with 10-point padding, 6-point corners and 14-point text. Row `i` is keyed
-`{key}-row-{i}` and posts `msgBase + i`. `W_DISABLED` disables each row and mutes its text;
-`W_LOADING` shows `Loading` for every row; `W_ERROR` has no distinct styling; an empty `items`
-list builds no rows.
+`{key}-row-{i}` and posts `msgBase + i`. A row has no fill until the pointer is over it.
+`W_DISABLED` disables each row and dims it to 0.55 opacity; `W_LOADING` shows `Loading` for
+every row; `W_ERROR` paints the labels red; an empty `items` list builds no rows.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -574,7 +587,7 @@ list builds no rows.
 | `items` | `List[String]` | required | Row labels in order; an empty list builds no rows. |
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes rows; `W_LOADING` shows `Loading` on every row; `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` column containing the rows.
@@ -594,8 +607,8 @@ All supported platforms.
 public function table(headers : List[String], rows : List[String], key : String = "", state : Int = W_DEFAULT) : Node
 ```
 
-`table` builds a 440-point-wide light-palette table with a header row and single-column rows
-from `rows`.
+`table` builds a 440-point-wide light-palette table with a header row and single-column rows from
+`rows`.
 
 ## Discussion
 The column has `table` role and label `Table`, a 2-point gap, and a header row of 12-point muted
@@ -633,16 +646,16 @@ public function tree(items : List[String], key : String = "", state : Int = W_DE
 
 ## Discussion
 The column has `tree` role and label `Tree`, 2-point gap; in the normal or disabled state each
-item is a `treeitem` row with 8-point padding, 6-point corners, a raised-surface fill, a
-12-point muted disclosure glyph and a 14-point label. The row at index 0 gets the `v` glyph, the
-row at index 1 is marked selected, and every other row gets `>`. `W_LOADING` and `W_ERROR`
-replace the rows with `Loading tree` and red `Tree failed`; `W_DISABLED` only dims the tree to
-0.55 opacity.
+item is a `treeitem` row with 8-point padding, 6-point corners, a muted disclosure chevron and a
+14-point label. The chevron at index 0 points down and the others point right. The row at index
+1 is marked selected and has a raised-surface fill; the other rows have no fill until the
+pointer is over them. `W_LOADING` and `W_ERROR` replace the rows with `Loading tree` and red
+`Tree failed`; `W_DISABLED` only dims the tree to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `items` | `List[String]` | required | Tree item labels in order; an empty list produces an empty tree. Index 0 gets the `v` glyph and index 1 is marked selected. |
+| `items` | `List[String]` | required | Tree item labels in order; an empty list produces an empty tree. The chevron at index 0 points down and index 1 is marked selected. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading tree`; `W_ERROR` shows red `Tree failed`; `W_DISABLED` dims the tree to 0.55 opacity; out-of-range values behave as default. |
 
@@ -668,7 +681,7 @@ public function scrollPane(items : List[String], key : String = "", state : Int 
 The wrapper is a scroll node with `region` role, label `Scroll`, 150-point height and key `key`;
 its child list is keyed `{key}-list` and built with a fixed message base of `1`, so row `i`
 posts `1 + i` and is keyed `{key}-list-row-{i}`. `state` is forwarded to the list: `W_DISABLED`
-disables and mutes rows, `W_LOADING` shows `Loading` rows, and `W_ERROR` looks like the default.
+disables and dims rows, `W_LOADING` shows `Loading` rows, and `W_ERROR` paints the labels red.
 The builder leaves the scroll offsets at their defaults.
 
 ## Parameters
@@ -676,7 +689,7 @@ The builder leaves the scroll offsets at their defaults.
 | --- | --- | --- | --- |
 | `items` | `List[String]` | required | Row labels passed to the inner list; an empty list produces an empty scrollable region. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
-| `state` | `Int` | `W_DEFAULT` | State forwarded to the list: `W_DISABLED` disables and mutes rows, `W_LOADING` shows `Loading` rows, `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State forwarded to the list: `W_DISABLED` disables and dims rows, `W_LOADING` shows `Loading` rows, `W_ERROR` paints the labels red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` of kind scroll containing the list.
@@ -731,16 +744,17 @@ public function toolbar(key : String = "", state : Int = W_DEFAULT) : Node
 
 ## Discussion
 The row has `toolbar` role and label `Toolbar`, a 6-point gap, 6-point padding, 10-point corners
-and a surface fill. It always contains three `iconButton`s: `+` posting message 1 with key
-`{key}-add`, `-` posting 2 with key `{key}-remove`, and `x` posting 3 with key `{key}-close`.
-`W_DISABLED` dims the row to 0.55 opacity and, through each icon button, disables and mutes the
-glyphs; `W_LOADING` and `W_ERROR` have no distinct styling.
+and a surface fill. It always contains three 36-point buttons: `Add` posting message 1 with key
+`{key}-add`, `Remove` posting 2 with key `{key}-remove`, and `Close` posting 3 with key
+`{key}-close`. Each shows a drawn mark, carries its name as the accessible label and tooltip,
+and takes a fill under the pointer. `W_DISABLED` dims the row to 0.55 opacity and disables the
+buttons; `W_LOADING` mutes the marks; `W_ERROR` has no distinct styling.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` dims the row and disables and mutes all three buttons; `W_LOADING`, `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` dims the row and disables all three buttons; `W_LOADING` mutes the marks; `W_ERROR` and out-of-range values look like the default. |
 
 ## Return value
 A `Node` toolbar row with the three icon buttons.
@@ -767,9 +781,10 @@ The column has `navigation` role, label `Sidebar`, 12-point padding, 4-point gap
 fill, and always starts with a 20-point `kestrel` brand text keyed `{key}-brand`. In the normal
 or disabled state each item is a `link` row with 8-point padding, 6-point corners, key
 `{key}-item-{i}`, message `msgBase + i`, selected when `i == active`, with a raised-surface fill
-and light text when active and the plain surface with muted text otherwise. `W_LOADING` and
-`W_ERROR` replace the items with `Loading sidebar` or red `Sidebar failed`; `W_DISABLED` only
-dims the column to 0.55 opacity while still showing the items.
+and full-strength text when active, and no fill with muted text otherwise. Other items take a
+fill under the pointer. `W_LOADING` and `W_ERROR` replace the items with `Loading sidebar` or
+red `Sidebar failed`; `W_DISABLED` only dims the column to 0.55 opacity while still showing the
+items.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -800,10 +815,10 @@ public function statusBar(message : String, key : String = "", state : Int = W_D
 `statusBar` builds a 640-point-wide light-palette status row displaying `message`.
 
 ## Discussion
-The row has `status` role, accessible label from `message`, 6-point padding, 8-point gap, a
-raised-surface fill and 12-point text. `W_LOADING` replaces both label and text with `Loading`;
-`W_ERROR` shows the message in red without changing it; `W_DISABLED` dims the row to 0.55
-opacity and leaves the text muted.
+The row has `status` role, accessible label from `message`, 12 points of space on each side,
+8-point gap, a raised-surface fill and 12-point text. `W_LOADING` replaces both label and text
+with `Loading`; `W_ERROR` shows the message in red without changing it; `W_DISABLED` dims the
+row to 0.55 opacity and leaves the text muted.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -836,15 +851,15 @@ The column has `dialog` role and label `Command palette`, 12-point padding, 8-po
 12-point corners and a surface fill. It always contains a search `textInput` keyed
 `{key}-search` with accessibility label `Type a command`, and a `list` keyed `{key}-commands`
 containing `Open file`, `Toggle theme` and `Run tests` with messages 1, 2 and 3. `state` is
-forwarded to both children: `W_DISABLED` dims the palette to 0.55 opacity and disables and mutes
-both children, `W_LOADING` shows `Loading` in the search field and every command row; `W_ERROR`
-has no distinct styling.
+forwarded to both children: `W_DISABLED` disables and dims both children, `W_LOADING` shows
+`Loading` in the search field and every command row, and `W_ERROR` turns the field's border and
+the commands red.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
-| `state` | `Int` | `W_DEFAULT` | State flag forwarded to the input and list: `W_DISABLED` dims the palette and disables and mutes children; `W_LOADING` shows `Loading` for the field and commands; `W_ERROR` and out-of-range values look like the default. |
+| `state` | `Int` | `W_DEFAULT` | State flag forwarded to the input and list: `W_DISABLED` disables and dims the children; `W_LOADING` shows `Loading` for the field and commands; `W_ERROR` shows them in red; out-of-range values look like the default. |
 
 ## Return value
 A `Node` column for the command palette.
@@ -866,10 +881,10 @@ public function tooltip(label : String, key : String = "", state : Int = W_DEFAU
 `tooltip` builds a compact light-palette tooltip bubble carrying `label`.
 
 ## Discussion
-The box has `tooltip` role, 8-point padding, 6-point corners, accessible label from `label` and
-12-point text in the canvas colour. Its fill is the text colour normally, red in `W_ERROR`, and
-it falls to 0.55 opacity in `W_DISABLED`; `W_LOADING` replaces both label and text with
-`Loading`.
+The box has `tooltip` role, 10 points of space on each side, 6-point corners, accessible label
+from `label` and 12-point text in the canvas colour. Its fill is the text colour normally, red
+in `W_ERROR`, and it falls to 0.55 opacity in `W_DISABLED`; `W_LOADING` replaces both label and
+text with `Loading`.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -898,13 +913,13 @@ public function avatar(initials : String, key : String = "", state : Int = W_DEF
 
 ## Discussion
 The box is 40 by 40 points with a 20-point radius, accent fill (red in `W_ERROR`), centred
-14-point text and `img` role with accessible label from `initials`. `W_LOADING` replaces both
-the label and the displayed text with `Loading`; `W_DISABLED` dims the avatar to 0.55 opacity.
+14-point text and `img` role with accessible label from `initials`. `W_LOADING` sets the label
+to `Loading` and shows an ellipsis; `W_DISABLED` dims the avatar to 0.55 opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `initials` | `String` | required | Initials or text shown centred and used as the accessible label; `W_LOADING` replaces it with `Loading`. |
+| `initials` | `String` | required | Initials or text shown centred and used as the accessible label; `W_LOADING` shows an ellipsis and the label `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the circle red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
 
@@ -927,9 +942,10 @@ public function badge(label : String, key : String = "", state : Int = W_DEFAULT
 `badge` builds a compact light-palette status badge with a green fill and `label`.
 
 ## Discussion
-The box has `status` role, 4-point padding, 8-point corners, 11-point text in the canvas colour
-and a fill that is green normally and red in `W_ERROR`; its accessible label and text come from
-`label`. `W_LOADING` replaces both with `Loading`; `W_DISABLED` dims the badge to 0.55 opacity.
+The box has `status` role, 8 points of space on each side, 10-point corners, semibold 11-point
+text and a fill that is green normally and red in `W_ERROR`; its accessible label and text come
+from `label`. `W_LOADING` replaces both with `Loading`; `W_DISABLED` dims the badge to 0.55
+opacity.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
