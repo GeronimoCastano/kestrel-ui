@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces a run that has not finished.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   macos:
     runs-on: macos-15
@@ -38,7 +43,7 @@ jobs:
           make test
           make test.kui
           make docs.coverage
-          make docs.examples CLIP_CHECK="--min-ssim 0.97"
+          make docs.examples CLIP_CHECK="--min-ssim 0.995"
           make app.chat app.kmusic
           python3 tests/app_interactions.py
           make counter
@@ -81,6 +86,7 @@ jobs:
           BUILD=build-linux make docs.coverage
           BUILD=build-linux make counter
           xvfb-run -a env KUI_HEADLESS=1 KUI_FRAMES=2 KUI_SNAPSHOT=/tmp/counter.png ./build-linux/counter
+          test -s /tmp/counter.png
 
   windows:
     runs-on: windows-2022
@@ -159,6 +165,16 @@ jobs:
           cd "$RUNNER_TEMP/app"
           KUI_HEADLESS=1 KUI_HEADLESS_OFFSCREEN=1 KUI_FRAMES=2 KUI_SNAPSHOT=counter.png kestrel run counter.kes
           test -s counter.png
+      - name: Open the counter in a window
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y xvfb
+          cd "$RUNNER_TEMP/app"
+          kestrel build -o counter counter.kes
+          # The app runs until someone closes it, so reaching the time limit (124) is a pass.
+          status=0; xvfb-run -a timeout 5 ./counter || status=$?
+          test "$status" = 124
 
   docs:
     runs-on: ubuntu-latest

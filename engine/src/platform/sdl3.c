@@ -145,9 +145,15 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
     if (app->headless && getenv("KUI_HEADLESS_OFFSCREEN") != NULL && atoi(getenv("KUI_HEADLESS_OFFSCREEN")) != 0) {
         if (g_sdl_users == 0) {
             /* GPU device creation insists that SDL's video subsystem exists, but headless output
-             * never opens a window. SDL's dummy video backend satisfies that check without starting
-             * Cocoa/WindowServer; fall back to the normal video backend if dummy is unavailable. */
-            if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) return false;
+             * never opens a window. A Linux server or container has no display for the normal
+             * backend, so use SDL's dummy one there; SDL tries it only when asked. */
+            if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+                SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+                if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+                    SDL_Log("SDL_Init failed: %s", SDL_GetError());
+                    return false;
+                }
+            }
         }
         g_sdl_users++;
         app->owns_sdl = true;

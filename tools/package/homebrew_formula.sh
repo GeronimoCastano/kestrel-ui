@@ -29,11 +29,11 @@ class KestrelUi < Formula
   depends_on "cmake" => :build
   depends_on "ninja" => :build
   depends_on "pkgconf" => :build
-  depends_on "sdl3"
   depends_on "freetype"
+  depends_on "fribidi"
   depends_on "harfbuzz"
   depends_on "libunibreak"
-  depends_on "fribidi"
+  depends_on "sdl3"
   depends_on "sqlite"
 
   uses_from_macos "curl"
@@ -46,8 +46,8 @@ class KestrelUi < Formula
   end
 
   test do
-    assert_predicate lib/"libkui.a", :exist?
-    assert_predicate share/"kestrel-ui/kui/app.kes", :exist?
+    assert_path_exists lib/"libkui.a"
+    assert_path_exists share/"kestrel-ui/kui/app.kes"
   end
 end
 FORMULA
