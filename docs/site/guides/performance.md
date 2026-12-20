@@ -3,8 +3,8 @@
 The engine does work when something changes. It diffs the retained node tree,
 lays out dirty nodes, batches draws and skips a redraw when no state, event or
 animation changed. Keep the view pure and cheap: build only visible virtual
-list rows, avoid allocations in hot row callbacks and do not fetch data in
-`view`.
+list rows, keep the row labels in your state instead of building the list in
+`view`, and do not fetch data in `view`.
 
 Use `kui.session` timing helpers to measure. In headless mode use
 `KUI_FRAME_METRICS` and `KUI_FRAME_SAMPLES`; the frame time overlay in Live

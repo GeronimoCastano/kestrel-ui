@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compile every `.kes` example under docs/site/examples, every complete program printed in a page,
-and check the `## Example` blocks in the framework's documentation comments."""
+and check the `## Example` blocks in the framework's documentation comments. The guides also print
+fragments that do not compile alone; the script lists them, because nothing checks their calls."""
 from __future__ import annotations
 
 import os
@@ -25,21 +26,30 @@ def environment() -> dict[str, str]:
     return env
 
 
-def programs(page: Path) -> list[tuple[int, str]]:
-    """The fenced Kestrel blocks that a reader can paste and build: they import KUI and call `run`."""
+def programs(page: Path) -> tuple[list[tuple[int, str]], list[int]]:
+    """The fenced Kestrel blocks that a reader can paste and build: they import KUI and call `run`.
+    The second list holds the lines of the other blocks."""
     text = page.read_text()
-    found = []
+    found, fragments = [], []
     for block in re.finditer(r"^```kestrel[^\n]*\n(.*?)^```", text, re.S | re.M):
         source = block.group(1)
+        line = text.count("\n", 0, block.start()) + 1
         if re.search(r"^import kui", source, re.M) and re.search(r"^run\(", source, re.M):
-            found.append((text.count("\n", 0, block.start()) + 1, source))
-    return found
+            found.append((line, source))
+        elif "--8<--" not in source:  # An included file is compiled from docs/site/examples.
+            fragments.append(line)
+    return found, fragments
 
 
 def check_pages(env: dict[str, str]) -> int:
     count = 0
     for page in [ROOT / "README.md", *sorted((ROOT / "docs/site").rglob("*.md"))]:
-        for line, source in programs(page):
+        found, fragments = programs(page)
+        # The reference pages are generated from the source, so their signatures are current.
+        if ROOT / "docs/site/reference" not in page.parents:
+            for line in fragments:
+                print(f"not compiled (fragment) {page.relative_to(ROOT)}:{line}")
+        for line, source in found:
             with tempfile.TemporaryDirectory(prefix="kui-docs-page-") as temp:
                 file = Path(temp) / "app.kes"
                 file.write_text(source)

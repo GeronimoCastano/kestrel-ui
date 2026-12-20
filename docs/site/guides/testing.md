@@ -28,4 +28,6 @@ frame is evidence, not a substitute for a GPU test on a real window.
 
 `make docs.examples` compiles every `.kes` under `docs/site/examples/` and
 re-renders the clips under `docs/site/examples/ui/`, failing when a committed
-clip is stale.
+clip is stale. It also builds each code block in a page that imports KUI and
+calls `run`. It lists the other blocks as fragments and does not compile them, so
+print a complete program when you show how to call a function.
