@@ -51,6 +51,23 @@ static NSPoint bar_point(NSScroller *bar, double down) {
     return [bar convertPoint:NSMakePoint(NSMidX(bar.bounds), y) toView:nil];
 }
 
+/* The knob's top has moved `moved` points from `top`, within the track, and the content stands
+ * where the knob does. AppKit rounds the knob and the pointer to the display's pixels, a whole
+ * point on a 1x screen, while the content follows the pointer exactly. So the knob may be off by
+ * a point and a half, and the content by one point of knob travel. */
+static void follows(NSScroller *bar, double top, double moved, double range, int line) {
+    NSRect slot = [bar rectForPart:NSScrollerKnobSlot], grip = [bar rectForPart:NSScrollerKnob];
+    double travel = slot.size.height - grip.size.height;
+    double want = fmin(fmax(top + moved - NSMinY(slot), 0.0), travel), got = NSMinY(grip) - NSMinY(slot);
+    double content = travel > 0.0 ? got / travel * range : 0.0;
+    if (fabs(got - want) > 1.5 || fabs(offset - content) > range / travel + 1.0) {
+        fprintf(stderr, "FAIL %d: knob at %.1f, wanted %.1f; offset %.1f, knob gives %.1f "
+                        "(track %.1f, knob %.1f, flipped %d)\n",
+                line, got, want, offset, content, slot.size.height, grip.size.height, bar.isFlipped);
+        failures++;
+    }
+}
+
 int main(void) {
     @autoreleasepool {
         setenv("KUI_WINDOW_BACKGROUND", "1", 1);
@@ -83,8 +100,9 @@ int main(void) {
         [NSRunLoop.mainRunLoop addTimer:guard forMode:NSRunLoopCommonModes];
 
         /* Each move shows in the next frame, with the button still down. */
-        double start = NSMidY([bar rectForPart:NSScrollerKnob]);
-        double range = 2000.0 - 200.0, travel = track - knob;
+        NSRect grip = [bar rectForPart:NSScrollerKnob];
+        double start = NSMidY(grip), top = NSMinY(grip);
+        double range = 2000.0 - 200.0;
         mouse(window, NSEventTypeLeftMouseDown, bar_point(bar, start));
         turn(app);
         CHECK(offset == 0.0);
@@ -92,17 +110,18 @@ int main(void) {
             mouse(window, NSEventTypeLeftMouseDragged, bar_point(bar, start + step * 20.0));
             turn(app);
             turn(app);
-            CHECK(fabs(offset - step * 20.0 / travel * range) < 2.0);
+            follows(bar, top, step * 20.0, range, __LINE__);
         }
         /* Past the end it stops at the end, and it comes back with the pointer. */
         mouse(window, NSEventTypeLeftMouseDragged, bar_point(bar, start + 900.0));
         turn(app);
         turn(app);
         CHECK(fabs(offset - range) < 1.0);
+        follows(bar, top, 900.0, range, __LINE__);
         mouse(window, NSEventTypeLeftMouseDragged, bar_point(bar, start + 40.0));
         turn(app);
         turn(app);
-        CHECK(fabs(offset - 40.0 / travel * range) < 2.0);
+        follows(bar, top, 40.0, range, __LINE__);
         held = NO;
         double before = offset;
         mouse(window, NSEventTypeLeftMouseUp, bar_point(bar, start + 40.0));
