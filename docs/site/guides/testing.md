@@ -39,7 +39,9 @@ frame is evidence, not a substitute for a GPU test on a real window.
 
 `make docs.examples` compiles every `.kes` under `docs/site/examples/` and
 re-renders the clips under `docs/site/examples/ui/`, failing when a committed
-clip is stale.
+clip is stale. It also builds each code block in a page that imports KUI and
+calls `run`. It lists the other blocks as fragments and does not compile them, so
+print a complete program when you show how to call a function.
 
 ## Routed input and interactive profiling
 
@@ -91,8 +93,8 @@ captured state is invisible to this check. Keep animation calls, event registrat
 and message IDs outside the cached subtree. Nodes still pass through native layout
 and painting. `ui.components.state` retains a local string while its key is present.
 Handlers read it with `event.state` and replace it with `event.setState`. A value
-used inside a memoized subtree must also be published as an input. Use `retain` each scene for a cleanup callback that runs on removal
-or shutdown.
+used inside a memoized subtree must also be published as an input. Use `retain`
+each scene for a cleanup callback that runs on removal or shutdown.
 
 Declare `ui.jobs.request` each scene that needs a worker. Pass a unique key,
 a revision, an immutable string snapshot, a worker and a result handler.

@@ -4,15 +4,50 @@
 whose scroll offset the engine owns. Pointer wheels, touch drags and native
 scroll views update it. `KUI_SCRIPT` can send `scroll` events in headless runs.
 
-For a list with many rows use `kui.list.virtualList`:
+For a list with many rows use `kui.list.virtualList`. You pass the row labels as
+strings, the scroll offset and the viewport height, and keep the offset in your
+state:
 
-```kestrel
-virtualList(count, rowHeight = 44.0, key = "rows", height = 400.0,
-            row = (index : Int) => text(f"Row {index}"))
+```kestrel title="rows.kes"
+import kui.app.{run, Ui}
+import kui.list.{virtualList}
+import kui.session.{AppRef, eventScrollPy}
+import kui.ui.{Node}
+
+let VIEWPORT := 400.0
+let ROW_HEIGHT := 40.0
+
+class Rows {
+    public var labels : List[String]
+    public var offset : double
+    new() {
+        this.labels = range(0, 10000).map(index => f"Row {index}").toList()
+        this.offset = 0.0
+    }
+}
+
+function view(s : Rows, mut ui : Ui[Rows]) : Node or Error =
+    virtualList(s.labels, s.offset, VIEWPORT, ROW_HEIGHT, overscan = 4, key = "rows")
+
+function scrolled(mut s : Rows, app : AppRef) : Bool or Error with Effects {
+    let end := s.labels.length().toDouble() * ROW_HEIGHT - VIEWPORT
+    s.offset = (s.offset - eventScrollPy(app)).min(end).max(0.0)
+    true
+}
+
+run("Rows", 320, 400, Rows(), view, barColor = 0x0C0C11FF, onEvent = scrolled)?
 ```
 
-Only the visible rows (and a small overscan) are built. The row callback must
-be cheap. Use `scrollTo`, `scrollBy`, `scrollStep` and `scrollAnimateTo` from
+`virtualList` builds the rows in the viewport plus `overscan` rows above and
+below it. Each row is one line of text, 40 points tall, so pass `40.0` as
+`rowHeight`. For rows with other content or another height, build the visible
+slice yourself and put it in a `scroll` node.
+
+The offset belongs to your app here. The engine stops moving a scroll node once
+you set its `scrollY` to a value other than zero, so `onEvent` adds the wheel and
+trackpad delta and clamps the result.
+
+Use `scrollTo`, `scrollBy`, `scrollStep` and `scrollAnimateTo` from
 `kui.scroll` when a control needs to move a scroller. `Scroller` tracks
 position, bounds and thumb geometry. `thumbTop` and `thumbHeight` draw an
 overlay scrollbar.
