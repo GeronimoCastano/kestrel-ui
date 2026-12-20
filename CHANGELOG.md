@@ -25,6 +25,8 @@
   fainter than the text by default and dims with a disabled field.
 - A window can hold more than 64 scroll containers without losing an offset.
 - Transitions in a headless run start at their first frame after an idle stretch.
+- Dragging a scroll bar on macOS moves the content as you drag. It used to jump
+  there when you let go.
 
 ### Documentation
 

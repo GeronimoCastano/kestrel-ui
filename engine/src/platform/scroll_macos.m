@@ -4,7 +4,8 @@
  * still draws the content; each frame it reads the scroll view's position into the node's offset.
  *
  * The scroll view takes only scroll-wheel events, and only where the node is the innermost native
- * region under the pointer, so clicks, hover and drags still reach the app's view beneath. */
+ * region under the pointer, so clicks, hover and drags still reach the app's view beneath. A press
+ * on the scroll bar is the scroll view's too; KuiScroller follows it without holding up the app. */
 #import <Cocoa/Cocoa.h>
 #include "../internal.h"
 #include <SDL3/SDL.h>
@@ -79,6 +80,97 @@ static bool scroll_trace(void) {
 }
 @end
 
+/* NSScroller follows a press in a loop of its own until the button is released. The engine draws the
+ * content, and the app could not draw a frame inside that loop, so the content jumped to its place
+ * at the release. This scroller takes the same press as ordinary events: the app's loop runs on,
+ * and each frame shows where the knob is. */
+@interface KuiScroller : NSScroller
+@property(nonatomic) BOOL held;      /* the knob follows the pointer */
+@property(nonatomic) double grab;    /* from the knob's top to the pointer */
+@property(nonatomic) int paging;     /* a press on the track: -1 up, 1 down, 0 none */
+@property(nonatomic) double pointer; /* where the track is pressed */
+@end
+
+@implementation KuiScroller
++ (BOOL)isCompatibleWithOverlayScrollers { return YES; }
+
+- (NSScrollView *)region {
+    NSView *view = self.superview;
+    return [view isKindOfClass:NSScrollView.class] ? (NSScrollView *)view : nil;
+}
+
+- (double)along:(NSEvent *)event {
+    NSPoint at = [self convertPoint:event.locationInWindow fromView:nil];
+    return self.isFlipped ? at.y : self.bounds.size.height - at.y;
+}
+
+/* Puts the knob's top at `top` and the content where that stands for. */
+- (void)moveKnobTo:(double)top {
+    NSScrollView *region = self.region;
+    NSRect track = [self rectForPart:NSScrollerKnobSlot], knob = [self rectForPart:NSScrollerKnob];
+    double travel = track.size.height - knob.size.height;
+    double range = region.documentView.frame.size.height - region.contentView.bounds.size.height;
+    if (region == nil || travel <= 0.0 || range <= 0.0) return;
+    double at = fmin(fmax((top - NSMinY(track)) / travel, 0.0), 1.0);
+    [region.contentView scrollToPoint:NSMakePoint(0, at * range)];
+    [region reflectScrolledClipView:region.contentView];
+    /* An overlay bar fades when nothing scrolls it; a drag keeps it on screen. */
+    if (self.scrollerStyle == NSScrollerStyleOverlay) [region flashScrollers];
+}
+
+/* One page toward the press, then again while the button stays down, until the knob gets there. */
+- (void)page {
+    if (self.paging == 0 || self.window == nil || self.region.hidden) return;
+    NSRect knob = [self rectForPart:NSScrollerKnob];
+    if (self.paging < 0 ? self.pointer >= NSMinY(knob) : self.pointer <= NSMaxY(knob)) return;
+    if (self.paging < 0) [self.region pageUp:self]; else [self.region pageDown:self];
+}
+
+- (void)pageAgain {
+    [self page];
+    if (self.paging != 0 && self.window != nil)
+        [self performSelector:@selector(pageAgain) withObject:nil afterDelay:0.1 inModes:@[NSRunLoopCommonModes]];
+}
+
+- (void)mouseDown:(NSEvent *)event {
+    double at = [self along:event];
+    NSRect knob = [self rectForPart:NSScrollerKnob];
+    self.held = NO;
+    self.paging = 0;
+    if (knob.size.height <= 0.0) return;
+    if (at >= NSMinY(knob) && at <= NSMaxY(knob)) {
+        self.held = YES;
+        self.grab = at - NSMinY(knob);
+        return;
+    }
+    /* System Settings chooses what a press on the track does; Option does the other. */
+    BOOL jump = [NSUserDefaults.standardUserDefaults boolForKey:@"AppleScrollerPagingBehavior"];
+    if (event.modifierFlags & NSEventModifierFlagOption) jump = !jump;
+    if (jump) {
+        self.held = YES;
+        self.grab = knob.size.height / 2.0;
+        [self moveKnobTo:at - self.grab];
+        return;
+    }
+    self.pointer = at;
+    self.paging = at < NSMinY(knob) ? -1 : 1;
+    [self page];
+    [self performSelector:@selector(pageAgain) withObject:nil afterDelay:0.4 inModes:@[NSRunLoopCommonModes]];
+}
+
+- (void)mouseDragged:(NSEvent *)event {
+    if (self.held) [self moveKnobTo:[self along:event] - self.grab];
+    else self.pointer = [self along:event];
+}
+
+- (void)mouseUp:(NSEvent *)event {
+    (void)event;
+    self.held = NO;
+    self.paging = 0;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+}
+@end
+
 static NSMutableDictionary<NSString *, KuiScrollRegion *> *scroll_table(KuiAppRec *app, BOOL create) {
     if (app == NULL) return nil;
     if (app->native_scrolls == NULL && create)
@@ -131,6 +223,7 @@ bool kui_native_platform_scroll(KuiAppRec *app, const char *key, int flags) {
         region.hasHorizontalScroller = NO;
         region.horizontalScrollElasticity = NSScrollElasticityNone;
         region.verticalScrollElasticity = NSScrollElasticityAllowed;
+        region.verticalScroller = [[KuiScroller alloc] initWithFrame:NSMakeRect(0, 0, 16, 100)];
         region.autohidesScrollers = YES;
         region.contentView.drawsBackground = NO;
         region.contentView.postsBoundsChangedNotifications = YES;
