@@ -577,7 +577,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `run`
 
 ```kestrel
-public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true) : void or Error with Effects
+public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}) : void or Error with Effects
 ```
 
 Opens a window and runs your app until someone closes it.
@@ -591,6 +591,9 @@ run("Counter", 320, 180, Counter(), view)?
 `view` describes the screen for the current `state`. After a handler that you registered
 with `ui.on` changes the state, `run` calls `view` again and draws the difference.
 `onEvent` sees each event first, for keys and other input that no control handles.
+`onStart` runs once after the window opens and before the first `view`, with the window's
+`AppRef`: load a font with `fontLoad`, open a database or read preferences there, as a web
+page declares `@font-face` before its first paint.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -605,12 +608,13 @@ with `ui.on` changes the state, `run` calls `view` again and draws the differenc
 | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
 | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
+| `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
 
 ## Return value
 `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
 
 ## Errors
-Propagates errors from `beginSession`, `setChrome`, `nativeWindowMaterial`, `view`, handlers, `onEvent` and rendering; an error raised in the loop is returned after `destroy` closes the window.
+Propagates errors from `beginSession`, `setChrome`, `nativeWindowMaterial`, `onStart`, `view`, handlers, `onEvent` and rendering; an error from `onStart` or the loop is returned after `destroy` closes the window.
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `run` takes an optional `onStart(state, app)` that runs once with the open
+  window before the first `view`. Load a font with `fontLoad`, open a database or
+  read preferences there. An error from `onStart` closes the window without
+  drawing and is returned.
+
 ## 1.1.0 - 2026-12-20
 
 It targets Kestrel 0.8.0.

@@ -1,0 +1,40 @@
+import std.test.{assertEq}
+import kui.app.{run, Ui}
+import kui.session.{AppRef, fontLoad, textWidth}
+import kui.ui.{Node, text}
+
+// run calls onStart once with the open window, before the first view.
+class Started {
+    public var starts : Int
+    public var loaded : Bool
+    public var width : double
+    new() { this.starts = 0; this.loaded = false; this.width = 0.0 }
+}
+
+function load(mut s : Started, app : AppRef) : void or Error with Effects {
+    s.starts += 1
+    s.loaded = fontLoad(app, 17, "assets/fonts/JetBrainsMono-Regular.ttf", 400, false)?
+    s.width = textWidth(app, "mmmm", 28, 117, 400, false)
+}
+
+function counted(s : Started, mut ui : Ui[Started]) : Node or Error {
+    if s.starts == 0 { return RuntimeError.Io("view ran before onStart") }
+    text("onStart", fontFamily = 117)
+}
+
+// A failed onStart closes the window without drawing and returns its error.
+let mut failed := Started()
+match run("Startup test", 200, 100, failed, counted,
+          onStart = (mut s : Started, app : AppRef) => RuntimeError.Io("startup failed")) {
+    RuntimeError.Io(message) => { assertEq(message, "startup failed") },
+    _ => { assertEq(true, false) },
+}
+assertEq(failed.starts, 0)
+
+let mut state := Started()
+run("Startup test", 200, 100, state, counted, onStart = load)?
+assertEq(state.starts, 1)
+assertEq(state.loaded, true)
+// 28 px JetBrains Mono advances 0.6 em per glyph: four glyphs are about 67 px.
+assertEq(state.width > 60.0 && state.width < 75.0, true)
+print("startup hook passed")

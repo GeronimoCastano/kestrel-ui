@@ -51,6 +51,8 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAMES=30 KUI_SCRIPT=tests/kui/interaction.script ./$(BUILD)/test-interaction
 	$(KESTREL_APP) tests/kui/routing.kes -o $(BUILD)/test-routing
 	KUI_HEADLESS=1 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/routing.script ./$(BUILD)/test-routing
+	$(KESTREL_APP) tests/kui/startup.kes -o $(BUILD)/test-startup
+	KUI_HEADLESS=1 KUI_FRAMES=3 ./$(BUILD)/test-startup
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q
