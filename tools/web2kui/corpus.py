@@ -29,7 +29,8 @@ def run(command: list[str], env: dict[str, str] | None = None, timeout: int = 24
 
 
 def library_path() -> str:
-    return ":".join(["/opt/homebrew/lib", str(ROOT / "build" / "engine"), str(ROOT / "build" / "yoga")])
+    return ":".join([str(ROOT / "build" / "engine"), str(ROOT / "build" / "yoga"),
+                     str(ROOT / "build" / "third_party" / "quickjs"), "/opt/homebrew/lib"])
 
 
 def image_diff(expected: Path, actual: Path) -> dict:

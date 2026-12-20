@@ -26,7 +26,8 @@ def main() -> int:
     compiler = os.environ.get("KESTREL_BIN", str(ROOT.parent / "kestrel/target/release/kestrel"))
     prefix = os.environ.get("BREW_PREFIX", "/opt/homebrew")
     env = dict(os.environ, LIBRARY_PATH=os.pathsep.join(
-        [f"{prefix}/lib", str(ROOT / "build/engine"), str(ROOT / "build/yoga")]))
+        [str(ROOT / "build/engine"), str(ROOT / "build/yoga"), str(ROOT / "build/third_party/quickjs"),
+         f"{prefix}/lib"]))
     libraries = ("kui", "yogacore", "c++", "SDL3", "freetype", "harfbuzz", "unibreak", "fribidi", "sqlite3")
     links = [arg for library in libraries for arg in ("--link", library)]
     entries = []

@@ -12,8 +12,8 @@ LIBRARIES = ["kui", "yogacore", "kui_quickjs", os.environ.get("CXX_RUNTIME", "c+
              "SDL3", "freetype", "harfbuzz", "unibreak", "fribidi", "sqlite3"]
 LINKS = [arg for lib in LIBRARIES for arg in ("--link", lib)]
 ENV = dict(os.environ, SDL_VIDEODRIVER="dummy", KUI_HEADLESS="1", KUI_FRAMES="12")
-ENV.setdefault("LIBRARY_PATH", os.pathsep.join(("/opt/homebrew/lib", str(ROOT / "build/engine"),
-                                              str(ROOT / "build/yoga"), str(ROOT / "build/third_party/quickjs"))))
+ENV.setdefault("LIBRARY_PATH", os.pathsep.join((str(ROOT / "build/engine"), str(ROOT / "build/yoga"),
+                                              str(ROOT / "build/third_party/quickjs"), "/opt/homebrew/lib")))
 
 
 def run(*args, env=ENV):

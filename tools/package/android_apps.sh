@@ -16,7 +16,7 @@ APPS=${ANDROID_APPS:-"tempo:apps/tempo/tempo.kes"}
 for spec in $APPS; do
     name=${spec%%:*}
     source=${spec#*:}
-    LIBRARY_PATH="/opt/homebrew/lib:$ROOT/build/engine:$ROOT/build/yoga" \
+    LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
         "$KESTREL" build --target android-aarch64 --emit-c "build/android/$name.c" --link kui --link yogacore --link c++ \
         --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
         --link sqlite3 "$source" >/dev/null

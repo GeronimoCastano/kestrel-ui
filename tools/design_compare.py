@@ -255,7 +255,8 @@ def main(out: Path | None = None, selected: list[str] | None = None,
           build = ROOT / "build" / "designs" / tag
           run([sys.executable, "tools/web2kui/web2kui.py", str(source), "-o", str(build),
                "--width", str(width), "--height", str(height)])
-          env = dict(os.environ, LIBRARY_PATH=f"/opt/homebrew/lib:{ROOT / 'build' / 'engine'}:{ROOT / 'build' / 'yoga'}")
+          env = dict(os.environ, LIBRARY_PATH=f"{ROOT / 'build' / 'engine'}:{ROOT / 'build' / 'yoga'}:"
+                                                   f"{ROOT / 'build' / 'third_party' / 'quickjs'}:/opt/homebrew/lib")
           # Kestrel caches by source mtime, not by the static libraries it links.
           # Drop the executable so every comparison uses the current engine.
           (build / "app").unlink(missing_ok=True)

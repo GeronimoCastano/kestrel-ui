@@ -44,8 +44,8 @@ class PressAnimation(unittest.TestCase):
         source = base / 'press.kes'
         source.write_text(APP)
         cls.binary = base / 'press'
-        library = ':'.join(['/opt/homebrew/lib', str(ROOT / 'build' / 'engine'),
-                            str(ROOT / 'build' / 'yoga'), str(ROOT / 'build' / 'third_party' / 'quickjs')])
+        library = ':'.join([str(ROOT / 'build' / 'engine'), str(ROOT / 'build' / 'yoga'),
+                            str(ROOT / 'build' / 'third_party' / 'quickjs'), '/opt/homebrew/lib'])
         command = [str(KESTREL), 'build']
         for link in LINKS:
             command += ['--link', link]

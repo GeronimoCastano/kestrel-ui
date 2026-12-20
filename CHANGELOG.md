@@ -36,6 +36,11 @@
 - Kestrel Music has a settings page for its appearance, player layout, playback
   and account. It remembers where you put the player.
 
+### Build from source
+
+- `make` and the scripts in `tools` link the engine in the checkout when Kestrel UI is
+  installed through Homebrew too.
+
 ### Documentation
 
 - The live components match their web versions in size, colour and timing, and

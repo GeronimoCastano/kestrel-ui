@@ -56,8 +56,8 @@ def main() -> int:
                     "-o", str(temp / "build"), "--width", "200", "--height", "120"])
         if conv.returncode != 0:
             print(conv.stdout + conv.stderr); return 1
-        library = ":".join(str(p) for p in (Path("/opt/homebrew/lib"), BUILD / "engine",
-                          BUILD / "yoga", BUILD / "third_party" / "quickjs"))
+        library = ":".join(str(p) for p in (BUILD / "engine", BUILD / "yoga",
+                          BUILD / "third_party" / "quickjs", Path("/opt/homebrew/lib")))
         built = run([str(KESTREL), "build", "--link", "kui", "--link", "kui_quickjs",
                      "--link", "yogacore", "--link", "c++", "--link", "SDL3",
                      "--link", "freetype", "--link", "harfbuzz", "--link", "unibreak",

@@ -8,7 +8,7 @@ export JAVA_HOME=${JAVA_HOME:-/Library/Java/JavaVirtualMachines/temurin-21.jdk/C
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 export ANDROID_SDK_ROOT=$ANDROID_HOME
 export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}
-LIBRARY_PATH="/opt/homebrew/lib:$ROOT/build/engine:$ROOT/build/yoga" \
+LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
     "$KESTREL" build --emit-c build/android/nativeui.c --link kui --link yogacore --link c++ \
     --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
     --link sqlite3 examples/native-controls/mobile.kes -o build/android/nativeui-host >/dev/null
