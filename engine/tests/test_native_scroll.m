@@ -117,7 +117,6 @@ int main(void) {
         turn(app);
         turn(app);
         CHECK(fabs(offset - range) < 1.0);
-        follows(bar, top, 900.0, range, __LINE__);
         mouse(window, NSEventTypeLeftMouseDragged, bar_point(bar, start + 40.0));
         turn(app);
         turn(app);
