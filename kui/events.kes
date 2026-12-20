@@ -1,0 +1,398 @@
+import kui.session as host
+import kui.keyboard.{Keyboard,Key,physical}
+import std.io
+
+/// Routed interaction types, including synthesized transitions between hit targets.
+public enum Kind {
+    PointerDown
+    PointerUp
+    PointerMove
+    PointerCancel
+    PointerEnter
+    PointerLeave
+    Click
+    DoubleClick
+    ContextMenu
+    KeyDown
+    KeyUp
+    Text
+    Focus
+    Blur
+    Wheel
+    Other
+}
+/// Delivery proceeds down to the target, then back to the window.
+public enum Phase { Capture, Target, Bubble }
+
+function name(kind : Kind) : String = match kind {
+    Kind.PointerDown => "PointerDown",
+    Kind.PointerUp => "PointerUp",
+    Kind.PointerMove => "PointerMove",
+    Kind.PointerCancel => "PointerCancel",
+    Kind.PointerEnter => "PointerEnter",
+    Kind.PointerLeave => "PointerLeave",
+    Kind.Click => "Click",
+    Kind.DoubleClick => "DoubleClick",
+    Kind.ContextMenu => "ContextMenu",
+    Kind.KeyDown => "KeyDown",
+    Kind.KeyUp => "KeyUp",
+    Kind.Text => "Text",
+    Kind.Focus => "Focus",
+    Kind.Blur => "Blur",
+    Kind.Wheel => "Wheel",
+    Kind.Other => "Other",
+}
+
+function eventType(raw : Int) : Kind = match raw {
+    1 => Kind.PointerMove, 2 => Kind.PointerDown, 3 => Kind.PointerUp,
+    4 => Kind.KeyDown, 5 => Kind.KeyUp, 6 => Kind.Text, 7 => Kind.Wheel,
+    9 => Kind.Focus, 10 => Kind.Blur, 22 => Kind.ContextMenu,
+    23 => Kind.PointerCancel, _ => Kind.Other
+}
+
+/// A single dispatch. Read target for the routed destination and hit for the physical position.
+public class Event {
+    /// Window delivering this event.
+    public final app : host.AppRef
+    /// Interaction being delivered.
+    public var kind : Kind
+    /// Current step along the event route.
+    public var phase : Phase
+    /// Destination key, accounting for pointer capture.
+    public var target : String
+    /// Key whose listener is running.
+    public var currentTarget : String
+    /// Underlying hit key, independent of capture.
+    public final hit : String
+    /// Horizontal position in logical points.
+    public final x : double
+    /// Vertical position in logical points.
+    public final y : double
+    /// Horizontal delta for wheel events.
+    public final dx : double
+    /// Vertical delta for wheel events.
+    public final dy : double
+    /// Pointer identifier within the window.
+    public final pointer : Int
+    /// Physical scancode, or zero when absent.
+    public final scan : Int
+    /// Named physical position.
+    public final code : Key
+    /// Logical key code reported by the backend.
+    public final key : Int
+    /// True for autorepeated key presses.
+    public final repeat : Bool
+    /// Shift modifier state.
+    public final shift : Bool
+    /// Control modifier state.
+    public final control : Bool
+    /// Option or Alt modifier state.
+    public final alt : Bool
+    /// Command or GUI modifier state.
+    public final meta : Bool
+    /// Platform primary shortcut modifier state.
+    public final primary : Bool
+    /// Event timestamp in milliseconds.
+    public final timestamp : double
+    /// Whether listeners suppressed the default.
+    public var prevented : Bool
+    /// Whether to stop after the current node.
+    public var stopped : Bool
+    /// Whether to skip remaining listeners here.
+    public var immediate : Bool
+    /// Requested capture destination.
+    public var capture : String
+    /// Whether to update pointer capture after delivery.
+    public var changeCapture : Bool
+    /// Local component values by key. Use state and setState.
+    public var states : Map[String,String]
+    /// Initialize the instance for its first use.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Window delivering this event. |
+    /// | `kind` | `Kind` | Interaction to handle. |
+    /// | `hit` | `String` | Key under the pointer. |
+    /// | `states` | `Map[String,String]` | Local component values of this window. |
+    new(app : host.AppRef,kind : Kind,hit : String,states : Map[String,String]) with Effects {
+        this.app=app
+        this.kind=kind
+        this.phase=Phase.Target
+        this.target=""
+        this.currentTarget=""
+        this.hit=hit
+        this.x=if kind==Kind.Wheel then host.pointerX(app) else host.eventPointX(app)
+        this.y=if kind==Kind.Wheel then host.pointerY(app) else host.eventPointY(app)
+        this.dx=host.eventDx(app)
+        this.dy=host.eventDy(app)
+        this.pointer=host.eventPointerId(app)
+        this.scan=host.eventScancode(app)
+        this.code=physical(this.scan)
+        this.key=host.eventKey(app)
+        this.repeat=host.eventRepeat(app)
+        let mods := host.modifiers(app)
+        this.shift=(mods & 1)!=0
+        this.control=(mods & 2)!=0
+        this.alt=(mods & 4)!=0
+        this.meta=(mods & 8)!=0
+        this.primary=host.eventPrimary(app)
+        this.timestamp=host.eventTimeMs(app)
+        this.prevented=false
+        this.stopped=false
+        this.immediate=false
+        this.capture=""
+        this.changeCapture=false
+        this.states=states
+    }
+    /// Read a value retained by `ui.components.state`, or empty text when the key is not mounted.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Key passed to `ui.components.state`. |
+    public function state(key : String) : String = this.states.get(key) ?? ""
+    /// Replace a value retained by `ui.components.state`. The next scene reads the new value.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Key passed to `ui.components.state`. |
+    /// | `value` | `String` | Replacement value. |
+    public mut function setState(key : String,value : String) : void { this.states=this.states.put(key,value) }
+    /// Skip pending engine defaults, text editing and message dispatch.
+    public mut function preventDefault() : void { this.prevented=true }
+    /// Finish the current target's listeners without visiting another node.
+    public mut function stopPropagation() : void { this.stopped=true }
+    /// Stop this dispatch immediately, including remaining listeners on this node.
+    public mut function stopImmediatePropagation() : void { this.stopped=true; this.immediate=true }
+    /// Keep subsequent events for this pointer on the current keyed element until release.
+    public mut function capturePointer() : void { this.capture=this.currentTarget; this.changeCapture=true }
+    /// Resume hit testing for this pointer.
+    public mut function releasePointer() : void { this.capture=""; this.changeCapture=true }
+}
+
+function path(app : host.AppRef,start : host.NodeRef) : List[String] or Error with Effects {
+    let mut keys : List[String] := []
+    let mut node := start
+    while !host.nodeIsNull(node) {
+        let key := host.nodeKey(app,node)?
+        if key!="" { keys=keys+[key] }
+        node=host.nodeParent(app,node)
+    }
+    keys+[""]
+}
+
+/// The part of a route from one key up to the window.
+function above(route : List[String],from : Int) : List[String] {
+    let mut keys : List[String] := []
+    for (i in range(from,route.length())) { keys=keys+[route.at(i)] }
+    keys
+}
+
+/// The route of the nearest element that contains both the press and the release.
+function shared(press : List[String],release : List[String]) : List[String] {
+    for (i in range(release.length())) {
+        for (key in press) { if key==release.at(i) { return above(release,i) } }
+    }
+    [""]
+}
+
+/// Where a pointer went down. `plain` marks an element the engine does not press, so the router decides its click.
+record Press(route : List[String],plain : Bool,clicks : Int,x : double,y : double)
+
+/// A per-window listener registry. Stable keys survive view reconstruction.
+/// Register handlers while building the scene. The empty key denotes the window.
+public class Router[S] {
+    private var handlers : Array[(mut state : S,mut event : Event) -> void or Error with Effects]
+    private var keys : Array[String]
+    private var kinds : Array[Kind]
+    private var captures : Array[Bool]
+    private var captured : MutMap[Int,String]
+    private var hovered : MutMap[Int,List[String]]
+    private var presses : MutMap[Int,Press]
+    private var focused : List[String]
+    package var states : Map[String,String]
+    /// Held physical keys in this window.
+    public var keyboard : Keyboard
+    /// Log listener dispatches to standard error.
+    public var trace : Bool
+    /// Initialize the instance for its first use.
+    new() {
+        this.states=Map()
+        this.handlers=Array.empty()
+        this.keys=Array.empty()
+        this.kinds=Array.empty()
+        this.captures=Array.empty()
+        this.captured=MutMap()
+        this.hovered=MutMap()
+        this.presses=MutMap()
+        this.focused=[""]
+        this.keyboard=Keyboard()
+        this.trace=false
+    }
+    package mut function reset() : void {
+        this.handlers=Array.empty()
+        this.keys=Array.empty()
+        this.kinds=Array.empty()
+        this.captures=Array.empty()
+    }
+    /// Register a capture or bubble listener. The returned key can be passed directly to a node.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Stable identifier for this registration. |
+    /// | `kind` | `Kind` | Interaction to handle. |
+    /// | `handler` | `(mut state : S,mut event : Event) -> void or Error with Effects` | Callback for this scene. Changes apply to the live state. |
+    /// | `capture` | `Bool` | Use true to listen during capture. |
+    public mut function on(key : String,kind : Kind,
+            move handler : (mut state : S,mut event : Event) -> void or Error with Effects,
+            capture : Bool = false) : String {
+        this.handlers.append(handler)
+        this.keys.append(key)
+        this.kinds.append(kind)
+        this.captures.append(capture)
+        key
+    }
+    /// Bind a button activation to its stable key. The returned message reserves keyboard activation.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | The button's unique key. |
+    /// | `handler` | `(mut state : S,mut event : Event) -> void or Error with Effects` | Receives both pointer and keyboard clicks. |
+    public mut function action(key : String,move handler : (mut state : S,mut event : Event) -> void or Error with Effects) : Int {
+        let _ := this.on(key,Kind.Click,handler)
+        1
+    }
+    package function active() : Bool = this.handlers.length()>0 || this.trace
+    private function deliver(mut state : S,mut e : Event,key : String,capture : Bool) : void or Error with Effects {
+        e.currentTarget=key
+        for (i in range(this.handlers.length())) {
+            if this.keys[i]==key && this.kinds[i]==e.kind && this.captures[i]==capture {
+                if this.trace { io.eprint(f"event {e.timestamp} {name(e.kind)} target={e.target} hit={e.hit} scan={e.scan} shift={e.shift} repeat={e.repeat} current={key} capture={capture}") }
+                this.handlers[i](state,e)?
+                if e.immediate { return }
+            }
+        }
+    }
+    private function send(mut state : S,mut e : Event,route : List[String],kind : Kind) : void or Error with Effects {
+        e.kind=kind
+        e.target=route.at(0)
+        e.stopped=false
+        e.immediate=false
+        e.phase=Phase.Capture
+        let mut i := route.length()-1
+        while i>0 {
+            this.deliver(state,e,route.at(i),true)?
+            if e.stopped { return }
+            i-=1
+        }
+        e.phase=Phase.Target
+        this.deliver(state,e,route.at(0),true)?
+        if !e.immediate { this.deliver(state,e,route.at(0),false)? }
+        if kind==Kind.Focus || kind==Kind.Blur || kind==Kind.PointerEnter || kind==Kind.PointerLeave { return }
+        e.phase=Phase.Bubble
+        for (j in range(1,route.length())) {
+            if e.stopped { return }
+            this.deliver(state,e,route.at(j),false)?
+        }
+    }
+    package mut function observe(app : host.AppRef) : void with Effects {
+        let kind := eventType(host.eventKindCode(app))
+        if kind==Kind.Blur {
+            this.keyboard.clear()
+            this.captured=MutMap()
+            this.hovered=MutMap()
+            this.presses=MutMap()
+        }
+        if host.eventKindCode(app)==15 { this.presses=MutMap() }
+        if kind==Kind.KeyDown || kind==Kind.KeyUp {
+            this.keyboard.update(host.eventScancode(app),kind==Kind.KeyDown)
+        }
+    }
+    /// Enter and leave go to each element the pointer crossed, not to those it stayed inside.
+    private mut function hover(mut state : S,mut e : Event,next : List[String]) : void or Error with Effects {
+        let old := this.hovered.get(e.pointer) ?? [""]
+        this.hovered.put(e.pointer,next)
+        for (i in range(old.length()-1)) {
+            if !next.contains(old.at(i)) { this.send(state,e,above(old,i),Kind.PointerLeave)? }
+        }
+        let mut i := next.length()-1
+        while i>0 {
+            i-=1
+            if !old.contains(next.at(i)) { this.send(state,e,above(next,i),Kind.PointerEnter)? }
+        }
+        e.prevented=false
+    }
+    package mut function dispatch(app : host.AppRef,mut state : S) : Bool or Error with Effects {
+        let kind := eventType(host.eventKindCode(app))
+        if kind==Kind.Other { return false }
+        let pointer := host.eventPointerId(app)
+        let pressing := kind==Kind.PointerDown || kind==Kind.PointerUp || kind==Kind.PointerMove || kind==Kind.PointerCancel
+        // Wheel events carry deltas, so their position is the pointer's.
+        let hitNode := if kind==Kind.Wheel then host.nodeUnder(app,host.pointerX(app),host.pointerY(app))
+            else if pressing || kind==Kind.ContextMenu then host.nodeUnder(app,host.eventPointX(app),host.eventPointY(app))
+            else host.eventNode(app)
+        let hitPath := path(app,hitNode)?
+        let e := Event(app,kind,hitPath.at(0),this.states)
+        let held := if pressing then this.captured.get(pointer) ?? "" else ""
+        let mut route := hitPath
+        if held!="" {
+            let node := host.nodeFind(app,held)
+            if host.nodeIsNull(node) { this.captured.put(pointer,"") }
+            else { route=path(app,node)? }
+        }
+        if kind==Kind.PointerDown || kind==Kind.PointerMove { this.hover(state,e,route)? }
+        if kind==Kind.PointerCancel { this.hover(state,e,[""])? }
+        this.send(state,e,route,kind)?
+        if kind==Kind.PointerDown {
+            let native := host.nodeAt(app,host.eventX(app),host.eventY(app))
+            let plain := host.nodeIsNull(native) && !e.prevented
+            this.presses.put(pointer,Press(route,plain,host.eventClicks(app),e.x,e.y))
+        }
+        if kind==Kind.PointerUp && !e.prevented {
+            let press := this.presses.get(pointer) ?? Press([""],false,0,0.0,0.0)
+            // A finger that slides is a scroll. A mouse may travel within the element it pressed.
+            let still := pointer==0 || ((e.x-press.x).abs()<8.0 && (e.y-press.y).abs()<8.0)
+            if host.eventActivated(app) || (press.plain && still) {
+                let clicked := if held=="" then shared(press.route,hitPath) else route
+                this.send(state,e,clicked,Kind.Click)?
+                if press.clicks==2 && !e.prevented { this.send(state,e,clicked,Kind.DoubleClick)? }
+            }
+        }
+        if pressing && e.changeCapture { this.captured.put(pointer,e.capture) }
+        if kind==Kind.PointerUp || kind==Kind.PointerCancel {
+            this.captured.put(pointer,"")
+            let _ := this.presses.remove(pointer)
+            // A lifted finger is over nothing. A mouse stays where it is.
+            if pointer!=0 {
+                let prevented := e.prevented
+                this.hover(state,e,[""])?
+                e.prevented=prevented
+            }
+        }
+        this.states=e.states
+        e.prevented
+    }
+    package mut function keyboardClick(app : host.AppRef,mut state : S) : Bool or Error with Effects {
+        if host.eventKindCode(app)!=4 || !host.eventActivated(app) { return false }
+        let route := path(app,host.eventNode(app))?
+        let e := Event(app,Kind.Click,route.at(0),this.states)
+        this.send(state,e,route,Kind.Click)?
+        this.states=e.states
+        e.prevented
+    }
+    package mut function focusChange(app : host.AppRef,mut state : S) : void or Error with Effects {
+        let next := path(app,host.focusedNode(app))?
+        if next.at(0)==this.focused.at(0) { return }
+        let old := this.focused
+        this.focused=next
+        // The old element can be gone from the scene, so its remembered route delivers the blur.
+        let e := Event(app,Kind.Focus,next.at(0),this.states)
+        if old.at(0)!="" { this.send(state,e,old,Kind.Blur)? }
+        if next.at(0)!="" { this.send(state,e,next,Kind.Focus)? }
+        this.states=e.states
+    }
+}

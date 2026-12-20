@@ -399,9 +399,19 @@ double kk_event_key(double app) {
     return (double)kui_event_key(c_app);
 }
 
+double kk_event_kind(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_event_kind(c_app);
+}
+
 double kk_event_missed(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_event_missed(c_app);
+}
+
+double kk_event_modifiers(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_event_modifiers(c_app);
 }
 
 double kk_event_mods(double app) {
@@ -448,6 +458,16 @@ bool kk_event_primary(double app) {
 bool kk_event_repeat(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_event_repeat(c_app);
+}
+
+void kk_event_resolve(double app, bool prevent) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_event_resolve(c_app, prevent);
+}
+
+void kk_event_routing(double app, bool enabled) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_event_routing(c_app, enabled);
 }
 
 double kk_event_scale(double app) {
@@ -589,6 +609,19 @@ void kk_gpu_wait(double app) {
 double kk_hit_test_node(double app, double x, double y) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kkimpl_node_out(kui_hit_test_node(c_app, x, y));
+}
+
+double kk_key_byte(double app, double node, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_key_byte(c_app, c_node, c_index);
+}
+
+double kk_key_length(double app, double node) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    return (double)kui_key_length(c_app, c_node);
 }
 
 double kk_last_layout_ms(double app) {
@@ -1202,6 +1235,11 @@ void kk_node_triangle(double app, double node, double x0, double y0, double x1, 
     kui_node_triangle(c_app, c_node, x0, y0, x1, y1, x2, y2);
 }
 
+double kk_node_under(double app, double x, double y) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kkimpl_node_out(kui_node_under(c_app, x, y));
+}
+
 void kk_node_vector(double app, double node, double x0, double y0, double x1, double y1, double radius) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);
@@ -1258,6 +1296,15 @@ double kk_pointer_y(double app) {
 void kk_prevent_activation(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_prevent_activation(c_app);
+}
+
+double kk_profile_allocations(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_profile_allocations(c_app);
+}
+
+double kk_profile_clock(void) {
+    return kui_profile_clock();
 }
 
 double kk_script(double app, const char *path) {

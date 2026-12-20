@@ -779,6 +779,9 @@ void kui_node_role(KuiApp app, KuiNode node, const char *role);
 const char *kui_node_key_text(KuiApp app, KuiNode node);
 bool kui_node_key_is(KuiApp app, KuiNode node, const char *key);
 KuiNode kui_node_at(KuiApp app, double x, double y);
+/* The topmost painted node under (x, y), as a browser's elementFromPoint: a plain box counts, where
+ * kui_node_at climbs to the nearest interactive ancestor. */
+KuiNode kui_node_under(KuiApp app, double x, double y);
 /* True when (x, y) lies inside the node's own box, including parts no child covers. kui_node_at returns
  * the nearest interactive node instead, which can be an ancestor of the node being asked about. */
 bool kui_node_contains(KuiApp app, KuiNode node, double x, double y);
@@ -806,6 +809,15 @@ void kui_frame_end(KuiApp app);
  * timeout waits for the next event with no deadline; pass it only when no timer
  * is pending. */
 bool kui_event_poll(KuiApp app, double timeout_ms);
+/* Opt in before polling. Resolve the current event once after capture and bubbling. */
+void kui_event_routing(KuiApp app, bool enabled);
+void kui_event_resolve(KuiApp app, bool prevent);
+int kui_event_kind(KuiApp app);
+int kui_event_modifiers(KuiApp app);
+int kui_key_length(KuiApp app, KuiNode node);
+int kui_key_byte(KuiApp app, KuiNode node, int index);
+double kui_profile_allocations(KuiApp app);
+double kui_profile_clock(void);
 bool kui_event_is(KuiApp app, int kind);
 bool kui_event_msg_is(KuiApp app, int msg_id);
 /* True when this event activated kui_event_node, even with no message ID. */
@@ -1338,6 +1350,28 @@ int kui_node_message(KuiApp app, KuiNode node);
 uint32_t kui_image_accent_color(const char *path);
 /* One byte from the operating system's cryptographic random generator, or -1. */
 int kui_secure_random_byte(void);
+
+/* macOS desktop services. Main-thread only. */
+bool kui_midi_open(int program);
+void kui_midi_note(int pitch, int velocity);
+void kui_midi_silence(void);
+void kui_midi_mix(int volume, int reverb);
+void kui_midi_close(void);
+/* UTF-8 results are valid until the next text-producing call. */
+int kui_mac_text_byte(int index);
+int kui_mac_defaults_read(const char *key);
+bool kui_mac_defaults_write(const char *key, const char *json);
+bool kui_mac_layout_dirty(void);
+int kui_mac_layout_select(const char *identifier);
+int kui_mac_layout_names(void);
+int kui_mac_layout_id(int index);
+int kui_mac_layout_title(void);
+int kui_mac_layout_key(int code);
+/* Only observe the specified virtual keys while this app is active. */
+void kui_mac_monitor(bool enabled);
+void kui_mac_watch_key(int code);
+int kui_mac_peak_count(void);
+bool kui_mac_peak_key(int code);
 
 /* Wake the event loop after a worker posts a message. */
 void kui_wake(KuiApp app);

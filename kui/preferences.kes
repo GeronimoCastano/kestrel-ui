@@ -1,0 +1,45 @@
+import kui.session as host
+import std.json.{Json,parse,stringify}
+
+/// Decode a JSON preference. Missing and malformed values use the supplied fallback.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `String` | Persistent preference name. |
+/// | `fallback` | `T` | Value used when decoding fails. |
+/// | `decode` | `(Json,T) -> T` | Convert JSON to the requested value type. |
+public function get[T : Copy](key : String,fallback : T,decode : (value : Json,fallback : T) -> T) : T with Effects {
+    when target.os == "macos" {
+        let raw := match host.macDefault(key) { Error(_) => "", text => text }
+        return match parse(raw) { Error(_) => fallback, data => decode(data,fallback) }
+    }
+    fallback
+}
+/// Persist an encoded preference. False indicates an unavailable store or rejected write.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `String` | Persistent preference name. |
+/// | `value` | `T` | Value to encode and store. |
+/// | `encode` | `(T) -> Json` | Convert the value to JSON. |
+public function set[T : Copy](key : String,value : T,encode : (value : T) -> Json) : Bool with Effects {
+    when target.os == "macos" { return host.macSetDefault(key,stringify(encode(value))) }
+    false
+}
+/// Load a JSON document without a custom decoder.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `String` | Persistent preference name. |
+public function read(key : String) : Json with Effects = get(key,Json.JNull,(data,fallback)=>data)
+/// Persist a JSON document without a custom encoder.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `String` | Persistent preference name. |
+/// | `value` | `Json` | Value to encode and store. |
+public function write(key : String,value : Json) : Bool with Effects = set(key,value,data=>data)

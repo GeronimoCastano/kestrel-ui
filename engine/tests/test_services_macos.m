@@ -1,0 +1,52 @@
+#import "../src/platform/services_macos.m"
+#include <assert.h>
+
+static NSString *text(int length) {
+    NSMutableData *bytes = [NSMutableData data];
+    for (int i=0;i<length;i++) {
+        unsigned char byte = kui_mac_text_byte(i);
+        [bytes appendBytes:&byte length:1];
+    }
+    return [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
+}
+
+int main(void) {
+    @autoreleasepool {
+        NSString *key = NSUUID.UUID.UUIDString;
+        const char *name = key.UTF8String;
+        unsetenv("KUI_HEADLESS");
+        assert(kui_mac_defaults_write(name,"[42,562949953421311]"));
+        assert([text(kui_mac_defaults_read(name)) isEqual:@"[42,562949953421311]"]);
+        assert(!kui_mac_defaults_write(name,"[null]"));
+        assert(kui_mac_defaults_write(name,"42"));
+        assert([text(kui_mac_defaults_read(name)) isEqual:@"42"]);
+        assert(kui_mac_defaults_write(name,"\"Example\""));
+        assert([text(kui_mac_defaults_read(name)) isEqual:@"\"Example\""]);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        setenv("KUI_HEADLESS","1",1);
+        assert(!kui_mac_defaults_write(name,"42"));
+        assert(kui_mac_defaults_read(name)==0);
+        assert(kui_mac_layout_select("")==0);
+        assert(kui_mac_layout_names()>0);
+        int us=kui_mac_layout_select("com.apple.keylayout.US");
+        assert(us>0 && [text(kui_mac_layout_id(us)) isEqual:@"com.apple.keylayout.US"]);
+        assert([text(kui_mac_layout_key(kVK_ANSI_Semicolon)) isEqual:@";"]);
+        assert(kui_mac_layout_select("com.apple.keylayout.LatinAmerican")>0);
+        assert([text(kui_mac_layout_key(kVK_ANSI_Semicolon)) isEqual:@"Ñ"]);
+        assert([text(kui_mac_layout_key(kVK_ANSI_RightBracket)) isEqual:@"+"]);
+        assert(kui_mac_layout_select("missing")==0);
+        kui_mac_watch_key(kVK_ANSI_A);
+        kui_mac_watch_key(kVK_ANSI_D);
+        observeKey(kVK_ANSI_A,true);
+        observeKey(kVK_ANSI_A,true);
+        observeKey(kVK_ANSI_S,true);
+        observeKey(kVK_ANSI_D,true);
+        observeKey(kVK_ANSI_A,false);
+        observeKey(kVK_ANSI_D,false);
+        assert(kui_mac_peak_count()==2 && !kui_mac_peak_key(kVK_ANSI_S));
+        observeKey(kVK_ANSI_D,true);
+        assert(kui_mac_peak_count()==1 && !kui_mac_peak_key(kVK_ANSI_A));
+        kui_mac_monitor(false);
+        assert(kui_mac_peak_count()==0);
+    }
+}

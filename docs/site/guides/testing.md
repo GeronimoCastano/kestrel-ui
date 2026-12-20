@@ -12,6 +12,17 @@ and accessibility tree as JSON.
 {"type":"wait","frames":4}
 ```
 
+For keyboard tests, `key` is the logical value and `scancode` is the optional
+physical SDL position. Set `repeat` to 1 to simulate a held key. Both optional
+fields default to zero. This sequence presses, repeats and releases Ñ at
+the physical US semicolon position.
+
+```json
+{"type":"key","key":241,"scancode":51}
+{"type":"key","key":241,"scancode":51,"repeat":1}
+{"type":"key_up","key":241,"scancode":51}
+```
+
 `KUI_SNAPSHOT_DIR` plus `KUI_SNAPSHOT_FROM` writes one PNG per frame. Use
 `KUI_SCALE=2` for docs clips. Compare a committed image by hash or PSNR.
 
@@ -29,3 +40,67 @@ frame is evidence, not a substitute for a GPU test on a real window.
 `make docs.examples` compiles every `.kes` under `docs/site/examples/` and
 re-renders the clips under `docs/site/examples/ui/`, failing when a committed
 clip is stale.
+
+## Routed input and interactive profiling
+
+Use the matching Kestrel compiler with task readiness and copyable list indexing.
+An app that only registers message handlers keeps its existing dispatch order. Register
+a listener with `ui.events.on("canvas", Kind.PointerDown, handler)` during the view
+to opt into routed delivery. Use the same key on the node. An empty key denotes
+the window. For a button use `ui.events.action("save", save)` as its message and
+`"save"` as its key. The listener list is rebuilt each scene.
+
+Any keyed node can take listeners, including a plain `box` with no role or message.
+The target is the topmost painted element under the pointer, or its nearest keyed
+ancestor. A click goes to the nearest element that contains both the press and
+the release. Suppressing the press also suppresses its click, which differs from a browser.
+
+Capture handlers run from the window down to the target, followed by the target
+and then bubbling ancestors. Focus, blur, pointer enter and pointer leave do not
+bubble. Enter and leave reach only the elements the pointer crossed, so moving onto
+a child does not leave its parent. A focused element that a scene removes still
+receives its blur. A captured pointer keeps its routed target, while `event.hit` identifies
+the key under the pointer. Call `event.capturePointer()` in a keyed handler.
+Release is automatic on pointer up, cancellation and window blur.
+`event.preventDefault()` suppresses pending keyboard actions, focus changes from
+a press, scrolling, text editing for the current event and message activation.
+A later text or IME event is a separate dispatch. A key that never reaches
+the operating system cannot be recovered through routing.
+
+To inspect a local build, run these from the source directory.
+
+```sh
+python3 tools/inspect_app.py --match save build/counter
+python3 tools/inspect_app.py --compare 100 build/counter
+```
+
+The inspector shows the element bounds, listener trace, view and draw time,
+layout time within drawing and cumulative renderer allocations. Each component
+shows whether its builder ran and how many top-level nodes it returned. Trace
+output includes key positions and visible text. Use synthetic data for recordings.
+The comparison launches the executable twice in headless mode, first with memoization
+disabled and then enabled. Both discard five warm-up frames. Supply the same
+`KUI_SCRIPT` to replay the same inputs. Measure audio latency separately.
+
+## Component and worker lifetime
+
+Declare a pure subtree with `ui.components.memo`. Publish named input values
+with `ui.components.inputs.set` and read each dependency through the builder's
+`inputs.read`. Only the values read by the last build are compared. Ordinary
+captured state is invisible to this check. Keep animation calls, event registrations
+and message IDs outside the cached subtree. Nodes still pass through native layout
+and painting. `ui.components.state` retains a local string while its key is present.
+Handlers read it with `event.state` and replace it with `event.setState`. A value
+used inside a memoized subtree must also be published as an input. Use `retain` each scene for a cleanup callback that runs on removal
+or shutdown.
+
+Declare `ui.jobs.request` each scene that needs a worker. Pass a unique key,
+a revision, an immutable string snapshot, a worker and a result handler.
+Jobs run serially off the window thread. Increment the revision whenever
+input changes. Removing the request or changing its revision requests
+cooperative cancellation and drops stale results. Use `isCancelled()` inside
+long loops. The worker must leave UI and native window data on the window
+thread. Return a string and percent complete. The handler runs on the window
+thread and can request the next step by updating state and revision.
+The optional debounce delay is in milliseconds. Blocking native calls can
+delay cancellation and shutdown.

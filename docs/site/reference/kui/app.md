@@ -330,6 +330,9 @@ macOS, Windows, Linux, iOS and Android.
 
 ```kestrel
 public class Ui[S] {
+    public var events : Router[S]
+    public var jobs : Jobs[S]
+    public var components : Components
     public var now : double
     public var width : double
     public var height : double
@@ -354,6 +357,30 @@ allocated across scenes from a running even counter.
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+### `events`
+
+```kestrel
+public var events : Router[S]
+```
+
+Keyed listeners and the physical keyboard for this window.
+
+### `jobs`
+
+```kestrel
+public var jobs : Jobs[S]
+```
+
+Background workers declared by the current scene.
+
+### `components`
+
+```kestrel
+public var components : Components
+```
+
+Opt-in dependency tracking and component lifetime management.
 
 ### `now`
 

@@ -660,11 +660,62 @@ static void wheel_details(KuiAppRec *app, double x, double y) {
     app->event_wheel = wheel;
 }
 
+/* Window commands and app shortcuts, which take a key press before the focused control does. */
+static bool key_command(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mod) {
+    /* A key press is keyboard use, so the focused control shows its :focus-visible style. */
+    if (!modifier_key(key)) app->focus_keyboard = true;
+    bool toggle = key == SDLK_F11 ||
+                  (key == SDLK_F &&
+                   (mod & SDL_KMOD_CTRL) && (mod & SDL_KMOD_GUI));
+    if (toggle && app->window != NULL) {
+        bool fullscreen = (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN) == 0;
+        SDL_SetWindowFullscreen(app->window, fullscreen);
+        return true;
+    }
+    if (key == SDLK_L && (mod & SDL_KMOD_CTRL) &&
+        (mod & SDL_KMOD_ALT)) {
+        app->light_theme = !app->light_theme;
+        return true;
+    }
+    return kui_shortcut_key(app, (int)key, shortcut_mods((int)mod));
+}
+
+static void key_default(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mod) {
+    kui_text_selection_key(app, (int)key, kui_platform_primary_mods(mod));
+    if (!kui_shortcut_key(app, key, mod)) {
+        focus_key(app, key, mod);
+        kui_dispatch_key_handler(app, key, mod);
+    }
+}
+
+static void script_key_default(KuiAppRec *app, int key, int raw) {
+    /* A test script writes KUI_MOD_ values. A live run sends what a window reports, SDL's. */
+    int mods = app->live != NULL ? shortcut_mods(raw) : raw;
+    if (key == SDLK_L && (mods & KUI_MOD_CTRL) && (mods & KUI_MOD_ALT)) {
+        app->light_theme = !app->light_theme;
+        return;
+    }
+    kui_text_selection_key(app, key, kui_platform_primary_mods(raw));
+    if (kui_shortcut_key(app, key, mods)) {
+        return;
+    }
+    /* As in the platform's key path, a key press is keyboard use, so focus shows its ring. */
+    if (!modifier_key((SDL_Keycode)key)) app->focus_keyboard = true;
+    focus_key(app, (SDL_Keycode)key, (SDL_Keymod)raw);
+    kui_dispatch_key_handler(app, key, raw);
+}
+
 static void pointer_down(KuiAppRec *app, double x, double y, int mods) {
     app->focus_from_pointer = true;
     set_event_base(app, KUI_EVENT_POINTER_DOWN);
     read_pointer(app, (float)x, (float)y);
     app->event_x = x; app->event_y = y; app->event_mods = mods;
+    if (app->route_events) {
+        app->event_node = kui_hit_test(app, x, y);
+        app->event_clicks = app->pointer_clicks > 0 ? app->pointer_clicks : 1;
+        app->pending_default = KUI_EVENT_POINTER_DOWN;
+        return;
+    }
     if (kui_scrollbar_press(app, x, y)) {
         /* A scrollbar took the press, so the content under it is not pressed. A thumb drag keeps the
          * pointer while the button is held, even outside the window. */
@@ -736,7 +787,10 @@ static void pointer_up(KuiAppRec *app, double x, double y, int mods) {
     kui_text_selection_pointer_up(app, x, y);
     int captured = app->press_node;
     int hit = kui_hit_test(app, x, y);
-    if (hit >= 0 && hit == captured) kui_click_focus(app, hit);
+    if (hit >= 0 && hit == captured) {
+        if (app->route_events) app->pending_default = KUI_EVENT_POINTER_UP;
+        else kui_click_focus(app, hit);
+    }
     if (captured >= 0 && captured < app->node_count) {
         /* A release on the pressed node activates it, as a finger lift does. Focus only decides
          * which nodes keyboard focus reaches, so a container with a message is a tap target too. */
@@ -1086,26 +1140,8 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         return true;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        /* A key press is keyboard use, so the focused control shows its :focus-visible style. */
-        if (event->type == SDL_EVENT_KEY_DOWN && !modifier_key(event->key.key)) app->focus_keyboard = true;
-        if (event->type == SDL_EVENT_KEY_DOWN) {
-            bool toggle = event->key.key == SDLK_F11 ||
-                          (event->key.key == SDLK_F &&
-                           (event->key.mod & SDL_KMOD_CTRL) && (event->key.mod & SDL_KMOD_GUI));
-            if (toggle && app->window != NULL) {
-                bool fullscreen = (SDL_GetWindowFlags(app->window) & SDL_WINDOW_FULLSCREEN) == 0;
-                SDL_SetWindowFullscreen(app->window, fullscreen);
-                return true;
-            }
-            if (event->key.key == SDLK_L && (event->key.mod & SDL_KMOD_CTRL) &&
-                (event->key.mod & SDL_KMOD_ALT)) {
-                app->light_theme = !app->light_theme;
-                return true;
-            }
-            if (kui_shortcut_key(app, (int)event->key.key, shortcut_mods((int)event->key.mod))) {
-                return true;
-            }
-        }
+        if (event->type == SDL_EVENT_KEY_DOWN && !app->route_events &&
+            key_command(app, event->key.key, event->key.mod)) return true;
         set_event_base(app, event->type == SDL_EVENT_KEY_DOWN ? KUI_EVENT_KEY_DOWN
                                                               : KUI_EVENT_KEY_UP);
         app->event_key = (int)event->key.key;
@@ -1114,11 +1150,8 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         app->event_mods = (int)event->key.mod;
         app->event_node = app->focused;
         if (event->type == SDL_EVENT_KEY_DOWN) {
-            kui_text_selection_key(app, (int)event->key.key, kui_platform_primary_mods(event->key.mod));
-            if (!kui_shortcut_key(app, event->key.key, event->key.mod)) {
-                focus_key(app, event->key.key, event->key.mod);
-                kui_dispatch_key_handler(app, event->key.key, event->key.mod);
-            }
+            if (app->route_events) app->pending_default = KUI_EVENT_KEY_DOWN;
+            else key_default(app, event->key.key, event->key.mod);
         }
         return true;
     case SDL_EVENT_TEXT_INPUT: {
@@ -1156,8 +1189,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     }
 }
 
-bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event) {
-    if (!map_platform_event(app, event)) return false;
+static void choose_file(KuiAppRec *app) {
     if (!app->headless && app->window && app->event_activated && app->event_node >= 0 &&
         app->event_node < app->node_count && app->nodes[app->event_node].style.file_picker) {
         FileChoice *choice = SDL_calloc(1, sizeof(*choice));
@@ -1166,7 +1198,47 @@ bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event) {
             SDL_ShowOpenFileDialog(file_chosen, choice, app->window, NULL, 0, NULL, false);
         }
     }
+}
+
+bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event) {
+    if (!map_platform_event(app, event)) return false;
+    if (!app->route_events) choose_file(app);
     return true;
+}
+
+int kui_platform_modifiers(KuiAppRec *app) {
+    return app->headless && !app->live ? app->event_mods : shortcut_mods(app->event_mods);
+}
+
+void kui_platform_resolve(KuiAppRec *app, int action, bool prevent) {
+    if (prevent) {
+        if (app->event_kind == KUI_EVENT_POINTER_DOWN) {
+            app->pointer_clicks = 0;
+            app->press_node = -1;
+            for (int i = 0; i < app->raw_count; i++)
+                if ((uint32_t)app->raw_ids[i] + 1u == app->event_pointer_id) app->raw_down[i] = -1;
+        }
+        return;
+    }
+    switch (action) {
+    case KUI_EVENT_KEY_DOWN:
+        if (!key_command(app, app->event_key, app->event_mods)) key_default(app, app->event_key, app->event_mods);
+        break;
+    case -KUI_EVENT_KEY_DOWN: script_key_default(app, app->event_key, app->event_mods); break;
+    case KUI_EVENT_POINTER_DOWN: {
+        uint32_t pointer = app->event_pointer_id;
+        bool routing = app->route_events;
+        app->route_events = false;
+        pointer_down(app, app->event_x, app->event_y, app->event_mods);
+        app->event_pointer_id = pointer;
+        app->route_events = routing;
+        break;
+    }
+    case KUI_EVENT_POINTER_UP:
+        if (app->event_node >= 0) kui_click_focus(app, app->event_node);
+        break;
+    }
+    choose_file(app);
 }
 
 bool kui_platform_script(KuiAppRec *app) {
@@ -1221,6 +1293,7 @@ bool kui_platform_script(KuiAppRec *app) {
         if (getenv("KUI_SCRIPT_TRACE")) fprintf(stderr, "script up %s %.1f,%.1f hit=%d msg=%d\n", scripted->text, x, y, app->event_node, app->event_msg);
         return true;
     case KUI_EVENT_TEXT:
+        if (app->route_events) app->event_node = app->focused;
         SDL_utf8strlcpy(app->event_text, scripted->text, sizeof(app->event_text));
         app->event_text_len = (int)strlen(app->event_text);
         return true;
@@ -1233,26 +1306,21 @@ bool kui_platform_script(KuiAppRec *app) {
         return true;
     case KUI_EVENT_KEY_UP:
         app->event_key = scripted->key;
+        app->event_scancode = scripted->scancode;
+        app->event_repeat = scripted->repeat;
         app->event_mods = scripted->mods;
         app->event_node = app->focused;
         return true;
     case KUI_EVENT_KEY_DOWN: {
         app->event_key = scripted->key;
+        app->event_scancode = scripted->scancode;
+        app->event_repeat = scripted->repeat;
         app->event_mods = scripted->mods;
-        /* A test script writes KUI_MOD_ values. A live run sends what a window reports, SDL's. */
-        int mods = app->live != NULL ? shortcut_mods(scripted->mods) : scripted->mods;
-        if (scripted->key == SDLK_L && (mods & KUI_MOD_CTRL) && (mods & KUI_MOD_ALT)) {
-            app->light_theme = !app->light_theme;
-            return true;
+        if (app->route_events) {
+            app->event_node = app->focused;
+            app->pending_default = -KUI_EVENT_KEY_DOWN;
         }
-        kui_text_selection_key(app, scripted->key, kui_platform_primary_mods(scripted->mods));
-        if (kui_shortcut_key(app, scripted->key, mods)) {
-            return true;
-        }
-        /* As in the platform's key path, a key press is keyboard use, so focus shows its ring. */
-        if (!modifier_key((SDL_Keycode)scripted->key)) app->focus_keyboard = true;
-        focus_key(app, (SDL_Keycode)scripted->key, (SDL_Keymod)scripted->mods);
-        kui_dispatch_key_handler(app, scripted->key, scripted->mods);
+        else script_key_default(app, scripted->key, scripted->mods);
         return true;
     }
     case KUI_EVENT_SCROLL:

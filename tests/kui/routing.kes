@@ -1,0 +1,51 @@
+import kui.app.{run,Ui}
+import kui.events.{Kind,Event}
+import kui.keyboard.{Key}
+import kui.ui.{Node,row,box,button}
+import std.test.{assertEq}
+
+/// Plain keyed boxes, nested hover transitions, removed focus and component state.
+class Model {
+    public var log : String = ""
+    public var taps : String = ""
+    public var gone : Bool = false
+}
+
+function note(mut ui : Ui[Model],key : String,kind : Kind,mark : String) : void {
+    let _ := ui.events.on(key,kind,move (t,e)=>{ t.log+=mark })
+}
+
+function view(s : Model,mut ui : Ui[Model]) : Node or Error {
+    note(ui,"pad",Kind.PointerDown,"D")
+    let _ := ui.events.on("pad",Kind.Click,(t,e)=>{
+        t.log+="K"
+        e.setState("taps",e.state("taps")+"x")
+        return
+    })
+    note(ui,"pad",Kind.Wheel,"W")
+    note(ui,"outer",Kind.PointerEnter,"(")
+    note(ui,"outer",Kind.PointerLeave,")")
+    note(ui,"inner",Kind.PointerEnter,"[")
+    note(ui,"inner",Kind.PointerLeave,"]")
+    note(ui,"field",Kind.Focus,"F")
+    note(ui,"",Kind.Blur,"!")
+    let _ := ui.events.on("field",Kind.Blur,(t,e)=>{ t.log+="f" })
+    let _ := ui.events.on("",Kind.KeyDown,(t,e)=>{
+        t.gone=e.code==Key.Escape
+        t.taps=e.state("taps")
+        return
+    })
+    let _ := ui.components.state("taps","-")
+    let mut children := [
+        box(key="pad",width=80.0,height=80.0,fillColor=0xFF0000FF),
+        box(key="outer",width=80.0,height=80.0,fillColor=0x00FF00FF,
+            children=[box(key="inner",width=40.0,height=80.0,fillColor=0x0000FFFF)])]
+    if !s.gone { children=children+[button("Field",1,key="field",width=80.0,height=80.0)] }
+    row(width=240.0,height=80.0,children=children)
+}
+let mut state := Model()
+run("Routing",240,80,state,view)?
+print(state.log)
+assertEq(state.log,"DKDW([])Ff()DDK")
+assertEq(state.taps,"-x")
+print("routing passed")

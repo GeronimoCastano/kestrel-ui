@@ -1,0 +1,11 @@
+{"type":"pointer_down","x":20,"y":20}
+{"type":"pointer_move","x":120,"y":20}
+{"type":"pointer_up","x":120,"y":20}
+{"type":"click","target":"left"}
+{"type":"key","key":13,"scancode":40}
+{"type":"key","key":9,"scancode":43}
+{"type":"key","key":122,"scancode":29,"mods":1,"repeat":1}
+{"type":"wait","frames":2}
+{"type":"blur"}
+{"type":"wait","frames":2}
+{"type":"key_up","key":122,"scancode":29}

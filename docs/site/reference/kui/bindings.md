@@ -688,3 +688,56 @@ Propagates any error from `setValue` if the chosen option index is out of range.
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+## `Binding`
+
+```kestrel
+public class Binding[S,T : Copy] {
+    new(move read : (state : S) -> T, move write : (mut state : S,value : T) -> void with Effects)
+    public function get(state : S) : T
+    public function set(mut state : S, value : T) : void with Effects
+}
+```
+
+Typed access to a value on the current state, without storing a reference to that state.
+
+### `new`
+
+```kestrel
+new(move read : (state : S) -> T, move write : (mut state : S,value : T) -> void with Effects)
+```
+
+Initialize the instance for its first use.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `read` | `(state : S) -> T` | Getter evaluated on the latest state. |
+| `write` | `(mut state : S,value : T) -> void with Effects` | Setter receiving the current state and a new value. |
+
+### `get`
+
+```kestrel
+public function get(state : S) : T
+```
+
+Read the current value.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `state` | `S` | The state owning the bound value. |
+
+### `set`
+
+```kestrel
+public function set(mut state : S, value : T) : void with Effects
+```
+
+Submit the new value through the owner's setter.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `state` | `S` | The state owning the bound value. |
+| `value` | `T` | Replacement value. |

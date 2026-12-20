@@ -1,0 +1,161 @@
+import kui.ui.{Node}
+
+/// A snapshot of named values. Only reads performed by the builder become dependencies.
+public class Inputs {
+    /// Create an empty instance with default field values.
+    new() {}
+    private var values : Map[String,String] = Map()
+    private var reads : List[String] = []
+    /// Publish an input before building a component.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `name` | `String` | Name of the input shared by builders. |
+    /// | `value` | `String` | Replacement value. |
+    public mut function set(name : String,value : String) : void {
+        this.values=this.values.put(name,value)
+    }
+    /// Read and record a dependency. Unset inputs read as empty strings.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `name` | `String` | Name of the input shared by builders. |
+    public mut function read(name : String) : String {
+        this.reads=this.reads+[name]
+        this.peek(name)
+    }
+    package function peek(name : String) : String = this.values.get(name) ?? ""
+    package mut function reset() : void { this.reads=[] }
+    package function dependencies() : List[String] = this.reads
+}
+
+/// Window-local cache for pure subtrees. Keep scene handlers and animation registration outside.
+/// Local values and resources live until the first scene in which their key is absent.
+public class Components {
+    /// Create an empty instance with default field values.
+    new() {}
+    /// Named values available during a build.
+    public var inputs : Inputs = Inputs()
+    /// Subtrees reused in this scene.
+    public var hits : Int = 0
+    /// Subtrees constructed in this scene.
+    public var builds : Int = 0
+    /// Disable to compare against full rebuilds.
+    public var enabled : Bool = true
+    /// Collect per-key counters for the profiler.
+    public var profile : Bool = false
+    /// Key, rebuild flag and number of top-level nodes for each component.
+    public var report : String = ""
+    private var nodes : Map[String,List[Node]] = Map()
+    private var next : Map[String,List[Node]] = Map()
+    private var deps : Map[String,List[String]] = Map()
+    private var nextDeps : Map[String,List[String]] = Map()
+    private var oldValues : Map[String,Map[String,String]] = Map()
+    private var values : Map[String,Map[String,String]] = Map()
+    private var local : Map[String,String] = Map()
+    private var visible : Map[String,String] = Map()
+    private var resources : Array[String] = Array.empty()
+    private var cleanups : Array[() -> void with Effects] = Array.empty()
+    private var mounted : Map[String,Bool] = Map()
+
+    package mut function begin() : void {
+        this.nodes=this.next
+        this.next=Map()
+        this.deps=this.nextDeps
+        this.nextDeps=Map()
+        this.oldValues=this.values
+        this.values=Map()
+        this.local=this.visible
+        this.visible=Map()
+        this.inputs=Inputs()
+        this.mounted=Map()
+        this.hits=0
+        this.builds=0
+        this.report=""
+    }
+    /// Retain local text state while the key remains mounted.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Stable identifier for this registration. |
+    /// | `initial` | `String` | Value on the first mounted frame. |
+    public mut function state(key : String,initial : String) : String {
+        let value := this.visible.get(key) ?? this.local.get(key) ?? initial
+        this.visible=this.visible.put(key,value)
+        value
+    }
+    /// Replace the value for a mounted key.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Stable identifier for this registration. |
+    /// | `value` | `String` | Replacement value. |
+    public mut function update(key : String,value : String) : void {
+        this.visible=this.visible.put(key,value)
+    }
+    package function current() : Map[String,String] = this.visible
+    package mut function assign(values : Map[String,String]) : void { this.visible=values }
+    /// Register disposal once per lifetime. Re-declare each scene to retain the resource.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Stable identifier for this registration. |
+    /// | `dispose` | `() -> void with Effects` | Called on unmount or window shutdown. |
+    public mut function retain(key : String,move dispose : () -> void with Effects) : void {
+        this.mounted=this.mounted.put(key,true)
+        for (id in this.resources) { if id==key { return } }
+        this.resources.append(key)
+        this.cleanups.append(dispose)
+    }
+    package mut function dispose(all : Bool) : void with Effects {
+        let mut i := this.resources.length()
+        while i>0 {
+            i-=1
+            if all || !this.mounted.get(this.resources[i]).isSome() {
+                this.cleanups[i]()
+                let last := this.resources.length()-1
+                this.resources.swap(i,last)
+                this.cleanups.swap(i,last)
+                let _ := this.resources.pop()
+                let _ := this.cleanups.pop()
+            }
+        }
+    }
+    /// Rebuild only when a previously read value changes. Give each subtree a unique stable key.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Stable identifier for this registration. |
+    /// | `build` | `(mut inputs : Inputs) -> List[Node]` | Pure builder that reads its dependencies through the inputs argument. |
+    public mut function memo(key : String,build : (mut inputs : Inputs) -> List[Node]) : List[Node] {
+        let mut names := this.deps.get(key) ?? []
+        let mut reuse := this.enabled && this.nodes.get(key).isSome()
+        let old := this.oldValues.get(key) ?? Map()
+        for (name in names) {
+            if (old.get(name) ?? "")!=this.inputs.peek(name) { reuse=false }
+        }
+        let mut result : List[Node] := []
+        if reuse {
+            result=this.nodes.get(key) ?? []
+            this.hits+=1
+        } else {
+            this.inputs.reset()
+            result=build(this.inputs)
+            names=this.inputs.dependencies()
+            this.builds+=1
+        }
+        if this.profile { this.report=this.report+f" {key}={if reuse then 0 else 1}/{result.length()}" }
+        let mut captured : Map[String,String] := Map()
+        for (name in names) { captured=captured.put(name,this.inputs.peek(name)) }
+        this.values=this.values.put(key,captured)
+        this.nextDeps=this.nextDeps.put(key,names)
+        this.next=this.next.put(key,result)
+        result
+    }
+}

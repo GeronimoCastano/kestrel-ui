@@ -19,6 +19,10 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_SNAPSHOT_FROM` | frame number | First frame that `KUI_SNAPSHOT_DIR` keeps |
 | `KUI_TREE` | file | Write the last frame's nodes as JSON: key, role, label, frame and state |
 | `KUI_TREE_PRECISE` | set | Write node frames with full precision instead of one decimal |
+| `KUI_INSPECT_TREE` | file | Refresh the element tree after every app frame. Choose a private path because labels can contain user input. |
+| `KUI_PROFILE` | set | Report view, draw and layout times in milliseconds, cumulative renderer allocations, component builds and cache hits to stderr. |
+| `KUI_NO_MEMO` | set | Rebuild all memoized subtrees for comparison. |
+| `KUI_TRACE_EVENTS` | set | Trace routed listeners and key positions to stderr. Use only with non-sensitive input. |
 | `KUI_HTTP_LIVE` | set | Let a headless run reach the network. Without it, requests settle at once with status 0 |
 | `KUI_LIVE` | file descriptor | With `KUI_HEADLESS`, run in real time, read input lines from standard input and write each changed frame to this descriptor. The editor preview uses it |
 | `KUI_CLEAR_COLOR` | `RRGGBB` | Colour behind the app's own content |

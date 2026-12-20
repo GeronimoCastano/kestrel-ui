@@ -1,3 +1,8 @@
+import std.process
+import std.io
+import kui.components.{Components}
+import kui.tasks.{Jobs,execute}
+import kui.events.{Router}
 // React-style apps. State is an ordinary class, the view is a function of it, and handlers are
 // inline closures that change it:
 //
@@ -10,7 +15,7 @@
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{AppRef, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
+import kui.session.{AppRef, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
     waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing}
 import kui.look.{look}
@@ -237,6 +242,12 @@ function valueAt(m : Motion, now : double) : double =
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
 public class Ui[S] {
+    /// Keyed listeners and the physical keyboard for this window.
+    public var events : Router[S]
+    /// Background workers declared by the current scene.
+    public var jobs : Jobs[S]
+    /// Opt-in dependency tracking and component lifetime management.
+    public var components : Components
     private var handlers : Array[(mut state : S) -> void or Error with Effects]
     private var first : Int
     private var nextId : Int
@@ -263,6 +274,9 @@ public class Ui[S] {
     /// Creates an empty scene builder with zeroed time and size fields.
     new() {
         this.handlers = Array.empty()
+        this.jobs = Jobs[S]()
+        this.components = Components()
+        this.events = Router[S]()
         this.first = 2
         this.nextId = 2
         this.motions = MutMap()
@@ -398,6 +412,9 @@ public class Ui[S] {
 
     package mut function beginScene(app : AppRef) : void with Effects {
         this.handlers = Array.empty()
+        this.components.begin()
+        this.jobs.begin(profileClock())
+        this.events.reset()
         this.first = this.nextId
         this.textBindings = Array.empty()
         this.inFlight = false
@@ -481,7 +498,11 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
         let _ := nativeWindowMaterial(app, platform.windowMaterial)?
     }
     let ui := Ui[S]()
+    ui.components.enabled = !process.env("KUI_NO_MEMO").isSome()
+    ui.components.profile = process.env("KUI_PROFILE").isSome()
+    ui.events.trace = process.env("KUI_TRACE_EVENTS").isSome()
     let result := loop(app, state, view, ui, onEvent)
+    ui.components.dispose(true)
     destroy(app)
     result
 }
@@ -489,36 +510,97 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
                  mut ui : Ui[S],
                  onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects) : void or Error with Effects {
-    let mut redraw := true
-    let mut last := time(app)
+    let clock := FrameClock()
+    clock.last=time(app)
+    clock.tree=process.env("KUI_INSPECT_TREE") ?? ""
     while running(app) {
-        // The engine's clock steps with tick, so engine transitions and ui.animate read the same
-        // time (a fixed step in headless runs, which keeps them deterministic). A headless run ticks
-        // on idle frames too: its clock follows the frame count, so a clock left behind would start the
-        // next transition part way through.
-        if animating(app) || ui.moving() || headless(app) {
-            tick(app, time(app) - last)
-            redraw = true
+        pump(app,state,view,ui,onEvent,clock,false)?
+        if !running(app) || clock.redraw || !ui.jobs.pending() { continue }
+        let i := ui.jobs.ready(profileClock())
+        if i<0 { continue }
+        let key := ui.jobs.key(i)
+        let revision := ui.jobs.revision(i)
+        let job := ui.jobs.work(i)?
+        if ui.components.profile { io.eprint(f"start {key} {revision}") }
+        scope {
+            let task := async execute(job[0],job[1])
+            while !taskReady task {
+                pump(app,state,view,ui,onEvent,clock,true)?
+                if !running(app) || !ui.jobs.current(key,revision) { cancel task; break }
+            }
+            let result := await task
+            if ui.components.profile { io.eprint(f"finish {key} {revision} {result[1]} redraw={clock.redraw}") }
+            if running(app) && clock.redraw { draw(app,state,view,ui,clock)? }
+            if running(app) { ui.jobs.finish(state,key,revision,result) }
+            clock.redraw=true
         }
-        last = time(app)
-        if redraw || ui.moving() || headless(app) {
-            ui.beginScene(app)
-            let scene := view(state, ui)?
-            beginFrame(app)
-            let drawn := render(app, scene)
-            endFrame(app)
-            if !drawn? { return RuntimeError.Io("UI render failed") }
-            redraw = false
-        }
-        if !running(app) { break }
-        let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else -1.0
-        while poll(app, wait) {
-            wait = 0.0
-            redraw = true
-            let _edited := ui.editText(app)?
-            let _handled := onEvent(state, app)?
-            if eventActivated(app) { let _ := ui.dispatch(eventMsg(app), state)? }
-        }
-        if ui.moving() || animating(app) { waitFrame(app) }
     }
+}
+
+class FrameClock {
+    public var tree : String = ""
+    public var redraw : Bool = true
+    public var last : double = 0.0
+}
+
+function pump[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
+                 mut ui : Ui[S],onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+                 mut clock : FrameClock,busy : Bool) : void or Error with Effects {
+    // The engine's clock steps with tick, so engine transitions and ui.animate read the same
+    // time (a fixed step in headless runs, which keeps them deterministic). A headless run ticks
+    // on idle frames too: its clock follows the frame count, so a clock left behind would start the
+    // next transition part way through.
+    if animating(app) || ui.moving() || headless(app) {
+        tick(app, time(app) - clock.last)
+        clock.redraw = true
+    }
+    clock.last = time(app)
+    if clock.redraw || ui.moving() || headless(app) {
+        draw(app,state,view,ui,clock)?
+    }
+    if !running(app) { return }
+    if !busy && ui.jobs.pending() && ui.jobs.ready(profileClock())>=0 { return }
+    let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else -1.0
+    let routed := ui.events.active()
+    routeEvents(app,routed)
+    while poll(app, wait) {
+        wait = 0.0
+        clock.redraw = true
+        ui.events.observe(app)
+        if routed {
+            ui.events.states=ui.components.current()
+            let mut prevented := ui.events.dispatch(app,state)?
+            resolveEvent(app,prevented)
+            ui.events.focusChange(app,state)?
+            if !prevented { prevented=ui.events.keyboardClick(app,state)? }
+            ui.components.assign(ui.events.states)
+            if prevented { continue }
+        }
+        let _edited := ui.editText(app)?
+        let _handled := onEvent(state, app)?
+        if eventActivated(app) { let _ := ui.dispatch(eventMsg(app), state)? }
+    }
+    if ui.moving() || animating(app) { waitFrame(app) }
+    return
+}
+
+function draw[S](app : AppRef,state : S,view : (state : S,mut ui : Ui[S]) -> Node or Error,
+                 mut ui : Ui[S],mut clock : FrameClock) : void or Error with Effects {
+    let start := profileClock()
+    ui.beginScene(app)
+    let scene := view(state, ui)?
+    let built := profileClock()
+    beginFrame(app)
+    let drawn := render(app, scene)
+    endFrame(app)
+    ui.components.dispose(false)
+    if !drawn? { return RuntimeError.Io("UI render failed") }
+    if ui.components.profile {
+        let draw := profileClock()-built
+        let layout := layoutMillis(app)
+        let allocs := renderAllocations(app)
+        io.eprint(f"frame view={built-start} draw={draw} layout={layout} allocations={allocs} builds={ui.components.builds} hits={ui.components.hits} jobs={ui.jobs.pending()}{ui.components.report}")
+    }
+    if clock.tree!="" { let _ := inspectTree(app,clock.tree) }
+    clock.redraw = false
 }

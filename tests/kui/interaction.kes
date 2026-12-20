@@ -1,0 +1,57 @@
+import kui.app.{run,Ui}
+import kui.events.{Kind,Phase}
+import kui.keyboard.{Key}
+import kui.ui.{Node,row,box,button}
+import std.test.{assertEq}
+
+class Model {
+    public var log : String = ""
+    public var changed : Bool = false
+    public var reused : Bool = false
+    public var cleared : Bool = false
+}
+
+function view(s : Model,mut ui : Ui[Model]) : Node or Error {
+    let _ := ui.events.on("root",Kind.PointerDown,(t,e)=>{ t.log+="C" },capture=true)
+    let _ := ui.events.on("left",Kind.PointerDown,(t,e)=>{
+        if e.phase==Phase.Target { t.log+="T" }
+        e.capturePointer()
+        return
+    })
+    let _ := ui.events.on("root",Kind.PointerDown,(t,e)=>{ t.log+="B" })
+    let _ := ui.events.on("left",Kind.PointerMove,(t,e)=>{
+        if e.hit=="right" { t.log+="M" }
+        return
+    })
+    let _ := ui.events.on("left",Kind.Click,(t,e)=>{
+        t.log+="K"
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        return
+    })
+    let _ := ui.events.on("left",Kind.Click,(t,e)=>{ t.log+="!" })
+    let _ := ui.events.on("root",Kind.KeyDown,(t,e)=>{
+        if e.code==Key.Tab { e.preventDefault() }
+        if e.code==Key.Z && e.shift && e.repeat && e.target=="left" { t.log+="Z" }
+        return
+    })
+    ui.components.inputs.set("value",if s.changed then "B" else "A")
+    ui.components.inputs.set("unrelated",s.log)
+    let children := ui.components.memo("pair",inputs=>{
+        let _ := inputs.read("value")
+        [box(key="right",role="button",fillColor=0xFFFF00FF,width=80.0,height=80.0)]
+    })
+    let hits := ui.components.hits
+    let down := ui.events.keyboard.isDown(Key.Z)
+    let _ := ui.events.on("",Kind.Blur,move (t,e)=>{ t.changed=true; t.reused=hits==1 })
+    let _ := ui.events.on("",Kind.KeyUp,move (t,e)=>{ t.cleared=!down && t.changed })
+    let action := ui.on(t=>{ t.log+="!" })?
+    row(key="root",width=160.0,height=80.0,children=[button("Left",action,key="left",width=80.0,height=80.0)]+children)
+}
+let mut state := Model()
+run("Interaction",160,80,state,view)?
+print(state.log)
+assertEq(state.log,"CTBMCTBKKZ")
+assertEq(state.reused,true)
+assertEq(state.cleared,true)
+print("routed input passed")
