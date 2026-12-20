@@ -21,6 +21,19 @@ The bundled fonts Inter, JetBrains Mono, Lexend Deca and Noto are OFL; see
 `assets/licenses`. The platform's system font is the fallback for scripts not
 covered by a bundled font.
 
+Load a font of your own in `run`'s `onStart`, which gets the window before the
+first frame, and select it with family `100 + slot`:
+
+```kestrel
+function start(mut s : App, app : AppRef) : void or Error with Effects {
+    let path := fs.resource("fonts/RobotoMono-Regular.ttf").resolve()?
+    let _ := fontLoad(app, 17, path, 400, false)?
+}
+
+run("Typing", 1280, 800, App(), view, onStart = start)?
+// text("hello", fontFamily = 117)
+```
+
 Use `textWidth(value, size, family)` for measurement. Put expensive shaping
 outside the frame path when you can; the engine caches glyphs and text layout.
 

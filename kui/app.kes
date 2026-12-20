@@ -495,6 +495,9 @@ public class Ui[S] {
 /// `view` describes the screen for the current `state`. After a handler that you registered
 /// with `ui.on` changes the state, `run` calls `view` again and draws the difference.
 /// `onEvent` sees each event first, for keys and other input that no control handles.
+/// `onStart` runs once after the window opens and before the first `view`, with the window's
+/// `AppRef`: load a font with `fontLoad`, open a database or read preferences there, as a web
+/// page declares `@font-face` before its first paint.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -509,12 +512,13 @@ public class Ui[S] {
 /// | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
 /// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
+/// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
 ///
 /// ## Errors
-/// Propagates errors from `beginSession`, `setChrome`, `nativeWindowMaterial`, `view`, handlers, `onEvent` and rendering; an error raised in the loop is returned after `destroy` closes the window.
+/// Propagates errors from `beginSession`, `setChrome`, `nativeWindowMaterial`, `onStart`, `view`, handlers, `onEvent` and rendering; an error from `onStart` or the loop is returned after `destroy` closes the window.
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -524,7 +528,9 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                        mode : Int = 0,
                        onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
                            (mut s : S, a : AppRef) => false,
-                       fontSmoothing : Bool = true) : void or Error with Effects {
+                       fontSmoothing : Bool = true,
+                       onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
+                           (mut s : S, a : AppRef) => {}) : void or Error with Effects {
     let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
     if !fontSmoothing { setFontSmoothing(app, false) }
     if barColor != 0 { setChrome(app, barColor, textColor)? }
@@ -537,10 +543,19 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
     ui.components.enabled = !process.env("KUI_NO_MEMO").isSome()
     ui.components.profile = process.env("KUI_PROFILE").isSome()
     ui.events.trace = process.env("KUI_TRACE_EVENTS").isSome()
-    let result := loop(app, state, view, ui, onEvent)
+    let result := startThenLoop(app, state, view, ui, onEvent, onStart)
     ui.components.dispose(true)
     destroy(app)
     result
+}
+
+// onStart runs before the first frame; its error skips the loop, and run still destroys the window.
+function startThenLoop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
+                          mut ui : Ui[S],
+                          onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+                          onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : void or Error with Effects {
+    onStart(state, app)?
+    loop(app, state, view, ui, onEvent)
 }
 
 // The message of the Settings command. Handler ids are even, so no handler has it.
