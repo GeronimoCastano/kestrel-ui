@@ -600,3 +600,35 @@ public class SelectBinding {
         false
     }
 }
+
+/// Typed access to a value on the current state, without storing a reference to that state.
+public class Binding[S,T : Copy] {
+    private final read : (state : S) -> T
+    private final write : (mut state : S,value : T) -> void with Effects
+    /// Initialize the instance for its first use.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `read` | `(state : S) -> T` | Getter evaluated on the latest state. |
+    /// | `write` | `(mut state : S,value : T) -> void with Effects` | Setter receiving the current state and a new value. |
+    new(move read : (state : S) -> T,move write : (mut state : S,value : T) -> void with Effects) {
+        this.read=read
+        this.write=write
+    }
+    /// Read the current value.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `state` | `S` | The state owning the bound value. |
+    public function get(state : S) : T = this.read(state)
+    /// Submit the new value through the owner's setter.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `state` | `S` | The state owning the bound value. |
+    /// | `value` | `T` | Replacement value. |
+    public function set(mut state : S,value : T) : void with Effects = this.write(state,value)
+}

@@ -272,6 +272,8 @@ static void prototype_event_base(KuiAppRec *app, int kind) {
     app->event_msg = 0;
     app->event_activated = false;
     app->event_key = 0;
+    app->event_scancode = 0;
+    app->event_repeat = false;
     app->event_mods = 0;
     app->event_text_len = 0;
     app->event_preedit_caret = 0;

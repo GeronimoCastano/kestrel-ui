@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 406 functions in the public headers, with the comments from the source.
+The 436 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1060,6 +1060,16 @@ void kui_node_triangle(KuiApp app, KuiNode node, double x0, double y0, double x1
 
 Declared in `kui.h`.
 
+### `kui_node_under`
+
+```c
+KuiNode kui_node_under(KuiApp app, double x, double y);
+```
+
+The topmost painted node under (x, y), as a browser's elementFromPoint: a plain box counts, where kui\_node\_at climbs to the nearest interactive ancestor.
+
+Declared in `kui.h`.
+
 ### `kui_node_value`
 
 ```c
@@ -1178,10 +1188,26 @@ int kui_event_key(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_event_kind`
+
+```c
+int kui_event_kind(KuiApp app);
+```
+
+Declared in `kui.h`.
+
 ### `kui_event_missed`
 
 ```c
 int kui_event_missed(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_modifiers`
+
+```c
+int kui_event_modifiers(KuiApp app);
 ```
 
 Declared in `kui.h`.
@@ -1256,11 +1282,47 @@ bool kui_event_primary(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_event_repeat`
+
+```c
+bool kui_event_repeat(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_resolve`
+
+```c
+void kui_event_resolve(KuiApp app, bool prevent);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_routing`
+
+```c
+void kui_event_routing(KuiApp app, bool enabled);
+```
+
+Opt in before polling. Resolve the current event once after capture and bubbling.
+
+Declared in `kui.h`.
+
 ### `kui_event_scale`
 
 ```c
 double kui_event_scale(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_event_scancode`
+
+```c
+int kui_event_scancode(KuiApp app);
+```
+
+Physical SDL key position (zero if unavailable) and OS auto-repeat.
 
 Declared in `kui.h`.
 
@@ -3064,6 +3126,22 @@ KuiNode kui_hit_test_node(KuiApp app, double x, double y);
 
 Declared in `kui.h`.
 
+### `kui_key_byte`
+
+```c
+int kui_key_byte(KuiApp app, KuiNode node, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_key_length`
+
+```c
+int kui_key_length(KuiApp app, KuiNode node);
+```
+
+Declared in `kui.h`.
+
 ### `kui_last_layout_ms`
 
 ```c
@@ -3164,6 +3242,156 @@ void kui_lsp_stop(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_mac_defaults_read`
+
+```c
+int kui_mac_defaults_read(const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_defaults_write`
+
+```c
+bool kui_mac_defaults_write(const char *key, const char *json);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_layout_dirty`
+
+```c
+bool kui_mac_layout_dirty(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_layout_id`
+
+```c
+int kui_mac_layout_id(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_layout_key`
+
+```c
+int kui_mac_layout_key(int code);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_layout_names`
+
+```c
+int kui_mac_layout_names(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_layout_select`
+
+```c
+int kui_mac_layout_select(const char *identifier);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_layout_title`
+
+```c
+int kui_mac_layout_title(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_monitor`
+
+```c
+void kui_mac_monitor(bool enabled);
+```
+
+Only observe the specified virtual keys while this app is active.
+
+Declared in `kui.h`.
+
+### `kui_mac_peak_count`
+
+```c
+int kui_mac_peak_count(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_peak_key`
+
+```c
+bool kui_mac_peak_key(int code);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_text_byte`
+
+```c
+int kui_mac_text_byte(int index);
+```
+
+UTF-8 results are valid until the next text-producing call.
+
+Declared in `kui.h`.
+
+### `kui_mac_watch_key`
+
+```c
+void kui_mac_watch_key(int code);
+```
+
+Declared in `kui.h`.
+
+### `kui_midi_close`
+
+```c
+void kui_midi_close(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_midi_mix`
+
+```c
+void kui_midi_mix(int volume, int reverb);
+```
+
+Declared in `kui.h`.
+
+### `kui_midi_note`
+
+```c
+void kui_midi_note(int pitch, int velocity);
+```
+
+Declared in `kui.h`.
+
+### `kui_midi_open`
+
+```c
+bool kui_midi_open(int program);
+```
+
+macOS desktop services. Main-thread only.
+
+Declared in `kui.h`.
+
+### `kui_midi_silence`
+
+```c
+void kui_midi_silence(void);
+```
+
+Declared in `kui.h`.
+
 ### `kui_mock_stream`
 
 ```c
@@ -3220,6 +3448,32 @@ Declared in `kui.h`.
 
 ```c
 double kui_pointer_y(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_prevent_activation`
+
+```c
+void kui_prevent_activation(KuiApp app);
+```
+
+Suppress activation dispatch for the current event only.
+
+Declared in `kui.h`.
+
+### `kui_profile_allocations`
+
+```c
+double kui_profile_allocations(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_profile_clock`
+
+```c
+double kui_profile_clock(void);
 ```
 
 Declared in `kui.h`.

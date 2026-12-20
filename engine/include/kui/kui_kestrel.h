@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 369 functions. Not exposed: 31.
+ * Exposed: 399 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -207,7 +207,9 @@ double kk_event_dy(double app);
 double kk_event_http(double app);
 bool kk_event_is(double app, double kind);
 double kk_event_key(double app);
+double kk_event_kind(double app);
 double kk_event_missed(double app);
+double kk_event_modifiers(double app);
 double kk_event_mods(double app);
 double kk_event_msg(double app);
 bool kk_event_msg_is(double app, double msg_id);
@@ -216,7 +218,11 @@ bool kk_event_poll(double app, double timeout_ms);
 double kk_event_preedit_caret(double app);
 double kk_event_press_focus(double app);
 bool kk_event_primary(double app);
+bool kk_event_repeat(double app);
+void kk_event_resolve(double app, bool prevent);
+void kk_event_routing(double app, bool enabled);
 double kk_event_scale(double app);
+double kk_event_scancode(double app);
 double kk_event_scroll_momentum(double app);
 double kk_event_scroll_phase(double app);
 bool kk_event_scroll_precise(double app);
@@ -267,6 +273,8 @@ void kk_js_set_storage_from_env(double js);
 void kk_js_set_storage_path(double js, const char *path);
 void kk_js_set_viewport(double js, double width, double height, double pixel_ratio);
 void kk_js_tick(double js, double delta_ms);
+double kk_key_byte(double app, double node, double index);
+double kk_key_length(double app, double node);
 double kk_last_layout_ms(double app);
 double kk_local_utc_offset(void);
 double kk_loopback_byte(double app, double index);
@@ -279,6 +287,24 @@ double kk_lsp_output_length(void);
 double kk_lsp_pump(double app, const char *node_key);
 bool kk_lsp_start(double app);
 void kk_lsp_stop(double app);
+double kk_mac_defaults_read(const char *key);
+bool kk_mac_defaults_write(const char *key, const char *json);
+bool kk_mac_layout_dirty(void);
+double kk_mac_layout_id(double index);
+double kk_mac_layout_key(double code);
+double kk_mac_layout_names(void);
+double kk_mac_layout_select(const char *identifier);
+double kk_mac_layout_title(void);
+void kk_mac_monitor(bool enabled);
+double kk_mac_peak_count(void);
+bool kk_mac_peak_key(double code);
+double kk_mac_text_byte(double index);
+void kk_mac_watch_key(double code);
+void kk_midi_close(void);
+void kk_midi_mix(double volume, double reverb);
+void kk_midi_note(double pitch, double velocity);
+bool kk_midi_open(double program);
+void kk_midi_silence(void);
 double kk_mock_token_count(const char *text);
 double kk_native_alert(double app, const char *title, const char *message, const char *buttons);
 bool kk_native_button(double app, const char *key, const char *symbol, const char *label, double style, double tint, double msg);
@@ -373,6 +399,7 @@ void kk_node_tooltip(double app, double node, const char *text);
 void kk_node_transition(double app, double node, double prop, double to, double duration_ms, double easing);
 bool kk_node_transitioning(double app, double node);
 void kk_node_triangle(double app, double node, double x0, double y0, double x1, double y1, double x2, double y2);
+double kk_node_under(double app, double x, double y);
 void kk_node_vector(double app, double node, double x0, double y0, double x1, double y1, double radius);
 double kk_node_viewport_y(double app, double node);
 double kk_node_w(double app, double node);
@@ -383,6 +410,9 @@ bool kk_open_url(double app, const char *url);
 bool kk_platform_apple_keys(void);
 double kk_pointer_x(double app);
 double kk_pointer_y(double app);
+void kk_prevent_activation(double app);
+double kk_profile_allocations(double app);
+double kk_profile_clock(void);
 double kk_pty_color(void);
 double kk_pty_cols(void);
 double kk_pty_output_byte(double index);

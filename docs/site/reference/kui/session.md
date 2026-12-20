@@ -1003,6 +1003,63 @@ unavailable.
 ## See also
 - `multiPointer`
 
+## `eventScancode`
+
+```kestrel
+public function eventScancode(app : AppRef) : Int with Effects
+```
+
+Returns the physical SDL scancode, independent of the current typing layout.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+SDL scancode for live keyboard input, or zero when unavailable.
+
+## See also
+- `eventKey`
+
+## `eventRepeat`
+
+```kestrel
+public function eventRepeat(app : AppRef) : Bool with Effects
+```
+
+Tests whether the current key event is an automatic repeat.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+True for a repeated key event on platforms that report repeats.
+
+## See also
+- `eventKey`
+
+## `preventActivation`
+
+```kestrel
+public function preventActivation(app : AppRef) : void with Effects
+```
+
+Suppresses control activation for this event. Call from onEvent before dispatch. Focus and text edits already performed are unchanged.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+No value.
+
+## See also
+- `eventKey`
+
 ## `eventKey`
 
 ```kestrel
@@ -3194,6 +3251,28 @@ accepts input.
 ## See also
 - `nodeContains`
 - `eventNode`
+
+## `nodeUnder`
+
+```kestrel
+public function nodeUnder(app : AppRef, x : double, y : double) : NodeRef with Effects
+```
+
+Returns the topmost painted node under a window point, including a plain box.
+
+## Discussion
+`nodeAt` climbs to the nearest interactive ancestor. This returns what the pointer is over, as a
+browser's `elementFromPoint` does.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | The window to search. |
+| `x` | `double` | Horizontal position in logical points. |
+| `y` | `double` | Vertical position in logical points. |
+
+## See also
+- `nodeAt`
 
 ## `nodeKeyIs`
 
@@ -6941,3 +7020,306 @@ Message id the node posts when activated, or `0` when none is set or the handle 
 - `eventMsg`
 - `eventNode`
 - `eventActivated`
+
+## `midiOpen`
+
+```kestrel
+public function midiOpen(program : Int) : Bool with Effects
+```
+
+Open the macOS system General MIDI sampler on the main thread. Programs are zero-based (0–127).
+The app shares one instrument. Returns false if the bank or audio device cannot be opened.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `program` | `Int` | General MIDI program number from 0 to 127. |
+
+## `midiNote`
+
+```kestrel
+public function midiNote(pitch : Int, velocity : Int) : void with Effects
+```
+
+Start a MIDI note or release it with velocity zero. Pitch and velocity are 0–127.
+Notes can overlap. Call on the main thread after midiOpen on macOS.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `pitch` | `Int` | Note number from 0 to 127. |
+| `velocity` | `Int` | Attack strength from 1 to 127, or 0 to release. |
+
+## `midiSilence`
+
+```kestrel
+public function midiSilence() : void with Effects
+```
+
+Silence the macOS instrument and its reverb without resetting the live sampler.
+
+## `midiMix`
+
+```kestrel
+public function midiMix(volume : Int, reverb : Int) : void with Effects
+```
+
+Set output volume and reverb wet mix as percentages on the macOS instrument.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `volume` | `Int` | Output level, clamped to 0–100. |
+| `reverb` | `Int` | Wet mix, clamped to 0–100. |
+
+## `midiClose`
+
+```kestrel
+public function midiClose() : void with Effects
+```
+
+Stop and release the shared macOS MIDI instrument.
+
+## `macDefault`
+
+```kestrel
+public function macDefault(key : String) : String or Error with Effects
+```
+
+Read a macOS app preference as JSON. Missing, unsupported and headless values return empty text.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `key` | `String` | Nonempty key in the app defaults domain. |
+
+## `macSetDefault`
+
+```kestrel
+public function macSetDefault(key : String, json : String) : Bool with Effects
+```
+
+Store a JSON value in macOS app preferences. Returns false for invalid property lists or in headless mode.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `key` | `String` | Nonempty key in the app defaults domain. |
+| `json` | `String` | JSON text representing a property list value, without nulls. |
+
+## `macLayoutChanged`
+
+```kestrel
+public function macLayoutChanged() : Bool with Effects
+```
+
+True after macOS changes its input source, until the next macSelectLayout call.
+
+## `macSelectLayout`
+
+```kestrel
+public function macSelectLayout(identifier : String) : Int with Effects
+```
+
+Select a layout for label lookup only, without modifying macOS. Pass an empty identifier
+to follow the current source. Returns a one-based index, or zero for the system fallback.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `identifier` | `String` | Input source ID from macLayoutID, or empty to follow macOS. |
+
+## `macLayoutNames`
+
+```kestrel
+public function macLayoutNames() : String or Error with Effects
+```
+
+Return newline-separated names of macOS keyboard layouts for a native picker.
+
+## `macLayoutID`
+
+```kestrel
+public function macLayoutID(index : Int) : String or Error with Effects
+```
+
+Return a stable macOS input source identifier for a one-based index or empty text for automatic selection.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `index` | `Int` | Position in macLayoutNames, starting at 1. |
+
+## `macLayoutTitle`
+
+```kestrel
+public function macLayoutTitle() : String or Error with Effects
+```
+
+Return the localized name of the keyboard layout selected by macSelectLayout.
+
+## `macKeyLabel`
+
+```kestrel
+public function macKeyLabel(code : Int) : String or Error with Effects
+```
+
+Return the uppercase unmodified legend at a macOS virtual key code, or empty text if unavailable.
+Call macSelectLayout first. Virtual key codes are distinct from SDL scancodes.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `code` | `Int` | macOS virtual key code from 0 to 127. |
+
+## `macMonitorKeys`
+
+```kestrel
+public function macMonitorKeys(codes : List[Int]) : void with Effects
+```
+
+Reset the app-local macOS key monitor, watching only the virtual key codes supplied.
+Pass an empty list to stop. Use on the main thread and stop when the window loses focus.
+No events outside the active app window are collected. Disabled in headless sessions.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `codes` | `List[Int]` | Virtual key codes from 0 to 127. An empty list disables observation. |
+
+## `macPeakCount`
+
+```kestrel
+public function macPeakCount() : Int with Effects
+```
+
+Return the largest number of watched keys held together in the most recent macOS chord.
+
+## `macPeakKey`
+
+```kestrel
+public function macPeakKey(code : Int) : Bool with Effects
+```
+
+True if the virtual key code was present in the last peak reported by macPeakCount.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `code` | `Int` | Virtual key code checked against the most recent peak. |
+
+## `nodeKey`
+
+```kestrel
+public function nodeKey(app : AppRef, node : NodeRef) : String or Error with Effects
+```
+
+Returns the stable key of a native node or empty text for an unkeyed or expired node.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+| `node` | `NodeRef` | Node from this window. |
+
+## `routeEvents`
+
+```kestrel
+public function routeEvents(app : AppRef, enabled : Bool) : void with Effects
+```
+
+Enable deferred defaults for the next poll. Pair each successful poll with resolveEvent.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+| `enabled` | `Bool` | Whether to defer native defaults until resolution. |
+
+## `resolveEvent`
+
+```kestrel
+public function resolveEvent(app : AppRef, prevent : Bool) : void with Effects
+```
+
+Finish a routed event. Suppression skips pending keyboard, mouse focus, wheel and activation actions.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+| `prevent` | `Bool` | Suppress the pending native action when true. |
+
+## `eventKindCode`
+
+```kestrel
+public function eventKindCode(app : AppRef) : Int with Effects
+```
+
+Stable engine event code, including context menus.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+
+## `modifiers`
+
+```kestrel
+public function modifiers(app : AppRef) : Int with Effects
+```
+
+Normalized Shift, Control, Alt and Meta bits, in that order from bit zero.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+
+## `profileClock`
+
+```kestrel
+public function profileClock() : double with Effects
+```
+
+Wall time in milliseconds on the engine's monotonic clock.
+
+## `renderAllocations`
+
+```kestrel
+public function renderAllocations(app : AppRef) : Int with Effects
+```
+
+Allocation counter reported by the native renderer.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+
+## `layoutMillis`
+
+```kestrel
+public function layoutMillis(app : AppRef) : double with Effects
+```
+
+Duration of the most recent native layout in milliseconds.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+
+## `inspectTree`
+
+```kestrel
+public function inspectTree(app : AppRef, path : String) : Bool with Effects
+```
+
+Write the current accessibility and layout tree to a JSON file.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window owning the native operation. |
+| `path` | `String` | Destination file for the snapshot. |

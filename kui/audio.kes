@@ -1,0 +1,54 @@
+import kui.session as host
+
+/// One owner for the shared macOS MIDI instrument. Close it before opening another owner.
+public class Sampler {
+    /// Create an empty instance with default field values.
+    new() {}
+    private var ready : Bool = false
+    /// Select a General MIDI program and start playback if available.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `program` | `Int` | General MIDI program number from 0 to 127. |
+    public mut function open(program : Int) : Bool with Effects {
+        when target.os == "macos" { this.ready=host.midiOpen(program) }
+        this.ready
+    }
+    /// Send a note with velocity from 1 to 127. Zero releases it.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `pitch` | `Int` | MIDI note number from 0 to 127. |
+    /// | `velocity` | `Int` | Attack velocity from 1 to 127, or zero to release. |
+    public function play(pitch : Int,velocity : Int) : void with Effects {
+        when target.os == "macos" { if this.ready { host.midiNote(pitch,velocity) } }
+    }
+    /// Release a sounding note.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `pitch` | `Int` | MIDI note number from 0 to 127. |
+    public function release(pitch : Int) : void with Effects = this.play(pitch,0)
+    /// Set master level and reverb percentages.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `volume` | `Int` | Master level as a percentage. |
+    /// | `reverb` | `Int` | Reverb mix as a percentage. |
+    public function mix(volume : Int,reverb : Int) : void with Effects {
+        when target.os == "macos" { if this.ready { host.midiMix(volume,reverb) } }
+    }
+    /// Stop all voices immediately.
+    public function silence() : void with Effects {
+        when target.os == "macos" { if this.ready { host.midiSilence() } }
+    }
+    /// Stop audio and dispose native resources.
+    public mut function close() : void with Effects {
+        when target.os == "macos" { if this.ready { host.midiClose() } }
+        this.ready=false
+    }
+}

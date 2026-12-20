@@ -1,0 +1,20 @@
+import kui.session as host
+
+/// Read UTF-8 text from this window's system clipboard.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `host.AppRef` | Window owning the native operation. |
+public function read(app : host.AppRef) : String or Error with Effects {
+    let _ := host.clipboardGetText(app)
+    host.eventText(app,true)
+}
+/// Replace the system clipboard text, returning whether it succeeded.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `host.AppRef` | Window owning the native operation. |
+/// | `text` | `String` | UTF-8 content to copy. |
+public function write(app : host.AppRef,text : String) : Bool with Effects = host.clipboardSetText(app,text)!=0

@@ -743,6 +743,8 @@ typedef struct KuiScriptEvent {
     double y;
     int key;
     int mods;
+    int scancode;
+    bool repeat;
     double dx;   /* scroll events: the wheel deltas, as a wheel event reports them */
     double dy;
     double px;   /* scroll events: optional pixel deltas, phase and momentum phase */
@@ -1398,6 +1400,8 @@ typedef struct KuiAppRec {
     double press_x;
     double press_y;
 
+    bool route_events;
+    int pending_default;
     int event_kind;
     int event_node;
     int event_press_focus;
@@ -1448,6 +1452,8 @@ typedef struct KuiAppRec {
     double primary_x;
     double primary_y;
     int event_key;
+    int event_scancode;
+    bool event_repeat;
     int event_mods;
     uint32_t event_pointer_id;
     /* Opt-in raw finger stream: each touch is an ordinary pointer event with its own identity. */
@@ -1642,6 +1648,8 @@ bool kui_accessibility_visible(const KuiAppRec *app, int index);
 void kui_accessibility_mark_stale(KuiAppRec *app);
 void kui_accessibility_shutdown(KuiAppRec *app);
 bool kui_platform_script(KuiAppRec *app);
+void kui_platform_resolve(KuiAppRec *app, int action, bool prevent);
+int kui_platform_modifiers(KuiAppRec *app);
 bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event);
 void kui_platform_sync_text_input(KuiAppRec *app);
 /* The platform text input type for an engine input kind; secure hides the characters. */

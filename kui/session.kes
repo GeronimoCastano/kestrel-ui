@@ -859,6 +859,48 @@ public function multiPointer(app : AppRef) : Bool with Effects {
 /// - `multiPointer`
 public function eventPointerId(app : AppRef) : Int with Effects = intFromNative(kk_app_event_pointer_id(app.toDouble()))
 
+/// Returns the physical SDL scancode, independent of the current typing layout.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// SDL scancode for live keyboard input, or zero when unavailable.
+///
+/// ## See also
+/// - `eventKey`
+public function eventScancode(app : AppRef) : Int with Effects = intFromNative(kk_event_scancode(app.toDouble()))
+
+/// Tests whether the current key event is an automatic repeat.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// True for a repeated key event on platforms that report repeats.
+///
+/// ## See also
+/// - `eventKey`
+public function eventRepeat(app : AppRef) : Bool with Effects = kk_event_repeat(app.toDouble())
+
+/// Suppresses control activation for this event. Call from onEvent before dispatch. Focus and text edits already performed are unchanged.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// No value.
+///
+/// ## See also
+/// - `eventKey`
+public function preventActivation(app : AppRef) : void with Effects = kk_prevent_activation(app.toDouble())
+
 /// Returns the platform key code of the current keyboard event.
 ///
 /// ## Parameters
@@ -2820,6 +2862,23 @@ public function eventY(app : AppRef) : Int with Effects =
 /// - `eventNode`
 public function nodeAt(app : AppRef, x : Int, y : Int) : NodeRef with Effects =
     NodeRef( kk_node_at(app.toDouble(), x.toDouble(), y.toDouble()) )
+/// Returns the topmost painted node under a window point, including a plain box.
+///
+/// ## Discussion
+/// `nodeAt` climbs to the nearest interactive ancestor. This returns what the pointer is over, as a
+/// browser's `elementFromPoint` does.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | The window to search. |
+/// | `x` | `double` | Horizontal position in logical points. |
+/// | `y` | `double` | Vertical position in logical points. |
+///
+/// ## See also
+/// - `nodeAt`
+public function nodeUnder(app : AppRef, x : double, y : double) : NodeRef with Effects =
+    NodeRef( kk_node_under(app.toDouble(), x, y) )
 /// Returns whether a node handle is valid and carries the given key.
 ///
 /// ## Parameters
@@ -6716,3 +6775,197 @@ public function histogramBin(app : AppRef, slot : Int, channel : Int, bin : Int)
 /// - `eventActivated`
 public function nodeMessage(app : AppRef, node : NodeRef) : Int with Effects =
     intFromNative(kk_node_message(app.toDouble(), node.toDouble()))
+
+/// Open the macOS system General MIDI sampler on the main thread. Programs are zero-based (0–127).
+/// The app shares one instrument. Returns false if the bank or audio device cannot be opened.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `program` | `Int` | General MIDI program number from 0 to 127. |
+public function midiOpen(program : Int) : Bool with Effects =
+    program>=0 && program<=127 && kk_midi_open(program.toDouble())
+
+/// Start a MIDI note or release it with velocity zero. Pitch and velocity are 0–127.
+/// Notes can overlap. Call on the main thread after midiOpen on macOS.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `pitch` | `Int` | Note number from 0 to 127. |
+/// | `velocity` | `Int` | Attack strength from 1 to 127, or 0 to release. |
+public function midiNote(pitch : Int,velocity : Int) : void with Effects {
+    if pitch>=0 && pitch<=127 && velocity>=0 && velocity<=127 {
+        kk_midi_note(pitch.toDouble(),velocity.toDouble())
+    }
+}
+
+/// Silence the macOS instrument and its reverb without resetting the live sampler.
+public function midiSilence() : void with Effects = kk_midi_silence()
+
+/// Set output volume and reverb wet mix as percentages on the macOS instrument.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `volume` | `Int` | Output level, clamped to 0–100. |
+/// | `reverb` | `Int` | Wet mix, clamped to 0–100. |
+public function midiMix(volume : Int,reverb : Int) : void with Effects =
+    kk_midi_mix(volume.max(0).min(100).toDouble(),reverb.max(0).min(100).toDouble())
+
+/// Stop and release the shared macOS MIDI instrument.
+public function midiClose() : void with Effects = kk_midi_close()
+
+function macText(length : double) : String or Error with Effects {
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(intFromNative(length))) { bytes.append(intFromNative(kk_mac_text_byte(i.toDouble()))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
+
+/// Read a macOS app preference as JSON. Missing, unsupported and headless values return empty text.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `String` | Nonempty key in the app defaults domain. |
+public function macDefault(key : String) : String or Error with Effects = macText(kk_mac_defaults_read(key))
+
+/// Store a JSON value in macOS app preferences. Returns false for invalid property lists or in headless mode.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `String` | Nonempty key in the app defaults domain. |
+/// | `json` | `String` | JSON text representing a property list value, without nulls. |
+public function macSetDefault(key : String,json : String) : Bool with Effects = kk_mac_defaults_write(key,json)
+
+/// True after macOS changes its input source, until the next macSelectLayout call.
+public function macLayoutChanged() : Bool with Effects = kk_mac_layout_dirty()
+
+/// Select a layout for label lookup only, without modifying macOS. Pass an empty identifier
+/// to follow the current source. Returns a one-based index, or zero for the system fallback.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `identifier` | `String` | Input source ID from macLayoutID, or empty to follow macOS. |
+public function macSelectLayout(identifier : String) : Int with Effects = intFromNative(kk_mac_layout_select(identifier))
+
+/// Return newline-separated names of macOS keyboard layouts for a native picker.
+public function macLayoutNames() : String or Error with Effects = macText(kk_mac_layout_names())
+
+/// Return a stable macOS input source identifier for a one-based index or empty text for automatic selection.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `index` | `Int` | Position in macLayoutNames, starting at 1. |
+public function macLayoutID(index : Int) : String or Error with Effects = macText(kk_mac_layout_id(nativeInt(index)?))
+
+/// Return the localized name of the keyboard layout selected by macSelectLayout.
+public function macLayoutTitle() : String or Error with Effects = macText(kk_mac_layout_title())
+
+/// Return the uppercase unmodified legend at a macOS virtual key code, or empty text if unavailable.
+/// Call macSelectLayout first. Virtual key codes are distinct from SDL scancodes.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `code` | `Int` | macOS virtual key code from 0 to 127. |
+public function macKeyLabel(code : Int) : String or Error with Effects = macText(kk_mac_layout_key(nativeInt(code)?))
+
+/// Reset the app-local macOS key monitor, watching only the virtual key codes supplied.
+/// Pass an empty list to stop. Use on the main thread and stop when the window loses focus.
+/// No events outside the active app window are collected. Disabled in headless sessions.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `codes` | `List[Int]` | Virtual key codes from 0 to 127. An empty list disables observation. |
+public function macMonitorKeys(codes : List[Int]) : void with Effects {
+    kk_mac_monitor(codes.length()>0)
+    for (code in codes) { if code>=0 && code<128 { kk_mac_watch_key(code.toDouble()) } }
+}
+
+/// Return the largest number of watched keys held together in the most recent macOS chord.
+public function macPeakCount() : Int with Effects = intFromNative(kk_mac_peak_count())
+
+/// True if the virtual key code was present in the last peak reported by macPeakCount.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `code` | `Int` | Virtual key code checked against the most recent peak. |
+public function macPeakKey(code : Int) : Bool with Effects =
+    code>=0 && code<128 && kk_mac_peak_key(code.toDouble())
+
+/// Returns the stable key of a native node or empty text for an unkeyed or expired node.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+/// | `node` | `NodeRef` | Node from this window. |
+public function nodeKey(app : AppRef, node : NodeRef) : String or Error with Effects {
+    let n := intFromNative(kk_key_length(app.toDouble(),node.toDouble()))
+    if n==0 { return "" }
+    let bytes := Array(0,0)
+    for (i in range(n)) { bytes.append(intFromNative(kk_key_byte(app.toDouble(),node.toDouble(),i.toDouble()))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
+/// Enable deferred defaults for the next poll. Pair each successful poll with resolveEvent.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+/// | `enabled` | `Bool` | Whether to defer native defaults until resolution. |
+public function routeEvents(app : AppRef,enabled : Bool) : void with Effects = kk_event_routing(app.toDouble(),enabled)
+/// Finish a routed event. Suppression skips pending keyboard, mouse focus, wheel and activation actions.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+/// | `prevent` | `Bool` | Suppress the pending native action when true. |
+public function resolveEvent(app : AppRef,prevent : Bool) : void with Effects = kk_event_resolve(app.toDouble(),prevent)
+/// Stable engine event code, including context menus.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+public function eventKindCode(app : AppRef) : Int with Effects = intFromNative(kk_event_kind(app.toDouble()))
+/// Normalized Shift, Control, Alt and Meta bits, in that order from bit zero.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+public function modifiers(app : AppRef) : Int with Effects = intFromNative(kk_event_modifiers(app.toDouble()))
+/// Wall time in milliseconds on the engine's monotonic clock.
+public function profileClock() : double with Effects = kk_profile_clock()
+/// Allocation counter reported by the native renderer.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+public function renderAllocations(app : AppRef) : Int with Effects = intFromNative(kk_profile_allocations(app.toDouble()))
+/// Duration of the most recent native layout in milliseconds.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+public function layoutMillis(app : AppRef) : double with Effects = kk_last_layout_ms(app.toDouble())
+/// Write the current accessibility and layout tree to a JSON file.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window owning the native operation. |
+/// | `path` | `String` | Destination file for the snapshot. |
+public function inspectTree(app : AppRef,path : String) : Bool with Effects = kk_tree_json(app.toDouble(),path)!=0.0

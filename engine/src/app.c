@@ -3899,6 +3899,13 @@ KuiNode kui_node_at(KuiApp handle, double x, double y) {
     return index >= 0 ? ((KuiNode)app->nodes[index].generation << 32) | (KuiNode)(index + 1) : 0;
 }
 
+KuiNode kui_node_under(KuiApp handle, double x, double y) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL) return 0;
+    int index = kui_hover_test(app, x, y);
+    return index >= 0 ? ((KuiNode)app->nodes[index].generation << 32) | (KuiNode)(index + 1) : 0;
+}
+
 /* One node's own box, under the same transform rule the hit walk uses. */
 static bool node_box_contains(const KuiNodeRec *node, double x, double y) {
     double lx = x, ly = y;
@@ -7065,7 +7072,10 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
     /* A producer (including a native key handler) may post while the platform
      * fills the current event. Deliver that event before dequeuing the post. */
     if (kui_platform_poll(app, timeout_ms)) {
-        if (app->event_kind == KUI_EVENT_SCROLL) scroll_event(app);
+        if (app->event_kind == KUI_EVENT_SCROLL) {
+            if (app->route_events) app->pending_default = KUI_EVENT_SCROLL;
+            else scroll_event(app);
+        }
         input_delivered(app);
         app->input_event_tick = SDL_GetPerformanceCounter();
         app->input_pending = true;
@@ -7307,6 +7317,42 @@ void kui_app_touch2_up(KuiApp app_handle, double x, double y) {
     }
 }
 
+void kui_event_routing(KuiApp handle, bool enabled) {
+    KuiAppRec *app = app_from(handle);
+    if (app) app->route_events = enabled;
+}
+
+void kui_event_resolve(KuiApp handle, bool prevent) {
+    KuiAppRec *app = app_from(handle);
+    if (!app) return;
+    int action = app->pending_default;
+    app->pending_default = 0;
+    if (action == KUI_EVENT_SCROLL) {
+        if (!prevent) scroll_event(app);
+    } else {
+        kui_platform_resolve(app, action, prevent);
+    }
+    if (prevent) app->event_activated = false;
+}
+
+int kui_event_kind(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app ? app->event_kind : 0;
+}
+int kui_event_modifiers(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app ? kui_platform_modifiers(app) : 0;
+}
+int kui_key_length(KuiApp handle, KuiNode node) {
+    return (int)strlen(kui_node_key_text(handle, node));
+}
+int kui_key_byte(KuiApp handle, KuiNode node, int index) {
+    const char *key = kui_node_key_text(handle, node);
+    return index>=0 && (size_t)index<strlen(key) ? (unsigned char)key[index] : 0;
+}
+double kui_profile_allocations(KuiApp handle) { return (double)kui_render_allocations(handle); }
+double kui_profile_clock(void) { return (double)SDL_GetTicksNS() / 1000000.0; }
+
 bool kui_event_is(KuiApp handle, int kind) {
     KuiAppRec *app = app_from(handle);
     return app != NULL && app->event_kind == kind;
@@ -7351,6 +7397,21 @@ double kui_event_x(KuiApp handle) {
 double kui_event_y(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     return app != NULL ? app->event_y : 0.0;
+}
+
+int kui_event_scancode(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app != NULL ? app->event_scancode : 0;
+}
+
+bool kui_event_repeat(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app != NULL && app->event_repeat;
+}
+
+void kui_prevent_activation(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    if (app != NULL) app->event_activated = false;
 }
 
 int kui_event_key(KuiApp handle) {
@@ -7915,6 +7976,8 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         KuiScriptEvent *event = &app->script[app->script_count++];
         event->kind = strcmp(type, "key") == 0 ? KUI_EVENT_KEY_DOWN : KUI_EVENT_KEY_UP;
         event->key = (int)json_number(p, "\"key\"");
+        event->scancode = (int)json_number(p, "\"scancode\"");
+        event->repeat = json_number(p, "\"repeat\"") != 0.0;
         event->mods = (int)json_number(p, "\"mods\"");
     } else if (strcmp(type, "scroll") == 0) {
         KuiScriptEvent *event = &app->script[app->script_count++];

@@ -116,6 +116,14 @@ nav:
           - app: reference/kui/app.md
           - application: reference/kui/application.md
           - bindings: reference/kui/bindings.md
+          - audio: reference/kui/audio.md
+          - clipboard: reference/kui/clipboard.md
+          - components: reference/kui/components.md
+          - dialogs: reference/kui/dialogs.md
+          - events: reference/kui/events.md
+          - keyboard: reference/kui/keyboard.md
+          - preferences: reference/kui/preferences.md
+          - tasks: reference/kui/tasks.md
           - callbacks: reference/kui/callbacks.md
           - db: reference/kui/db.md
           - div: reference/kui/div.md

@@ -1,0 +1,81 @@
+/// A serial queue of keyed jobs. Each scene declares its live jobs. Removing a key or
+/// changing its revision invalidates pending delivery. Use immutable worker inputs.
+public class Jobs[S] {
+    /// Create an empty instance with default field values.
+    new() {}
+    private var keys : Array[String] = Array.empty()
+    private var versions : Array[Int] = Array.empty()
+    private var inputs : Array[String] = Array.empty()
+    private var workers : Array[(String) -> (String,Int) with Effects] = Array.empty()
+    private var receivers : Array[(mut state : S,value : String,progress : Int) -> void with Effects] = Array.empty()
+    private var previous : Map[String,(Int,double,Bool)] = Map()
+    private var live : Map[String,(Int,double,Bool)] = Map()
+    private var now : double = 0.0
+    package mut function begin(now : double) : void {
+        this.now=now
+        this.previous=this.live
+        this.live=Map()
+        this.keys=Array.empty()
+        this.versions=Array.empty()
+        this.inputs=Array.empty()
+        this.workers=Array.empty()
+        this.receivers=Array.empty()
+    }
+    /// Declare a job in the view. A step returns a value and percent complete. Below 100,
+    /// schedule the next step from the receiver by changing the revision and input.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Meaning |
+    /// | --- | --- | --- |
+    /// | `key` | `String` | Stable identifier for this registration. |
+    /// | `revision` | `Int` | Change when inputs change to supersede the previous job. |
+    /// | `input` | `String` | Immutable snapshot passed to the worker. |
+    /// | `worker` | `(String) -> (String,Int) with Effects` | Run off the UI thread and return a value and percentage. |
+    /// | `receive` | `(mut state : S,value : String,progress : Int) -> void with Effects` | Receive the step result on the window thread. |
+    /// | `debounce` | `double` | Minimum delay in milliseconds from a change of revision. |
+    public mut function request(key : String,revision : Int,input : String,
+            move worker : (String) -> (String,Int) with Effects,
+            move receive : (mut state : S,value : String,progress : Int) -> void with Effects,
+            debounce : double = 0.0) : void {
+        if this.live.get(key).isSome() { return }
+        let old := this.previous.get(key) ?? (revision,this.now+debounce,false)
+        let entry := if old[0]==revision then old else (revision,this.now+debounce,false)
+        this.live=this.live.put(key,entry)
+        if entry[2] { return }
+        this.keys.append(key)
+        this.versions.append(revision)
+        this.inputs.append(input)
+        this.workers.append(worker)
+        this.receivers.append(receive)
+    }
+    package function pending() : Bool = this.keys.length()>0
+    package function ready(now : double) : Int {
+        for (i in range(this.keys.length())) {
+            let item := this.live.get(this.keys[i]) ?? (0,0.0,true)
+            if !item[2] && now>=item[1] { return i }
+        }
+        -1
+    }
+    package function key(i : Int) : String = this.keys[i]
+    package function revision(i : Int) : Int = this.versions[i]
+    package mut function work(i : Int) : ((String) -> (String,Int) with Effects,String) or Error {
+        this.workers.swap(i,this.workers.length()-1)
+        match this.workers.pop() {
+            Some(worker) => (worker,this.inputs[i]),
+            None => RuntimeError.Io("Missing task worker")
+        }
+    }
+    package function current(key : String,revision : Int) : Bool {
+        let item := this.live.get(key) ?? (0,0.0,true)
+        !item[2] && item[0]==revision
+    }
+    package mut function finish(mut state : S,key : String,revision : Int,result : (String,Int)) : void with Effects {
+        if !this.current(key,revision) { return }
+        this.live=this.live.put(key,(revision,0.0,true))
+        for (i in range(this.keys.length())) {
+            if this.keys[i]==key { this.receivers[i](state,result[0],result[1]); return }
+        }
+    }
+}
+
+package function execute(worker : (String) -> (String,Int) with Effects,input : String) : (String,Int) with Effects = worker(input)
