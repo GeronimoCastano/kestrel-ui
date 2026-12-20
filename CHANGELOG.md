@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-20
+
+It targets Kestrel 0.8.0.
+
+### Events and input
+
+- `ui.events.on(key, kind, handler)` delivers pointer, key, focus and wheel
+  events to any keyed node through capture, target and bubble phases, as a
+  browser does. Handlers call `preventDefault`, `stopPropagation`,
+  `stopImmediatePropagation` and `capturePointer`. `ui.events.action` binds a
+  button's pointer and keyboard activation to one handler. Apps without listeners
+  keep their message dispatch.
+- Pointer enter and leave reach only the elements the pointer crossed. A focused
+  element that a scene removes still receives its blur.
+- `kui.keyboard` names physical keys by position, tracks held keys, and reads key
+  labels and input sources on macOS. Test scripts take `scancode` and `repeat`.
+- `nodeUnder` returns the topmost painted node at a point.
+
+### Services
+
+- `kui.audio.Sampler` plays overlapping MIDI notes on macOS.
+- `kui.preferences`, `kui.dialogs` and `kui.clipboard` read and write app
+  preferences, show pickers and alerts, and use the clipboard.
+
+### Background work and components
+
+- `ui.jobs.request` runs a worker off the window thread. Jobs run one at a time,
+  report progress, honour a debounce delay, and drop results from a revision that
+  changed or a request that went away.
+- `ui.components.memo` reuses a pure subtree until an input it read changes.
+  `ui.components.state` and `retain` keep local values and cleanup callbacks
+  while a key stays mounted. Handlers read and replace those values with
+  `event.state` and `event.setState`.
+- `tools/inspect_app.py` prints element bounds and an event trace, and compares
+  frame times with and without memoization.
+
 
 ### Controls
 
