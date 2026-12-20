@@ -17,7 +17,7 @@ restore() {
 trap restore EXIT
 python3 tools/web2kui/web2kui.py tests/web-live/transformed -o "$TMP/convert" \
     --width 390 --height 844 --live >/dev/null
-LIBRARY_PATH="/opt/homebrew/lib:$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs" \
+LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
     "${KESTREL:-$ROOT/../kestrel/target/release/kestrel}" build --emit-c "$TMP/app.c" \
     --link kui --link kui_quickjs --link yogacore --link c++ --link SDL3 \
     --link freetype --link harfbuzz --link unibreak --link fribidi --link sqlite3 \

@@ -1,4 +1,6 @@
 KESTREL_BIN ?= $(shell test -x ../kestrel/target/release/kestrel && echo ../kestrel/target/release/kestrel || command -v kestrel)
+# Homebrew's kestrel replaces LIBRARY_PATH and would link the installed engine, not this checkout's.
+override KESTREL_BIN := $(shell tools/real_compiler.sh "$(KESTREL_BIN)")
 BUILD ?= build
 BREW_PREFIX ?= $(shell brew --prefix 2>/dev/null || echo /usr/local)
 ifeq ($(shell uname -s),Darwin)

@@ -26,6 +26,11 @@
 - A window can hold more than 64 scroll containers without losing an offset.
 - Transitions in a headless run start at their first frame after an idle stretch.
 
+### Build from source
+
+- `make` and the scripts in `tools` link the engine in the checkout when Kestrel UI is
+  installed through Homebrew too.
+
 ### Documentation
 
 - The live components match their web versions in size, colour and timing, and

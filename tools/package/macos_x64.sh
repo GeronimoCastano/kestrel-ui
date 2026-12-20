@@ -17,7 +17,7 @@ cmake --build "$OUT/engine"
 for spec in tempo:apps/tempo/tempo.kes chat:apps/chat/app.kes music:apps/kmusic/app.kes; do
     name=${spec%%:*}
     source=${spec#*:}
-    LIBRARY_PATH="/opt/homebrew/lib:$ROOT/build/engine:$ROOT/build/yoga" \
+    LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
         "$KESTREL" build --target macos-x86_64 --emit-c "$OUT/$name.c" --link kui --link yogacore --link c++ \
         --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
         --link sqlite3 "$source" >/dev/null

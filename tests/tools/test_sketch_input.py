@@ -66,8 +66,8 @@ class SketchInput(unittest.TestCase):
         build = subprocess.run(
             [KESTREL, "build"] + sum((["--link", link] for link in LINKS), []) + [source, "-o", binary],
             cwd=ROOT, capture_output=True, text=True,
-            env=os.environ | {"LIBRARY_PATH": "/opt/homebrew/lib:%s/build/engine:%s/build/yoga:"
-                              "%s/build/third_party/quickjs:%s"
+            env=os.environ | {"LIBRARY_PATH": "%s/build/engine:%s/build/yoga:"
+                              "%s/build/third_party/quickjs:/opt/homebrew/lib:%s"
                               % (ROOT, ROOT, ROOT, os.environ.get("LIBRARY_PATH", ""))},
         )
         self.assertEqual(build.returncode, 0, build.stderr[-2000:])

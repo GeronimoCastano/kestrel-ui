@@ -36,7 +36,7 @@ if [ -n "${IOS_OBJC_SOURCE:-}" ]; then
     cp "$IOS_OBJC_SOURCE" "$COMPILE_SOURCE"
     OBJC_FLAGS=-fobjc-arc
 else
-LIBRARY_PATH="/opt/homebrew/lib:$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs" \
+LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
     "$KESTREL" build --target ios --emit-c "$OUT/$NAME.c" --link kui --link kui_quickjs --link yogacore --link c++ \
     --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
     --link sqlite3 "$SOURCE" >/dev/null

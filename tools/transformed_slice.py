@@ -71,8 +71,8 @@ def main() -> int:
             print(converted.stdout + converted.stderr)
             return 1
         library = ":".join(str(path) for path in (
-            Path("/opt/homebrew/lib"), BUILD / "engine", BUILD / "yoga",
-            BUILD / "third_party" / "quickjs"))
+            BUILD / "engine", BUILD / "yoga", BUILD / "third_party" / "quickjs",
+            Path("/opt/homebrew/lib")))
         built = run([str(KESTREL), "build", "--link", "kui", "--link", "yogacore",
                      "--link", "kui_quickjs", "--link", "c++", "--link", "SDL3",
                      "--link", "freetype", "--link", "harfbuzz", "--link", "unibreak",
