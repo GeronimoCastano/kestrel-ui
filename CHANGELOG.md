@@ -28,6 +28,14 @@
 - Dragging a scroll bar on macOS moves the content as you drag. It used to jump
   there when you let go.
 
+### Settings
+
+- `Ui.settings` and `settingsCommand` open an app's settings with Cmd+, on a Mac
+  and Ctrl+, elsewhere, and add **Settings…** to the menu. A dead menu item used to
+  take the key on macOS.
+- Kestrel Music has a settings page for its appearance, player layout, playback
+  and account. It remembers where you put the player.
+
 ### Documentation
 
 - The live components match their web versions in size, colour and timing, and

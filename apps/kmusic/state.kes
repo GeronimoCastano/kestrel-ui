@@ -12,6 +12,7 @@ public const PAGE_ARTIST : Int = 4
 public const PAGE_LIKED : Int = 5
 public const PAGE_LIBRARY : Int = 6   // id: "albums", "artists" or "playlists"
 public const PAGE_BROWSE : Int = 7
+public const PAGE_SETTINGS : Int = 8
 
 // The guided setup. SETUP_OFF shows the player.
 public const SETUP_OFF : Int = 0

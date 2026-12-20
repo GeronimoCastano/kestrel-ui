@@ -17,6 +17,11 @@ while several fingers can be present. `gesture.atan2Degrees` and
 before a parent does.
 
 Keyboard shortcuts use `shortcut(app, key, mods, msg)` and the `MOD_*` bits.
+
+`ui.settings(handler)` opens your settings with Cmd+, on a Mac and Ctrl+, elsewhere. It adds
+**Settings…** to the application menu on macOS and to the File menu on Windows. An app with its own
+event loop calls `settingsCommand(app, msg)` once instead.
+
 Focus moves with Tab and Shift-Tab, activation with Enter or Space, and Escape
 reaches the active sheet. Native text input already routes IME preedit and
 commit events to the focused field.

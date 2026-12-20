@@ -48,6 +48,20 @@ static NSMenu *menu_named(NSString *title) {
     return submenu;
 }
 
+/* SDL's application menu has a Preferences item that does nothing and holds Command-comma. An app
+ * without settings shows none, and one with settings adds its own. */
+void kui_native_menu_platform_prepare(void) {
+    @autoreleasepool {
+        NSMenu *menu = NSApp.mainMenu.itemArray.firstObject.submenu;
+        for (NSMenuItem *item in [menu.itemArray copy]) {
+            if (![item.keyEquivalent isEqualToString:@","] || item.action != nil) continue;
+            NSInteger at = [menu indexOfItem:item];
+            [menu removeItemAtIndex:at];
+            if (at < menu.numberOfItems && [menu itemAtIndex:at].separatorItem) [menu removeItemAtIndex:at];
+        }
+    }
+}
+
 bool kui_native_menu_platform_add(KuiApp handle, const char *menu, const char *item,
                                   int key, int mods, int msg) {
     KuiAppRec *app = kui_internal_app(handle);
@@ -55,16 +69,9 @@ bool kui_native_menu_platform_add(KuiApp handle, const char *menu, const char *i
     @autoreleasepool {
         NSString *menuTitle = [NSString stringWithUTF8String:menu];
         NSString *itemTitle = [NSString stringWithUTF8String:item];
-        /* "App" names the application menu, where macOS keeps Settings. SDL puts a disabled
-         * Preferences placeholder there; an app's own Settings item takes its place. */
+        /* "App" names the application menu, where macOS keeps Settings. */
         NSMenu *appMenu = [menuTitle isEqualToString:@"App"] ? NSApp.mainMenu.itemArray.firstObject.submenu : nil;
         if ([menuTitle isEqualToString:@"App"] && appMenu == nil) return false;
-        if (appMenu != nil && key == ',') {
-            for (NSMenuItem *placeholder in [appMenu.itemArray copy]) {
-                if ([placeholder.keyEquivalent isEqualToString:@","] && placeholder.action == nil)
-                    [appMenu removeItem:placeholder];
-            }
-        }
         NSMenu *submenu = appMenu != nil ? appMenu : menu_named(menuTitle);
         KuiMenuItemTarget *target = [KuiMenuItemTarget new];
         target.handle = handle;

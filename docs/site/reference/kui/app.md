@@ -340,6 +340,7 @@ public class Ui[S] {
     new()
     public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
+    public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
 }
 ```
@@ -484,6 +485,38 @@ Returns `RuntimeError.Arithmetic("UI handler ID space exhausted")` once the even
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+### `settings`
+
+```kestrel
+public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
+```
+
+Opens your app's settings when someone presses Command-comma or chooses Settings in the menu.
+
+## Example
+```kestrel
+ui.settings(move s => { s.page = SETTINGS })?
+```
+
+## Discussion
+Call it every time while building the view, like `on`. The first call adds **Settings…** to the
+application menu on macOS and to the File menu on Windows. The key is Control-comma outside Apple
+platforms. A scene that does not call it leaves the key without effect.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `handler` | `(mut state : S) -> void or Error with Effects` | Required | Changes the state to show the settings. |
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android. Phones need a hardware keyboard.
+
+## See also
+- `kui.session.settingsCommand`
 
 ### `animate`
 

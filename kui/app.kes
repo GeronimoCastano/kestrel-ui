@@ -12,7 +12,7 @@
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{AppRef, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
-    waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing}
+    waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand}
 import kui.look.{look}
 import kui.bindings.{TextBinding}
 import kui.ui.{Node, Ease, EASE}
@@ -243,6 +243,8 @@ public class Ui[S] {
     private var motions : MutMap[String, Motion]
     private var textBindings : Array[TextBinding]
     private var inFlight : Bool
+    // The handler that opens the settings, or 0.
+    private var settingsHandler : Int
     // The time of this scene, in milliseconds.
     /// The timestamp in milliseconds of the current scene (`frameTimeMs`).
     public var now : double
@@ -268,6 +270,7 @@ public class Ui[S] {
         this.motions = MutMap()
         this.textBindings = Array.empty()
         this.inFlight = false
+        this.settingsHandler = 0
         this.now = 0.0
         this.width = 0.0
         this.height = 0.0
@@ -356,6 +359,36 @@ public class Ui[S] {
         id
     }
 
+    // What Command-comma does: the handler runs as one registered with on does.
+    /// Opens your app's settings when someone presses Command-comma or chooses Settings in the menu.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// ui.settings(move s => { s.page = SETTINGS })?
+    /// ```
+    ///
+    /// ## Discussion
+    /// Call it every time while building the view, like `on`. The first call adds **Settings…** to the
+    /// application menu on macOS and to the File menu on Windows. The key is Control-comma outside Apple
+    /// platforms. A scene that does not call it leaves the key without effect.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `handler` | `(mut state : S) -> void or Error with Effects` | Required | Changes the state to show the settings. |
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android. Phones need a hardware keyboard.
+    ///
+    /// ## See also
+    /// - `kui.session.settingsCommand`
+    public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error {
+        this.settingsHandler = this.on(handler)?
+    }
+
     // A value that eases toward target over ms whenever target changes, starting from wherever it
     // is at that moment, as a CSS transition restarts mid-flight. Each key names one value.
     /// Eases a keyed value toward a target over a duration, restarting from its current value when the target changes.
@@ -401,6 +434,7 @@ public class Ui[S] {
         this.first = this.nextId
         this.textBindings = Array.empty()
         this.inFlight = false
+        this.settingsHandler = 0
         this.now = frameTimeMs(app)
         this.width = width(app).toDouble()
         this.height = height(app).toDouble()
@@ -411,6 +445,8 @@ public class Ui[S] {
     }
 
     package function moving() : Bool = this.inFlight
+
+    package function settingsId() : Int = this.settingsHandler
 
     package mut function editText(app : AppRef) : Bool or Error with Effects {
         let mut edited := false
@@ -486,11 +522,15 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
     result
 }
 
+// The message of the Settings command. Handler ids are even, so no handler has it.
+const SETTINGS : Int = 2147483645
+
 function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
                  mut ui : Ui[S],
                  onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects) : void or Error with Effects {
     let mut redraw := true
     let mut last := time(app)
+    let mut settingsAdded := false
     while running(app) {
         // The engine's clock steps with tick, so engine transitions and ui.animate read the same
         // time (a fixed step in headless runs, which keeps them deterministic). A headless run ticks
@@ -508,6 +548,7 @@ function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S])
             let drawn := render(app, scene)
             endFrame(app)
             if !drawn? { return RuntimeError.Io("UI render failed") }
+            if ui.settingsId() != 0 && !settingsAdded { settingsCommand(app, SETTINGS)?; settingsAdded = true }
             redraw = false
         }
         if !running(app) { break }
@@ -518,6 +559,7 @@ function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S])
             let _edited := ui.editText(app)?
             let _handled := onEvent(state, app)?
             if eventActivated(app) { let _ := ui.dispatch(eventMsg(app), state)? }
+            else if eventMsg(app) == SETTINGS { let _ := ui.dispatch(ui.settingsId(), state)? }
         }
         if ui.moving() || animating(app) { waitFrame(app) }
     }

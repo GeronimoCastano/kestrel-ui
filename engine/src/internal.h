@@ -1790,6 +1790,8 @@ bool kui_biometry_platform_request(KuiApp app, const char *reason);
 bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item,
                                   int key, int mods, int msg);
 void kui_native_menu_platform_clear(KuiApp app);
+/* macOS: takes SDL's dead Preferences item out of the application menu. */
+void kui_native_menu_platform_prepare(void);
 bool kui_gpu_begin(KuiAppRec *app, SDL_GPUCommandBuffer **out_command);
 void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads, int count);
 bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface);

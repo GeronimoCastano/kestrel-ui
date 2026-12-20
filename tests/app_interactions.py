@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -52,6 +53,8 @@ class Apps(unittest.TestCase):
         settings = self.scene("chat", [click("settings"), wait(16), click("appearance-2")], **phone)
         self.assertIn("appearance-0", settings)
         self.assertEqual(self.appearance("chat"), "2")
+        comma = {"type": "key", "key": 44, "mods": 8 if sys.platform == "darwin" else 2}
+        self.assertIn("appearance-0", self.scene("chat", [comma]))
         thread = [click("chat-15550100101@s.whatsapp.net"), wait(25)]
         self.assertTrue(self.scene("chat", thread)["draft-input"]["focused"])
         send = thread + [{"type": "text", "text": "Demo send"}, wait(4), {"type": "key", "key": 13}]
@@ -72,6 +75,21 @@ class Apps(unittest.TestCase):
             self.assertEqual(self.appearance("kmusic"), str(mode))
         panel = [click("panel-close"), wait(20), click("panel-open")]
         self.assertIn("panel-close", self.scene("kmusic", panel))
+        # Command-comma opens the settings; elsewhere it is Control-comma.
+        comma = [{"type": "key", "key": 44, "mods": 8 if sys.platform == "darwin" else 2}, wait(18)]
+        self.assertIn("settings-page", self.scene("kmusic", comma))
+        self.assertIn("settings-page", self.scene("kmusic", [click("lyrics-button"), wait(8)] + comma, 60))
+        self.scene("kmusic", comma + [click("appearance-2")])
+        self.assertEqual(self.appearance("kmusic"), "2")
+        self.scene("kmusic", comma + [click("panel-bottom")])
+        self.assertIn("panel-open", self.scene("kmusic", []))
+        self.scene("kmusic", comma + [click("panel-side")])
+        self.assertIn("panel-close", self.scene("kmusic", []))
+        phone = self.scene("kmusic", comma, KUI_WINDOW_WIDTH="390", KUI_WINDOW_HEIGHT="844")
+        self.assertIn("appearance-0", phone)
+        self.assertNotIn("panel-side", phone)
+        self.assertIn("setup-start", self.scene("kmusic", comma + [click("settings-log-out")]))
+        self.scene("kmusic", [click("setup-demo")])
         lyrics = [click("lyrics-button"), wait(30), click("lyrics-close")]
         self.assertIn("visualFrame", self.scene("kmusic", lyrics, 34)["lyrics-view"])
         self.assertIn("main", self.scene("kmusic", lyrics, 60))

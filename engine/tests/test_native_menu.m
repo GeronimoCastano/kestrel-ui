@@ -7,11 +7,37 @@
 static int failures;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #c); failures++; } } while (0)
 
+static NSMenuItem *comma_item(void) {
+    for (NSMenuItem *item in NSApp.mainMenu.itemArray.firstObject.submenu.itemArray)
+        if ([item.keyEquivalent isEqualToString:@","]) return item;
+    return nil;
+}
+
+/* Command-comma opens an app's settings, and an app without settings has no item for it. */
+static void test_settings(KuiApp app) {
+    CHECK(NSApp.mainMenu.itemArray.firstObject.submenu.numberOfItems > 0);
+    CHECK(comma_item() == nil);
+    CHECK(kui_native_menu_add(app, "App", "Settings…", ',', KUI_MOD_PRIMARY, 88));
+    NSMenuItem *settings = comma_item();
+    CHECK([settings.title isEqualToString:@"Settings…"]);
+    CHECK(settings.keyEquivalentModifierMask == NSEventModifierFlagCommand);
+    NSEvent *press = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+        modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil
+        characters:@"," charactersIgnoringModifiers:@"," isARepeat:NO keyCode:43];
+    CHECK([NSApp.mainMenu performKeyEquivalent:press]);
+    bool opened = false;
+    while (kui_event_poll(app, 0.0)) {
+        if (kui_event_msg(app) == 88) opened = true;
+    }
+    CHECK(opened);
+}
+
 int main(void) {
     @autoreleasepool {
         setenv("KUI_HEADLESS", "1", 1);
         KuiApp app = kui_app_create("menu", 320, 200, KUI_APP_HEADLESS);
         CHECK(app != 0);
+        test_settings(app);
         CHECK(kui_native_menu_add(app, "Kestrel", "Save", 's', KUI_MOD_GUI, 77));
         NSMenu *main = [NSApp mainMenu];
         CHECK(main != nil);
@@ -40,7 +66,8 @@ int main(void) {
             if ([item.title isEqualToString:@"Kestrel"]) still_there = true;
         }
         CHECK(!still_there);
-        printf("native menu tests passed\n");
+        CHECK(comma_item() == nil);
+        if (failures == 0) printf("native menu tests passed\n");
         kui_app_destroy(app);
     }
     return failures == 0 ? 0 : 1;

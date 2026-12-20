@@ -5664,6 +5664,36 @@ fallback.
 - `shortcut`
 - `eventMsg`
 
+## `settingsCommand`
+
+```kestrel
+public function settingsCommand(app : AppRef, message : Int) : void or Error with Effects
+```
+
+Opens an app's settings with Command-comma, or Control-comma where there is no Command key.
+
+## Discussion
+Call it once after the session opens. On macOS it adds **Settings…** to the application menu, after
+About, as in other Mac apps. On Windows it adds the item to the File menu. Other platforms and
+headless runs register the key alone. The message arrives as a posted or shortcut event, not as a
+press: compare `eventMsg(app)` with it. An app that uses `kui.app.run` calls `Ui.settings` instead.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `message` | `Int` | Required | Message id posted when the command fires; must fit a signed 32-bit Int. |
+
+## Errors
+`RuntimeError.Arithmetic` when `message` is outside the signed 32-bit Int range.
+
+## Availability
+macOS, Windows, Linux, iOS and Android. Phones need a hardware keyboard.
+
+## See also
+- `command`
+- `kui.app.Ui.settings`
+
 ## `appleKeys`
 
 ```kestrel

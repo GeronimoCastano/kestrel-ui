@@ -5,7 +5,7 @@ import kui.session.{AppRef, beginSession, placeWindowButtons, startChild, setLin
     eventIs, eventX, eventY, eventMsg, eventKey, eventNode, eventPrimary, eventActivated, eventHttp, eventScrollPy, eventScrollPrecise, eventScrollPhase,
     eventScrollMomentum, nodeFind, nodeHeight, nodeWidth, nodeX, nodeViewportY, nodeIsNull, inside, focused, focusVisible, clearFocus, editInput, focusKey, time, animating, tick,
     frameTimeMs, width, height, openUrl, loopbackStart, loopbackTarget, loopbackStop, secureRandomByte, cacheDirectory, clipboardSetText, clipboardGetText, eventText,
-    headless, reducedMotion, safeHeight, setChrome, command, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioStop}
+    headless, reducedMotion, safeHeight, setChrome, command, settingsCommand, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioStop}
 import kui.scroll.{Scroller, scrollAdopt, scrollBounds, scrollPosition, scrollBy, scrollStep, scrollNative, scrollGlideTo, scrollTo, scrollMoving}
 import kui.slider.{Slider}
 import kui.db.{Database, openDatabaseOrNone, getTextDatabase, putTextDatabase}
@@ -16,7 +16,7 @@ import std.fs
 import apps.kmusic.playback.{playbackCommand, playerSetup, INSTALL_COMMAND, UPDATE_COMMAND, KEY_COMMAND, KEY_PAGE}
 import apps.kmusic.spotify.{emptyTrack, REDIRECT_PORT, REDIRECT_URI, Item, Track, copyItem, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, verifierFrom,
     base64UrlOfHex, authorizeUrl, queryValue, validClientId}
-import apps.kmusic.state.{MusicState, Page, PAGE_HOME, PAGE_SEARCH, PAGE_PLAYLIST, PAGE_ALBUM, PAGE_ARTIST, PAGE_LIKED, PAGE_LIBRARY, PAGE_BROWSE,
+import apps.kmusic.state.{MusicState, Page, PAGE_HOME, PAGE_SEARCH, PAGE_PLAYLIST, PAGE_ALBUM, PAGE_ARTIST, PAGE_LIKED, PAGE_LIBRARY, PAGE_BROWSE, PAGE_SETTINGS,
     SETUP_OFF, SETUP_WELCOME, SETUP_CREATE, SETUP_CONNECT, SETUP_PLAYBACK, PLAYER_NEEDS_LINK, PLAYER_READY, PLAYER_EXPIRED, signedIn, inLibrary, libraryOf}
 import apps.kmusic.api.{MSG_HTTP, showTrackValue, copyTrack, loadTokens, storeTokens, signOut, keepFresh, exchangeCode, restoreClient, pollPlayer,
     loadDevices, loadQueue, loadQueueUris, storeQueueUris, runSearch, openPage, loadPage, togglePlay, skip, seek, setVolume, toggleShuffle, cycleRepeat, playContext, playUris,
@@ -32,12 +32,13 @@ import apps.kmusic.view.{darkColor, MENU_APPEARANCE, musicView, progressMs, main
     MSG_DEVICE, MSG_GENRE, ROWS, FROM_PAGE, FROM_SEARCH, FROM_RECENT, FROM_QUEUE, ROW_PLAY, ROW_LIKE, ROW_MORE, ROW_ARTIST, ROW_ALBUM, ITEMS,
     GROUP_LIBRARY, GROUP_SEARCH, GROUP_RELATED, GROUP_SHELF, ITEM_OPEN, ITEM_PLAY, ITEM_MORE, MENU_QUEUE, MENU_SAVE, MENU_UNSAVE, MENU_ARTIST,
     MENU_ALBUM, MENU_COPY, MENU_OPEN, MENU_PLAY, MENU_ACCOUNT, MENU_LOG_OUT, MENU_OPEN_PAGE, MENU_ADD_TO, MENU_KEEP, MENU_UNKEEP, MENU_SETUP,
-    MENU_CONNECT, MENU_PLAYER, MENU_LIST}
+    MENU_CONNECT, MENU_PLAYER, MENU_SETTINGS, MENU_LIST, MSG_SETTINGS, MSG_PANEL_SIDE, MSG_PANEL_BOTTOM, MSG_ACCOUNT_PAGE, MSG_CHANGE_CLIENT, MSG_LOG_OUT, MSG_APPEARANCE}
 
 const MSG_REDIRECT : Int = 90001
 const MSG_VOLUME_UP : Int = 160
 const MSG_VOLUME_DOWN : Int = 161
 const DASHBOARD : String = "https://developer.spotify.com/dashboard"
+const ACCOUNT : String = "https://www.spotify.com/account/overview/"
 
 const KEY_RETURN : Int = 13
 const KEY_ESCAPE : Int = 27
@@ -271,11 +272,27 @@ function contextFor(mut state : MusicState, message : Int, x : Int, y : Int) : v
 function menuLinkOf(state : MusicState) : String =
     if state.menuLink == "collection" then "https://open.spotify.com/collection/tracks" else f"https://open.spotify.com/{state.menuLink}/{state.menuId}"
 
+function setAppearance(db : Database, mut state : MusicState, value : Int) : void with Effects {
+    state.appearance = value
+    let _saved := putTextDatabase(db, "appearance", f"{value}")
+}
+
+// The player beside the page, or the bar under it.
+function setPanel(db : Database, mut state : MusicState, side : Bool) : void with Effects {
+    state.nowPlayingOpen = side
+    let _saved := putTextDatabase(db, "panel", if side then "side" else "bottom")
+}
+
+function openSettings(app : AppRef, mut state : MusicState) : void or Error with Effects {
+    state.menuOpen = false
+    if !state.demo { state.playerState = playerSetup() }
+    openPage(app, state, PAGE_SETTINGS, "")?
+}
+
 // Runs menu action `action`. Returns true when the user chose to log out.
 function runMenu(app : AppRef, mut state : MusicState, action : Int, nowMs : double, db : Database) : Bool or Error with Effects {
     if action >= MENU_APPEARANCE && action < MENU_APPEARANCE + 3 {
-        state.appearance = action - MENU_APPEARANCE
-        let _saved := putTextDatabase(db, "appearance", f"{state.appearance}")
+        setAppearance(db, state, action - MENU_APPEARANCE)
     }
     if action == MENU_ADD_TO {
         // The same menu turns into the list of the user's own playlists.
@@ -327,7 +344,7 @@ function runMenu(app : AppRef, mut state : MusicState, action : Int, nowMs : dou
     if action == MENU_ALBUM { let album := copyOf(state.menuAlbumId); openPage(app, state, PAGE_ALBUM, album)? }
     if action == MENU_COPY { let _copied := clipboardSetText(app, link); show(state, "Link copied", nowMs) }
     if action == MENU_OPEN { let _opened := openUrl(app, link) }
-    if action == MENU_ACCOUNT { let _opened := openUrl(app, "https://www.spotify.com/account/overview/") }
+    if action == MENU_ACCOUNT { let _opened := openUrl(app, ACCOUNT) }
     if action == MENU_PLAY {
         if kind == "track" {
             // Name the track at once when it is already in hand, not after the next poll.
@@ -347,6 +364,7 @@ function runMenu(app : AppRef, mut state : MusicState, action : Int, nowMs : dou
     if action == MENU_CONNECT { startGuide(state, SETUP_CREATE) }
     if action == MENU_SETUP { startGuide(state, SETUP_CONNECT) }
     if action == MENU_PLAYER { startGuide(state, SETUP_PLAYBACK) }
+    if action == MENU_SETTINGS { openSettings(app, state)? }
     action == MENU_LOG_OUT
 }
 
@@ -362,6 +380,7 @@ function startGuide(mut state : MusicState, step : Int) : void with Effects {
 // The usual player shortcuts, as menu bar items where the platform has a menu bar. Space and the
 // arrow keys stay in the key handler: they also edit text, so they act only outside a field.
 function registerCommands(app : AppRef) : void or Error with Effects {
+    settingsCommand(app, MSG_SETTINGS)?
     command(app, "File", "New Playlist", 110, MOD_PRIMARY, MSG_NEW_PLAYLIST)?
     command(app, "Playback", "Shuffle", 115, MOD_PRIMARY, MSG_SHUFFLE)?
     command(app, "Playback", "Repeat", 114, MOD_PRIMARY, MSG_REPEAT)?
@@ -464,6 +483,7 @@ function run() : void or Error with Effects {
     let db := openDatabaseOrNone("kmusic", "KMUSIC_DB")
     loadTokens(db, state)
     state.appearance = match getTextDatabase(db, "appearance") { Error(_) => 0, v => if v == "2" then 2 else if v == "1" then 1 else 0 }
+    state.nowPlayingOpen = match getTextDatabase(db, "panel") { Error(_) => true, v => v != "bottom" }
     loadQueueUris(db, state)
     state.cacheDir = cacheDirectory("kmusic")?
     // Keep the side player visible while limiting the initial Retina drawable pool.
@@ -779,28 +799,32 @@ function run() : void or Error with Effects {
             if message != MSG_DEVICES && (message < MSG_DEVICE || message >= MSG_DEVICE + 100) { state.devicesOpen = false }
 
             // ---- menus ----
+            let mut leaving := message == MSG_LOG_OUT
             if message >= MSG_MENU && message < MSG_MENU + 50 {
                 let index := message - MSG_MENU
                 let action := if index < state.menuActions.length() then state.menuActions[index] else 0
-                if action != 0 && state.menuOpen {
-                    let logOut := runMenu(app, state, action, nowEvent, db)?
-                    if logOut {
-                        audioStop()
-                        let client := copyOf(state.clientId)
-                        let player := state.playerState
-                        state = MusicState()
-                        state.clientId = client
-                        state.clientField = TextBuffer(copyOf(client))
-                        state.playerState = player
-                        signOut(db, state)
-                        state.cacheDir = cacheDirectory("kmusic")?
-                        state.setup = SETUP_WELCOME
-                    }
-                }
+                if action != 0 && state.menuOpen { leaving = runMenu(app, state, action, nowEvent, db)? }
+                if !leaving { continue }
+            }
+            if leaving {
+                audioStop()
+                let client := copyOf(state.clientId)
+                let player := state.playerState
+                let appearance := state.appearance
+                let side := state.nowPlayingOpen
+                state = MusicState()
+                state.clientId = client
+                state.clientField = TextBuffer(copyOf(client))
+                state.playerState = player
+                state.appearance = appearance
+                state.nowPlayingOpen = side
+                signOut(db, state)
+                state.cacheDir = cacheDirectory("kmusic")?
+                state.setup = SETUP_WELCOME
                 continue
             }
             if message == MSG_PROFILE {
-                let actions := [MENU_APPEARANCE, MENU_APPEARANCE + 1, MENU_APPEARANCE + 2, 0] + (if state.demo then [MENU_CONNECT, 0, MENU_LOG_OUT] else [MENU_ACCOUNT, MENU_PLAYER, MENU_SETUP, 0, MENU_LOG_OUT])
+                let actions := [MENU_APPEARANCE, MENU_APPEARANCE + 1, MENU_APPEARANCE + 2, 0, MENU_SETTINGS] + (if state.demo then [MENU_CONNECT, 0, MENU_LOG_OUT] else [MENU_ACCOUNT, MENU_PLAYER, MENU_SETUP, 0, MENU_LOG_OUT])
                 openMenu(state, menuX, menuY - 16, "", actions, "user", copyOf(state.userId), "")
                 continue
             }
@@ -828,6 +852,11 @@ function run() : void or Error with Effects {
             // ---- pages ----
             if message == MSG_HOME { openPage(app, state, PAGE_HOME, "")? }
             if message == MSG_BROWSE { openPage(app, state, PAGE_BROWSE, "")? }
+            if message == MSG_SETTINGS { openSettings(app, state)? }
+            if message >= MSG_APPEARANCE && message < MSG_APPEARANCE + 3 { setAppearance(db, state, message - MSG_APPEARANCE) }
+            if message == MSG_PANEL_SIDE || message == MSG_PANEL_BOTTOM { setPanel(db, state, message == MSG_PANEL_SIDE) }
+            if message == MSG_ACCOUNT_PAGE { let _opened := openUrl(app, ACCOUNT) }
+            if message == MSG_CHANGE_CLIENT { startGuide(state, SETUP_CONNECT) }
             if message == MSG_LIKED { openPage(app, state, PAGE_LIKED, "liked")? }
             if message == MSG_ALBUMS { openPage(app, state, PAGE_LIBRARY, "albums")? }
             if message == MSG_ARTISTS { openPage(app, state, PAGE_LIBRARY, "artists")? }
@@ -881,7 +910,7 @@ function run() : void or Error with Effects {
             if message == MSG_PANEL {
                 // The mini player under the words leads back to the sheet.
                 if state.phone { state.sheet = state.lyrics.open || !state.sheet; state.lyrics.open = false }
-                else { state.nowPlayingOpen = !state.nowPlayingOpen }
+                else { setPanel(db, state, !state.nowPlayingOpen) }
                 if state.nowPlayingOpen || state.sheet { loadQueue(app, state)? }
             }
             if message == MSG_LYRICS && (state.lyrics.open || state.playback.track.id != "") { let open := !state.lyrics.open || state.lyrics.closeAt > 0.0; openLyrics(app, state, open) }

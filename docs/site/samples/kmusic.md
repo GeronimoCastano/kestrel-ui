@@ -24,13 +24,15 @@ kestrel run apps/kmusic/app.kes
 
 ## Appearance and player layout
 
-Open the account menu from your profile and choose **System appearance**,
-**Light mode** or **Dark mode**. System follows the device. The player keeps
-its dark background in both themes.
+Press Cmd+, (Ctrl+, on Windows and Linux) to open **Settings**. The account
+menu under your profile has it too. Choose **System**, **Light** or **Dark**
+there. System follows the device. The player keeps its dark background in both
+themes.
 
-Use the panel button above the cover to move the player to the bottom.
-The button at the right end of the bottom bar restores the side panel
-when the window is at least 1,120 points wide.
+**Player** puts the player in a side panel or in a bar at the bottom, and the
+app remembers the choice. The side panel needs a window at least 1,120 points
+wide. The panel button above the cover and the one at the right end of the bar
+switch between the two.
 
 ## Connect Spotify
 
@@ -45,7 +47,7 @@ The app signs in with PKCE, so it never asks for a client secret. This
 repository contains no client ID. Check the [Spotify developer limits](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)
 before sharing access. The player stores the client ID and OAuth tokens in its
 local SQLite database without additional encryption. Keep that file private.
-The account menu lets you log out and clear the stored tokens.
+Settings and the account menu let you log out and clear the stored tokens.
 
 The browser needs to reach the callback on the same machine. For the mobile
 layout, use the demo. Live sign-in and playback have not been verified on mobile.

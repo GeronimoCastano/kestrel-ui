@@ -41,6 +41,7 @@ static int virtual_key(int key) {
         case 13: return VK_RETURN;
         case 27: return VK_ESCAPE;
         case 32: return VK_SPACE;
+        case 44: return VK_OEM_COMMA;
         case 46: return VK_DELETE;
         default: return 0;
     }
@@ -61,7 +62,7 @@ static void shortcut_label(char *target, size_t capacity, int key, int mods) {
     if (mods & (KUI_MOD_GUI | KUI_MOD_CTRL)) strncat(text, "Ctrl+", sizeof(text) - strlen(text) - 1);
     if (mods & KUI_MOD_ALT) strncat(text, "Alt+", sizeof(text) - strlen(text) - 1);
     if (mods & KUI_MOD_SHIFT) strncat(text, "Shift+", sizeof(text) - strlen(text) - 1);
-    char name[2] = {(char)vk, 0};
+    char name[2] = {(char)(key == 44 ? ',' : vk), 0};
     strncat(text, name, sizeof(text) - strlen(text) - 1);
     snprintf(target, capacity, "\t%s", text);
 }

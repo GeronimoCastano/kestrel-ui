@@ -243,6 +243,9 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
+#if defined(SDL_PLATFORM_MACOS)
+    kui_native_menu_platform_prepare();
+#endif
     /* A resizable app keeps at least the size it was designed for; the system zoom
      * control and larger drags are still allowed. */
     if ((flags & KUI_APP_RESIZABLE) != 0 && !app->headless) {

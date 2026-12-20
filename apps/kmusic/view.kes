@@ -7,7 +7,7 @@ import apps.kmusic.spotify.{Item, Track, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST,
 import apps.kmusic.lyrics.{lyricShade, LYRIC_NONE, LYRIC_LOADING, LYRIC_SYNCED, LYRIC_PLAIN, LYRIC_INSTRUMENTAL, LYRIC_FAILED}
 import apps.kmusic.playback.{INSTALL_COMMAND, UPDATE_COMMAND, KEY_COMMAND}
 import apps.kmusic.state.{MusicState, Page, PAGE_HOME, PAGE_SEARCH, PAGE_PLAYLIST, PAGE_ALBUM, PAGE_ARTIST, PAGE_LIKED, PAGE_LIBRARY,
-    PAGE_BROWSE, SETUP_OFF, SETUP_WELCOME, SETUP_CREATE, SETUP_CONNECT, SETUP_PLAYBACK, PLAYER_MISSING, PLAYER_NEEDS_KEY,
+    PAGE_BROWSE, PAGE_SETTINGS, SETUP_OFF, SETUP_WELCOME, SETUP_CREATE, SETUP_CONNECT, SETUP_PLAYBACK, PLAYER_UNKNOWN, PLAYER_MISSING, PLAYER_NEEDS_KEY,
     PLAYER_NEEDS_LINK, PLAYER_READY, PLAYER_EXPIRED, coverPath, libraryOf, libraryKind, inLibrary}
 
 // ---- tokens ----
@@ -115,6 +115,14 @@ public const MSG_SETUP_KEY_PAGE : Int = 152
 public const MSG_SETUP_SPOTIFY : Int = 153
 public const MSG_SETUP_PLAYER : Int = 154
 public const MSG_SETUP_PASTE : Int = 155
+// The settings page.
+public const MSG_SETTINGS : Int = 170
+public const MSG_PANEL_SIDE : Int = 171
+public const MSG_PANEL_BOTTOM : Int = 172
+public const MSG_ACCOUNT_PAGE : Int = 173
+public const MSG_CHANGE_CLIENT : Int = 174
+public const MSG_LOG_OUT : Int = 175
+public const MSG_APPEARANCE : Int = 180   // + system, light or dark
 
 public const MSG_MENU : Int = 900        // + menu row
 public const MSG_DEVICE : Int = 1000     // + device index
@@ -163,6 +171,7 @@ public const MENU_UNKEEP : Int = 15
 public const MENU_SETUP : Int = 16
 public const MENU_CONNECT : Int = 17
 public const MENU_PLAYER : Int = 18
+public const MENU_SETTINGS : Int = 19
 public const MENU_APPEARANCE : Int = 20
 public const MENU_LIST : Int = 100       // + position in menuLists
 
@@ -933,9 +942,10 @@ function phoneTabs(state : MusicState, width : double) : Node {
     let home := kind == PAGE_HOME
     let browse := kind == PAGE_BROWSE
     let find := kind == PAGE_SEARCH
+    let library := !home && !browse && !find && kind != PAGE_SETTINGS
     row(key = "phone-tabs", width = width, height = TABS_H, shrink = 0.0, children = [
         phoneTab("nav-home", "Home", "home", home, MSG_HOME), phoneTab("nav-browse", "Browse", "headphones", browse, MSG_BROWSE),
-        phoneTab("nav-search", "Search", "search", find, MSG_SEARCH_FOCUS), phoneTab("nav-library", "Library", "library", !home && !browse && !find, MSG_ALBUMS)])
+        phoneTab("nav-search", "Search", "search", find, MSG_SEARCH_FOCUS), phoneTab("nav-library", "Library", "library", library, MSG_ALBUMS)])
 }
 
 // ---- lyrics ----
@@ -1061,7 +1071,7 @@ function menuLabel(state : MusicState, action : Int) : String {
     else if action == MENU_KEEP then (if artist then "Follow" else "Save to library")
     else if action == MENU_UNKEEP then (if artist then "Unfollow" else "Remove from library")
     else if action == MENU_SETUP then "Change Client ID…" else if action == MENU_CONNECT then "Connect Spotify…"
-    else if action == MENU_PLAYER then "Play on this computer…" else ""
+    else if action == MENU_PLAYER then "Play on this computer…" else if action == MENU_SETTINGS then "Settings…" else ""
 }
 
 function menuIcon(action : Int) : String =
@@ -1070,7 +1080,7 @@ function menuIcon(action : Int) : String =
     else if action == MENU_ALBUM then "disc" else if action == MENU_COPY then "copy"
     else if action == MENU_OPEN || action == MENU_ACCOUNT || action == MENU_CONNECT then "external" else if action == MENU_PLAY then "play"
     else if action == MENU_LOG_OUT then "log-out" else if action == MENU_ADD_TO then "plus"
-    else if action == MENU_SETUP then "settings" else if action == MENU_PLAYER then "laptop"
+    else if action == MENU_SETUP || action == MENU_SETTINGS then "settings" else if action == MENU_PLAYER then "laptop"
     else if action >= MENU_LIST then "list-music" else "arrow-right"
 
 const MENU_W : double = 248.0
@@ -1285,6 +1295,43 @@ function toastFor(state : MusicState) : Node =
         box(msg = MSG_DISMISS, role = "status", label = state.notice, paddingLeft = 18.0, paddingRight = 18.0, paddingTop = 12.0, paddingBottom = 12.0, radius = 14.0, fillColor = INK_HI, maxWidth = 420.0,
             children = [text(state.notice, size = 13.0, fontWeight = 550.0, textColor = ON_INK)])])
 
+// ---- settings ----
+
+// One setting: what it is, with its controls beside it or, in a narrow page, under it.
+function setting(title : String, body : String, controls : List[Node], width : double) : Node {
+    let words := column(gap = 3.0, children = [text(title, size = 14.0, fontWeight = 650.0, textColor = INK),
+        text(body, size = 13.0, textColor = MUTED, lineHeight = 1.45)])
+    let buttons := row(gap = 8.0, shrink = 0.0, children = controls)
+    if width < 600.0 { return column(gap = 12.0, paddingTop = 16.0, paddingBottom = 16.0, children = [words, buttons]) }
+    row(gap = 24.0, align = CENTER, paddingTop = 16.0, paddingBottom = 16.0, children = [box(grow = 1.0, shrink = 1.0, flexBasis = 0.0, children = [words]), buttons])
+}
+
+function settingGroup(title : String, children : List[Node]) : Node =
+    column(shrink = 0.0, marginBottom = 14.0, children = [eyebrow(title)] + children)
+
+function settingsView(state : MusicState, width : double) : Node {
+    let w := width.min(720.0)
+    let modes := ["System", "Light", "Dark"]
+    let ps := state.playerState
+    let look := [setting("Appearance", "System follows this device. The player stays dark.", range(3).map(i =>
+        tab(f"appearance-{i}", modes.at(i), state.appearance == i, MSG_APPEARANCE + i)).toList(), w)]
+    let panel := if state.phone then [] else [setting("Player", "The side panel needs a window at least 1,120 points wide. A narrower one shows the bar.", [
+        tab("panel-side", "Side panel", state.nowPlayingOpen, MSG_PANEL_SIDE), tab("panel-bottom", "Bottom bar", !state.nowPlayingOpen, MSG_PANEL_BOTTOM)], w)]
+    let sound := if state.demo || ps == PLAYER_UNKNOWN then [] else [settingGroup("PLAYBACK", [
+        if ps == PLAYER_READY then setting("This computer", "Ready. It is in your devices as “Kestrel Music”.", [], w)
+        else setting("This computer", if ps == PLAYER_EXPIRED then "Spotify Soloist has expired. Update it to play here." else "Needs a one-time setup to play without the Spotify app.",
+                     [outlineButton("settings-player", if ps == PLAYER_EXPIRED then "Update" else "Set up", "laptop", MSG_SETUP_PLAYER)], w)])]
+    let account := if state.demo then [
+            setting("Demo library", "Made-up music, played without an account.", [filledButton("settings-connect", "Connect Spotify", "external", MSG_SETUP_START),
+                outlineButton("settings-log-out", "Leave the demo", "", MSG_LOG_OUT)], w)]
+        else [
+            setting(if state.userName == "" then "Spotify" else state.userName, "Your plan and profile are on spotify.com.", [outlineButton("settings-account", "Open account", "external", MSG_ACCOUNT_PAGE)], w),
+            setting("Client ID", "The Spotify app this player signs in with.", [outlineButton("settings-client", "Change", "", MSG_CHANGE_CLIENT)], w),
+            setting("Log out", "Removes your sign-in from this computer.", [outlineButton("settings-log-out", "Log out", "log-out", MSG_LOG_OUT)], w)]
+    column(key = "settings-page", width = w, children = [heading("Settings", width), box(height = 26.0, shrink = 0.0), settingGroup("WINDOW", look + panel)] + sound +
+        [settingGroup("ACCOUNT", account), text(UNOFFICIAL, size = 12.0, textColor = MUTED, lineHeight = 1.5)])
+}
+
 // ---- the window ----
 
 public function musicView(state : MusicState, winW : double, winH : double, nowMs : double, searchFocused : Bool, clientFocused : Bool) : Node {
@@ -1294,7 +1341,8 @@ public function musicView(state : MusicState, winW : double, winH : double, nowM
     let inner := width - pad * 2.0
     let kind := state.page.kind
     let content := if kind == PAGE_HOME then homeView(state, inner) else if kind == PAGE_SEARCH then searchView(state, inner)
-                   else if kind == PAGE_BROWSE then browseView(state, inner) else if kind == PAGE_LIBRARY then libraryView(state, inner) else pageView(state, inner)
+                   else if kind == PAGE_BROWSE then browseView(state, inner) else if kind == PAGE_LIBRARY then libraryView(state, inner)
+                   else if kind == PAGE_SETTINGS then settingsView(state, inner) else pageView(state, inner)
     if state.phone { return phoneView(state, winW, winH, nowMs, searchFocused, content) }
     let bar := barShown(state, winW)
     let bodyH := winH - (if bar then BAR_H else 0.0)

@@ -4,7 +4,7 @@
 import kui.session.{AppRef, beginSession, placeWindowButtons, setLineHeightRounding, beginFrame, endFrame, renderWithPalette, systemTheme, running, poll, waitFrame, eventIs, eventX, eventY, eventMsg,
     eventKey, eventNode, eventPrimary, eventShift, eventText, eventActivated, eventHttp, eventScrollPy, eventScrollPrecise, eventScrollPhase, eventScrollMomentum, nodeFind, nodeHeight,
     nodeWidth, nodeX, nodeViewportY, nodeIsNull, inside, focused, clearFocus, editInput, focusKey, time, animating, tick, frameTimeMs, width, height, openUrl, clipboardSetText,
-    headless, safeHeight, setChrome, reducedMotion, command, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioPlay, audioStop, audioPlaying, notify, dataDirectory, localUtcOffset, stopChild}
+    headless, safeHeight, setChrome, reducedMotion, command, settingsCommand, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioPlay, audioStop, audioPlaying, notify, dataDirectory, localUtcOffset, stopChild}
 import kui.scroll.{Scroller, scrollAdopt, scrollBounds, scrollPosition, scrollBy, scrollStep, scrollNative, scrollGlideTo}
 import kui.textedit.buffer.{TextBuffer, insert, select}
 import kui.ui.{replaceAll}
@@ -468,7 +468,7 @@ function registerCommands(app : AppRef) : void or Error with Effects {
     command(app, "Edit", "Search", 102, MOD_PRIMARY, MSG_SEARCH)?
     command(app, "Chat", "Next Chat", 1073741905, MOD_PRIMARY | MOD_ALT, MSG_NEXT)?
     command(app, "Chat", "Previous Chat", 1073741906, MOD_PRIMARY | MOD_ALT, MSG_PREVIOUS)?
-    command(app, "Chat", "Settings", 44, MOD_PRIMARY, MSG_PAGE + PAGE_SETTINGS)?
+    settingsCommand(app, MSG_PAGE + PAGE_SETTINGS)?
 }
 
 function openPage(mut state : ChatState, page : Int) : void with Effects {
