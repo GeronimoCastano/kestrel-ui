@@ -30,4 +30,14 @@ when target.os == "macos" {
     let _ := keyboard.useLayout("")
 }
 
+when target.os != "macos" {
+    // Before a window opens the engine reports the US layout.
+    assertEq(keyboard.label(keyboard.Key.A)?, "A")
+    assertEq(keyboard.character(keyboard.Key.A)?, "a")
+    assertEq(keyboard.character(keyboard.Key.A, shift = true)?, "A")
+    assertEq(keyboard.character(keyboard.Key.A, capsLock = true)?, "A")
+    assertEq(keyboard.character(keyboard.Key.Digit1, shift = true)?, "!")
+    assertEq(keyboard.changed(), false)
+}
+
 print("keyboard layout characters passed")

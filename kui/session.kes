@@ -3455,6 +3455,14 @@ function getText(db : double, key : String) : String or Error with Effects {
 /// `noneDatabase`.
 public handle SessionDatabase : double
 
+/// The running program's preference database, opened on first use and kept open.
+///
+/// ## Discussion
+/// `kui.preferences` stores its values here on every platform except macOS, which uses the app's
+/// defaults domain. The file belongs to the program's file name. Headless runs keep it in memory,
+/// and `KUI_PREFERENCES_DB` names another file.
+public function preferencesDatabase() : SessionDatabase with Effects = SessionDatabase(kk_db_preferences())
+
 /// Opens the app's SQLite database or returns an invalid handle when it cannot be opened.
 ///
 /// ## Discussion
@@ -6814,8 +6822,14 @@ public function histogramBin(app : AppRef, slot : Int, channel : Int, bin : Int)
 public function nodeMessage(app : AppRef, node : NodeRef) : Int with Effects =
     intFromNative(kk_node_message(app.toDouble(), node.toDouble()))
 
-/// Open the macOS system General MIDI sampler on the main thread. Programs are zero-based (0–127).
-/// The app shares one instrument. Returns false if the bank or audio device cannot be opened.
+/// Open the shared General MIDI instrument on the main thread. Programs are zero-based (0–127).
+/// Returns false if the sound bank or audio device cannot be opened.
+///
+/// ## Discussion
+/// macOS plays its system sampler and Windows its MIDI synthesizer. Other platforms, and a Windows
+/// host with no MIDI output, use a small built-in synthesizer. It models struck instruments such as
+/// the marimba, vibraphone, kalimba, steel drum and woodblock, and plays other programs as a plucked
+/// string.
 ///
 /// ## Parameters
 /// | Name | Type | Meaning |
@@ -6825,7 +6839,7 @@ public function midiOpen(program : Int) : Bool with Effects =
     program>=0 && program<=127 && kk_midi_open(program.toDouble())
 
 /// Start a MIDI note or release it with velocity zero. Pitch and velocity are 0–127.
-/// Notes can overlap. Call on the main thread after midiOpen on macOS.
+/// Notes can overlap. Call on the main thread after midiOpen.
 ///
 /// ## Parameters
 /// | Name | Type | Meaning |
@@ -6838,10 +6852,10 @@ public function midiNote(pitch : Int,velocity : Int) : void with Effects {
     }
 }
 
-/// Silence the macOS instrument and its reverb without resetting the live sampler.
+/// Silence every sounding note without closing the instrument.
 public function midiSilence() : void with Effects = kk_midi_silence()
 
-/// Set output volume and reverb wet mix as percentages on the macOS instrument.
+/// Set output volume and reverb wet mix as percentages. The built-in synthesizer has no reverb.
 ///
 /// ## Parameters
 /// | Name | Type | Meaning |
@@ -6851,7 +6865,7 @@ public function midiSilence() : void with Effects = kk_midi_silence()
 public function midiMix(volume : Int,reverb : Int) : void with Effects =
     kk_midi_mix(volume.max(0).min(100).toDouble(),reverb.max(0).min(100).toDouble())
 
-/// Stop and release the shared macOS MIDI instrument.
+/// Stop and release the shared MIDI instrument.
 public function midiClose() : void with Effects = kk_midi_close()
 
 function macText(length : double) : String or Error with Effects {
@@ -6877,6 +6891,36 @@ public function macDefault(key : String) : String or Error with Effects = macTex
 /// | `key` | `String` | Nonempty key in the app defaults domain. |
 /// | `json` | `String` | JSON text representing a property list value, without nulls. |
 public function macSetDefault(key : String,json : String) : Bool with Effects = kk_mac_defaults_write(key,json)
+
+/// The text a physical key types in the system's active layout, or an empty string for a key that
+/// types nothing. `kui.keyboard.character` is the usual way to read it.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `scancode` | `Int` | USB scancode of the key position, from `kui.keyboard.scan`. |
+/// | `shift` | `Bool` | True when Shift is held. |
+/// | `option` | `Bool` | True when Option or AltGr is held. |
+/// | `capsLock` | `Bool` | True when Caps Lock is on. |
+public function keyCharacter(scancode : Int, shift : Bool, option : Bool, capsLock : Bool) : String or Error with Effects {
+    let modifiers := (if shift then 1 else 0) + (if option then 2 else 0) + (if capsLock then 4 else 0)
+    let bytes : Array[Int] = Array.empty()
+    let mut i := 0
+    while true {
+        let byte := intFromNative(kk_key_character_byte(nativeInt(scancode)?, modifiers.toDouble(), i.toDouble()))
+        if byte < 0 { break }
+        bytes.append(byte)
+        i += 1
+    }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
+
+/// True once the system changes its keyboard layout, until `keymapAccept` runs.
+public function keymapChanged() : Bool with Effects = kk_keymap_changed()
+
+/// Acknowledge a layout change reported by `keymapChanged`.
+public function keymapAccept() : void with Effects = kk_keymap_accept()
 
 /// True after macOS changes its input source, until the next macSelectLayout call.
 public function macLayoutChanged() : Bool with Effects = kk_mac_layout_dirty()

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 440 functions in the public headers, with the comments from the source.
+The 444 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1806,6 +1806,16 @@ int kui_db_open_default(const char *path);
 
 Declared in `kui.h`.
 
+### `kui_db_preferences`
+
+```c
+KuiDb kui_db_preferences(void);
+```
+
+The running program's key and value preferences, opened on first use and kept open. KUI\_PREFERENCES\_DB names another file; headless runs keep them in memory.
+
+Declared in `kui.h`.
+
 ### `kui_db_put_int`
 
 ```c
@@ -3162,11 +3172,39 @@ int kui_key_byte(KuiApp app, KuiNode node, int index);
 
 Declared in `kui.h`.
 
+### `kui_key_character_byte`
+
+```c
+int kui_key_character_byte(int scancode, int modifiers, int index);
+```
+
+The active layout's text for a physical key (an SDL scancode), as UTF-8 bytes; -1 past the end. modifiers adds 1 for Shift, 2 for Option or AltGr and 4 for Caps Lock. Keys that type nothing give no bytes. Before a window opens, and in headless runs, the layout is US.
+
+Declared in `kui.h`.
+
 ### `kui_key_length`
 
 ```c
 int kui_key_length(KuiApp app, KuiNode node);
 ```
+
+Declared in `kui.h`.
+
+### `kui_keymap_accept`
+
+```c
+void kui_keymap_accept(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_keymap_changed`
+
+```c
+bool kui_keymap_changed(void);
+```
+
+True once the system changes its keyboard layout, until kui\_keymap\_accept.
 
 Declared in `kui.h`.
 
@@ -3416,7 +3454,7 @@ Declared in `kui.h`.
 bool kui_midi_open(int program);
 ```
 
-macOS desktop services. Main-thread only.
+One shared General MIDI instrument. Main-thread only. macOS plays its system sampler and Windows its MIDI synthesizer. Other platforms, and a Windows host with no MIDI output, use a small built-in synthesizer that models struck instruments and has no reverb.
 
 Declared in `kui.h`.
 

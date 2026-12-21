@@ -64,6 +64,10 @@ double kk_db_open_default(const char *path) {
     return (double)kui_db_open_default(path);
 }
 
+double kk_db_preferences(void) {
+    return kkimpl_handle_out(kui_db_preferences());
+}
+
 double kk_db_put_int(double db, const char *key, double value) {
     KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
     int c_value = kkimpl_int_in(value);

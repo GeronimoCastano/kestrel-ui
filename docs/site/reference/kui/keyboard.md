@@ -166,8 +166,8 @@ Return the text a key types in the selected layout.
 
 On macOS this uses the layout chosen with useLayout and understands Shift,
 Option and Caps Lock. Dead keys return their accent character without
-composing. Other platforms use a US fallback for Shift and Caps Lock and
-ignore Option.
+composing. Other platforms read the system's active layout, with AltGr as
+Option. Keys that type nothing there use the US character.
 
 ## Parameters
 | Name | Type | Meaning |
@@ -184,6 +184,9 @@ public function useLayout(id : String) : Int with Effects
 ```
 
 Select a source by stable identifier for display. Empty follows the system.
+
+Only macOS can read a layout that is not active. Other platforms always
+follow the system, return zero and list no layouts.
 
 ## Parameters
 | Name | Type | Meaning |

@@ -16,7 +16,7 @@ public class Sampler {
 }
 ```
 
-One owner for the shared macOS MIDI instrument. Close it before opening another owner.
+One owner for the shared MIDI instrument. Close it before opening another owner.
 
 ### `new`
 

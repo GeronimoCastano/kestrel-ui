@@ -35,6 +35,7 @@ test.kui: engine
 	LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) test .
 	$(KESTREL_RUN) tests/kui/stylevalues.kes
 	$(KESTREL_RUN) tests/kui/keyboard.kes
+	KUI_HEADLESS=1 $(KESTREL_RUN) tests/kui/preferences.kes
 	$(KESTREL_RUN) tests/kui/stylecompose.kes
 	$(KESTREL_RUN) tests/kui/controlbindings.kes
 	$(KESTREL_RUN) tests/kui/widgets.kes

@@ -78,6 +78,16 @@ int main(void) {
     db = kui_db_open_app("tests", "KUI_TEST_DB_OVERRIDE");
     CHECK(db > 0 && access(path, F_OK) == 0);
     kui_db_close(db);
+    /* Preferences share one connection and survive a restart. */
+    remove(path);
+    setenv("KUI_PREFERENCES_DB", path, 1);
+    db = kui_db_preferences();
+    CHECK(db > 0 && kui_db_preferences() == db);
+    CHECK(kui_db_put_text(db, "layout", "\"es\"") == 0);
+    kui_db_close(db);
+    db = kui_db_preferences();
+    CHECK(db > 0 && kui_db_read_text(db, "layout") == 4);
+    kui_db_close(db);
     remove(path);
     if (failures == 0) {
         printf("db tests passed\n");

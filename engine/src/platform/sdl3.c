@@ -37,6 +37,26 @@ static void adopt_asset_directory(void) {
 #endif
 }
 
+static bool g_keymap_changed;
+
+bool kui_keymap_changed(void) { return g_keymap_changed; }
+
+void kui_keymap_accept(void) { g_keymap_changed = false; }
+
+int kui_key_character_byte(int scancode, int modifiers, int index) {
+    if (scancode <= 0 || scancode >= SDL_SCANCODE_COUNT || index < 0) return -1;
+    SDL_Keymod state = SDL_KMOD_NONE;
+    if (modifiers & 1) state |= SDL_KMOD_LSHIFT;
+    if (modifiers & 2) state |= SDL_KMOD_MODE;
+    if (modifiers & 4) state |= SDL_KMOD_CAPS;
+    SDL_Keycode key = SDL_GetKeyFromScancode((SDL_Scancode)scancode, state, false);
+    /* Named keys (arrows, Escape, a bare dead key) are not text. */
+    if (key < 0x20 || key == 0x7F || key > 0x10FFFF) return -1;
+    char text[5] = {0};
+    SDL_UCS4ToUTF8(key, text);
+    return index < (int)strlen(text) ? (unsigned char)text[index] : -1;
+}
+
 static void set_event_base(KuiAppRec *app, int kind) {
     app->event_kind = kind;
     app->event_press_focus = app->focused;
@@ -1165,6 +1185,9 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
             else key_default(app, event->key.key, event->key.mod);
         }
         return true;
+    case SDL_EVENT_KEYMAP_CHANGED:
+        g_keymap_changed = true;
+        return false;
     case SDL_EVENT_TEXT_INPUT: {
         set_event_base(app, KUI_EVENT_TEXT);
         SDL_utf8strlcpy(app->event_text, event->text.text, sizeof(app->event_text));

@@ -4,8 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <sys/stat.h>
+#include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
 #endif
 
 #define KUI_DB_MAX 16
@@ -52,24 +59,66 @@ KuiDb kui_db_open(const char *path) {
     return 0;
 }
 
-KuiDb kui_db_open_app(const char *name, const char *override_env) {
-    if (name == NULL || name[0] == '\0') return 0;
+static KuiDb open_app_file(const char *name, const char *override_env, const char *file) {
     const char *override = override_env != NULL ? getenv(override_env) : NULL;
     if (override != NULL && override[0] != '\0') return kui_db_open(override);
     const char *headless = getenv("KUI_HEADLESS");
     if (headless != NULL && strcmp(headless, "0") != 0) return kui_db_open(":memory:");
     char *directory = SDL_GetPrefPath("KestrelUI", name);
     if (directory == NULL) return 0;
-    size_t length = strlen(directory) + sizeof("state.sqlite3");
+    size_t length = strlen(directory) + strlen(file) + 1;
     char *path = malloc(length);
     KuiDb db = 0;
     if (path != NULL) {
-        snprintf(path, length, "%sstate.sqlite3", directory);
+        snprintf(path, length, "%s%s", directory, file);
         db = kui_db_open(path);
         free(path);
     }
     SDL_free(directory);
     return db;
+}
+
+KuiDb kui_db_open_app(const char *name, const char *override_env) {
+    if (name == NULL || name[0] == '\0') return 0;
+    return open_app_file(name, override_env, "state.sqlite3");
+}
+
+/* The running program's file name without its folder or .exe, as UTF-8. */
+static bool program_name(char *out, size_t size) {
+    char path[4096];
+#if defined(_WIN32)
+    wchar_t wide[2048];
+    DWORD count = GetModuleFileNameW(NULL, wide, (DWORD)(sizeof(wide) / sizeof(wide[0])));
+    if (count == 0 || count >= sizeof(wide) / sizeof(wide[0]) ||
+        WideCharToMultiByte(CP_UTF8, 0, wide, -1, path, (int)sizeof(path), NULL, NULL) == 0) return false;
+#elif defined(__APPLE__)
+    uint32_t length = sizeof(path);
+    if (_NSGetExecutablePath(path, &length) != 0) return false;
+#else
+    ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
+    if (length <= 0) return false;
+    path[length] = '\0';
+#endif
+    const char *base = path;
+    for (const char *c = path; *c != '\0'; c++) {
+        if (*c == '/' || *c == '\\') base = c + 1;
+    }
+    size_t length_out = strlen(base);
+    if (length_out > 4 && SDL_strcasecmp(base + length_out - 4, ".exe") == 0) length_out -= 4;
+    if (length_out == 0 || length_out >= size) return false;
+    memcpy(out, base, length_out);
+    out[length_out] = '\0';
+    return true;
+}
+
+KuiDb kui_db_preferences(void) {
+    static KuiDb preferences;
+    char name[256];
+    if (db_from(preferences) == NULL && program_name(name, sizeof(name))) {
+        preferences = open_app_file(name, "KUI_PREFERENCES_DB", "preferences.sqlite3");
+        kui_db_exec(preferences, "CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value)");
+    }
+    return preferences;
 }
 
 void kui_db_close(KuiDb handle) {

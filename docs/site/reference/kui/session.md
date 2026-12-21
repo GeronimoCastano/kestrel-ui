@@ -3972,6 +3972,19 @@ takes effect on the next drawn frame.
 ## Availability
 All platforms.
 
+## `preferencesDatabase`
+
+```kestrel
+public function preferencesDatabase() : SessionDatabase with Effects
+```
+
+The running program's preference database, opened on first use and kept open.
+
+## Discussion
+`kui.preferences` stores its values here on every platform except macOS, which uses the app's
+defaults domain. The file belongs to the program's file name. Headless runs keep it in memory,
+and `KUI_PREFERENCES_DB` names another file.
+
 ## `openDatabaseOrNone`
 
 ```kestrel
@@ -7064,8 +7077,14 @@ Message id the node posts when activated, or `0` when none is set or the handle 
 public function midiOpen(program : Int) : Bool with Effects
 ```
 
-Open the macOS system General MIDI sampler on the main thread. Programs are zero-based (0–127).
-The app shares one instrument. Returns false if the bank or audio device cannot be opened.
+Open the shared General MIDI instrument on the main thread. Programs are zero-based (0–127).
+Returns false if the sound bank or audio device cannot be opened.
+
+## Discussion
+macOS plays its system sampler and Windows its MIDI synthesizer. Other platforms, and a Windows
+host with no MIDI output, use a small built-in synthesizer. It models struck instruments such as
+the marimba, vibraphone, kalimba, steel drum and woodblock, and plays other programs as a plucked
+string.
 
 ## Parameters
 | Name | Type | Meaning |
@@ -7079,7 +7098,7 @@ public function midiNote(pitch : Int, velocity : Int) : void with Effects
 ```
 
 Start a MIDI note or release it with velocity zero. Pitch and velocity are 0–127.
-Notes can overlap. Call on the main thread after midiOpen on macOS.
+Notes can overlap. Call on the main thread after midiOpen.
 
 ## Parameters
 | Name | Type | Meaning |
@@ -7093,7 +7112,7 @@ Notes can overlap. Call on the main thread after midiOpen on macOS.
 public function midiSilence() : void with Effects
 ```
 
-Silence the macOS instrument and its reverb without resetting the live sampler.
+Silence every sounding note without closing the instrument.
 
 ## `midiMix`
 
@@ -7101,7 +7120,7 @@ Silence the macOS instrument and its reverb without resetting the live sampler.
 public function midiMix(volume : Int, reverb : Int) : void with Effects
 ```
 
-Set output volume and reverb wet mix as percentages on the macOS instrument.
+Set output volume and reverb wet mix as percentages. The built-in synthesizer has no reverb.
 
 ## Parameters
 | Name | Type | Meaning |
@@ -7115,7 +7134,7 @@ Set output volume and reverb wet mix as percentages on the macOS instrument.
 public function midiClose() : void with Effects
 ```
 
-Stop and release the shared macOS MIDI instrument.
+Stop and release the shared MIDI instrument.
 
 ## `macDefault`
 
@@ -7143,6 +7162,39 @@ Store a JSON value in macOS app preferences. Returns false for invalid property 
 | --- | --- | --- |
 | `key` | `String` | Nonempty key in the app defaults domain. |
 | `json` | `String` | JSON text representing a property list value, without nulls. |
+
+## `keyCharacter`
+
+```kestrel
+public function keyCharacter(scancode : Int, shift : Bool, option : Bool, capsLock : Bool) : String or Error with Effects
+```
+
+The text a physical key types in the system's active layout, or an empty string for a key that
+types nothing. `kui.keyboard.character` is the usual way to read it.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `scancode` | `Int` | USB scancode of the key position, from `kui.keyboard.scan`. |
+| `shift` | `Bool` | True when Shift is held. |
+| `option` | `Bool` | True when Option or AltGr is held. |
+| `capsLock` | `Bool` | True when Caps Lock is on. |
+
+## `keymapChanged`
+
+```kestrel
+public function keymapChanged() : Bool with Effects
+```
+
+True once the system changes its keyboard layout, until `keymapAccept` runs.
+
+## `keymapAccept`
+
+```kestrel
+public function keymapAccept() : void with Effects
+```
+
+Acknowledge a layout change reported by `keymapChanged`.
 
 ## `macLayoutChanged`
 

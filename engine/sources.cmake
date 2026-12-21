@@ -1,0 +1,63 @@
+# The engine sources that every build shares: the main CMakeLists.txt and platform/*. Add a new
+# engine file here, not to one platform's list, or the others stop linking.
+set(KUI_PORTABLE_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/src/app.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/audio.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/biometry.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/db.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/dom.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/gpu/device.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/headless.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/image.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/input/focus.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/input/glide.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/input/selection.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/js.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/js_net.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/layout.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/media/decode.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/menu.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/mock.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/net/http.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/paint.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/platform/sdl3.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/raster.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/render.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/svgfilter.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/text.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/worker.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_app.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_audio.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_biometry.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_db.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_dom.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_image.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_js.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_clipboard_set.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_close.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_mix.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_note.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_open.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_silence.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_menu.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_mock.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_net_http.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
+)
+
+# Phones have no shell, language servers, source tools or SDL camera.
+set(KUI_DESKTOP_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/src/camera.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/git.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/lsp.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/pty.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/ts_highlight.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_camera.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_git.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_lsp.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_pty.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_ts_highlight.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/tree-sitter/lib/src/lib.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/tree-sitter-c/src/parser.c
+)

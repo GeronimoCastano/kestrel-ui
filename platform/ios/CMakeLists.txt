@@ -19,32 +19,9 @@ if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     list(APPEND KUI_ACCESSIBILITY ../../engine/src/platform/accessibility_macos.m)
 endif()
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../engine/sources.cmake)
 add_library(kui STATIC
-    ../../engine/src/app.c
-    ../../engine/src/input/focus.c
-    ../../engine/src/input/glide.c
-    ../../engine/src/input/selection.c
-    ../../engine/src/net/http.c
-    ../../engine/src/media/decode.c
-    ../../engine/src/layout.c
-    ../../engine/src/render.c
-    ../../engine/src/raster.c
-    ../../engine/src/text.c
-    ../../engine/src/db.c
-    ../../engine/src/worker.c
-    ../../engine/src/biometry.c
-    ../../engine/src/menu.c
-    ../../engine/src/dom.c
-    ../../engine/src/js.c
-    ../../engine/src/js_net.c
-    ../../engine/src/audio.c
-    ../../engine/src/mock.c
-    ../../engine/src/headless.c
-    ../../engine/src/gpu/device.c
-    ../../engine/src/image.c
-    ../../engine/src/paint.c
-    ../../engine/src/svgfilter.c
-    ../../engine/src/platform/sdl3.c
+    ${KUI_PORTABLE_SOURCES}
     ../../engine/src/net/http_apple.m
     ../../engine/src/media/decode_apple.m
     ../../engine/src/platform/biometry_apple.m
@@ -56,20 +33,7 @@ add_library(kui STATIC
     ../../engine/src/platform/text_fallback_apple.m
     ../../engine/src/platform/system_font_apple.m
     ../../engine/src/platform/chrome_uikit.m
-    # Kestrel ABI objects that iOS apps link. Camera, git, LSP, PTY and tree-sitter
-    # highlighting are desktop-only and are not built here.
-    ../../engine/src/kestrel_abi.c
-    ../../engine/src/kestrel_abi_app.c
-    ../../engine/src/kestrel_abi_audio.c
-    ../../engine/src/kestrel_abi_biometry.c
-    ../../engine/src/kestrel_abi_db.c
-    ../../engine/src/kestrel_abi_dom.c
-    ../../engine/src/kestrel_abi_js.c
-    ../../engine/src/kestrel_abi_menu.c
-    ../../engine/src/kestrel_abi_mock.c
-    ../../engine/src/kestrel_abi_kui_clipboard_set.c
-    ../../engine/src/kestrel_abi_net_http.c
-    ../../engine/src/kestrel_abi_image.c
+    ../../engine/src/platform/instrument_synth.c
     ${KUI_ACCESSIBILITY}
 )
 set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

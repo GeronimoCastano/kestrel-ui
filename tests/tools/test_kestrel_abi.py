@@ -16,6 +16,15 @@ def parse(text):
     return functions, skipped
 
 
+def build_list(path):
+    """A CMakeLists.txt with the shared lists of engine/sources.cmake written out."""
+    shared = (ROOT / "engine" / "sources.cmake").read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
+    for name, body in re.findall(r"set\((\w+)\n(.*?)\n\)", shared, re.S):
+        text = text.replace("${" + name + "}", body)
+    return text
+
+
 class KestrelAbiTests(unittest.TestCase):
     def test_numbers_and_handles_become_doubles(self):
         functions, _ = parse("bool kui_probe(KuiApp app, int count, uint32_t color, double ms, const char *label);")
@@ -126,7 +135,7 @@ class KestrelAbiTests(unittest.TestCase):
             self.assertEqual((abi.SOURCE_DIR / name).read_text(encoding="utf-8"), text, name)
 
     def test_cmake_lists_every_generated_source(self):
-        cmake = (ROOT / "engine" / "CMakeLists.txt").read_text(encoding="utf-8")
+        cmake = build_list(ROOT / "engine" / "CMakeLists.txt")
         _, sources = abi.generate()
         for name in sources:
             if name.endswith(".c"):
@@ -155,7 +164,7 @@ class KestrelAbiTests(unittest.TestCase):
             "windows": ROOT / "platform" / "windows" / "CMakeLists.txt",
         }
         for platform, path in platform_lists.items():
-            built = words(path.read_text(encoding="utf-8"))
+            built = words(build_list(path))
             self.assertTrue(lists(built, abi.OUT_CORE.name), f"{platform} omits {abi.OUT_CORE.name}")
             for name in wrappers:
                 self.assertTrue(wrapper_owners.get(name), f"{name} has no engine source")

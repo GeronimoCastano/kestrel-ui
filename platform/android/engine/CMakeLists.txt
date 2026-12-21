@@ -15,36 +15,13 @@ find_package(harfbuzz CONFIG REQUIRED)
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party/yoga/yoga ${CMAKE_BINARY_DIR}/yoga)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../../engine/sources.cmake)
 add_library(kui STATIC
-    ../../../engine/src/app.c
-    ../../../engine/src/input/focus.c
-    ../../../engine/src/input/glide.c
-    ../../../engine/src/input/selection.c
-    ../../../engine/src/net/http.c
-    ../../../engine/src/media/decode.c
-    ../../../engine/src/layout.c
-    ../../../engine/src/render.c
-    ../../../engine/src/raster.c
-    ../../../engine/src/text.c
-    ../../../engine/src/db.c
-    ../../../engine/src/worker.c
-    ../../../engine/src/biometry.c
-    ../../../engine/src/menu.c
-    ../../../engine/src/dom.c
-    ../../../engine/src/js.c
-    ../../../engine/src/js_net.c
-    ../../../engine/src/paint.c
-    ../../../engine/src/svgfilter.c
+    ${KUI_PORTABLE_SOURCES}
     ../../../third_party/quickjs/dtoa.c
     ../../../third_party/quickjs/libregexp.c
     ../../../third_party/quickjs/libunicode.c
     ../../../third_party/quickjs/quickjs.c
-    ../../../engine/src/audio.c
-    ../../../engine/src/mock.c
-    ../../../engine/src/headless.c
-    ../../../engine/src/gpu/device.c
-    ../../../engine/src/image.c
-    ../../../engine/src/platform/sdl3.c
     ../../../engine/src/platform/biometry_stub.c
     ../../../engine/src/platform/menu_stub.c
     ../../../engine/src/platform/native_ui_android.c
@@ -53,20 +30,7 @@ add_library(kui STATIC
     ../../../engine/src/platform/tooltip_stub.c
     ../../../engine/src/platform/text_fallback_stub.c
     ../../../engine/src/platform/chrome_android.c
-    # Kestrel ABI objects that Android apps link. Camera, git, LSP, PTY and tree-sitter
-    # highlighting are desktop-only and are not built here.
-    ../../../engine/src/kestrel_abi.c
-    ../../../engine/src/kestrel_abi_app.c
-    ../../../engine/src/kestrel_abi_audio.c
-    ../../../engine/src/kestrel_abi_biometry.c
-    ../../../engine/src/kestrel_abi_db.c
-    ../../../engine/src/kestrel_abi_dom.c
-    ../../../engine/src/kestrel_abi_js.c
-    ../../../engine/src/kestrel_abi_menu.c
-    ../../../engine/src/kestrel_abi_mock.c
-    ../../../engine/src/kestrel_abi_kui_clipboard_set.c
-    ../../../engine/src/kestrel_abi_net_http.c
-    ../../../engine/src/kestrel_abi_image.c
+    ../../../engine/src/platform/instrument_synth.c
 )
 
 target_include_directories(kui

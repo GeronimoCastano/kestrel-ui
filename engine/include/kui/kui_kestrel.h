@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 403 functions. Not exposed: 31.
+ * Exposed: 407 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -144,6 +144,7 @@ double kk_db_get_text_len_default(const char *key);
 double kk_db_open(const char *path);
 double kk_db_open_app(const char *name, const char *override_env);
 double kk_db_open_default(const char *path);
+double kk_db_preferences(void);
 double kk_db_put_int(double db, const char *key, double value);
 double kk_db_put_int_default(const char *key, double value);
 double kk_db_put_text(double db, const char *key, const char *value);
@@ -277,7 +278,10 @@ void kk_js_set_storage_path(double js, const char *path);
 void kk_js_set_viewport(double js, double width, double height, double pixel_ratio);
 void kk_js_tick(double js, double delta_ms);
 double kk_key_byte(double app, double node, double index);
+double kk_key_character_byte(double scancode, double modifiers, double index);
 double kk_key_length(double app, double node);
+void kk_keymap_accept(void);
+bool kk_keymap_changed(void);
 double kk_last_layout_ms(double app);
 double kk_local_utc_offset(void);
 double kk_loopback_byte(double app, double index);

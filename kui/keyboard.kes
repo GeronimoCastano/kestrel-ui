@@ -451,8 +451,10 @@ public function label(key : Key) : String or Error with Effects {
     when target.os == "macos" {
         let v := session.macKeyLabel(virtualKey(key))?
         if v!="" { return v }
+        return fallback(key)
     }
-    fallback(key)
+    let typed := session.keyCharacter(scan(key),false,false,false)?
+    if typed.trim() != "" then typed.toUpper() else fallback(key)
 }
 
 function usShifted(key : Key) : String = match key {
@@ -477,8 +479,8 @@ function fallbackCharacter(key : Key, shift : Bool, capsLock : Bool) : String {
 ///
 /// On macOS this uses the layout chosen with useLayout and understands Shift,
 /// Option and Caps Lock. Dead keys return their accent character without
-/// composing. Other platforms use a US fallback for Shift and Caps Lock and
-/// ignore Option.
+/// composing. Other platforms read the system's active layout, with AltGr as
+/// Option. Keys that type nothing there use the US character.
 ///
 /// ## Parameters
 /// | Name | Type | Meaning |
@@ -492,10 +494,16 @@ public function character(key : Key, shift : Bool = false, option : Bool = false
     when target.os == "macos" {
         let v := session.macKeyCharacter(virtualKey(key), shift, option, capsLock)?
         if v!="" { return v }
+        return fallbackCharacter(key,shift,capsLock)
     }
+    let typed := session.keyCharacter(scan(key),shift,option,capsLock)?
+    if typed != "" { return typed }
     fallbackCharacter(key,shift,capsLock)
 }
 /// Select a source by stable identifier for display. Empty follows the system.
+///
+/// Only macOS can read a layout that is not active. Other platforms always
+/// follow the system, return zero and list no layouts.
 ///
 /// ## Parameters
 /// | Name | Type | Meaning |
@@ -503,6 +511,7 @@ public function character(key : Key, shift : Bool = false, option : Bool = false
 /// | `id` | `String` | Layout identifier, or empty for the system layout. |
 public function useLayout(id : String) : Int with Effects {
     when target.os == "macos" { return session.macSelectLayout(id) }
+    session.keymapAccept()
     0
 }
 /// Return the available layout names, in picker order.
@@ -523,12 +532,12 @@ public function layoutID(index : Int) : String or Error with Effects {
 /// Return the active display layout name.
 public function currentLayout() : String or Error with Effects {
     when target.os == "macos" { return session.macLayoutTitle() }
-    "US"
+    "System"
 }
 /// True when labels should be refreshed.
 public function changed() : Bool with Effects {
     when target.os == "macos" { return session.macLayoutChanged() }
-    false
+    session.keymapChanged()
 }
 /// Physical key state for one window. Blur releases all keys.
 public class Keyboard {

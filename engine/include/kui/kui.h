@@ -942,6 +942,9 @@ KuiDb kui_db_open(const char *path);
 /* Use an environment override, an isolated in-memory DB for headless runs,
  * or the platform's application preferences directory. */
 KuiDb kui_db_open_app(const char *name, const char *override_env);
+/* The running program's key and value preferences, opened on first use and kept open.
+ * KUI_PREFERENCES_DB names another file; headless runs keep them in memory. */
+KuiDb kui_db_preferences(void);
 /* Snapshot one UTF-8 value once; byte reads remain stable until the next read
  * on this connection or close, including across writes to the database. */
 int kui_db_read_text(KuiDb db, const char *key);
@@ -1358,12 +1361,23 @@ uint32_t kui_image_accent_color(const char *path);
 /* One byte from the operating system's cryptographic random generator, or -1. */
 int kui_secure_random_byte(void);
 
-/* macOS desktop services. Main-thread only. */
+/* The active layout's text for a physical key (an SDL scancode), as UTF-8 bytes; -1 past the end.
+ * modifiers adds 1 for Shift, 2 for Option or AltGr and 4 for Caps Lock. Keys that type nothing
+ * give no bytes. Before a window opens, and in headless runs, the layout is US. */
+int kui_key_character_byte(int scancode, int modifiers, int index);
+/* True once the system changes its keyboard layout, until kui_keymap_accept. */
+bool kui_keymap_changed(void);
+void kui_keymap_accept(void);
+
+/* One shared General MIDI instrument. Main-thread only. macOS plays its system sampler and
+ * Windows its MIDI synthesizer. Other platforms, and a Windows host with no MIDI output, use a
+ * small built-in synthesizer that models struck instruments and has no reverb. */
 bool kui_midi_open(int program);
 void kui_midi_note(int pitch, int velocity);
 void kui_midi_silence(void);
 void kui_midi_mix(int volume, int reverb);
 void kui_midi_close(void);
+/* macOS desktop services. Main-thread only. */
 /* UTF-8 results are valid until the next text-producing call. */
 int kui_mac_text_byte(int index);
 int kui_mac_defaults_read(const char *key);
