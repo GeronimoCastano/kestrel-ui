@@ -225,6 +225,33 @@ int main(void) {
     CHECK(kui_wheel_pixels(2.0) == 80.0);
     CHECK(kui_wheel_pixels(-0.25) == -2.5);
     CHECK(kui_wheel_pixels(0.0) == 0.0);
+    /* A real SDL session, without a display or an editable node. */
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    CHECK(SDL_Init(SDL_INIT_VIDEO));
+    app->window = SDL_CreateWindow("composition", 320, 200, SDL_WINDOW_HIDDEN);
+    CHECK(app->window != NULL);
+    if (app->window) {
+        app->focused = -1;
+        app->headless = false;
+        kui_platform_sync_text_input(app);
+        CHECK(!SDL_TextInputActive(app->window));
+        app->custom_text_input = true;
+        app->custom_caret[0] = 15.5;
+        app->custom_caret[1] = 30;
+        app->custom_caret[2] = 2;
+        app->custom_caret[3] = 24;
+        kui_platform_sync_text_input(app);
+        CHECK(SDL_TextInputActive(app->window));
+        SDL_Rect area;
+        int cursor;
+        CHECK(SDL_GetTextInputArea(app->window, &area, &cursor));
+        CHECK(area.x == 15 && area.y == 30 && area.h == 24);
+        app->custom_text_input = false;
+        kui_platform_sync_text_input(app);
+        CHECK(!SDL_TextInputActive(app->window));
+        SDL_DestroyWindow(app->window);
+    }
+    SDL_Quit();
     free(app);
     if (failures == 0) puts("event CPU tests passed");
     return failures == 0 ? 0 : 1;

@@ -809,6 +809,8 @@ void kui_frame_end(KuiApp app);
  * timeout waits for the next event with no deadline; pass it only when no timer
  * is pending. */
 bool kui_event_poll(KuiApp app, double timeout_ms);
+/* Receive composition and committed text outside ordinary fields. Caret in window points. */
+void kui_custom_text_input(KuiApp app, bool enabled, double x, double y, double height);
 /* Opt in before polling. Resolve the current event once after capture and bubbling. */
 void kui_event_routing(KuiApp app, bool enabled);
 void kui_event_resolve(KuiApp app, bool prevent);

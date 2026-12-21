@@ -7317,6 +7317,17 @@ void kui_app_touch2_up(KuiApp app_handle, double x, double y) {
     }
 }
 
+void kui_custom_text_input(KuiApp handle, bool enabled, double x, double y, double height) {
+    KuiAppRec *app = app_from(handle);
+    if (!app) return;
+    app->custom_text_input = enabled;
+    app->custom_caret[0] = x;
+    app->custom_caret[1] = y;
+    app->custom_caret[2] = 2.0;
+    app->custom_caret[3] = height > 0 ? height : 1.0;
+    kui_platform_sync_text_input(app);
+}
+
 void kui_event_routing(KuiApp handle, bool enabled) {
     KuiAppRec *app = app_from(handle);
     if (app) app->route_events = enabled;

@@ -595,43 +595,51 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
     if (app->window == NULL || app->headless) return;
     KuiNodeRec *node = app->focused >= 0 && app->focused < app->node_count
                            ? &app->nodes[app->focused] : NULL;
-    if (node == NULL || node->kind != KUI_INPUT || node->disabled || node->hidden) {
+    bool custom = node == NULL || node->kind != KUI_INPUT || node->disabled || node->hidden;
+    if (custom && !app->custom_text_input) {
         if (SDL_TextInputActive(app->window)) SDL_StopTextInput(app->window);
         return;
     }
     /* The kind decides the keyboard, autocorrect and autofill the platform shows, so a focus
      * change that alters it restarts the input session, exactly as switching fields in a browser
      * does. */
-    int type = kui_text_input_type(node->style.input_type, node->secure);
-    int capitalization = node->style.input_capitalization;
-    int autocorrect = node->style.input_autocorrect;
+    int type = custom ? SDL_TEXTINPUT_TYPE_TEXT : kui_text_input_type(node->style.input_type, node->secure);
+    int capitalization = custom ? SDL_CAPITALIZE_NONE : node->style.input_capitalization;
+    int autocorrect = custom ? 0 : node->style.input_autocorrect;
+    bool multiline = !custom && node->multiline;
     bool changed = SDL_TextInputActive(app->window) &&
-                   (app->text_input_multiline != node->multiline || app->text_input_type != type ||
+                   (app->text_input_custom_active != custom || app->text_input_multiline != multiline || app->text_input_type != type ||
                     app->text_input_capitalization != capitalization ||
                     app->text_input_autocorrect != autocorrect);
     if (changed) SDL_StopTextInput(app->window);
     if (!SDL_TextInputActive(app->window)) {
         SDL_PropertiesID properties = SDL_CreateProperties();
-        SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, node->multiline);
+        SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, multiline);
         SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER, type);
         SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, capitalization);
         SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, autocorrect != 0);
-        int android = node->style.input_android_type != 0
+        int android = custom ? kui_text_input_android_type(KUI_INPUT_TEXT, false) :
+                      node->style.input_android_type != 0
                           ? node->style.input_android_type
                           : kui_text_input_android_type(node->style.input_type, node->secure);
         if (android != 0) SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER, android);
         SDL_StartTextInputWithProperties(app->window, properties);
         SDL_DestroyProperties(properties);
-        app->text_input_multiline = node->multiline;
+        app->text_input_multiline = multiline;
+        app->text_input_custom_active = custom;
         app->text_input_type = type;
         app->text_input_capitalization = capitalization;
         app->text_input_autocorrect = autocorrect;
     }
-    double x, y, height;
-    if (node->preedit[0] != '\0') kui_text_node_preedit_geometry(app, node, &x, &y, &height);
-    else kui_text_node_caret(app, node, node->caret_index, &x, &y, &height);
-    double rect[4] = {x, y, 2.0, height};
-    kui_transform_rect(node->transform, rect);
+    double rect[4];
+    if (custom) {
+        memcpy(rect, app->custom_caret, sizeof(rect));
+    } else {
+        if (node->preedit[0] != '\0') kui_text_node_preedit_geometry(app, node, &rect[0], &rect[1], &rect[3]);
+        else kui_text_node_caret(app, node, node->caret_index, &rect[0], &rect[1], &rect[3]);
+        rect[2] = 2.0;
+        kui_transform_rect(node->transform, rect);
+    }
     double right = ceil(rect[0] + rect[2]), bottom = ceil(rect[1] + rect[3]);
     double left = floor(rect[0]), top = floor(rect[1]);
     if (!isfinite(left) || !isfinite(top) || !isfinite(right) || !isfinite(bottom) ||

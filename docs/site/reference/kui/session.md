@@ -7222,6 +7222,28 @@ Returns the stable key of a native node or empty text for an unkeyed or expired 
 | `app` | `AppRef` | Window owning the native operation. |
 | `node` | `NodeRef` | Node from this window. |
 
+## `customTextInput`
+
+```kestrel
+public function customTextInput(app : AppRef, enabled : Bool, x : double = 0.0, y : double = 0.0, height : double = 1.0) : void with Effects
+```
+
+Request native text composition for a custom surface in an SDL window.
+
+## Discussion
+Call from onStart or onEvent. Read committed TextInput and provisional ImePreedit
+events with eventText(app, false). A focused input field takes priority. Update
+the caret when it moves. Disable when leaving the surface. Off by default.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `AppRef` | Window receiving text. |
+| `enabled` | `Bool` | Request text outside ordinary fields. |
+| `x` | `double` | Caret left in window points. |
+| `y` | `double` | Caret top in window points. |
+| `height` | `double` | Caret height in points. |
+
 ## `routeEvents`
 
 ```kestrel

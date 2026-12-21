@@ -6915,6 +6915,25 @@ public function nodeKey(app : AppRef, node : NodeRef) : String or Error with Eff
     let data := Bytes(bytes.toList())?
     data.decodeUtf8()
 }
+/// Request native text composition for a custom surface in an SDL window.
+///
+/// ## Discussion
+/// Call from onStart or onEvent. Read committed TextInput and provisional ImePreedit
+/// events with eventText(app, false). A focused input field takes priority. Update
+/// the caret when it moves. Disable when leaving the surface. Off by default.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `app` | `AppRef` | Window receiving text. |
+/// | `enabled` | `Bool` | Request text outside ordinary fields. |
+/// | `x` | `double` | Caret left in window points. |
+/// | `y` | `double` | Caret top in window points. |
+/// | `height` | `double` | Caret height in points. |
+public function customTextInput(app : AppRef, enabled : Bool, x : double = 0.0, y : double = 0.0,
+                                height : double = 1.0) : void with Effects =
+    kk_custom_text_input(app.toDouble(), enabled, x, y, height)
+
 /// Enable deferred defaults for the next poll. Pair each successful poll with resolveEvent.
 ///
 /// ## Parameters

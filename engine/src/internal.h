@@ -1211,6 +1211,9 @@ typedef struct KuiAppRec {
     /* The text of the last file loaded with kui_text_file_load. */
     char *text_file;
     int text_file_length;
+    bool custom_text_input;
+    bool text_input_custom_active;
+    double custom_caret[4];
     bool text_input_multiline;
     /* The text input properties last handed to the platform, so a focus change that alters them
      * restarts the input session (new keyboard, new autofill behaviour). */

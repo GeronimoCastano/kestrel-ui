@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 436 functions in the public headers, with the comments from the source.
+The 437 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3001,6 +3001,16 @@ Declared in `kui.h`.
 ```c
 void kui_clear_focus(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_custom_text_input`
+
+```c
+void kui_custom_text_input(KuiApp app, bool enabled, double x, double y, double height);
+```
+
+Receive composition and committed text outside ordinary fields. Caret in window points.
 
 Declared in `kui.h`.
 

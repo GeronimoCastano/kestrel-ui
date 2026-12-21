@@ -329,6 +329,11 @@ double kk_clipboard_text_len(double app) {
     return (double)kui_clipboard_text_len(c_app);
 }
 
+void kk_custom_text_input(double app, bool enabled, double x, double y, double height) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_custom_text_input(c_app, enabled, x, y, height);
+}
+
 double kk_db_value(double db) {
     KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
     return (double)kui_db_value(c_db);
