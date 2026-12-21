@@ -6,8 +6,12 @@
 `0xRRGGBBAA`. `lineHeight` is a multiple, `letterSpacing` and `wordSpacing` are
 points, `textAlign` is `0` start, `1` center or `2` end.
 
-Set `multiline = true` and a finite width to wrap. `textOverflow` and
+Text wraps at its own width or its parent's. `textOverflow` and
 `textEndReserve` control truncation; `whiteSpace` selects the CSS-like policy.
+
+One text node holds up to 1,023 bytes of UTF-8. The engine cuts a longer value
+and names the node on standard error. Give each paragraph of a long document its
+own `text`.
 
 On macOS text has the fuller strokes of a native app. Pass
 `fontSmoothing = false` to `run` for the thin strokes of a web page that sets

@@ -44,6 +44,18 @@ class BuilderTransitions(unittest.TestCase):
             self.assertIn("transitionEasing = transitionEasing", body,
                           "%s() declares a transition easing but never forwards it" % name)
 
+    def test_every_builder_forwards_every_parameter(self):
+        """A parameter that a builder takes and drops looks set and does nothing."""
+        for name in BUILDERS:
+            body = function_source(name, self.source)
+            signature, _, built = body.partition(") : Node =")
+            built = built.split("\n\n", 1)[0]
+            # What is passed, rather than the name of the field it is passed to.
+            passed = re.sub(r"\b\w+ = ", "", built)
+            for parameter in re.findall(r"(\w+) : ", signature):
+                self.assertRegex(passed, r"\b%s\b" % parameter,
+                                 "%s() takes %s and never uses it" % (name, parameter))
+
 
 if __name__ == "__main__":
     unittest.main()

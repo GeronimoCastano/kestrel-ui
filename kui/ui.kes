@@ -2365,15 +2365,15 @@ public class Node {
 /// | `wordBreak` | `Int` | `0` | The word-break code: 1 break-all, 2 keep-all; 0 leaves the default. |
 /// | `tooltip` | `String` | `""` | The tooltip text shown on hover; empty shows none. |
 /// | `hoverScope` | `String` | `""` | The key of the node whose hover state drives this node's hover values; empty follows the node itself. |
-/// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusTranslateX` | `double` | `0.0` | The horizontal translation in points while the focus scope holds focus; `0.0` moves nothing. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusTranslateY` | `double` | `0.0` | The vertical translation in points while the focus scope holds focus; `0.0` moves nothing. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusTranslateX` | `Bool` | `false` | Whether `focusTranslateX` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusTranslateY` | `Bool` | `false` | Whether `focusTranslateY` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusRotate` | `Bool` | `false` | Whether `focusRotate` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusMs` | `double` | `0.0` | The focus animation duration in milliseconds; `0.0` leaves the default duration. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusEasing` | `Int` | `0` | The focus animation easing code; `0` leaves the default. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. |
+/// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. |
+/// | `focusTranslateX` | `double` | `0.0` | The horizontal translation in points while the focus scope holds focus; `0.0` moves nothing. |
+/// | `focusTranslateY` | `double` | `0.0` | The vertical translation in points while the focus scope holds focus; `0.0` moves nothing. |
+/// | `hasFocusTranslateX` | `Bool` | `false` | Whether `focusTranslateX` is applied; false ignores it. |
+/// | `hasFocusTranslateY` | `Bool` | `false` | Whether `focusTranslateY` is applied; false ignores it. |
+/// | `hasFocusRotate` | `Bool` | `false` | Whether `focusRotate` is applied; false ignores it. |
+/// | `focusMs` | `double` | `0.0` | The focus animation duration in milliseconds; `0.0` leaves the default duration. |
+/// | `focusEasing` | `Int` | `0` | The focus animation easing code; `0` leaves the default. |
 /// | `activeTextColor` | `Int` | `0` | The text colour as `0xRRGGBBAA` while the active scope is pressed; `0` keeps the base text colour. |
 /// | `activeBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the active scope is pressed; `0` keeps the base border colour. |
 /// | `activeScope` | `String` | `""` | The key of the node whose pressed state drives this node's active values; empty follows the node itself. |
@@ -2429,8 +2429,8 @@ public class Node {
 /// | `paint` | `String` | `""` | A background paint string whose gradient layers are rasterised under the border and children; empty paints nothing. Build one with `background`. |
 /// | `allowDiscrete` | `Bool` | `false` | Whether hiding the node lets its running transitions finish before it is removed, as CSS `transition-behavior: allow-discrete`. |
 /// | `selectable` | `Bool` | `false` | Whether the node's text is selectable with the pointer; false leaves text selection off. |
-/// | `focusScale` | `double` | `0.0` | The visual scale while the focus scope holds focus; `0.0` leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusScale` | `Bool` | `false` | Whether `focusScale` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `focusScale` | `double` | `0.0` | The visual scale while the focus scope holds focus; `0.0` leaves it unset. |
+/// | `hasFocusScale` | `Bool` | `false` | Whether `focusScale` is applied; false ignores it. |
 /// | `hoverSelfFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 /// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 ///
@@ -2499,7 +2499,8 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
                        focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0,
                        activeTextColor : Int = 0, activeBorderColor : Int = 0, activeScope : String = "", hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [],
                        borderSideLeft : double = 0.0, borderSideTop : double = 0.0, borderSideRight : double = 0.0, borderSideBottom : double = 0.0, borderLeftColor : Int = 0, borderTopColor : Int = 0, borderRightColor : Int = 0, borderBottomColor : Int = 0, offsetX : double = 0.0, offsetY : double = 0.0, visualScale : double = 1.0, scaleX : double = 1.0, scaleY : double = 1.0, hoverScaleX : double = 0.0, hoverScaleY : double = 0.0, activeScaleX : double = 0.0, activeScaleY : double = 0.0, rotate : double = 0.0, transformMatrix : Matrix2D = noMatrix(), extraShadows : List[ShadowLayer] = [],
-        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, noFocusRing : Bool = false, startOpacity : double = -1.0, startScale : double = -1.0, startOffsetX : double = 0.0, startOffsetY : double = 0.0, hidden : Bool = false, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", allowDiscrete : Bool = false, selectable : Bool = false, focusScale : double = 0.0, hasFocusScale : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0) : Node =Node(KIND_COLUMN, noFocusRing = noFocusRing, backdropBlur = backdropBlur, backdropSaturate = backdropSaturate, backdropMatrix = backdropMatrix, filterBlur = filterBlur, filterShadowX = filterShadowX, filterShadowY = filterShadowY, filterShadowBlur = filterShadowBlur, filterShadowColor = filterShadowColor, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, translateX = translateX, translateY = translateY, translateXPercent = translateXPercent, translateYPercent = translateYPercent, leftPercent = leftPercent, topPercent = topPercent, blockFlow = blockFlow, flexDirection = if reverse then 4 else 0, children = children, gap = gap, rowGap = rowGap, columnGap = columnGap, aspectRatio = aspectRatio, clip = clip, clipInset = clipInset, clipCircle = clipCircle, clipPathClip = clipPathClip, padding = padding, paddingTop = paddingTop, paddingRight = paddingRight, paddingBottom = paddingBottom, paddingLeft = paddingLeft,         marginTop = marginTop, marginRight = marginRight, marginBottom = marginBottom, marginLeft = marginLeft, fill = fill,
+        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, noFocusRing : Bool = false, startOpacity : double = -1.0, startScale : double = -1.0, startOffsetX : double = 0.0, startOffsetY : double = 0.0, hidden : Bool = false, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", allowDiscrete : Bool = false, selectable : Bool = false, focusScale : double = 0.0, hasFocusScale : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0) : Node =Node(KIND_COLUMN, focusScope = focusScope, focusRotate = focusRotate, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, hasFocusRotate = hasFocusRotate, focusMs = focusMs, focusEasing = focusEasing, focusScale = focusScale, hasFocusScale = hasFocusScale,
+         noFocusRing = noFocusRing, backdropBlur = backdropBlur, backdropSaturate = backdropSaturate, backdropMatrix = backdropMatrix, filterBlur = filterBlur, filterShadowX = filterShadowX, filterShadowY = filterShadowY, filterShadowBlur = filterShadowBlur, filterShadowColor = filterShadowColor, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, translateX = translateX, translateY = translateY, translateXPercent = translateXPercent, translateYPercent = translateYPercent, leftPercent = leftPercent, topPercent = topPercent, blockFlow = blockFlow, flexDirection = if reverse then 4 else 0, children = children, gap = gap, rowGap = rowGap, columnGap = columnGap, aspectRatio = aspectRatio, clip = clip, clipInset = clipInset, clipCircle = clipCircle, clipPathClip = clipPathClip, padding = padding, paddingTop = paddingTop, paddingRight = paddingRight, paddingBottom = paddingBottom, paddingLeft = paddingLeft,         marginTop = marginTop, marginRight = marginRight, marginBottom = marginBottom, marginLeft = marginLeft, fill = fill,
          width = width, height = height, minWidth = minWidth, maxWidth = maxWidth, maxHeight = maxHeight, fillColor = fillColor, radius = radius,
          borderColor = borderColor, borderWidth = borderWidth, borderStyle = borderStyle, borderLeftStyle = borderLeftStyle, borderTopStyle = borderTopStyle, borderRightStyle = borderRightStyle, borderBottomStyle = borderBottomStyle, outlineWidth = outlineWidth, outlineColor = outlineColor, outlineOffset = outlineOffset, outlineStyle = outlineStyle, align = align, alignSelf = alignSelf, alignContent = alignContent, boxSizing = boxSizing, flexWrap = flexWrap, role = role,
          label = label, disabled = disabled, selected = selected, msg = msg,
@@ -2553,7 +2554,7 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
 /// | `align` | `Int` | `0` | The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
 /// | `alignSelf` | `Int` | `0` | The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
 /// | `alignContent` | `Int` | `0` | The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
-/// | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
 /// | `flexWrap` | `Int` | `0` | The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse. |
 /// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
 /// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
@@ -2858,7 +2859,8 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
                        focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0,
                        activeTextColor : Int = 0, activeBorderColor : Int = 0, activeScope : String = "", hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [],
                        borderSideLeft : double = 0.0, borderSideTop : double = 0.0, borderSideRight : double = 0.0, borderSideBottom : double = 0.0, borderLeftColor : Int = 0, borderTopColor : Int = 0, borderRightColor : Int = 0, borderBottomColor : Int = 0, offsetX : double = 0.0, offsetY : double = 0.0, visualScale : double = 1.0, scaleX : double = 1.0, scaleY : double = 1.0, hoverScaleX : double = 0.0, hoverScaleY : double = 0.0, activeScaleX : double = 0.0, activeScaleY : double = 0.0, rotate : double = 0.0, transformMatrix : Matrix2D = noMatrix(), extraShadows : List[ShadowLayer] = [], flexBasis : double = -1.0,
-        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, noFocusRing : Bool = false, startOpacity : double = -1.0, startScale : double = -1.0, startOffsetX : double = 0.0, startOffsetY : double = 0.0, zIndex : Int = 0, hidden : Bool = false, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", allowDiscrete : Bool = false, selectable : Bool = false, focusScale : double = 0.0, hasFocusScale : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0) : Node =Node(KIND_ROW, noFocusRing = noFocusRing, backdropBlur = backdropBlur, backdropSaturate = backdropSaturate, backdropMatrix = backdropMatrix, filterBlur = filterBlur, filterShadowX = filterShadowX, filterShadowY = filterShadowY, filterShadowBlur = filterShadowBlur, filterShadowColor = filterShadowColor, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, translateX = translateX, translateY = translateY, translateXPercent = translateXPercent, translateYPercent = translateYPercent, leftPercent = leftPercent, topPercent = topPercent, flexDirection = if reverse then 3 else 0, children = children, flexBasis = flexBasis, gap = gap, rowGap = rowGap, columnGap = columnGap, aspectRatio = aspectRatio, clip = clip, clipInset = clipInset, clipCircle = clipCircle, clipPathClip = clipPathClip, padding = padding, flexWrap = flexWrap, paddingTop = paddingTop, paddingRight = paddingRight, paddingBottom = paddingBottom, paddingLeft = paddingLeft,         marginTop = marginTop, marginRight = marginRight, marginBottom = marginBottom, marginLeft = marginLeft, fill = fill,
+        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, noFocusRing : Bool = false, startOpacity : double = -1.0, startScale : double = -1.0, startOffsetX : double = 0.0, startOffsetY : double = 0.0, zIndex : Int = 0, hidden : Bool = false, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", allowDiscrete : Bool = false, selectable : Bool = false, focusScale : double = 0.0, hasFocusScale : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0) : Node =Node(KIND_ROW, boxSizing = boxSizing,
+         noFocusRing = noFocusRing, backdropBlur = backdropBlur, backdropSaturate = backdropSaturate, backdropMatrix = backdropMatrix, filterBlur = filterBlur, filterShadowX = filterShadowX, filterShadowY = filterShadowY, filterShadowBlur = filterShadowBlur, filterShadowColor = filterShadowColor, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, translateX = translateX, translateY = translateY, translateXPercent = translateXPercent, translateYPercent = translateYPercent, leftPercent = leftPercent, topPercent = topPercent, flexDirection = if reverse then 3 else 0, children = children, flexBasis = flexBasis, gap = gap, rowGap = rowGap, columnGap = columnGap, aspectRatio = aspectRatio, clip = clip, clipInset = clipInset, clipCircle = clipCircle, clipPathClip = clipPathClip, padding = padding, flexWrap = flexWrap, paddingTop = paddingTop, paddingRight = paddingRight, paddingBottom = paddingBottom, paddingLeft = paddingLeft,         marginTop = marginTop, marginRight = marginRight, marginBottom = marginBottom, marginLeft = marginLeft, fill = fill,
          align = align, alignSelf = alignSelf, alignContent = alignContent, width = width, height = height, minWidth = minWidth, maxWidth = maxWidth, maxHeight = maxHeight, fillColor = fillColor, radius = radius,
          borderColor = borderColor, borderWidth = borderWidth, borderStyle = borderStyle, borderTopWidth = borderTopWidth,
          outlineWidth = outlineWidth, outlineColor = outlineColor, outlineOffset = outlineOffset, outlineStyle = outlineStyle,
@@ -3196,7 +3198,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `hoverExcept` | `String` | `""` | The key of a node that, while hovered, suppresses this node's hover state; empty names none. |
 /// | `perspective` | `double` | `0.0` | The CSS perspective distance in points for 3D children; `0.0` disables perspective. |
 /// | `space3d` | `List[double]` | `[]` | The CSS 3D transform list as built by `transform3d`: rotateX in degrees, translateZ in points, preserve-3d and the hover/active overrides; empty applies none. |
-/// | `svgDash` | `List[double]` | `[]` | An inline SVG's stroke dasharray lengths followed by the dash offset in SVG user units; empty keeps the markup's dashes. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `svgDash` | `List[double]` | `[]` | An inline SVG's stroke dasharray lengths followed by the dash offset in SVG user units; empty keeps the markup's dashes. |
 /// | `skewX` | `double` | `0.0` | The skew about the X axis in degrees; `0.0` is no skew. |
 /// | `hoverSkewX` | `double` | `999.0` | The skew about the X axis in degrees while hovered; `999.0` leaves it unset. |
 /// | `transitionLinear` | `List[double]` | `[]` | A `linear()` easing function as flat offset/value pairs (at most 48 numbers); empty falls back to `transitionEasing`. |
@@ -3269,7 +3271,8 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
                        activeTextColor : Int = 0, activeBorderColor : Int = 0, activeScope : String = "", hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [],
                        borderSideLeft : double = 0.0, borderSideTop : double = 0.0, borderSideRight : double = 0.0, borderSideBottom : double = 0.0, borderLeftColor : Int = 0, borderTopColor : Int = 0, borderRightColor : Int = 0, borderBottomColor : Int = 0, offsetX : double = 0.0, offsetY : double = 0.0, visualScale : double = 1.0, scaleX : double = 1.0, scaleY : double = 1.0, hoverScaleX : double = 0.0, hoverScaleY : double = 0.0, activeScaleX : double = 0.0, activeScaleY : double = 0.0, rotate : double = 0.0, transformMatrix : Matrix2D = noMatrix(), extraShadows : List[ShadowLayer] = [],
         widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, filterShadow2X : double = 0.0, filterShadow2Y : double = 0.0, filterShadow2Blur : double = 0.0, filterShadow2Color : Int = 0, noFocusRing : Bool = false, startOpacity : double = -1.0, startScale : double = -1.0, startOffsetX : double = 0.0, startOffsetY : double = 0.0, hidden : Bool = false, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, hoverVisible : Bool = false, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", allowDiscrete : Bool = false, selectable : Bool = false, focusScale : double = 0.0, focusOpacity : double = -1.0, hasFocusScale : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0,
-        rotateY : double = 0.0, hoverRotateY : double = 999.0, hoverBrightness : double = -1.0, activeBrightness : double = -1.0, localTranslateX : Bool = false, scaledTranslation : Bool = false, hoverFilterBlur : double = -1.0, shadowOutside : Bool = false, backfaceHidden : Bool = false, grayscale : double = 0.0, transitionOnHover : Bool = false, accent : Int = 0, hoverExcept : String = "", perspective : double = 0.0, space3d : List[double] = [], svgDash : List[double] = [], skewX : double = 0.0, hoverSkewX : double = 999.0, transitionLinear : List[double] = [], focusOrFilled : Bool = false, transitionFillEase : Ease = NO_EASE) : Node =Node(KIND_BOX, hoverBrightness = hoverBrightness, activeBrightness = activeBrightness, localTranslateX = localTranslateX, scaledTranslation = scaledTranslation, hoverFilterBlur = hoverFilterBlur, shadowOutside = shadowOutside, focusOrFilled = focusOrFilled, rotateY = rotateY, hoverRotateY = hoverRotateY, backfaceHidden = backfaceHidden, grayscale = grayscale, transitionOnHover = transitionOnHover, accent = accent, hoverExcept = hoverExcept, perspective = perspective, space3d = space3d, skewX = skewX, hoverSkewX = hoverSkewX, transitionLinear = transitionLinear,
+        rotateY : double = 0.0, hoverRotateY : double = 999.0, hoverBrightness : double = -1.0, activeBrightness : double = -1.0, localTranslateX : Bool = false, scaledTranslation : Bool = false, hoverFilterBlur : double = -1.0, shadowOutside : Bool = false, backfaceHidden : Bool = false, grayscale : double = 0.0, transitionOnHover : Bool = false, accent : Int = 0, hoverExcept : String = "", perspective : double = 0.0, space3d : List[double] = [], svgDash : List[double] = [], skewX : double = 0.0, hoverSkewX : double = 999.0, transitionLinear : List[double] = [], focusOrFilled : Bool = false, transitionFillEase : Ease = NO_EASE) : Node =Node(KIND_BOX, svgDash = svgDash,
+         hoverBrightness = hoverBrightness, activeBrightness = activeBrightness, localTranslateX = localTranslateX, scaledTranslation = scaledTranslation, hoverFilterBlur = hoverFilterBlur, shadowOutside = shadowOutside, focusOrFilled = focusOrFilled, rotateY = rotateY, hoverRotateY = hoverRotateY, backfaceHidden = backfaceHidden, grayscale = grayscale, transitionOnHover = transitionOnHover, accent = accent, hoverExcept = hoverExcept, perspective = perspective, space3d = space3d, skewX = skewX, hoverSkewX = hoverSkewX, transitionLinear = transitionLinear,
           focusWidth = focusWidth, noFocusRing = noFocusRing, backdropBlur = backdropBlur, backdropSaturate = backdropSaturate, backdropMatrix = backdropMatrix, filterBlur = filterBlur, filterShadowX = filterShadowX, filterShadowY = filterShadowY, filterShadowBlur = filterShadowBlur, filterShadowColor = filterShadowColor, filterShadow2X = filterShadow2X, filterShadow2Y = filterShadow2Y, filterShadow2Blur = filterShadow2Blur, filterShadow2Color = filterShadow2Color, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, translateX = translateX, translateY = translateY, translateXPercent = translateXPercent, translateYPercent = translateYPercent, leftPercent = leftPercent, topPercent = topPercent, children = children, width = width, height = height, minWidth = minWidth, maxWidth = maxWidth, maxHeight = maxHeight, aspectRatio = aspectRatio, clip = clip, clipInset = clipInset, clipCircle = clipCircle, clipPathClip = clipPathClip,         marginTop = marginTop, marginRight = marginRight, marginBottom = marginBottom, marginLeft = marginLeft,
          padding = padding, paddingTop = paddingTop, paddingRight = paddingRight,
          paddingBottom = paddingBottom, paddingLeft = paddingLeft, gap = gap, rowGap = rowGap, columnGap = columnGap, fill = fill, fillColor = fillColor, radius = radius, radiusPercentX = radiusPercentX, radiusPercentY = radiusPercentY,
@@ -3326,7 +3329,7 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
-/// | `value` | `String` | required | The text to show. |
+/// | `value` | `String` | required | The text to show, up to 1,023 bytes of UTF-8. The engine cuts a longer value and names the node on standard error. |
 /// | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
 /// | `size` | `double` | `0.0` | The font size in points; `0.0` uses the engine default of 16 points. |
 /// | `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |
@@ -3353,18 +3356,18 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// | `role` | `String` | `""` | The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes. |
 /// | `label` | `String` | `""` | The accessible name; empty falls back to the node text for text, button and input nodes. |
 /// | `opacity` | `double` | `1.0` | The node opacity from 0 to 1; `1.0` is fully opaque. |
-/// | `hoverOpacity` | `double` | `-1.0` | The opacity from 0 to 1 while the hover scope is hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeOpacity` | `double` | `-1.0` | The opacity from 0 to 1 while the active scope is pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverRadius` | `double` | `-1.0` | The corner radius in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeRadius` | `double` | `-1.0` | The corner radius in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverWidth` | `double` | `-1.0` | The width in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeWidth` | `double` | `-1.0` | The width in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverHeight` | `double` | `-1.0` | The height in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeHeight` | `double` | `-1.0` | The height in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverPadding` | `double` | `-1.0` | Padding on all sides in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activePadding` | `double` | `-1.0` | Padding on all sides in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMargin` | `double` | `-1.0` | Margin on all sides in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMargin` | `double` | `-1.0` | Margin on all sides in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `hoverOpacity` | `double` | `-1.0` | The opacity from 0 to 1 while the hover scope is hovered; a negative value leaves it unset. |
+/// | `activeOpacity` | `double` | `-1.0` | The opacity from 0 to 1 while the active scope is pressed; a negative value leaves it unset. |
+/// | `hoverRadius` | `double` | `-1.0` | The corner radius in points while hovered; a negative value leaves it unset. |
+/// | `activeRadius` | `double` | `-1.0` | The corner radius in points while pressed; a negative value leaves it unset. |
+/// | `hoverWidth` | `double` | `-1.0` | The width in points while hovered; a negative value leaves it unset. |
+/// | `activeWidth` | `double` | `-1.0` | The width in points while pressed; a negative value leaves it unset. |
+/// | `hoverHeight` | `double` | `-1.0` | The height in points while hovered; a negative value leaves it unset. |
+/// | `activeHeight` | `double` | `-1.0` | The height in points while pressed; a negative value leaves it unset. |
+/// | `hoverPadding` | `double` | `-1.0` | Padding on all sides in points while hovered; a negative value leaves it unset. |
+/// | `activePadding` | `double` | `-1.0` | Padding on all sides in points while pressed; a negative value leaves it unset. |
+/// | `hoverMargin` | `double` | `-1.0` | Margin on all sides in points while hovered; a negative value leaves it unset. |
+/// | `activeMargin` | `double` | `-1.0` | Margin on all sides in points while pressed; a negative value leaves it unset. |
 /// | `translateX` | `double` | `0.0` | The horizontal translation in points. |
 /// | `translateY` | `double` | `0.0` | The vertical translation in points. |
 /// | `translateXPercent` | `double` | `0.0` | The horizontal translation as a percentage of the node's own width. |
@@ -3383,40 +3386,40 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// | `activeVisualScale` | `double` | `-1.0` | The visual scale while pressed; a negative value leaves it unset. |
 /// | `hoverFlexBasis` | `double` | `-1.0` | The flex basis in points while hovered; `-1.0` leaves it unset. |
 /// | `activeFlexBasis` | `double` | `-1.0` | The flex basis in points while pressed; `-1.0` leaves it unset. |
-/// | `hoverPaddingLeft` | `double` | `-1.0` | The left padding in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverPaddingTop` | `double` | `-1.0` | The top padding in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverPaddingRight` | `double` | `-1.0` | The right padding in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverPaddingBottom` | `double` | `-1.0` | The bottom padding in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activePaddingLeft` | `double` | `-1.0` | The left padding in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activePaddingTop` | `double` | `-1.0` | The top padding in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activePaddingRight` | `double` | `-1.0` | The right padding in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activePaddingBottom` | `double` | `-1.0` | The bottom padding in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMarginLeft` | `double` | `-1.0` | The left margin in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMarginTop` | `double` | `-1.0` | The top margin in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMarginRight` | `double` | `-1.0` | The right margin in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMarginBottom` | `double` | `-1.0` | The bottom margin in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMarginLeft` | `double` | `-1.0` | The left margin in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMarginTop` | `double` | `-1.0` | The top margin in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMarginRight` | `double` | `-1.0` | The right margin in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMarginBottom` | `double` | `-1.0` | The bottom margin in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMinWidth` | `double` | `-1.0` | The minimum width in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMinWidth` | `double` | `-1.0` | The minimum width in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMinHeight` | `double` | `-1.0` | The minimum height in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMinHeight` | `double` | `-1.0` | The minimum height in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMaxWidth` | `double` | `-1.0` | The maximum width in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMaxWidth` | `double` | `-1.0` | The maximum width in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverMaxHeight` | `double` | `-1.0` | The maximum height in points while hovered; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeMaxHeight` | `double` | `-1.0` | The maximum height in points while pressed; a negative value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverShadowColor` | `Int` | `0` | The box-shadow colour while hovered as `0xRRGGBBAA`; `0` leaves the resting shadow colour. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeShadowColor` | `Int` | `0` | The box-shadow colour while pressed as `0xRRGGBBAA`; `0` leaves the resting shadow colour. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverShadowX` | `double` | `0.0` | The box-shadow horizontal offset in points while hovered; `0.0` leaves the resting shadow offset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeShadowX` | `double` | `0.0` | The box-shadow horizontal offset in points while pressed; `0.0` leaves the resting shadow offset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverShadowY` | `double` | `0.0` | The box-shadow vertical offset in points while hovered; `0.0` leaves the resting shadow offset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeShadowY` | `double` | `0.0` | The box-shadow vertical offset in points while pressed; `0.0` leaves the resting shadow offset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverShadowBlur` | `double` | `0.0` | The box-shadow blur radius in points while hovered; `0.0` leaves the resting blur. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeShadowBlur` | `double` | `0.0` | The box-shadow blur radius in points while pressed; `0.0` leaves the resting blur. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverShadowSpread` | `double` | `0.0` | The box-shadow spread in points while hovered; `0.0` leaves the resting spread. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `activeShadowSpread` | `double` | `0.0` | The box-shadow spread in points while pressed; `0.0` leaves the resting spread. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `hoverPaddingLeft` | `double` | `-1.0` | The left padding in points while hovered; a negative value leaves it unset. |
+/// | `hoverPaddingTop` | `double` | `-1.0` | The top padding in points while hovered; a negative value leaves it unset. |
+/// | `hoverPaddingRight` | `double` | `-1.0` | The right padding in points while hovered; a negative value leaves it unset. |
+/// | `hoverPaddingBottom` | `double` | `-1.0` | The bottom padding in points while hovered; a negative value leaves it unset. |
+/// | `activePaddingLeft` | `double` | `-1.0` | The left padding in points while pressed; a negative value leaves it unset. |
+/// | `activePaddingTop` | `double` | `-1.0` | The top padding in points while pressed; a negative value leaves it unset. |
+/// | `activePaddingRight` | `double` | `-1.0` | The right padding in points while pressed; a negative value leaves it unset. |
+/// | `activePaddingBottom` | `double` | `-1.0` | The bottom padding in points while pressed; a negative value leaves it unset. |
+/// | `hoverMarginLeft` | `double` | `-1.0` | The left margin in points while hovered; a negative value leaves it unset. |
+/// | `hoverMarginTop` | `double` | `-1.0` | The top margin in points while hovered; a negative value leaves it unset. |
+/// | `hoverMarginRight` | `double` | `-1.0` | The right margin in points while hovered; a negative value leaves it unset. |
+/// | `hoverMarginBottom` | `double` | `-1.0` | The bottom margin in points while hovered; a negative value leaves it unset. |
+/// | `activeMarginLeft` | `double` | `-1.0` | The left margin in points while pressed; a negative value leaves it unset. |
+/// | `activeMarginTop` | `double` | `-1.0` | The top margin in points while pressed; a negative value leaves it unset. |
+/// | `activeMarginRight` | `double` | `-1.0` | The right margin in points while pressed; a negative value leaves it unset. |
+/// | `activeMarginBottom` | `double` | `-1.0` | The bottom margin in points while pressed; a negative value leaves it unset. |
+/// | `hoverMinWidth` | `double` | `-1.0` | The minimum width in points while hovered; a negative value leaves it unset. |
+/// | `activeMinWidth` | `double` | `-1.0` | The minimum width in points while pressed; a negative value leaves it unset. |
+/// | `hoverMinHeight` | `double` | `-1.0` | The minimum height in points while hovered; a negative value leaves it unset. |
+/// | `activeMinHeight` | `double` | `-1.0` | The minimum height in points while pressed; a negative value leaves it unset. |
+/// | `hoverMaxWidth` | `double` | `-1.0` | The maximum width in points while hovered; a negative value leaves it unset. |
+/// | `activeMaxWidth` | `double` | `-1.0` | The maximum width in points while pressed; a negative value leaves it unset. |
+/// | `hoverMaxHeight` | `double` | `-1.0` | The maximum height in points while hovered; a negative value leaves it unset. |
+/// | `activeMaxHeight` | `double` | `-1.0` | The maximum height in points while pressed; a negative value leaves it unset. |
+/// | `hoverShadowColor` | `Int` | `0` | The box-shadow colour while hovered as `0xRRGGBBAA`; `0` leaves the resting shadow colour. |
+/// | `activeShadowColor` | `Int` | `0` | The box-shadow colour while pressed as `0xRRGGBBAA`; `0` leaves the resting shadow colour. |
+/// | `hoverShadowX` | `double` | `0.0` | The box-shadow horizontal offset in points while hovered; `0.0` leaves the resting shadow offset. |
+/// | `activeShadowX` | `double` | `0.0` | The box-shadow horizontal offset in points while pressed; `0.0` leaves the resting shadow offset. |
+/// | `hoverShadowY` | `double` | `0.0` | The box-shadow vertical offset in points while hovered; `0.0` leaves the resting shadow offset. |
+/// | `activeShadowY` | `double` | `0.0` | The box-shadow vertical offset in points while pressed; `0.0` leaves the resting shadow offset. |
+/// | `hoverShadowBlur` | `double` | `0.0` | The box-shadow blur radius in points while hovered; `0.0` leaves the resting blur. |
+/// | `activeShadowBlur` | `double` | `0.0` | The box-shadow blur radius in points while pressed; `0.0` leaves the resting blur. |
+/// | `hoverShadowSpread` | `double` | `0.0` | The box-shadow spread in points while hovered; `0.0` leaves the resting spread. |
+/// | `activeShadowSpread` | `double` | `0.0` | The box-shadow spread in points while pressed; `0.0` leaves the resting spread. |
 /// | `fontWeight` | `double` | `0.0` | The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight. |
 /// | `italic` | `Bool` | `false` | Whether the text uses the italic face; false uses the upright face. |
 /// | `textShadowColor` | `Int` | `0` | The primary text shadow colour as `0xRRGGBBAA`; `0` means no text shadow. |
@@ -3513,7 +3516,7 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// | `transitionBezierY2` | `double` | `999.0` | The second cubic-bezier control point's y coordinate. |
 /// | `transitionOpacity` | `Bool` | `false` | Whether opacity changes transition over `transitionMs`; true enables them. |
 /// | `transitionTextColor` | `Bool` | `false` | Whether text colour changes ease over `transitionMs`, stored as `transitionFill`; false changes at once. |
-/// | `hoverTextColorMs` | `double` | `-1.0` | The hover text-colour transition duration in milliseconds; a negative value leaves it unset. Currently accepted but not forwarded by `text`. |
+/// | `hoverTextColorMs` | `double` | `-1.0` | The duration in milliseconds of text colour transitions, which it turns on; a negative value uses `transitionMs`. |
 /// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. |
 /// | `focusTranslateX` | `double` | `0.0` | The horizontal translation in points while the focus scope holds focus; `0.0` moves nothing. |
 /// | `focusTranslateY` | `double` | `0.0` | The vertical translation in points while the focus scope holds focus; `0.0` moves nothing. |
@@ -3521,9 +3524,9 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// | `hasFocusTranslateY` | `Bool` | `false` | Whether `focusTranslateY` is applied; false ignores it. |
 /// | `focusScale` | `double` | `0.0` | The visual scale while the focus scope holds focus; `0.0` leaves it unset. |
 /// | `hasFocusScale` | `Bool` | `false` | Whether `focusScale` is applied; false ignores it. |
-/// | `transitionTransform` | `Bool` | `false` | Whether transform changes transition over `transitionMs`; true enables them. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverSelfFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `transitionTransform` | `Bool` | `true` | Whether transform changes transition over `transitionMs`; false applies them at once. |
+/// | `hoverSelfFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
+/// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 /// | `focusTextColor` | `Int` | `0` | The text colour as `0xRRGGBBAA` while the focus scope holds focus; `0` keeps the base text colour. |
 /// | `hoverTextDecoration` | `Int` | `0` | The text-decoration bitmask while hovered: 1 underline, 2 line-through, 4 overline; `0` leaves the resting decoration. |
 /// | `textTransform` | `Int` | `0` | The text-transform code: 0 none, 1 uppercase, 2 lowercase, 3 capitalize. |
@@ -3605,10 +3608,11 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
                      transitionTextColor : Bool = false, hoverTextColorMs : double = -1.0, focusScope : String = "", focusTranslateX : double = 0.0, focusTranslateY : double = 0.0,
                   hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false,
                   focusScale : double = 0.0, hasFocusScale : Bool = false,
-                  transitionTransform : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0,
+                  transitionTransform : Bool = true, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0,
         focusTextColor : Int = 0, hoverTextDecoration : Int = 0, textTransform : Int = 0, focusOrFilled : Bool = false, zIndex : Int = 0, pointerEvents : Bool = true, focusFillColor : Int = 0, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, transitionLayout : Bool = false,
         verticalLR : Bool = false, inkGradient : String = "", textStrokeWidth : double = 0.0) : Node =
-    Node(KIND_TEXT, verticalLR = verticalLR, paint = inkGradient, textStrokeWidth = textStrokeWidth, transitionLayout = transitionLayout, pointerEvents = pointerEvents, focusFillColor = focusFillColor, focusWidth = focusWidth, focusBorderWidth = focusBorderWidth, focusPaddingX = focusPaddingX, focusTranslateYPercent = focusTranslateYPercent, focusOrFilled = focusOrFilled, zIndex = zIndex, focusTextColor = focusTextColor, hoverTextDecoration = hoverTextDecoration, textTransform = textTransform,
+    Node(KIND_TEXT, hoverOpacity = hoverOpacity, activeOpacity = activeOpacity, hoverRadius = hoverRadius, activeRadius = activeRadius, hoverWidth = hoverWidth, activeWidth = activeWidth, hoverHeight = hoverHeight, activeHeight = activeHeight, hoverPadding = hoverPadding, activePadding = activePadding, hoverMargin = hoverMargin, activeMargin = activeMargin, hoverPaddingLeft = hoverPaddingLeft, hoverPaddingTop = hoverPaddingTop, hoverPaddingRight = hoverPaddingRight, hoverPaddingBottom = hoverPaddingBottom, activePaddingLeft = activePaddingLeft, activePaddingTop = activePaddingTop, activePaddingRight = activePaddingRight, activePaddingBottom = activePaddingBottom, hoverMarginLeft = hoverMarginLeft, hoverMarginTop = hoverMarginTop, hoverMarginRight = hoverMarginRight, hoverMarginBottom = hoverMarginBottom, activeMarginLeft = activeMarginLeft, activeMarginTop = activeMarginTop, activeMarginRight = activeMarginRight, activeMarginBottom = activeMarginBottom, hoverMinWidth = hoverMinWidth, activeMinWidth = activeMinWidth, hoverMinHeight = hoverMinHeight, activeMinHeight = activeMinHeight, hoverMaxWidth = hoverMaxWidth, activeMaxWidth = activeMaxWidth, hoverMaxHeight = hoverMaxHeight, activeMaxHeight = activeMaxHeight, hoverShadowColor = hoverShadowColor, activeShadowColor = activeShadowColor, hoverShadowX = hoverShadowX, activeShadowX = activeShadowX, hoverShadowY = hoverShadowY, activeShadowY = activeShadowY, hoverShadowBlur = hoverShadowBlur, activeShadowBlur = activeShadowBlur, hoverShadowSpread = hoverShadowSpread, activeShadowSpread = activeShadowSpread, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor,
+         verticalLR = verticalLR, paint = inkGradient, textStrokeWidth = textStrokeWidth, transitionLayout = transitionLayout, pointerEvents = pointerEvents, focusFillColor = focusFillColor, focusWidth = focusWidth, focusBorderWidth = focusBorderWidth, focusPaddingX = focusPaddingX, focusTranslateYPercent = focusTranslateYPercent, focusOrFilled = focusOrFilled, zIndex = zIndex, focusTextColor = focusTextColor, hoverTextDecoration = hoverTextDecoration, textTransform = textTransform,
           focusScope = focusScope, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, focusScale = focusScale, hasFocusScale = hasFocusScale,  widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, textSpans = textSpans,translateX = translateX, translateY = translateY, translateXPercent = translateXPercent, translateYPercent = translateYPercent, leftPercent = leftPercent, topPercent = topPercent, strutSize = strutSize, strutLineHeight = strutLineHeight, text = value, width = width, height = height, fill = fill, fontFamily = fontFamily, selectable = selectable,
          fillColor = fillColor, radius = radius, paddingTop = paddingTop,
          paddingRight = paddingRight, paddingBottom = paddingBottom, paddingLeft = paddingLeft,
@@ -3623,7 +3627,8 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
          transitionEasing = transitionEasing, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1,
          transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1, transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2,
          transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, transitionOpacity = transitionOpacity,
-         transitionFill = transitionTextColor)
+         transitionFill = transitionTextColor || hoverTextColorMs > 0.0, transitionFillMs = hoverTextColorMs,
+         transitionTransform = transitionTransform)
 
 /// A button that shows `label` and sends `msg` when someone clicks it or presses Enter.
 ///
@@ -3829,15 +3834,15 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
 /// | `transformMatrix` | `Matrix2D` | `noMatrix()` | The 2D projective matrix applied about the transform origin; `noMatrix()` leaves the similarity fields to apply. |
 /// | `extraShadows` | `List[ShadowLayer]` | `[]` | Box-shadow layers added after the three built-in shadow slots, each gated by its own `when`. |
 /// | `hoverScope` | `String` | `""` | The key of the node whose hover state drives this node's hover values; empty follows the node itself. |
-/// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusTranslateX` | `double` | `0.0` | The horizontal translation in points while the focus scope holds focus; `0.0` moves nothing. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusTranslateY` | `double` | `0.0` | The vertical translation in points while the focus scope holds focus; `0.0` moves nothing. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusTranslateX` | `Bool` | `false` | Whether `focusTranslateX` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusTranslateY` | `Bool` | `false` | Whether `focusTranslateY` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusRotate` | `Bool` | `false` | Whether `focusRotate` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusMs` | `double` | `0.0` | The focus animation duration in milliseconds; `0.0` leaves the default duration. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusEasing` | `Int` | `0` | The focus animation easing code; `0` leaves the default. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. |
+/// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. |
+/// | `focusTranslateX` | `double` | `0.0` | The horizontal translation in points while the focus scope holds focus; `0.0` moves nothing. |
+/// | `focusTranslateY` | `double` | `0.0` | The vertical translation in points while the focus scope holds focus; `0.0` moves nothing. |
+/// | `hasFocusTranslateX` | `Bool` | `false` | Whether `focusTranslateX` is applied; false ignores it. |
+/// | `hasFocusTranslateY` | `Bool` | `false` | Whether `focusTranslateY` is applied; false ignores it. |
+/// | `hasFocusRotate` | `Bool` | `false` | Whether `focusRotate` is applied; false ignores it. |
+/// | `focusMs` | `double` | `0.0` | The focus animation duration in milliseconds; `0.0` leaves the default duration. |
+/// | `focusEasing` | `Int` | `0` | The focus animation easing code; `0` leaves the default. |
 /// | `activeTextColor` | `Int` | `0` | The text colour as `0xRRGGBBAA` while the active scope is pressed; `0` keeps the base text colour. |
 /// | `activeBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the active scope is pressed; `0` keeps the base border colour. |
 /// | `activeScope` | `String` | `""` | The key of the node whose pressed state drives this node's active values; empty follows the node itself. |
@@ -3913,7 +3918,8 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
                        focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0,
                        activeTextColor : Int = 0, activeBorderColor : Int = 0, activeScope : String = "", hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [],
         widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0, transitionFillEase : Ease = NO_EASE) : Node =
-    Node(KIND_BUTTON, transitionFillEase = transitionFillEase, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, text = label, msg = msg, fill = fill, fillColor = fillColor,
+    Node(KIND_BUTTON, focusScope = focusScope, focusRotate = focusRotate, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, hasFocusRotate = hasFocusRotate, focusMs = focusMs, focusEasing = focusEasing,
+         transitionFillEase = transitionFillEase, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, text = label, msg = msg, fill = fill, fillColor = fillColor,
          textColor = textColor, radius = radius, fontSize = fontSize, fontFamily = fontFamily, width = width,
          height = height, padding = padding, paddingTop = paddingTop, paddingRight = paddingRight,
          paddingBottom = paddingBottom, paddingLeft = paddingLeft,
@@ -3968,8 +3974,8 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `minHeight` | `double` | `0.0` | The minimum height in points; `0.0` leaves it unset and `-1.0` selects the content-based automatic minimum. |
 /// | `grow` | `double` | `0.0` | The flex grow factor; `0.0` does not grow. |
 /// | `minWidth` | `double` | `-1.0` | The minimum width in points; a non-positive value leaves it unset. |
-/// | `maxWidth` | `double` | `0.0` | The maximum width in points; a non-positive value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `maxHeight` | `double` | `0.0` | The maximum height in points; a non-positive value leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `maxWidth` | `double` | `0.0` | The maximum width in points; a non-positive value leaves it unset. |
+/// | `maxHeight` | `double` | `0.0` | The maximum height in points; a non-positive value leaves it unset. |
 /// | `role` | `String` | `""` | The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes. |
 /// | `label` | `String` | `""` | The accessible name; empty falls back to the node text for text, button and input nodes. |
 /// | `cursor` | `Int` | `0` | The pointer cursor code: 0 auto, 1 pointer, 2 text, 3 crosshair, 4 move, 5 ns-resize, 6 ew-resize, 7 not-allowed, 8 grab, 9 default. |
@@ -4015,10 +4021,10 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `transitionEasing` | `Int` | `-1` | The easing code: 0 linear, 1 out, 2 in, 3 in-out, 4 ease, 5 ease-in, 6 ease-out, 7 ease-in-out, 8 cubic-bezier, 9 steps; a negative value inherits the scene default. |
 /// | `transitionOpacity` | `Bool` | `false` | Whether opacity changes transition over `transitionMs`; true enables them. |
 /// | `transitionTransform` | `Bool` | `false` | Whether transform changes transition over `transitionMs`; true enables them. |
-/// | `focusScale` | `double` | `0.0` | The visual scale while the focus scope holds focus; `0.0` leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusScale` | `Bool` | `false` | Whether `focusScale` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverSelfFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `focusScale` | `double` | `0.0` | The visual scale while the focus scope holds focus; `0.0` leaves it unset. |
+/// | `hasFocusScale` | `Bool` | `false` | Whether `focusScale` is applied; false ignores it. |
+/// | `hoverSelfFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
+/// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 /// | `focusOrFilled` | `Bool` | `false` | Whether the focus scope also counts as focused while it contains a nonempty text input, as a required field that stays valid after blur. |
 /// | `widthPercent` | `double` | `-1.0` | The width as a percentage of the containing block; a negative value leaves the percentage unset. |
 /// | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
@@ -4053,7 +4059,8 @@ public function input(value : String, key : String = "", fill : String = "",
                      widthPercent : double = -1.0, boxSizing : Int = 0, ease : Ease = NO_EASE, transitionBezierX1 : double = 0.0,
                      transitionBezierY1 : double = 0.0, transitionBezierX2 : double = 0.0, transitionBezierY2 : double = 0.0,
                      letterSpacing : double = 0.0, tabularNums : Bool = false, hoverFillColor : Int = 0) : Node =
-    Node(KIND_INPUT, letterSpacing = letterSpacing, tabularNums = tabularNums, hoverFillColor = hoverFillColor, focusWidth = focusWidth, focusBorderWidth = focusBorderWidth, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1, transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1,
+    Node(KIND_INPUT, maxWidth = maxWidth, maxHeight = maxHeight, focusScale = focusScale, hasFocusScale = hasFocusScale, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor,
+         letterSpacing = letterSpacing, tabularNums = tabularNums, hoverFillColor = hoverFillColor, focusWidth = focusWidth, focusBorderWidth = focusBorderWidth, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1, transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1,
          transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2, transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, widthPercent = widthPercent, boxSizing = boxSizing, focusOrFilled = focusOrFilled, key = key, paddingTop = paddingTop, paddingBottom = paddingBottom, lineHeight = lineHeight, text = value, fill = fill, width = width, height = height,
          fontSize = fontSize, textColor = textColor, fillColor = fillColor, radius = radius,
          borderWidth = borderWidth, borderColor = borderColor, placeholderColor = placeholderColor, focusPlaceholderColor = focusPlaceholderColor, focusFillColor = focusFillColor, focusBorderColor = focusBorderColor, focusRadius = focusRadius, focusVisibleFillColor = focusVisibleFillColor, focusVisibleBorderColor = focusVisibleBorderColor, focusVisibleRadius = focusVisibleRadius, noFocusRing = noFocusRing, secure = secure, fontWeight = fontWeight, italic = italic, shrink = shrink, minHeight = minHeight,
@@ -4372,15 +4379,15 @@ public function svgPart(selector : String, x : double = 0.0, y : double = 0.0, t
 /// | `hidden` | `Bool` | `false` | Whether the node is hidden from layout and paint; false shows it. |
 /// | `hoverOpacity` | `double` | `-1.0` | The opacity from 0 to 1 while the hover scope is hovered; a negative value leaves it unset. |
 /// | `hoverScope` | `String` | `""` | The key of the node whose hover state drives this node's hover values; empty follows the node itself. |
-/// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusTranslateX` | `double` | `0.0` | The horizontal translation in points while the focus scope holds focus; `0.0` moves nothing. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusTranslateY` | `double` | `0.0` | The vertical translation in points while the focus scope holds focus; `0.0` moves nothing. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusTranslateX` | `Bool` | `false` | Whether `focusTranslateX` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusTranslateY` | `Bool` | `false` | Whether `focusTranslateY` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusRotate` | `Bool` | `false` | Whether `focusRotate` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusMs` | `double` | `0.0` | The focus animation duration in milliseconds; `0.0` leaves the default duration. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `focusEasing` | `Int` | `0` | The focus animation easing code; `0` leaves the default. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. |
+/// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. |
+/// | `focusTranslateX` | `double` | `0.0` | The horizontal translation in points while the focus scope holds focus; `0.0` moves nothing. |
+/// | `focusTranslateY` | `double` | `0.0` | The vertical translation in points while the focus scope holds focus; `0.0` moves nothing. |
+/// | `hasFocusTranslateX` | `Bool` | `false` | Whether `focusTranslateX` is applied; false ignores it. |
+/// | `hasFocusTranslateY` | `Bool` | `false` | Whether `focusTranslateY` is applied; false ignores it. |
+/// | `hasFocusRotate` | `Bool` | `false` | Whether `focusRotate` is applied; false ignores it. |
+/// | `focusMs` | `double` | `0.0` | The focus animation duration in milliseconds; `0.0` leaves the default duration. |
+/// | `focusEasing` | `Int` | `0` | The focus animation easing code; `0` leaves the default. |
 /// | `filterShadowColor` | `Int` | `0` | The drop-shadow filter's colour as `0xRRGGBBAA`; `0` disables the drop shadow. |
 /// | `filterShadowX` | `double` | `0.0` | The drop-shadow filter's horizontal offset in points. |
 /// | `filterShadowY` | `double` | `0.0` | The drop-shadow filter's vertical offset in points. |
@@ -4394,10 +4401,10 @@ public function svgPart(selector : String, x : double = 0.0, y : double = 0.0, t
 /// | `transitionBezierY2` | `double` | `999.0` | The second cubic-bezier control point's y coordinate. |
 /// | `transitionOpacity` | `Bool` | `false` | Whether opacity changes transition over `transitionMs`; true enables them. |
 /// | `transitionTransform` | `Bool` | `false` | Whether transform changes transition over `transitionMs`; true enables them. |
-/// | `focusScale` | `double` | `0.0` | The visual scale while the focus scope holds focus; `0.0` leaves it unset. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hasFocusScale` | `Bool` | `false` | Whether `focusScale` is applied; false ignores it. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverSelfFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. Not forwarded by this builder; accepted for signature compatibility. |
-/// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. Not forwarded by this builder; accepted for signature compatibility. |
+/// | `focusScale` | `double` | `0.0` | The visual scale while the focus scope holds focus; `0.0` leaves it unset. |
+/// | `hasFocusScale` | `Bool` | `false` | Whether `focusScale` is applied; false ignores it. |
+/// | `hoverSelfFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
+/// | `hoverSelfBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour. |
 /// | `dashArray` | `List[double]` | `[]` | The inline SVG stroke dash lengths in SVG user units; empty keeps the markup's dashes. |
 /// | `dashOffset` | `double` | `0.0` | The inline SVG stroke dash offset in SVG user units, appended to `dashArray`. |
 /// | `svgFilter` | `String` | `""` | An SVG filter reference or filter string applied to the node; empty applies none. |
@@ -4428,7 +4435,8 @@ public function svg(markup : String, key : String = "", width : double = 0.0, he
                     transitionBezierY2 : double = 999.0, transitionOpacity : Bool = false,
                     transitionTransform : Bool = false, focusScale : double = 0.0, hasFocusScale : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0,
                     dashArray : List[double] = [], dashOffset : double = 0.0, svgFilter : String = "", pointerEvents : Bool = true, parts : List[Node] = []) : Node =
-    Node(KIND_IMAGE, children = parts, key = key, text = markup, iconColor = color, svgDash = if dashArray.length() > 0 then dashArray + [dashOffset] else [],
+    Node(KIND_IMAGE, focusScope = focusScope, focusRotate = focusRotate, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, hasFocusRotate = hasFocusRotate, focusMs = focusMs, focusEasing = focusEasing, focusScale = focusScale, hasFocusScale = hasFocusScale, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor,
+         children = parts, key = key, text = markup, iconColor = color, svgDash = if dashArray.length() > 0 then dashArray + [dashOffset] else [],
          pointerEvents = pointerEvents,
          width = width, height = height, imageFit = fit, position = position, left = left, top = top, svgFilter = svgFilter,
          opacity = opacity, rotate = rotate, translateX = translateX, translateY = translateY,

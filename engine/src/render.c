@@ -1107,8 +1107,8 @@ static bool active_text_color(KuiAppRec *app, const KuiNodeRec *node, uint32_t *
 }
 
 /* The colour a transition shows this frame on its way to `color`. The first colour a node has shows at once. */
-static uint32_t ease_color(const KuiAppRec *app, const KuiStyle *s, KuiColorEase *ease, uint32_t color) {
-    if (!(s->transition_ms > 0.0 && s->transition_fill) || !ease->initialized) {
+static uint32_t ease_color(const KuiAppRec *app, const KuiStyle *s, KuiColorEase *ease, uint32_t color, double ms) {
+    if (!(ms > 0.0 && s->transition_fill) || !ease->initialized) {
         *ease = (KuiColorEase){.initialized = true, .value = color, .target = color};
         return color;
     }
@@ -1122,7 +1122,7 @@ static uint32_t ease_color(const KuiAppRec *app, const KuiStyle *s, KuiColorEase
         ease->target = color;
     }
     if (!ease->active) return ease->value = color;
-    double t = fmax(0.0, app->time_ms - ease->start - s->transition_delay_ms) / s->transition_ms;
+    double t = fmax(0.0, app->time_ms - ease->start - s->transition_delay_ms) / ms;
     if (t >= 1.0) {
         t = 1.0;
         ease->active = false;
@@ -1139,7 +1139,9 @@ static uint32_t ease_color(const KuiAppRec *app, const KuiStyle *s, KuiColorEase
 static uint32_t step_text_color(KuiAppRec *app, const KuiNodeRec *node, uint32_t color) {
     int i = (int)(node - app->nodes);
     if (i < 0 || i >= KUI_MAX_NODES) return color;
-    return ease_color(app, &node->style, &kui_node_state(app, i)->text_tr, color);
+    const KuiStyle *s = &node->style;
+    double ms = node->kind == KUI_TEXT && s->has_fill_transition_ms ? s->fill_transition_ms : s->transition_ms;
+    return ease_color(app, s, &kui_node_state(app, i)->text_tr, color, ms);
 }
 
 static bool state_text_color(KuiAppRec *app, const KuiNodeRec *node, uint32_t *color) {
@@ -1879,7 +1881,7 @@ static void add_border(KuiAppRec *app, KuiNodeRec *node, double opacity, const f
             if (widest < 0 || s->border[i] > s->border[widest]) widest = i;
         border_color = paint[widest];
     }
-    border_color = ease_color(app, s, &kui_node_state(app, (int)(node - app->nodes))->border_tr, border_color);
+    border_color = ease_color(app, s, &kui_node_state(app, (int)(node - app->nodes))->border_tr, border_color, s->transition_ms);
     set_color(quad->color, border_color, opacity);
     resolved_radii(quad->radii, s->radius, box[2], box[3]);
     quad->border[0] = (float)s->border[0];
