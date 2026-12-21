@@ -1067,10 +1067,13 @@ typedef struct KuiTextSpanBox {
 } KuiTextSpanBox;
 /* Shaped text kept between frames, one entry per text node shown: room for a long list's rows. */
 #define KUI_TEXT_EMIT_SLOTS 1024
+/* Drawn text stays cached for this many frames after its last one, once the table is that large. */
+#define KUI_TEXT_EMIT_FRAMES 30
 #define KUI_MEASURE_CACHE_SLOTS 256
 
 typedef struct KuiTextEmitCache {
     bool used;
+    unsigned long long frame; /* the last one that drew it */
     char key[96];
     unsigned long long hash;
     int size;
@@ -1321,7 +1324,7 @@ typedef struct KuiAppRec {
     int measure_capacity;
     int measure_next;
     /* Shaped text by hash, open addressing over text_emit_capacity slots (a power of two). The
-     * table doubles, rehashing, once half full, up to KUI_TEXT_EMIT_SLOTS. */
+     * table doubles, rehashing, once half full; from KUI_TEXT_EMIT_SLOTS on it drops stale text. */
     KuiTextEmitCache *text_emit_cache;
     int text_emit_capacity;
     int text_emit_count;

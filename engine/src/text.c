@@ -3188,11 +3188,8 @@ int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
 }
 
 static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node, uint32_t color) {
-    unsigned long long hash = 1469598103934665603ull;
-    const unsigned char *text = (const unsigned char *)node->text;
-    while (*text != 0) { hash = (hash ^ *text++) * 1099511628211ull; }
-    text = (const unsigned char *)node->preedit;
-    while (*text != 0) { hash = (hash ^ *text++) * 1099511628211ull; }
+    uint64_t hash = kui_hash_block(1469598103934665603ull, node->text, strlen(node->text));
+    hash = kui_hash_block(hash, node->preedit, strlen(node->preedit));
     int values[] = {node->style.vertical_lr, node->style.font_size, (int)(node->style.line_height * 100.0),
                     (int)(node->style.letter_spacing * 100.0), node->style.tabular_nums,
                     (int)(node->style.word_spacing * 100.0), (int)(node->style.text_indent * 100.0),
@@ -3205,12 +3202,7 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
                     (int)(node->style.strut_size * 100.0), (int)(node->style.strut_line_height * 100.0),
                     (int)(node->style.wrap.left * 100.0f), (int)(node->style.wrap.left_bottom * 100.0f),
                     (int)(node->style.wrap.right * 100.0f), (int)(node->style.wrap.right_bottom * 100.0f)};
-    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
-        unsigned int value = (unsigned int)values[i];
-        for (int byte = 0; byte < 4; byte++) {
-            hash = (hash ^ ((value >> (byte * 8)) & 0xFFu)) * 1099511628211ull;
-        }
-    }
+    hash = kui_hash_block(hash, values, sizeof(values));
     for (int i = 0; i < node->span_count && i < KUI_TEXT_SPAN_CAP; i++) {
         const KuiTextSpan *span = &app->text_span_arena[node->span_first + i];
         /* The pointer and press states change a span's colors, so cached glyphs must follow them. */
@@ -3223,12 +3215,7 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
                              span->weight, (int)span->flags, (int)(span->shift * 100.0), span->message,
                              (int)span->hover_color, (int)span->active_color,
                              (int)(span->margin_left * 100.0), (int)(span->margin_right * 100.0), span_state};
-        for (size_t v = 0; v < sizeof(span_values) / sizeof(span_values[0]); v++) {
-            unsigned int value = (unsigned int)span_values[v];
-            for (int byte = 0; byte < 4; byte++) {
-                hash = (hash ^ ((value >> (byte * 8)) & 0xFFu)) * 1099511628211ull;
-            }
-        }
+        hash = kui_hash_block(hash, span_values, sizeof(span_values));
     }
     return hash;
 }
@@ -3248,20 +3235,28 @@ static unsigned text_emit_slot(unsigned long long hash, unsigned capacity) {
     return (unsigned)(hash ^ (hash >> 32)) & (capacity - 1u);
 }
 
-/* Room for one more entry. The table doubles, rehashing, before a store fills it past half, up to
- * KUI_TEXT_EMIT_SLOTS; at that size it fills and evicts as the fixed table did. Entries are only
- * ever cleared all at once, so linear probing needs no tombstones. */
+/* Room for one more entry. The table doubles before a store fills it past half. From
+ * KUI_TEXT_EMIT_SLOTS on, it first drops the text that no recent frame drew, so an app that keeps
+ * showing new strings neither grows nor searches a full table. Entries leave only when the table is
+ * rebuilt or cleared, so linear probing needs no tombstones. */
 static bool text_emit_reserve(KuiAppRec *app) {
     int old_capacity = app->text_emit_capacity;
-    if (old_capacity >= KUI_TEXT_EMIT_SLOTS) return true;
     if (old_capacity > 0 && (app->text_emit_count + 1) * 2 <= old_capacity) return true;
-    int capacity = old_capacity > 0 ? old_capacity * 2 : 64;
-    KuiTextEmitCache *table = calloc((size_t)capacity, sizeof(*table));
-    if (table == NULL) return old_capacity > 0;
     KuiTextEmitCache *old = app->text_emit_cache;
+    bool drop = old_capacity >= KUI_TEXT_EMIT_SLOTS;
+    int capacity = old_capacity > 0 ? old_capacity * 2 : 64;
+    if (drop) {
+        int recent = 0;
+        for (int i = 0; i < old_capacity; i++)
+            if (old[i].used && app->frame - old[i].frame <= KUI_TEXT_EMIT_FRAMES) recent++;
+        /* A quarter full at most, so the next rebuild is as many new strings away. */
+        for (capacity = KUI_TEXT_EMIT_SLOTS; capacity < recent * 4;) capacity *= 2;
+    }
+    KuiTextEmitCache *table = calloc((size_t)capacity, sizeof(*table));
+    if (table == NULL) return old_capacity > 0 && app->text_emit_count < old_capacity;
     int moved = 0;
     for (int i = 0; i < old_capacity; i++) {
-        if (!old[i].used) {
+        if (!old[i].used || (drop && app->frame - old[i].frame > KUI_TEXT_EMIT_FRAMES)) {
             free(old[i].quads);
             continue;
         }
@@ -3287,7 +3282,10 @@ static KuiTextEmitCache *text_emit_lookup(KuiAppRec *app, const KuiNodeRec *node
     for (unsigned probe = 0; probe < capacity; probe++) {
         KuiTextEmitCache *entry = &app->text_emit_cache[(slot + probe) & (capacity - 1u)];
         if (!entry->used) return NULL;
-        if (text_emit_matches(entry, node, color, hash)) return entry;
+        if (text_emit_matches(entry, node, color, hash)) {
+            entry->frame = app->frame;
+            return entry;
+        }
     }
     return NULL;
 }
@@ -3309,6 +3307,7 @@ static void text_emit_store(KuiAppRec *app, const KuiNodeRec *node, uint32_t col
     entry->quads = NULL;
     entry->count = 0;
     entry->used = true;
+    entry->frame = app->frame;
     SDL_strlcpy(entry->key, node->key, sizeof(entry->key));
     entry->hash = hash;
     entry->size = node->style.font_size;

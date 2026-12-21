@@ -61,6 +61,21 @@ static int box_blocks(const KuiAppRec *state) {
     return blocks;
 }
 
+/* A clock, a counter or a log draws text that no later frame draws again. */
+static void changing_text(KuiApp app, int frame) {
+    kui_frame_begin(app);
+    KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+    for (int i = 0; i < 12; i++) {
+        char key[32], text[32];
+        snprintf(key, sizeof(key), "line%d", i);
+        snprintf(text, sizeof(text), "%d and %d", frame, i);
+        KuiNode line = kui_node(app, KUI_TEXT, root, key);
+        kui_node_text(app, line, text);
+        kui_node_f32(app, line, KUI_PROP_FONT_SIZE, 12);
+    }
+    kui_frame_end(app);
+}
+
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
     KuiApp app = kui_app_create_with_font("footprint", 360, 240, KUI_APP_HEADLESS, "assets/fonts/InterVariable.ttf");
@@ -105,6 +120,12 @@ int main(void) {
     CHECK(state->node_count == 1000);
     CHECK(strcmp(state->nodes[999].key, "footer") == 0);
     CHECK(box_blocks(state) == 2);
+
+    /* The cache of shaped text lets go of text nobody draws, so it stays half empty and quick to search. */
+    for (int i = 0; i < 600; i++) changing_text(app, i);
+    fprintf(stderr, "after 7200 different texts: %d of %d cache slots used\n", state->text_emit_count, state->text_emit_capacity);
+    CHECK(state->text_emit_count * 2 <= state->text_emit_capacity);
+    CHECK(state->text_emit_capacity <= 2 * KUI_TEXT_EMIT_SLOTS);
     kui_app_destroy(app);
     if (failures == 0) printf("app footprint tests passed\n");
     return failures == 0 ? 0 : 1;
