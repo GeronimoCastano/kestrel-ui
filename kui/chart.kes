@@ -987,7 +987,7 @@ function dashOf(j : Int) : String = match j % 3 {
 function chartSummary(kind : Int, categories : List[String], series : List[ChartSeries], n : Int, style : ChartStyle) : String {
     let kindName := if kind == KIND_BARS then "Bar chart" else if kind == KIND_LINES then "Line chart" else "Area chart"
     let head := if style.label == "" then kindName else style.label
-    let span := if n <= 0 then "no points" else f"{n} points, from {categoryName(categories, 0)} to {categoryName(categories, n - 1)}"
+    let span := if n <= 0 then "no points" else if n == 1 then f"1 point, at {categoryName(categories, 0)}" else f"{n} points, from {categoryName(categories, 0)} to {categoryName(categories, n - 1)}"
     let parts := series.map(s => seriesSummary(s, style)).toList()
     let body := if parts.length() > 0 then ". " + parts.join("; ") else ""
     head + ", " + span + body + "."
