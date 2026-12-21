@@ -1,0 +1,120 @@
+import kui.chart.{niceStep, niceTicks, linearMap, labelStride, clampInside, chartNumber, monotoneSlopes, hermiteValue, isMissing, estimateTextWidth}
+import std.test.{assertEq}
+
+// The axis step covers the span in the requested number of steps, and is a nice number.
+@test
+function niceStepCoversSpan() : void {
+    assertEq(niceStep(6.0, 5), 2.0)
+    assertEq(niceStep(10.0, 5), 2.0)
+    assertEq(niceStep(100.0, 4), 50.0)
+    assertEq(niceStep(1.0, 1), 1.0)
+    assertEq(niceStep(0.0, 5), 1.0)
+}
+
+// Ticks start at or below the low end, end at or above the high end, and step evenly.
+@test
+function niceTicksBracketTheRange() : void {
+    assertEq(niceTicks(0.0, 6.0, 5), [0.0, 2.0, 4.0, 6.0])
+    assertEq(niceTicks(-3.0, 7.0, 5), [-4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0])
+    assertEq(niceTicks(5.0, 5.0, 5), [5.0])
+}
+
+// Values map linearly, and an empty source range centres the target.
+@test
+function linearMapHitsEndpoints() : void {
+    assertEq(linearMap(0.0, 0.0, 10.0, 100.0, 200.0), 100.0)
+    assertEq(linearMap(10.0, 0.0, 10.0, 100.0, 200.0), 200.0)
+    assertEq(linearMap(5.0, 3.0, 3.0, 0.0, 10.0), 5.0)
+}
+
+// Labels thin out only when they would overlap.
+@test
+function labelStrideSkipsOverlaps() : void {
+    assertEq(labelStride(12, 20.0, 15.0), 1)
+    assertEq(labelStride(12, 20.0, 45.0), 3)
+    assertEq(labelStride(12, 0.0, 45.0), 12)
+    assertEq(labelStride(1, 20.0, 45.0), 1)
+}
+
+// Boxes stay inside the container, and a box wider than the container starts at its near edge.
+@test
+function clampInsideKeepsBoxesInside() : void {
+    assertEq(clampInside(-5.0, 20.0, 100.0), 0.0)
+    assertEq(clampInside(90.0, 20.0, 100.0), 80.0)
+    assertEq(clampInside(30.0, 20.0, 100.0), 30.0)
+    assertEq(clampInside(10.0, 200.0, 100.0), 0.0)
+}
+
+// Axis and tooltip numbers print with few digits, and a missing value prints as a dash.
+@test
+function chartNumberFormatsCompactly() : void {
+    assertEq(chartNumber(0.0), "0")
+    assertEq(chartNumber(12.0), "12")
+    assertEq(chartNumber(2.5), "2.5")
+    assertEq(chartNumber(2.25), "2.25")
+    assertEq(chartNumber(1.0e308 * 10.0), "-")
+}
+
+// A peak in the data gets a flat tangent, so the smooth line does not overshoot it.
+@test
+function monotoneSlopesStayFlatAtPeaks() : void {
+    let slopes := monotoneSlopes([0.0, 1.0, 2.0], [0.0, 5.0, 0.0])
+    assertEq(slopes.at(1), 0.0)
+}
+
+// The Hermite curve passes through both of its points.
+@test
+function hermiteHitsItsEndpoints() : void {
+    assertEq(hermiteValue(2.0, 8.0, 1.0, 1.0, 4.0, 0.0), 2.0)
+    assertEq(hermiteValue(2.0, 8.0, 1.0, 1.0, 4.0, 1.0), 8.0)
+}
+
+// Only NaN and the infinities are missing.
+@test
+function isMissingFlagsOnlyNonFinite() : void {
+    assertEq(isMissing(1.0), false)
+    assertEq(isMissing(0.0), false)
+    assertEq(isMissing(1.0e308 * 10.0), true)
+}
+
+// Text width scales with its length and its font size.
+@test
+function estimateTextWidthScalesWithLength() : void {
+    assertEq(estimateTextWidth("", 12.0), 0.0)
+    assertEq(estimateTextWidth("abcde", 10.0), 30.0)
+}
+
+// Whatever the span, count steps of the returned size cover it.
+@property
+function niceStepCoversAnySpan(span : double, count : Int) : Bool =
+    !(span.isFinite() && span > 0.0 && span < 1.0e300 && count > 0 && count < 100) || niceStep(span, count) * count.toDouble() >= span
+
+// Ticks bracket every finite range: the first is at or below the low end, the last at or above the high end.
+@property
+function niceTicksBracketAnyRange(low : double, high : double) : Bool {
+    if !(low.isFinite() && high.isFinite() && low < high && abs(low) < 1.0e300 && abs(high) < 1.0e300) {
+        return true
+    }
+    let ticks := niceTicks(low, high, 5)
+    ticks.at(0) <= low && ticks.at(ticks.length() - 1) >= high
+}
+
+// A clamped box always lies inside its container.
+@property
+function clampInsideStaysInside(position : double, size : double, limit : double) : Bool {
+    let start := clampInside(position, size, limit)
+    start >= 0.0 && (limit - size <= 0.0 || start <= limit - size)
+}
+
+// A stride is at least one and never more than the number of categories.
+@property
+function labelStrideStaysInRange(count : Int, slot : double, labelWidth : double) : Bool =
+    labelStride(count, slot, labelWidth) >= 1 && labelStride(count, slot, labelWidth) <= max(count, 1)
+
+// A monotone smooth line is flat at every local extreme of its data, so it never overshoots.
+@property
+function monotoneSlopesFlatAtExtremes(ys : List[double]) : Bool {
+    let n := ys.length()
+    let slopes := monotoneSlopes(range(n).map(i => i.toDouble()).toList(), ys)
+    n < 3 || range(1, n - 1).filter(k => (ys.at(k) - ys.at(k - 1)) * (ys.at(k + 1) - ys.at(k)) <= 0.0).toList().all(k => slopes.at(k) == 0.0)
+}

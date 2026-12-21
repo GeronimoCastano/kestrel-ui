@@ -53,6 +53,8 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/settings.script ./$(BUILD)/test-settings
 	$(KESTREL_APP) tests/kui/interaction.kes -o $(BUILD)/test-interaction
 	KUI_HEADLESS=1 KUI_FRAMES=30 KUI_SCRIPT=tests/kui/interaction.script ./$(BUILD)/test-interaction
+	$(KESTREL_APP) tests/kui/chart.kes -o $(BUILD)/test-chart
+	KUI_HEADLESS=1 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/chart.script ./$(BUILD)/test-chart
 	$(KESTREL_APP) tests/kui/routing.kes -o $(BUILD)/test-routing
 	KUI_HEADLESS=1 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/routing.script ./$(BUILD)/test-routing
 	$(KESTREL_APP) tests/kui/startup.kes -o $(BUILD)/test-startup

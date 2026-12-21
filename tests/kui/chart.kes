@@ -1,0 +1,26 @@
+import kui.app.{run,Ui}
+import kui.events.{Kind}
+import kui.ui.{Node,column,text}
+import kui.chart.{barChart,chartSeries}
+import std.test.{assertEq}
+
+// The chart's hover state is read after every key release, so the record shows where the hover went
+// after each scripted pointer or keyboard step.
+class Model {
+    public var seen : String = ""
+}
+
+function view(s : Model,mut ui : Ui[Model]) : Node or Error {
+    let _ := ui.events.on("",Kind.KeyUp,move (t,e)=>{ t.seen=t.seen+e.state("sales/hover")+";" })
+    let chart := barChart(ui,"sales",["Jan","Feb","Mar"],
+        [chartSeries("Online",[3.0,5.0,2.0]),chartSeries("Store",[4.0,1.0,6.0])],240.0,160.0)?
+    // The title pushes the chart down, so hover must work away from the window's origin.
+    let title := text("Sales",size=18.0,fontWeight=600.0)
+    column(key="page",width=240.0,height=200.0,gap=12.0,children=[title,chart])
+}
+
+let mut state := Model()
+run("Chart",340,220,state,view)?
+print(state.seen)
+assertEq(state.seen,"-1/-1;1/0;1/0;1/1;-1/-1;1/0;2/-1;1/-1;-1/-1;")
+print("chart hover passed")
