@@ -1,0 +1,21 @@
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+import kui.chart.{barChart, chartSeries, chartStyle}
+
+class Sales {
+    public var ready : Bool
+    new() { this.ready = true }
+}
+
+function view(s : Sales, mut ui : Ui[Sales]) : Node or Error {
+    let months := ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 12.0, padding = 16.0, children = [
+        text("Sales by month", size = 18.0, fontWeight = 600.0),
+        barChart(ui, "sales", months,
+            [chartSeries("Online", [12.0, 18.0, 15.0, 22.0, 19.0, 26.0]),
+             chartSeries("Store", [9.0, -4.0, 11.0, 13.0, 17.0, 16.0])],
+            width = ui.safeWidth - 32.0, height = 260.0, style = chartStyle(label = "Sales by month"))?,
+    ])
+}
+
+run("Bar chart", 480, 360, Sales(), view)?

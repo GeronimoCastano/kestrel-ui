@@ -1,0 +1,23 @@
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+import kui.chart.{areaChart, chartSeries, chartStyle}
+
+class Traffic {
+    public var ready : Bool
+    new() { this.ready = true }
+}
+
+function view(s : Traffic, mut ui : Ui[Traffic]) : Node or Error {
+    let hours := ["6", "8", "10", "12", "14", "16", "18", "20"]
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 12.0, padding = 16.0, children = [
+        text("Traffic by source", size = 18.0, fontWeight = 600.0),
+        areaChart(ui, "traffic", hours,
+            [chartSeries("Search", [30.0, 42.0, 58.0, 64.0, 60.0, 52.0, 38.0, 26.0]),
+             chartSeries("Social", [12.0, 18.0, 22.0, 30.0, 34.0, 28.0, 20.0, 14.0]),
+             chartSeries("Direct", [8.0, 10.0, 12.0, 15.0, 16.0, 14.0, 11.0, 9.0])],
+            width = ui.safeWidth - 32.0, height = 260.0, stacked = true, smooth = false,
+            style = chartStyle(label = "Traffic by source"))?,
+    ])
+}
+
+run("Area chart", 480, 360, Traffic(), view)?

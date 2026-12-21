@@ -82,6 +82,7 @@ nav:
       - Text and fonts: guides/text.md
       - Images: guides/images.md
       - Lists and scrolling: guides/lists-and-scrolling.md
+      - Charts: guides/charts.md
       - Animation and motion: guides/animation.md
       - Gestures and input: guides/gestures.md
       - Navigation and routing: guides/navigation.md
@@ -116,6 +117,7 @@ nav:
           - app: reference/kui/app.md
           - application: reference/kui/application.md
           - bindings: reference/kui/bindings.md
+          - chart: reference/kui/chart.md
           - audio: reference/kui/audio.md
           - clipboard: reference/kui/clipboard.md
           - components: reference/kui/components.md

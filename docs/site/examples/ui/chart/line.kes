@@ -1,0 +1,22 @@
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+import kui.chart.{lineChart, chartSeries, chartStyle}
+
+class Visits {
+    public var ready : Bool
+    new() { this.ready = true }
+}
+
+function view(s : Visits, mut ui : Ui[Visits]) : Node or Error {
+    let days := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 12.0, padding = 16.0, children = [
+        text("Visits this week", size = 18.0, fontWeight = 600.0),
+        lineChart(ui, "visits", days,
+            [chartSeries("Web", [120.0, 150.0, 132.0, 170.0, 166.0, 210.0, 198.0]),
+             chartSeries("App", [80.0, 96.0, 104.0, 0.0 / 0.0, 140.0, 158.0, 151.0])],
+            width = ui.safeWidth - 32.0, height = 260.0, smooth = true,
+            style = chartStyle(label = "Visits this week"))?,
+    ])
+}
+
+run("Line chart", 480, 360, Visits(), view)?
