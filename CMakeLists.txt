@@ -43,6 +43,10 @@ add_subdirectory(engine)
 install(TARGETS kui yogacore kui_quickjs ARCHIVE DESTINATION lib)
 install(DIRECTORY kui DESTINATION share/kestrel-ui PATTERN ".DS_Store" EXCLUDE)
 install(DIRECTORY engine/include DESTINATION share/kestrel-ui/engine)
+# The fonts, icons and their licenses that the engine reads at run time. One copy serves every
+# app built against this install; the demo apps' art and the test baselines stay out.
+install(DIRECTORY assets/fonts assets/icons assets/licenses DESTINATION share/kestrel-ui/assets
+        PATTERN ".DS_Store" EXCLUDE)
 
 if(WIN32)
     return()

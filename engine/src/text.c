@@ -27,6 +27,11 @@
 #ifndef KUI_SOURCE_DIR
 #define KUI_SOURCE_DIR "."
 #endif
+/* Where `cmake --install` put the assets: an app built against an installed engine, whose source
+ * folder is gone, finds the bundled fonts there. */
+#ifndef KUI_INSTALL_DIR
+#define KUI_INSTALL_DIR "."
+#endif
 
 /* Start small and let the existing between-frame growth double as needed: most native screens
  * fit in 512², while dense glyph sets still grow to 1024² and beyond up to the same ceiling. */
@@ -88,18 +93,33 @@ static const char *first_existing(const char *const *paths, int count) {
     return NULL;
 }
 
+/* A bundled asset: beside the executable or in a macOS bundle's Resources first, then in the
+ * source folder this engine was built from, then where `cmake --install` put it. A package
+ * manager's build deletes its source folder, so its apps reach the installed copy. */
 static const char *bundled_path(const char *relative) {
     static char buffer[1024];
     const char *base = SDL_GetBasePath();
-    if (base == NULL) {
-        return NULL;
+    if (base != NULL) {
+        snprintf(buffer, sizeof(buffer), "%s../Resources/%s", base, relative);
+        if (access(buffer, R_OK) == 0) return buffer;
+        snprintf(buffer, sizeof(buffer), "%s%s", base, relative);
+        if (access(buffer, R_OK) == 0) return buffer;
     }
-    snprintf(buffer, sizeof(buffer), "%s../Resources/%s", base, relative);
-    if (access(buffer, R_OK) == 0) {
-        return buffer;
-    }
-    snprintf(buffer, sizeof(buffer), "%s%s", base, relative);
+    snprintf(buffer, sizeof(buffer), "%s/%s", KUI_SOURCE_DIR, relative);
+    if (access(buffer, R_OK) == 0) return buffer;
+    snprintf(buffer, sizeof(buffer), "%s/%s", KUI_INSTALL_DIR, relative);
     return access(buffer, R_OK) == 0 ? buffer : NULL;
+}
+
+/* Says once per run that a bundled face is missing, so its text drawing in the sans face is not
+ * taken for a bug in the family. */
+static void missing_font(const char *file, int family) {
+    static bool said[8];
+    if (family < 0 || family >= 8 || said[family]) return;
+    said[family] = true;
+    fprintf(stderr, "kui: assets/fonts/%s was not found beside the app, in %s or in %s; "
+                    "font family %d draws with the sans face\n", file, KUI_SOURCE_DIR, KUI_INSTALL_DIR,
+            family);
 }
 
 static const char *bundled_or(const char *relative, const char *const *fallbacks, int count) {
@@ -389,9 +409,14 @@ bool kui_text_init_fonts(KuiAppRec *app) {
     }
     const char *mono = bundled_or("assets/fonts/JetBrainsMono-Regular.ttf",
         (const char *const[]){ "assets/fonts/JetBrainsMono-Regular.ttf",
-            "../assets/fonts/JetBrainsMono-Regular.ttf",
-            KUI_SOURCE_DIR "/assets/fonts/JetBrainsMono-Regular.ttf" }, 3);
+            "../assets/fonts/JetBrainsMono-Regular.ttf" }, 2);
     if (mono != NULL) load_face_at(app, 5, mono);
+    else missing_font("JetBrainsMono-Regular.ttf", 1);
+    const char *display = bundled_or("assets/fonts/LexendDeca-Regular.ttf",
+        (const char *const[]){ "assets/fonts/LexendDeca-Regular.ttf",
+            "../assets/fonts/LexendDeca-Regular.ttf" }, 2);
+    if (display != NULL) load_face_at(app, KUI_FACE_DISPLAY, display);
+    else missing_font("LexendDeca-Regular.ttf", 7);
     const char *sans = getenv("KUI_SANS_FONT");
     if (sans == NULL || sans[0] == '\0') {
         const char *const candidates[] = {
@@ -690,7 +715,7 @@ static FT_Face primary_face(KuiAppRec *app) {
 }
 
 /* Font-family index to face slot: 1 mono, 2 serif, 3 sans, 4 platform UI face,
- * 5 platform monospace face, 6 platform rounded UI face. Index 4 falls back to the sans face and
+ * 5 platform monospace face, 6 platform rounded UI face, 7 the bundled display face. Index 4 falls back to the sans face and
  * index 5 to the bundled mono face where the platform face is absent; index 6 falls back to the
  * platform UI face. KUI_FONT_FAMILY_CUSTOM + slot draws from a custom face, and from the sans face
  * until its file loads. */
@@ -713,6 +738,7 @@ int kui_family_face(const KuiAppRec *app, int family) {
     case 5: return app->faces[15] != NULL ? 15 : 5;
     case 6: return app->faces[KUI_FACE_SYSTEM_ROUNDED] != NULL ? KUI_FACE_SYSTEM_ROUNDED
                                                               : (app->faces[8] != NULL ? 8 : 0);
+    case 7: return app->faces[KUI_FACE_DISPLAY] != NULL ? KUI_FACE_DISPLAY : 6;
     default: return 0;
     }
 }

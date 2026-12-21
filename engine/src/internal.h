@@ -23,7 +23,9 @@
  * fallback slots can fill with script fonts without hiding the emoji. */
 #define KUI_FACE_COLOR_EMOJI (KUI_FACE_SYSTEM_ROUNDED + 1)
 #define KUI_FACE_SANS_BOLD (KUI_FACE_COLOR_EMOJI + 1)
-#define KUI_FACE_COUNT (KUI_FACE_SANS_BOLD + 1)
+/* The bundled display face, Lexend Deca, which font family 7 draws. */
+#define KUI_FACE_DISPLAY (KUI_FACE_SANS_BOLD + 1)
+#define KUI_FACE_COUNT (KUI_FACE_DISPLAY + 1)
 #define KUI_SYSTEM_FACE_BASE 11
 #define KUI_SYSTEM_FACE_COUNT 4
 #define KUI_LABEL_CAP 160
