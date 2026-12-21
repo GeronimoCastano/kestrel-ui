@@ -5798,6 +5798,10 @@ static void hold_layout_value(double base, double target) {
 
 void kui_apply_box_transitions(KuiAppRec *app) {
     if (app == NULL) return;
+    static bool rotate_trace_read;
+    static const char *rotate_trace;
+    if (!rotate_trace_read) rotate_trace = getenv("KUI_ROTATE_TRACE");
+    rotate_trace_read = true;
     box_values_held = false;
     /* Nodes past the end of this frame's tree left it: they enter again when they come back. */
     for (int index = app->node_count; index < app->transition_extent; index++) {
@@ -6213,7 +6217,7 @@ void kui_apply_box_transitions(KuiAppRec *app) {
         if (transform) {
             s->rotate = box_step(s, &slots[22], rest_rotate, target_rotate, now, rotate_ms, delay, rotate_easing,
                                  bezier, steps, jump);
-            if (getenv("KUI_ROTATE_TRACE") != NULL && strcmp(node->key, getenv("KUI_ROTATE_TRACE")) == 0)
+            if (rotate_trace != NULL && strcmp(node->key, rotate_trace) == 0)
                 fprintf(stderr, "rotate %s rest %.1f target %.1f value %.1f active %d focused %d appfocus %d at %.0f\n",
                         node->key, rest_rotate * 57.2958, target_rotate * 57.2958, s->rotate * 57.2958,
                         slots[22].active ? 1 : 0, focused ? 1 : 0, app->focused, now);

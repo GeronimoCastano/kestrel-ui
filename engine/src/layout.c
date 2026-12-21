@@ -28,9 +28,9 @@ static unsigned long long hash_bytes(unsigned long long hash, const void *data, 
  * rewrite those fields every frame, so hashing them would redo the whole layout for a moving
  * transform, and twice, since the frame lays out again after the transitions. */
 static unsigned long long hash_layout_style(unsigned long long hash, const KuiStyle *style) {
-    hash = hash_bytes(hash, style, offsetof(KuiStyle, translate_x));
+    hash = kui_hash_block(hash, style, offsetof(KuiStyle, translate_x));
     size_t after = offsetof(KuiStyle, transform_origin_y_px) + sizeof(style->transform_origin_y_px);
-    return hash_bytes(hash, (const char *)style + after, offsetof(KuiStyle, scroll_x) - after);
+    return kui_hash_block(hash, (const char *)style + after, offsetof(KuiStyle, scroll_x) - after);
 }
 
 

@@ -1633,10 +1633,36 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
     }
 }
 
-static int shape_line(KuiAppRec *app, const char *text, int start, int end, int size,
+/* Where one shaped left-to-right text can be cut, by byte offset. At a cut, shaping each side by
+ * itself gives the glyphs and advances of the whole, so a line's width is a difference of pens. */
+typedef struct {
+    double pen[KUI_TEXT_CAP];
+    int scripted[KUI_TEXT_CAP]; /* characters before the offset that have a script of their own */
+    bool cut[KUI_TEXT_CAP];
+    bool one_script;
+    bool exact; /* pens are sums of 1/64ths, which a double holds without rounding */
+    bool valid;
+} TextCuts;
+
+/* Punctuation takes the script around it, so a character with its own script anchors the rest. */
+static bool own_script(hb_script_t script) {
+    return script != HB_SCRIPT_COMMON && script != HB_SCRIPT_INHERITED;
+}
+
+static bool needs_bidi(FriBidiCharType type) {
+    return FRIBIDI_IS_RTL(type) || FRIBIDI_IS_ARABIC(type) || FRIBIDI_IS_EXPLICIT(type) || FRIBIDI_IS_ISOLATE(type);
+}
+
+/* Shapes text[start, end). Writes quads to `out`, clusters to `geometry`, the advance to `width` and
+ * the places a line can end to `cuts`; each may be NULL. */
+static int shape_text(KuiAppRec *app, const char *text, int start, int end, int size,
                       double x, double y, uint32_t color, KuiQuad *out, int capacity,
-                      TextGeometry *geometry) {
-    if (geometry != NULL) memset(geometry, 0, sizeof(*geometry));
+                      TextGeometry *geometry, TextCuts *cuts, double *width) {
+    if (geometry != NULL) {
+        geometry->count = 0;
+        geometry->width = 0.0;
+    }
+    if (width != NULL) *width = 0.0;
     app->text_span_box_count = 0;
     int length = (int)strlen(text);
     if (length >= KUI_DISPLAY_BYTES || start >= end || !set_size(app, size)) return 0;
@@ -1647,12 +1673,19 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
     FriBidiStrIndex visual[KUI_SHAPE_CAP];
     int offsets[KUI_SHAPE_CAP], faces[KUI_SHAPE_CAP], run_ids[KUI_SHAPE_CAP], span_of[KUI_SHAPE_CAP];
     hb_script_t scripts[KUI_SHAPE_CAP];
+    bool joined[KUI_SHAPE_CAP];
     char normalized[KUI_DISPLAY_BYTES];
     char graphemes[KUI_DISPLAY_BYTES];
     if (geometry != NULL) set_graphemebreaks_utf8((const utf8_t *)text, (size_t)length, NULL, graphemes);
     memcpy(normalized, text, (size_t)length + 1);
     for (int i = 0; i < length; i++) if (normalized[i] == '\t') normalized[i] = ' ';
     int count = 0, first = 0, last = 0;
+    if (cuts != NULL) {
+        memset(cuts->cut, 0, (size_t)length + 1);
+        cuts->one_script = true;
+    }
+    int scripted = 0;
+    hb_script_t only_script = HB_SCRIPT_COMMON;
     const char *cursor = text;
     while (*cursor) {
         if (count >= KUI_SHAPE_CAP - 1) return 0;
@@ -1667,6 +1700,13 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
             span_of[count] >= 0 ? span_face(app, span_of[count]) : app->text_face, chars[count]);
         app->text_font_weight = node_weight;
         scripts[count] = hb_unicode_script(hb_unicode_funcs_get_default(), chars[count]);
+        if (cuts != NULL) {
+            cuts->scripted[offsets[count]] = scripted;
+            if (own_script(scripts[count])) {
+                if (scripted++ > 0 && scripts[count] != only_script) cuts->one_script = false;
+                only_script = scripts[count];
+            }
+        }
         visual[count] = count;
         levels[count] = 0;
         if (offsets[count] < start) first++;
@@ -1676,8 +1716,11 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
     offsets[count] = length;
     if (first >= last) return 0;
     fribidi_get_bidi_types(chars, count, types);
-    fribidi_get_bracket_types(chars, count, types, brackets);
-    for (int paragraph = 0; paragraph < count;) {
+    /* Without a right-to-left character or a direction control, every level is 0 in reading order. */
+    bool bidi = false;
+    for (int i = 0; i < count && !bidi; i++) bidi = needs_bidi(types[i]);
+    if (bidi) fribidi_get_bracket_types(chars, count, types, brackets);
+    for (int paragraph = 0; bidi && paragraph < count;) {
         int limit = paragraph;
         while (limit < count && types[limit] != FRIBIDI_TYPE_BS) limit++;
         FriBidiParType base = FRIBIDI_PAR_ON;
@@ -1704,6 +1747,8 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
         if (i > 0 && (inherited || chars[i] == 0x200C || chars[i] == 0x200D) &&
             (FT_Get_Char_Index(app->faces[faces[i - 1]], chars[i]) != 0 ||
              chars[i] == 0x200C || chars[i] == 0x200D)) faces[i] = faces[i - 1];
+        /* These change or follow the character before them, so no line starts here. */
+        joined[i] = inherited || chars[i] == 0xFE0F || chars[i] == 0x200C || chars[i] == 0x200D;
         if (types[i] == FRIBIDI_TYPE_BS) previous = HB_SCRIPT_COMMON;
     }
     hb_script_t following = HB_SCRIPT_COMMON;
@@ -1736,6 +1781,7 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
         if (r == previous_run) continue;
         previous_run = r;
         TextRun *run = &runs[r];
+        int previous_span = open_span;
         if (run->span != open_span) {
             if (open_span >= 0) {
                 const KuiTextSpan *closing = &app->text_spans[open_span];
@@ -1745,6 +1791,8 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
                          open_face, open_size64, open_baseline, open_color);
                 pen += inset + margin_right;
             }
+            /* A cut between spans falls after the closing inset and before the opening one. */
+            if (cuts != NULL) cuts->pen[run->start] = pen;
             if (run->span >= 0) {
                 const KuiTextSpan *opening = &app->text_spans[run->span];
                 /* A margin sets the box apart from the text before it, so the box starts after it. */
@@ -1790,7 +1838,7 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
         unsigned int glyph_count;
         hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &glyph_count);
         hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buffer, NULL);
-        if (!hb_buffer_allocation_successful(buffer)) { hb_buffer_destroy(buffer); continue; }
+        if (!hb_buffer_allocation_successful(buffer)) { hb_buffer_destroy(buffer); cuts = NULL; continue; }
         apply_platform_advances(app, run->face, run->size64, info, pos, (int)glyph_count);
         /* HarfBuzz's FT backend returns fixed bitmap metrics at the selected strike.
          * Use CSS pixels for advances and offsets, as for the bitmap bearings below. */
@@ -1810,6 +1858,13 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
             int cluster_start = (int)info[i].cluster;
             if (!rtl) cluster_end = next < glyph_count ? (int)info[next].cluster : run->end;
             double left = pen;
+            if (cuts != NULL) {
+                bool safe = true;
+                for (unsigned int g = i; g < next; g++)
+                    if (hb_glyph_info_get_glyph_flags(&info[g]) & HB_GLYPH_FLAG_UNSAFE_TO_BREAK) safe = false;
+                if (i > 0 || run->span == previous_span) cuts->pen[cluster_start] = pen;
+                cuts->cut[cluster_start] = safe;
+            }
             for (unsigned int g = i; g < next; g++) {
                 if (out != NULL && produced < capacity) {
                     double density = face_density(app, app->faces[run->face]);
@@ -1912,7 +1967,22 @@ static int shape_line(KuiAppRec *app, const char *text, int start, int end, int 
     app->text_italic = base_italic;
     app->text_font_weight = base_weight;
     if (geometry != NULL) geometry->width = pen;
+    if (width != NULL) *width = pen;
+    if (cuts != NULL) {
+        for (int i = 1; i < count; i++) if (joined[i]) cuts->cut[offsets[i]] = false;
+        cuts->pen[length] = pen;
+        cuts->cut[length] = true;
+        cuts->scripted[length] = scripted;
+        cuts->exact = app->text_span_count == 0 && app->text_letter_spacing == 0.0 && app->text_word_spacing == 0.0;
+        cuts->valid = !bidi && tab == 0.0;
+    }
     return produced;
+}
+
+static int shape_line(KuiAppRec *app, const char *text, int start, int end, int size,
+                      double x, double y, uint32_t color, KuiQuad *out, int capacity,
+                      TextGeometry *geometry) {
+    return shape_text(app, text, start, end, size, x, y, color, out, capacity, geometry, NULL, NULL);
 }
 
 /* The background and border quads of the span boxes shape_line recorded for a line. Each box
@@ -1982,21 +2052,27 @@ static int emit_line(KuiAppRec *app, const char *text, int start, int end, int s
     return boxes + glyphs;
 }
 
-static double measure_range(KuiAppRec *app, const char *text, int length, int size) {
+static double measure_cuts(KuiAppRec *app, const char *text, int length, int size, TextCuts *cuts) {
+    if (cuts != NULL) cuts->valid = false;
     if (length <= 0 || length >= KUI_TEXT_CAP) return 0.0;
     char buffer[KUI_TEXT_CAP];
     memcpy(buffer, text, (size_t)length);
     buffer[length] = '\0';
-    TextGeometry geometry;
-    shape_line(app, buffer, 0, length, size, 0, 0, 0, NULL, 0, &geometry);
-    return geometry.width;
+    double width;
+    shape_text(app, buffer, 0, length, size, 0, 0, 0, NULL, 0, NULL, cuts, &width);
+    return width;
+}
+
+static double measure_range(KuiAppRec *app, const char *text, int length, int size) {
+    return measure_cuts(app, text, length, size, NULL);
 }
 
 #define KUI_ELLIPSIS_UTF8 "\xE2\x80\xA6"
 
-/* Width of text[from, to), with the bound spans moved to that range's origin. */
-static double measure_span(KuiAppRec *app, const char *text, int from, int to, int size) {
-    if (app->text_span_count == 0) return measure_range(app, text + from, to - from, size);
+/* Width of text[from, to), with the bound spans moved to that range's origin. `cuts`, if any, takes
+ * offsets from `from`. */
+static double measure_span(KuiAppRec *app, const char *text, int from, int to, int size, TextCuts *cuts) {
+    if (app->text_span_count == 0) return measure_cuts(app, text + from, to - from, size, cuts);
     KuiTextSpan moved[KUI_TEXT_SPAN_CAP];
     for (int i = 0; i < app->text_span_count; i++) {
         moved[i] = app->text_spans[i];
@@ -2005,7 +2081,7 @@ static double measure_span(KuiAppRec *app, const char *text, int from, int to, i
     }
     const KuiTextSpan *saved = app->text_spans;
     app->text_spans = moved;
-    double width = measure_range(app, text + from, to - from, size);
+    double width = measure_cuts(app, text + from, to - from, size, cuts);
     app->text_spans = saved;
     return width;
 }
@@ -2310,6 +2386,42 @@ static void line_wrap(const KuiWrap *wrap, double max_width, double top, double 
     }
 }
 
+bool kui_text_shape_each_line = false;
+
+/* A paragraph shaped once, for the widths of the lines it is broken into. */
+typedef struct {
+    int from;
+    TextCuts cuts;
+} ParagraphShape;
+
+/* Shapes text[start, limit) unless the shape at hand can be cut at `start`. */
+static void paragraph_line(KuiAppRec *app, ParagraphShape *shape, const char *text, int start, int limit, int size) {
+    if (shape->from >= 0) {
+        const TextCuts *cuts = &shape->cuts;
+        int at = start - shape->from;
+        if (!cuts->valid) return;
+        /* Punctuation at the start of a line takes its script from the line, not from the text before. */
+        int after = next_utf8_offset(text, start, limit) - shape->from;
+        if (cuts->cut[at] && (cuts->one_script || cuts->scripted[after] > cuts->scripted[at])) return;
+    }
+    shape->from = start;
+    measure_span(app, text, start, limit, size, &shape->cuts);
+}
+
+/* Width of text[start, end), from the paragraph's shape where it holds and from a shape of its own
+ * where it does not. `exact` asks for the bits that shaping the line by itself gives. */
+static double line_width(KuiAppRec *app, const ParagraphShape *shape, const char *text, int start, int end,
+                         int limit, int size, bool exact) {
+    const TextCuts *cuts = &shape->cuts;
+    if (end <= start) return 0.0;
+    if (shape->from >= 0 && cuts->valid && (cuts->exact || !exact) && !kui_text_shape_each_line) {
+        int from = start - shape->from, to = end - shape->from;
+        bool scripted = cuts->scripted[to] > cuts->scripted[from] || cuts->scripted[limit - shape->from] == 0;
+        if (cuts->cut[to] && scripted) return cuts->pen[to] - cuts->pen[from];
+    }
+    return measure_span(app, text, start, end, size, NULL);
+}
+
 static int break_lines(KuiAppRec *app, const char *text, int size, double max_width, int mode,
                        int *starts, int *ends, double *widths, int capacity, const KuiWrap *wrap) {
     bool preserve = mode == KUI_WHITE_SPACE_PRE || mode == KUI_WHITE_SPACE_PRE_WRAP ||
@@ -2339,9 +2451,14 @@ static int break_lines(KuiAppRec *app, const char *text, int size, double max_wi
             limit = (int)(cursor - text);
         }
         int start = paragraph;
+        ParagraphShape shape;
+        shape.from = -1;
         do {
             int best = start;
             int cursor = start;
+            if (start < limit) paragraph_line(app, &shape, text, start, limit, size);
+            /* Without a width to fit, the line runs to the end of the paragraph. */
+            if (max_width <= 0.0) best = cursor = limit;
             /* word-break: break-all makes every character boundary a break; overflow-wrap only
              * allows one inside a word when the line has no other break (CSS Text 3, 5.5). */
             bool break_all = app->text_word_break == 1;
@@ -2363,7 +2480,7 @@ static int break_lines(KuiAppRec *app, const char *text, int size, double max_wi
                 }
                 if (!legal && !break_anywhere) continue;
                 int trimmed = !preserve || hang ? trim_line_end(text, start, cursor) : cursor;
-                double width = measure_span(app, text, start, trimmed, size);
+                double width = line_width(app, &shape, text, start, trimmed, limit, size, false);
                 double wrap_left = 0.0;
                 double wrap_right = 0.0;
                 line_wrap(wrap, max_width, (double)count * line_h, &wrap_left, &wrap_right);
@@ -2389,7 +2506,7 @@ static int break_lines(KuiAppRec *app, const char *text, int size, double max_wi
             starts[count] = start;
             ends[count] = end;
             int measured_end = hang ? trim_line_end(text, start, end) : end;
-            widths[count] = measure_span(app, text, start, measured_end, size);
+            widths[count] = line_width(app, &shape, text, start, measured_end, limit, size, true);
             if (count == 0) widths[count] += app->text_indent;
             if (++count == capacity) return count;
             start = best;

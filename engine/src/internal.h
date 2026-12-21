@@ -2,6 +2,7 @@
 #define KUI_INTERNAL_H
 
 #include "kui/kui.h"
+#include <string.h>
 
 #include <SDL3/SDL.h>
 #include <ft2build.h>
@@ -1784,6 +1785,8 @@ bool kui_text_flush(KuiAppRec *app, SDL_GPUCommandBuffer *command);
 bool kui_text_frame_begin(KuiAppRec *app); /* true when the atlas changed and every glyph quad is stale */
 double kui_text_caret_offset(KuiAppRec *app, const char *text, int size, int index);
 int kui_text_index_at_offset(KuiAppRec *app, const char *text, int size, double x);
+/* For tests: shape every candidate line by itself instead of cutting one shaped paragraph. */
+extern bool kui_text_shape_each_line;
 void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
                          double *x, double *y, double *height);
 int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double y);
@@ -1821,6 +1824,36 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
 bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface);
 
 /* render.c */
+/* Mixes a block of memory into a hash. Each step is a bijection of its lane, so blocks that differ in
+ * one word never share a result. Four independent lanes let the processor overlap the multiplies. */
+static inline uint64_t kui_hash_block(uint64_t hash, const void *data, size_t size) {
+    const uint64_t k = 0x9fb21c651e98df25ull;
+    const unsigned char *at = data;
+    uint64_t lane[4] = {hash, hash ^ 0x9e3779b97f4a7c15ull, hash ^ 0xc2b2ae3d27d4eb4full, hash ^ 0x165667b19e3779f9ull};
+    size_t i = 0;
+    for (; i + 32 <= size; i += 32) {
+        uint64_t word[4];
+        memcpy(word, at + i, 32);
+        for (int l = 0; l < 4; l++) {
+            uint64_t mixed = (lane[l] ^ word[l]) * k;
+            lane[l] = mixed ^ (mixed >> 32);
+        }
+    }
+    for (int l = 0; i < size; l++) {
+        uint64_t word = 0;
+        size_t left = size - i < 8 ? size - i : 8;
+        memcpy(&word, at + i, left);
+        uint64_t mixed = (lane[l] ^ word) * k;
+        lane[l] = mixed ^ (mixed >> 32);
+        i += left;
+    }
+    for (int l = 0; l < 4; l++) {
+        hash = (hash ^ lane[l]) * k;
+        hash ^= hash >> 32;
+    }
+    return hash;
+}
+
 void kui_render(KuiAppRec *app);
 /* The housekeeping of a frame that was not drawn because the screen already shows it. */
 void kui_gpu_keep_frame(KuiAppRec *app);
