@@ -1161,7 +1161,8 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
             }
         } else {
             let names := range(n).map(i => categoryName(categories, i)).toList()
-            let stride := labelStride(n, slot, widestLabel(names, fs) + 4.0)
+            // A 12-point gap keeps thinned labels apart when their digits are equally wide.
+            let stride := labelStride(n, slot, widestLabel(names, fs) + 12.0)
             for (i in range(n)) {
                 if i % stride == 0 {
                     let lw := max(slot * stride.toDouble(), estimateTextWidth(names.at(i), fs))
