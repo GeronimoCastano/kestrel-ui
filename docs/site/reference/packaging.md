@@ -5,12 +5,15 @@ entry points are:
 
 | Script | Purpose |
 |---|---|
-| `app.sh` | package one source for Windows, Linux, iOS, iPadOS or Android |
-| `linux_app.sh` | link Linux C output and make a tar archive |
+| `app.sh` | package one source for macOS, Windows, Linux, iOS, iPadOS or Android |
+| `macos_app.sh` | universal macOS app and disk image for one source, for macOS 13 and later |
+| `linux_app.sh` | link Linux C output and make a tar archive, a `.deb` and an AppImage |
+| `windows_installer.nsi` | Windows installer for one app, used by `windows_cross.sh` when NSIS is installed |
+| `library_licenses.sh` | collect the licences of statically linked libraries |
 | `ios_engine.sh` | build the engine for the selected Apple SDK |
 | `resources.py` | stage files from the compiler manifest |
 | `macos_apps.sh` | build and package a macOS app bundle |
-| `macos_app.kes` | build and package one Kestrel source as a macOS `.app` |
+| `macos_app.kes` | build one Kestrel source as a macOS `.app` for this Mac, with Homebrew libraries |
 | `windows_cross.sh` | MinGW cross-build for x64 Windows |
 | `linux_installers.sh` | AppImage and `.deb` packages from built Linux programs, on Debian or Ubuntu |
 | `ios_ipa.sh` | build a simulator or device IPA for one app |
@@ -33,6 +36,7 @@ letter and containing only letters and digits. Use your own identifier for distr
 
 ```sh
 src=docs/site/examples/getting-started/counter.kes
+tools/package/app.sh macos "$src" counter org.example.counter .
 tools/package/app.sh windows "$src" counter org.example.counter .
 tools/package/app.sh linux "$src" counter org.example.counter .
 tools/package/app.sh ios-simulator "$src" counter org.example.counter .
@@ -40,12 +44,22 @@ tools/package/app.sh ios "$src" counter org.example.counter .
 tools/package/app.sh android "$src" counter org.example.counter .
 ```
 
-- **Windows x64** uses MinGW, Ninja and vcpkg with x64-mingw-static on an
-  Apple Silicon host. Extract `build/windows/dist/counter-windows-x64.zip`
-  and keep the assets next to `counter.exe`.
+- **macOS** produces `build/macos/dist/counter-1.0.0-macos.dmg` and a `.zip`,
+  with one app for Apple Silicon and Intel. It links static vcpkg libraries
+  built with the triplets in `tools/package/triplets`, so it runs on macOS 13
+  and later instead of only on the version that built it. The signature is ad
+  hoc unless `MACOS_IDENTITY` names a certificate.
+- **Windows x64** uses MinGW, Ninja and vcpkg with x64-mingw-static. Extract
+  `build/windows/dist/counter-windows-x64.zip` and keep the assets next to
+  `counter.exe`. With `makensis` on the path the script also writes
+  `counter-windows-x64-setup.exe`, which installs for the current user.
 - **Linux** builds on Linux with Clang, CMake, Ninja, the engine dependencies
-  and Kestrel. Extract `build/linux-<architecture>/dist/counter.tar.gz` and
-  launch `counter/AppRun`. The target needs compatible system libraries.
+  and Kestrel. Extract
+  `build/linux-<architecture>/dist/counter-1.0.0-linux-<architecture>.tar.gz`
+  and launch `counter/AppRun`. The package carries its text and database
+  libraries and needs a C library at least as new as the build system's. The
+  script writes a `.deb` where `dpkg-deb` exists, and an AppImage when
+  `APPIMAGE_RUNTIME` names a runtime.
   For cross compilation, emit C and a same-stem JSON manifest with
   `kestrel build --target linux-aarch64 --emit-c build/counter.c --manifest build/counter.json "$src"`
   and run `tools/package/linux_app.sh build/counter.c "$src" counter` on
@@ -96,23 +110,23 @@ The scripts write under `build/` unless a variable below says otherwise.
 |---|---|---|
 | `ANDROID_BUNDLE` | Android | Application ID |
 | `KUI_SOURCE`, `KUI_PROJECT` | single-app builds | Absolute entry and package root set by app.sh |
+| `APP_TITLE`, `APP_VERSION`, `APP_ICON` | macOS, Windows, Linux | Display name, version and icon (`.icns`, `.ico` or `.png`) |
+| `APP_LICENSES` | macOS, Windows, Linux | Folder with the app's own licence and those of its fonts and data |
+| `APP_SUMMARY`, `APP_CATEGORIES`, `APP_MAINTAINER` | `linux_app.sh` | Desktop entry and `.deb` fields |
+| `APP_BUILD`, `MACOS_ARCHS`, `MACOS_MINIMUM`, `MACOS_IDENTITY` | `macos_app.sh` | Build number, architectures, oldest macOS and signing identity |
 | `KUI_APK` | resource staging | Stage resources in the APK asset tree |
 | `KESTREL_LIBRARY_PATH` | single-app builds | Includes this checkout for external projects |
 | `KESTREL_BIN` | macOS Makefile | Compiler path for app bundles |
 | `KESTREL` | iOS, Android, Windows | Compiler to use. Default: the release build in `../kestrel` |
 | `ANDROID_APPS`, `IOS_APPS`, `LINUX_APPS`, `WINDOWS_APPS` | the platform's script | Apps to build, as `name:source` pairs separated by spaces |
-| `MACOS_APPS_OUT` | `app.sh` | package one source for Windows, Linux, iOS, iPadOS or Android |
-| `linux_app.sh` | link Linux C output and make a tar archive |
-| `ios_engine.sh` | build the engine for the selected Apple SDK |
-| `resources.py` | stage files from the compiler manifest |
-| `macos_apps.sh` | Folder for the bundles. Default: `build/apps` |
+| `MACOS_APPS_OUT` | `macos_apps.sh` | Folder for the bundles. Default: `build/apps` |
 | `IOS_PLATFORM` | `ios_ipa.sh` | `simulator` or `device` |
 | `IOS_SOURCE`, `IOS_NAME`, `IOS_BUNDLE` | `ios_ipa.sh` | The app's source file, name and bundle identifier |
 | `IOS_ICON_SOURCE` | `ios_ipa.sh` | Image for the app icon |
 | `IOS_OBJC_SOURCE` | `ios_ipa.sh` | Compile this Objective-C file instead of a Kestrel app |
 | `IOS_OUT`, `IOS_ENGINE_BUILD` | `ios_ipa.sh` | Output folder and engine build folder |
 | `VCPKG_PREFIX`, `SDL_PREFIX` | iOS, macOS x64, Windows | Installed libraries to link |
-| `VCPKG_ROOT` | `android_engine.sh` | vcpkg checkout |
+| `VCPKG_ROOT` | Android, macOS, Windows | vcpkg checkout. Default: `~/vcpkg` |
 | `ANDROID_HOME`, `ANDROID_NDK_HOME`, `ANDROID_NDK_VERSION`, `JAVA_HOME` | Android | SDK, NDK and JDK |
 | `SDL3_VERSION` | smoke scripts | SDL release to build |
 | `BIN` | `linux_installers.sh` | Folder with the built programs, one per app. Required |

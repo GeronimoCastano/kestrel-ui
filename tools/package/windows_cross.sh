@@ -3,7 +3,14 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$ROOT"
 KESTREL=${KESTREL:-../kestrel/target/release/kestrel}
-V=${VCPKG_PREFIX:-$HOME/vcpkg/installed/x64-mingw-static}
+VCPKG_ROOT=${VCPKG_ROOT:-$HOME/vcpkg}
+V=${VCPKG_PREFIX:-$VCPKG_ROOT/installed/x64-mingw-static}
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) HOST=arm64-osx ;;
+    Darwin-*) HOST=x64-osx ;;
+    *-aarch64) HOST=arm64-linux ;;
+    *) HOST=x64-linux ;;
+esac
 OUT=build/windows
 mkdir -p "$OUT"
 
@@ -12,9 +19,9 @@ cmake -S platform/windows -B "$OUT/engine" -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc \
         -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
         -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
-        -DCMAKE_TOOLCHAIN_FILE="$HOME/vcpkg/scripts/buildsystems/vcpkg.cmake" \
-        -DVCPKG_TARGET_TRIPLET=x64-mingw-static -DVCPKG_HOST_TRIPLET=arm64-osx \
-        -DVCPKG_ROOT="$HOME/vcpkg" -DVCPKG_TRIPLET=x64-mingw-static
+        -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+        -DVCPKG_TARGET_TRIPLET=x64-mingw-static -DVCPKG_HOST_TRIPLET="$HOST" \
+        -DVCPKG_ROOT="$VCPKG_ROOT" -DVCPKG_TRIPLET=x64-mingw-static
 cmake --build "$OUT/engine"
 
 # WINDOWS_APPS picks the apps, as name:source pairs; tempo is apps/tempo.
@@ -27,9 +34,20 @@ for spec in $APPS; do
         --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
         --link sqlite3 "$source" >/dev/null
     { printf '#include <SDL3/SDL_main.h>\n'; cat "$OUT/$name.c"; } > "$OUT/$name-win.c"
+    # APP_ICON.ico and the version show in Explorer and the taskbar.
+    version=${APP_VERSION:-1.0.0}
+    title=${APP_TITLE:-$name}
+    numbers=$(printf '%s.0.0.0' "${version%%-*}" | cut -d. -f1-4 | tr . ,)
+    {
+        [ -z "${APP_ICON:-}" ] || printf '1 ICON "%s"\n' "$APP_ICON"
+        printf '1 VERSIONINFO\nFILEVERSION %s\nPRODUCTVERSION %s\nBEGIN\nBLOCK "StringFileInfo"\nBEGIN\nBLOCK "040904b0"\nBEGIN\n' "$numbers" "$numbers"
+        printf 'VALUE "ProductName", "%s"\nVALUE "FileDescription", "%s"\nVALUE "ProductVersion", "%s"\n' "$title" "$title" "$version"
+        printf 'END\nEND\nBLOCK "VarFileInfo"\nBEGIN\nVALUE "Translation", 0x409, 1200\nEND\nEND\n'
+    } > "$OUT/$name.rc"
+    x86_64-w64-mingw32-windres "$OUT/$name.rc" -o "$OUT/$name-rc.o"
     x86_64-w64-mingw32-gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$V/include" -I"$V/include/freetype2" \
         -I"$V/include/harfbuzz" -I"$V/include/fribidi" -Iengine/include \
-        "$OUT/$name-win.c" "$OUT/engine/libkui.a" "$OUT/engine/yoga/libyogacore.a" \
+        "$OUT/$name-win.c" "$OUT/$name-rc.o" "$OUT/engine/libkui.a" "$OUT/engine/yoga/libyogacore.a" \
         "$V/lib/libSDL3.a" "$V/lib/libharfbuzz.a" "$V/lib/libfreetype.a" \
         "$V/lib/libfribidi.a" "$V/lib/libunibreak.a" "$V/lib/libsqlite3.a" \
         "$V/lib/libpng16.a" "$V/lib/libbz2.a" "$V/lib/libbrotlidec.a" \
@@ -42,6 +60,7 @@ for spec in $APPS; do
     # The package carries this app's assets only, and an exe without symbols.
     x86_64-w64-mingw32-strip -o "$OUT/dist/$name/$name.exe" "$OUT/$name.exe"
     tools/package/copy_assets.sh "$source" "$OUT/dist/$name" "$OUT/$name.json"
+    tools/package/library_licenses.sh "$V" "$OUT/dist/$name/licenses"
     echo "built $OUT/dist/$name/$name.exe"
 done
 
@@ -51,6 +70,11 @@ for spec in $APPS; do
     rm -f "$name-windows-x64.zip"
     zip -qr "$name-windows-x64.zip" "$name"
 done
+# One app gets an installer too, where NSIS is installed. It needs no administrator.
+if [ -n "${KUI_SOURCE:-}" ] && command -v makensis >/dev/null 2>&1; then
+    makensis -V2 -NOCD -DNAME="$name" -DTITLE="$title" -DVERSION="$version" ${APP_ICON:+-DICON="$APP_ICON"} \
+        "$ROOT/tools/package/windows_installer.nsi"
+fi
 # An incremental build can leave other apps here. Only sign off this invocation's outputs.
 set --
 for spec in $APPS; do set -- "$@" "${spec%%:*}-windows-x64.zip"; done

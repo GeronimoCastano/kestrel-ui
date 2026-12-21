@@ -2,7 +2,7 @@
 # Package one project. Platform-specific batch scripts remain usable directly.
 set -euo pipefail
 usage() {
-    echo 'usage: app.sh windows|linux|ios|ios-simulator|android SOURCE NAME [BUNDLE_ID] [PROJECT_ROOT]' >&2
+    echo 'usage: app.sh macos|windows|linux|ios|ios-simulator|android SOURCE NAME [BUNDLE_ID] [PROJECT_ROOT]' >&2
     exit 2
 }
 (( $# >= 3 && $# <= 5 )) || usage
@@ -19,6 +19,8 @@ export KESTREL_LIBRARY_PATH="$PWD${KESTREL_LIBRARY_PATH:+:$KESTREL_LIBRARY_PATH}
 export KUI_PROJECT="$project" KUI_SOURCE="$source"
 export KESTREL=${KESTREL:-../kestrel/target/release/kestrel}
 case "$target" in
+    macos)
+        tools/package/macos_app.sh "$name" "$bundle" ;;
     windows)
         WINDOWS_APPS="$name:single" tools/package/windows_cross.sh ;;
     android)

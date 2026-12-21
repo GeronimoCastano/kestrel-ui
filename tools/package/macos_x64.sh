@@ -24,6 +24,7 @@ for spec in tempo:apps/tempo/tempo.kes chat:apps/chat/app.kes music:apps/kmusic/
     xcrun clang -arch x86_64 -O2 -I"$V/include" -I"$V/include/freetype2" \
         -I"$V/include/harfbuzz" -I"$V/include/fribidi" -Iengine/include \
         "$OUT/$name.c" "$OUT/engine/libkui.a" "$OUT/engine/yoga/libyogacore.a" \
+        "$OUT/engine/quickjs/libkui_quickjs.a" \
         "$V/lib/libSDL3.a" "$V/lib/libharfbuzz.a" "$V/lib/libfreetype.a" \
         "$V/lib/libfribidi.a" "$V/lib/libunibreak.a" "$V/lib/libsqlite3.a" \
         "$V/lib/libpng16.a" "$V/lib/libbz2.a" "$V/lib/libbrotlidec.a" \

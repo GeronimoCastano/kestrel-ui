@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- Saved preferences work on Windows and Linux. `kui.preferences` keeps them in a
+  small SQLite file in the user's data folder; macOS still uses its defaults
+  system. Set `KUI_PREFERENCES_DB` to use another file.
+- `kui.audio` instrument notes play on every platform. Windows uses the system
+  synthesizer. Linux, iOS and Android use a built-in synthesizer with 16 voices,
+  which is also the fallback on Windows.
+- `kui.keyboard` labels and characters follow the active system layout on Windows
+  and Linux, and `keyboard.changed` reports a layout switch there. Choosing a
+  layout that is not active stays a macOS feature.
+- `tools/package/app.sh macos` builds a universal app for macOS 13 and later with
+  a disk image. The Linux target adds a `.deb` and an optional AppImage, and the
+  Windows target adds an installer when `makensis` is available. All three take a
+  title, version, icon and license folder.
+- The platform builds share one source list in `engine/sources.cmake`.
+  `tests/tools/test_portability.py` checks that each function Kestrel code can
+  call links on each platform.
+
 ## 1.3.0 - 2026-12-21
 
 This release targets Kestrel 0.9.0.

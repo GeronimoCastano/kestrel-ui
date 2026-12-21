@@ -1,20 +1,76 @@
 #!/bin/bash
+# Link one app and package it as a tar archive, plus an AppImage and a .deb when the tools exist.
 # The Linux link step also accepts C emitted on another host for this architecture.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ $(uname -s) == Linux && $3 =~ ^[a-z][a-z0-9_]*$ ]] || exit 2
 name=$3
-out=build/linux-$(uname -m)
+arch=$(uname -m)
+title=${APP_TITLE:-$name}
+version=${APP_VERSION:-1.0.0}
+summary=${APP_SUMMARY:-$title, a native Kestrel UI application}
+out=build/linux-$arch
 export CC=clang CXX=clang++
-cmake -S . -B "$out/engine" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKUI_APP_SOURCE="$(realpath "$1")"
+cmake -S . -B "$out/engine" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKUI_APP_SOURCE="$(realpath "$1")" \
+    ${SDL_PREFIX:+-DCMAKE_PREFIX_PATH="$SDL_PREFIX"}
 cmake --build "$out/engine" --target kui_packaged_app
 mkdir -p "$out/dist"
 stage=$(mktemp -d "$out/stage.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
-mkdir "$stage/$name"
-tools/package/copy_assets.sh "$2" "$stage/$name" "${1%.c}.json"
-install -m755 "$out/engine/kui_packaged_app" "$stage/$name/$name"
-printf '%s\n' '#!/bin/sh' 'cd "$(dirname "$0")" || exit 1' "exec ./$name \"\$@\"" > "$stage/$name/AppRun"
-chmod +x "$stage/$name/AppRun"
-tar -czf "$out/dist/$name.tar.gz" -C "$stage" "$name"
-echo "built $out/dist/$name.tar.gz"
+app="$stage/$name"
+mkdir -p "$app/lib" "$app/licenses"
+tools/package/copy_assets.sh "$2" "$app" "${1%.c}.json"
+install -m755 -s "$out/engine/kui_packaged_app" "$app/$name"
+cp LICENSE "$app/licenses/kestrel-ui.txt"
+[[ -z ${APP_LICENSES:-} ]] || cp -R "$APP_LICENSES/." "$app/licenses/"
+
+# Text and database libraries differ between distributions, so the app carries its own. The C
+# library, graphics, sound and libcurl stay the system's, which keeps them patched.
+ldd "$app/$name" | awk '/lib(freetype|harfbuzz|fribidi|unibreak|sqlite3|graphite2|png16|brotli[a-z]*|bz2|glib-2|pcre2-8|webp|sharpyuv)[-.0-9]*\.so/ {print $3}' |
+    while read -r library; do
+        cp -L "$library" "$app/lib/"
+        package=$(dpkg -S "$(realpath "$library")" 2>/dev/null | cut -d: -f1 || true)
+        if [[ -n $package && -f /usr/share/doc/$package/copyright ]]; then
+            cp -L "/usr/share/doc/$package/copyright" "$app/licenses/$package.txt"
+        fi
+    done
+
+icon=${APP_ICON:-assets/images/checker.png}
+cp "$icon" "$app/$name.png"
+desktop() {
+    printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=%s\nCategories=%s\nTerminal=false\n' \
+        "$title" "$summary" "$1" "$2" "${APP_CATEGORIES:-Utility;}"
+}
+desktop "$name" "$name" > "$app/$name.desktop"
+printf '%s\n' '#!/bin/sh' "exec \"\$(dirname \"\$(readlink -f \"\$0\")\")/$name\" \"\$@\"" > "$app/AppRun"
+chmod +x "$app/AppRun"
+
+package="$out/dist/$name-$version-linux-$arch"
+rm -f "$package".*
+tar -czf "$package.tar.gz" --owner=0 --group=0 -C "$stage" "$name"
+echo "built $package.tar.gz"
+
+# APPIMAGE_RUNTIME is the static runtime from AppImage/type2-runtime for this architecture.
+if [[ -n ${APPIMAGE_RUNTIME:-} ]]; then
+    mksquashfs "$app" "$stage/app.squashfs" -root-owned -noappend -quiet >/dev/null
+    cat "$APPIMAGE_RUNTIME" "$stage/app.squashfs" > "$package.AppImage"
+    chmod +x "$package.AppImage"
+    echo "built $package.AppImage"
+fi
+
+if command -v dpkg-deb >/dev/null; then
+    case "$arch" in aarch64) deb=arm64 ;; x86_64) deb=amd64 ;; *) deb=$arch ;; esac
+    root="$stage/deb"
+    mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/lib" "$root/usr/share/applications" "$root/usr/share/pixmaps"
+    cp -R "$app" "$root/usr/lib/$name"
+    rm "$root/usr/lib/$name/AppRun" "$root/usr/lib/$name/$name.desktop"
+    mv "$root/usr/lib/$name/$name.png" "$root/usr/share/pixmaps/$name.png"
+    ln -s "../lib/$name/$name" "$root/usr/bin/$name"
+    desktop "$name" "$name" > "$root/usr/share/applications/$name.desktop"
+    depends="libc6 (>= $(getconf GNU_LIBC_VERSION | cut -d' ' -f2)), libstdc++6"
+    if [[ $(ldd "$app/$name") == *libcurl.so.4* ]]; then depends="$depends, libcurl4t64 | libcurl4"; fi
+    printf 'Package: %s\nVersion: %s\nSection: utils\nPriority: optional\nArchitecture: %s\nDepends: %s\nMaintainer: %s\nDescription: %s\n' \
+        "$name" "$version" "$deb" "$depends" "${APP_MAINTAINER:-$title <noreply@example.com>}" "$summary" > "$root/DEBIAN/control"
+    dpkg-deb --root-owner-group --build "$root" "$package.deb" >/dev/null
+    echo "built $package.deb"
+fi
