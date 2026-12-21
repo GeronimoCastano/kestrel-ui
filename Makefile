@@ -33,6 +33,7 @@ test: engine
 
 test.kui: engine
 	$(KESTREL_RUN) tests/kui/stylevalues.kes
+	$(KESTREL_RUN) tests/kui/keyboard.kes
 	$(KESTREL_RUN) tests/kui/stylecompose.kes
 	$(KESTREL_RUN) tests/kui/controlbindings.kes
 	$(KESTREL_RUN) tests/kui/widgets.kes

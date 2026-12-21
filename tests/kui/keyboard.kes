@@ -1,0 +1,33 @@
+import std.test.{assertEq}
+import kui.keyboard as keyboard
+
+function usLayout() : void or Error with Effects {
+    assertEq(keyboard.useLayout("com.apple.keylayout.US") > 0, true)
+    assertEq(keyboard.character(keyboard.Key.A)?, "a")
+    assertEq(keyboard.character(keyboard.Key.A, shift = true)?, "A")
+    assertEq(keyboard.character(keyboard.Key.A, capsLock = true)?, "A")
+    assertEq(keyboard.character(keyboard.Key.A, shift = true, capsLock = true)?, "A")
+    assertEq(keyboard.character(keyboard.Key.Digit1)?, "1")
+    assertEq(keyboard.character(keyboard.Key.Digit1, shift = true)?, "!")
+    assertEq(keyboard.character(keyboard.Key.Digit1, option = true)?, "¡")
+    assertEq(keyboard.character(keyboard.Key.Semicolon, shift = true)?, ":")
+}
+
+function latinLayout() : void or Error with Effects {
+    assertEq(keyboard.useLayout("com.apple.keylayout.LatinAmerican") > 0, true)
+    assertEq(keyboard.character(keyboard.Key.Semicolon)?, "ñ")
+    assertEq(keyboard.character(keyboard.Key.Semicolon, shift = true)?, "Ñ")
+    assertEq(keyboard.character(keyboard.Key.RightBracket, shift = true)?, "*")
+}
+
+when target.os == "macos" {
+    usLayout()?
+    latinLayout()?
+    assertEq(keyboard.useLayout("com.apple.keylayout.ABC-AZERTY") > 0, true)
+    assertEq(keyboard.character(keyboard.Key.Digit1)?, "&")
+    assertEq(keyboard.character(keyboard.Key.Digit1, shift = true)?, "1")
+    assertEq(keyboard.availableLayouts()?.length() > 0, true)
+    let _ := keyboard.useLayout("")
+}
+
+print("keyboard layout characters passed")

@@ -86,6 +86,17 @@ static NSString *legend(const UCKeyboardLayout *data, UInt16 key, UInt32 type) {
     return [NSString stringWithCharacters:chars length:length].uppercaseString;
 }
 
+static NSString *character(const UCKeyboardLayout *data, UInt16 key, UInt32 modifiers, UInt32 type) {
+    if (!data) return @"";
+    UniChar chars[16];
+    UniCharCount length = 0;
+    UInt32 state = 0;
+    OSStatus status = UCKeyTranslate(data,key,kUCKeyActionDown,modifiers,type,
+        kUCKeyTranslateNoDeadKeysMask,&state,16,&length,chars);
+    if (status || !length) return @"";
+    return [NSString stringWithCharacters:chars length:length];
+}
+
 
 int kui_mac_layout_select(const char *identifier) {
     @autoreleasepool {
@@ -117,6 +128,16 @@ int kui_mac_layout_key(int code) {
         CFDataRef bytes = TISGetInputSourceProperty((__bridge TISInputSourceRef)selected,kTISPropertyUnicodeKeyLayoutData);
         const UCKeyboardLayout *data = bytes ? (const UCKeyboardLayout *)CFDataGetBytePtr(bytes) : NULL;
         return textResult(legend(data,code,LMGetKbdType()));
+    }
+}
+int kui_mac_layout_character(int code, bool shift, bool option, bool capsLock) {
+    @autoreleasepool {
+        if (!selected || code<0 || code>=128) return textResult(@"");
+        CFDataRef bytes = TISGetInputSourceProperty((__bridge TISInputSourceRef)selected,kTISPropertyUnicodeKeyLayoutData);
+        const UCKeyboardLayout *data = bytes ? (const UCKeyboardLayout *)CFDataGetBytePtr(bytes) : NULL;
+        /* UCKeyTranslate takes the high byte of EventRecord.modifiers. */
+        UInt32 modifiers = ((shift ? shiftKey : 0) | (option ? optionKey : 0) | (capsLock ? alphaLock : 0)) >> 8;
+        return textResult(character(data,code,modifiers,LMGetKbdType()));
     }
 }
 

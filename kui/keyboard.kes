@@ -454,6 +454,47 @@ public function label(key : Key) : String or Error with Effects {
     }
     fallback(key)
 }
+
+function usShifted(key : Key) : String = match key {
+    Digit1 => "!", Digit2 => "@", Digit3 => "#", Digit4 => "$", Digit5 => "%",
+    Digit6 => "^", Digit7 => "&", Digit8 => "*", Digit9 => "(", Digit0 => ")",
+    Minus => "_", Equal => "+", LeftBracket => "{", RightBracket => "}",
+    Backslash => "|", Semicolon => ":", Quote => "\"", Grave => "~",
+    Comma => "<", Period => ">", Slash => "?",
+    _ => fallback(key),
+}
+
+function fallbackCharacter(key : Key, shift : Bool, capsLock : Bool) : String {
+    let base := fallback(key)
+    if base == "" { return "" }
+    let letter := base.toLower() != base
+    if letter { return if shift != capsLock then base else base.toLower() }
+    if shift { return usShifted(key) }
+    base
+}
+
+/// Return the text a key types in the selected layout.
+///
+/// On macOS this uses the layout chosen with useLayout and understands Shift,
+/// Option and Caps Lock. Dead keys return their accent character without
+/// composing. Other platforms use a US fallback for Shift and Caps Lock and
+/// ignore Option.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `Key` | Physical key position. |
+/// | `shift` | `Bool` | True when Shift is held; false by default. |
+/// | `option` | `Bool` | True when Option is held; false by default. |
+/// | `capsLock` | `Bool` | True when Caps Lock is on; false by default. |
+public function character(key : Key, shift : Bool = false, option : Bool = false, capsLock : Bool = false) : String or Error with Effects {
+    if key==Key.Unknown { return "" }
+    when target.os == "macos" {
+        let v := session.macKeyCharacter(virtualKey(key), shift, option, capsLock)?
+        if v!="" { return v }
+    }
+    fallbackCharacter(key,shift,capsLock)
+}
 /// Select a source by stable identifier for display. Empty follows the system.
 ///
 /// ## Parameters

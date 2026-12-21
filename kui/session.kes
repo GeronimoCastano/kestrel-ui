@@ -6875,6 +6875,20 @@ public function macLayoutTitle() : String or Error with Effects = macText(kk_mac
 /// | `code` | `Int` | macOS virtual key code from 0 to 127. |
 public function macKeyLabel(code : Int) : String or Error with Effects = macText(kk_mac_layout_key(nativeInt(code)?))
 
+/// Return the character a macOS virtual key produces with modifiers held.
+/// Call macSelectLayout first. Virtual key codes are distinct from SDL scancodes.
+/// Dead keys return their accent character without composing with the next key.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `code` | `Int` | macOS virtual key code from 0 to 127. |
+/// | `shift` | `Bool` | True when Shift is held. |
+/// | `option` | `Bool` | True when Option is held. |
+/// | `capsLock` | `Bool` | True when Caps Lock is on. |
+public function macKeyCharacter(code : Int, shift : Bool, option : Bool, capsLock : Bool) : String or Error with Effects =
+    macText(kk_mac_layout_character(nativeInt(code)?, shift, option, capsLock))
+
 /// Reset the app-local macOS key monitor, watching only the virtual key codes supplied.
 /// Pass an empty list to stop. Use on the main thread and stop when the window loses focus.
 /// No events outside the active app window are collected. Disabled in headless sessions.

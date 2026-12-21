@@ -1369,6 +1369,7 @@ int kui_mac_layout_names(void);
 int kui_mac_layout_id(int index);
 int kui_mac_layout_title(void);
 int kui_mac_layout_key(int code);
+int kui_mac_layout_character(int code, bool shift, bool option, bool capsLock);
 /* Only observe the specified virtual keys while this app is active. */
 void kui_mac_monitor(bool enabled);
 void kui_mac_watch_key(int code);

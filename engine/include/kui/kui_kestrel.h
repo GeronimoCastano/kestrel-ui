@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 400 functions. Not exposed: 31.
+ * Exposed: 401 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -290,6 +290,7 @@ bool kk_lsp_start(double app);
 void kk_lsp_stop(double app);
 double kk_mac_defaults_read(const char *key);
 bool kk_mac_defaults_write(const char *key, const char *json);
+double kk_mac_layout_character(double code, bool shift, bool option, bool capsLock);
 bool kk_mac_layout_dirty(void);
 double kk_mac_layout_id(double index);
 double kk_mac_layout_key(double code);

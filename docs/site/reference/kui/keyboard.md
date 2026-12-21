@@ -156,6 +156,27 @@ Labels change independently of the physical keys used to play or bind shortcuts.
 | --- | --- | --- |
 | `key` | `Key` | Physical key position. |
 
+## `character`
+
+```kestrel
+public function character(key : Key, shift : Bool = false, option : Bool = false, capsLock : Bool = false) : String or Error with Effects
+```
+
+Return the text a key types in the selected layout.
+
+On macOS this uses the layout chosen with useLayout and understands Shift,
+Option and Caps Lock. Dead keys return their accent character without
+composing. Other platforms use a US fallback for Shift and Caps Lock and
+ignore Option.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `key` | `Key` | Physical key position. |
+| `shift` | `Bool` | True when Shift is held; false by default. |
+| `option` | `Bool` | True when Option is held; false by default. |
+| `capsLock` | `Bool` | True when Caps Lock is on; false by default. |
+
 ## `useLayout`
 
 ```kestrel

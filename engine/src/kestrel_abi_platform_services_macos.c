@@ -11,6 +11,11 @@ bool kk_mac_defaults_write(const char *key, const char *json) {
     return kui_mac_defaults_write(key, json);
 }
 
+double kk_mac_layout_character(double code, bool shift, bool option, bool capsLock) {
+    int c_code = kkimpl_int_in(code);
+    return (double)kui_mac_layout_character(c_code, shift, option, capsLock);
+}
+
 bool kk_mac_layout_dirty(void) {
     return kui_mac_layout_dirty();
 }

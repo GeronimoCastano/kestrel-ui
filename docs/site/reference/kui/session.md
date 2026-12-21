@@ -7172,6 +7172,24 @@ Call macSelectLayout first. Virtual key codes are distinct from SDL scancodes.
 | --- | --- | --- |
 | `code` | `Int` | macOS virtual key code from 0 to 127. |
 
+## `macKeyCharacter`
+
+```kestrel
+public function macKeyCharacter(code : Int, shift : Bool, option : Bool, capsLock : Bool) : String or Error with Effects
+```
+
+Return the character a macOS virtual key produces with modifiers held.
+Call macSelectLayout first. Virtual key codes are distinct from SDL scancodes.
+Dead keys return their accent character without composing with the next key.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `code` | `Int` | macOS virtual key code from 0 to 127. |
+| `shift` | `Bool` | True when Shift is held. |
+| `option` | `Bool` | True when Option is held. |
+| `capsLock` | `Bool` | True when Caps Lock is on. |
+
 ## `macMonitorKeys`
 
 ```kestrel

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `kui.keyboard.character(key, shift, option, capsLock)` returns the text a
+  physical key types in the layout selected for display, including shifted and
+  Option layers. `kui.session.macKeyCharacter` exposes the same macOS lookup.
 - `run` takes an optional `onStart(state, app)` that runs once with the open
   window before the first `view`. Load a font with `fontLoad`, open a database or
   read preferences there. An error from `onStart` closes the window without

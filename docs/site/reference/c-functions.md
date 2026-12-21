@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 437 functions in the public headers, with the comments from the source.
+The 438 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3264,6 +3264,14 @@ Declared in `kui.h`.
 
 ```c
 bool kui_mac_defaults_write(const char *key, const char *json);
+```
+
+Declared in `kui.h`.
+
+### `kui_mac_layout_character`
+
+```c
+int kui_mac_layout_character(int code, bool shift, bool option, bool capsLock);
 ```
 
 Declared in `kui.h`.
