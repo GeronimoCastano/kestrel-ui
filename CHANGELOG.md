@@ -11,6 +11,8 @@
 - `kui.keyboard` labels and characters follow the active system layout on Windows
   and Linux, and `keyboard.changed` reports a layout switch there. Choosing a
   layout that is not active stays a macOS feature.
+- `keyboard.shortcutLabel("V")` writes a shortcut the way the platform shows it:
+  `⌘V` on Apple systems and `Ctrl+V` elsewhere.
 - `tools/package/app.sh macos` builds a universal app for macOS 13 and later with
   a disk image. The Linux target adds a `.deb` and an optional AppImage, and the
   Windows target adds an installer when `makensis` is available. All three take a

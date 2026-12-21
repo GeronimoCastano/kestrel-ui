@@ -222,6 +222,25 @@ public function currentLayout() : String or Error with Effects
 
 Return the active display layout name.
 
+## `shortcutLabel`
+
+```kestrel
+public function shortcutLabel(key : String, shift : Bool = false, option : Bool = false) : String
+```
+
+Write a shortcut the way this platform shows it: `⇧⌘P` on Apple systems and `Ctrl+Shift+P`
+elsewhere.
+
+The primary modifier is always included. It is the one `Event.primary` and
+`session.eventPrimary` report, so the label matches the keys an app accepts.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `key` | `String` | Key name to print last, such as `V` or `,`. |
+| `shift` | `Bool` | True when the shortcut also needs Shift. |
+| `option` | `Bool` | True when the shortcut also needs Option, called Alt elsewhere. |
+
 ## `changed`
 
 ```kestrel

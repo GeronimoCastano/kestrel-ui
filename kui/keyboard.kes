@@ -534,6 +534,24 @@ public function currentLayout() : String or Error with Effects {
     when target.os == "macos" { return session.macLayoutTitle() }
     "System"
 }
+/// Write a shortcut the way this platform shows it: `⇧⌘P` on Apple systems and `Ctrl+Shift+P`
+/// elsewhere.
+///
+/// The primary modifier is always included. It is the one `Event.primary` and
+/// `session.eventPrimary` report, so the label matches the keys an app accepts.
+///
+/// ## Parameters
+/// | Name | Type | Meaning |
+/// | --- | --- | --- |
+/// | `key` | `String` | Key name to print last, such as `V` or `,`. |
+/// | `shift` | `Bool` | True when the shortcut also needs Shift. |
+/// | `option` | `Bool` | True when the shortcut also needs Option, called Alt elsewhere. |
+public function shortcutLabel(key : String, shift : Bool = false, option : Bool = false) : String {
+    when target.os == "macos" || target.os == "ios" {
+        return (if option then "⌥" else "") + (if shift then "⇧" else "") + "⌘" + key
+    }
+    "Ctrl+" + (if option then "Alt+" else "") + (if shift then "Shift+" else "") + key
+}
 /// True when labels should be refreshed.
 public function changed() : Bool with Effects {
     when target.os == "macos" { return session.macLayoutChanged() }

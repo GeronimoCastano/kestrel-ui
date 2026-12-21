@@ -21,6 +21,8 @@ function latinLayout() : void or Error with Effects {
 }
 
 when target.os == "macos" {
+    assertEq(keyboard.shortcutLabel("V"), "⌘V")
+    assertEq(keyboard.shortcutLabel("P", shift = true, option = true), "⌥⇧⌘P")
     usLayout()?
     latinLayout()?
     assertEq(keyboard.useLayout("com.apple.keylayout.ABC-AZERTY") > 0, true)
@@ -31,6 +33,8 @@ when target.os == "macos" {
 }
 
 when target.os != "macos" {
+    assertEq(keyboard.shortcutLabel("V"), "Ctrl+V")
+    assertEq(keyboard.shortcutLabel("P", shift = true, option = true), "Ctrl+Alt+Shift+P")
     // Before a window opens the engine reports the US layout.
     assertEq(keyboard.label(keyboard.Key.A)?, "A")
     assertEq(keyboard.character(keyboard.Key.A)?, "a")
