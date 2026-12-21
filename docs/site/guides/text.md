@@ -15,11 +15,18 @@ On macOS text has the fuller strokes of a native app. Pass
 
 `textSpans` applies font, color and decoration to ranges inside one node.
 
-Fonts are selected by the `fontFamily` slot. Zero is the UI sans, 1 the mono or
-system values, and app-loaded fonts go through `kui.session.fontLoad`.
-The bundled fonts Inter, JetBrains Mono, Lexend Deca and Noto are OFL; see
-`assets/licenses`. The platform's system font is the fallback for scripts not
-covered by a bundled font.
+Fonts are selected by the `fontFamily` slot. Zero is the UI sans (Inter), 1 the
+bundled mono (JetBrains Mono), 2 to 6 the serif, sans and platform faces, and 7
+the bundled display face (Lexend Deca). App-loaded fonts go through
+`kui.session.fontLoad`. The bundled fonts Inter, JetBrains Mono, Lexend Deca and
+Noto are OFL; see `assets/licenses`. The platform's system font is the fallback
+for scripts not covered by a bundled font.
+
+The engine reads the bundled fonts from `assets/fonts` beside the app (or in a
+macOS bundle's `Resources`), then from the kestrel-ui folder it was built from,
+then from `share/kestrel-ui/assets`, where `cmake --install` puts them. A face
+it cannot find is reported once on standard error, and its text draws in the
+sans face.
 
 Load a font of your own in `run`'s `onStart`, which gets the window before the
 first frame, and select it with family `100 + slot`:

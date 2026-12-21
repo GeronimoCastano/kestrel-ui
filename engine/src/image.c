@@ -264,6 +264,13 @@ static const char *android_asset_copy(const char *path) {
 }
 #endif
 
+#ifndef KUI_SOURCE_DIR
+#define KUI_SOURCE_DIR "."
+#endif
+#ifndef KUI_INSTALL_DIR
+#define KUI_INSTALL_DIR "."
+#endif
+
 static const char *resolved_asset(const char *path) {
     static char buffer[1024];
     static const char *const roots[] = {"../Resources/", "", "../", "../../", "../../../"};
@@ -274,9 +281,17 @@ static const char *resolved_asset(const char *path) {
     if (copy != NULL) return copy;
 #endif
     const char *base = SDL_GetBasePath();
-    if (base == NULL) return path;
-    for (size_t i = 0; i < sizeof(roots) / sizeof(roots[0]); i++) {
-        snprintf(buffer, sizeof(buffer), "%s%s%s", base, roots[i], path);
+    if (base != NULL) {
+        for (size_t i = 0; i < sizeof(roots) / sizeof(roots[0]); i++) {
+            snprintf(buffer, sizeof(buffer), "%s%s%s", base, roots[i], path);
+            if (access(buffer, R_OK) == 0) return buffer;
+        }
+    }
+    /* kui's own assets, such as the icons of svgIcon, from the source folder or the install. */
+    if (strncmp(path, "assets/", 7) == 0) {
+        snprintf(buffer, sizeof(buffer), "%s/%s", KUI_SOURCE_DIR, path);
+        if (access(buffer, R_OK) == 0) return buffer;
+        snprintf(buffer, sizeof(buffer), "%s/%s", KUI_INSTALL_DIR, path);
         if (access(buffer, R_OK) == 0) return buffer;
     }
     return path;

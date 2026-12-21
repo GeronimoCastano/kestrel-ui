@@ -2638,7 +2638,7 @@ Whether the text uses the italic face; false uses the upright face.
 public final fontFamily : Int
 ```
 
-The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI; `0` uses the default face and `100` plus a face slot selects a loaded font.
+The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font.
 
 ### `textSpans`
 
@@ -4680,7 +4680,7 @@ explicit `transitionBezier*` fields whenever its `x1` is nonnegative.
 | `fontWeight` | `double` | `0.0` | The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight. |
 | `italic` | `Bool` | `false` | Whether the text uses the italic face; false uses the upright face. |
 | `flexDirection` | `Int` | `0` | The flex-direction code: 1 row, 2 column, 3 row-reverse, 4 column-reverse; `0` uses the direction of the node kind. |
-| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI; `0` uses the default face and `100` plus a face slot selects a loaded font. |
+| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |
 | `textSpans` | `List[TextSpan]` | `[]` | The inline styling spans applied to the node's text, in UTF-8 byte ranges. |
 | `justify` | `Int` | `0` | The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default. |
 | `lineHeight` | `double` | `0.0` | The line height as a multiple of the font size, like a unitless CSS `line-height`; `0.0` uses the font's natural line height. |
@@ -5911,7 +5911,7 @@ arguments, such as `align = TextAlignment.Center`.
 | `value` | `String` | required | The text to show. |
 | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
 | `size` | `double` | `0.0` | The font size in points; `0.0` uses the engine default of 16 points. |
-| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI; `0` uses the default face and `100` plus a face slot selects a loaded font. |
+| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |
 | `fill` | `String` | `""` | A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set. |
 | `textColor` | `Int` | `0` | The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink. |
 | `hoverBorderColor` | `Int` | `0` | The border colour as `0xRRGGBBAA` while the hover scope is hovered; `0` keeps the base border colour. |
@@ -6160,7 +6160,7 @@ A screen reader reads `label`.
 | `textColor` | `Int` | `0` | The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink. |
 | `radius` | `double` | `0.0` | The corner radius in points; `0.0` leaves square corners. |
 | `fontSize` | `double` | `0.0` | The font size in points; `0.0` uses the engine default of 16 points. |
-| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI; `0` uses the default face and `100` plus a face slot selects a loaded font. |
+| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |
 | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
 | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
 | `padding` | `double` | `0.0` | Padding on all four sides in points; a negative per-side padding falls back to this value. |
@@ -6448,7 +6448,7 @@ reader when `label` is empty.
 | `transformMatrix` | `Matrix2D` | `noMatrix()` | The 2D projective matrix applied about the transform origin; `noMatrix()` leaves the similarity fields to apply. |
 | `extraShadows` | `List[ShadowLayer]` | `[]` | Box-shadow layers added after the three built-in shadow slots, each gated by its own `when`. |
 | `autofocus` | `Bool` | `false` | Whether the node takes focus when it first appears; false leaves focus unchanged. |
-| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI; `0` uses the default face and `100` plus a face slot selects a loaded font. |
+| `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |
 | `paddingLeft` | `double` | `0.0` | Padding to the left of the content in points; a negative value uses `padding` instead. |
 | `paddingRight` | `double` | `0.0` | Padding to the right of the content in points; a negative value uses `padding` instead. |
 | `paddingTop` | `double` | `0.0` | Padding above the content in points; a negative value uses `padding` instead. |

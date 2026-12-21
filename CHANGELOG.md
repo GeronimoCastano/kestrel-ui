@@ -6,6 +6,12 @@
   window before the first `view`. Load a font with `fontLoad`, open a database or
   read preferences there. An error from `onStart` closes the window without
   drawing and is returned.
+- `cmake --install` installs the fonts, icons and licenses the engine reads to
+  `share/kestrel-ui/assets`, and the engine looks there after the app's own
+  folder and the source folder. Apps built with a package manager's install now
+  get JetBrains Mono, Inter and the `svgIcon` icons. A bundled face that is not
+  found is reported once on standard error.
+- Font family 7 draws the bundled display face, Lexend Deca.
 
 ## 1.1.0 - 2026-12-20
 

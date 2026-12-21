@@ -109,7 +109,8 @@ target_include_directories(kui
     PRIVATE ${CMAKE_SOURCE_DIR}/third_party/tree-sitter-c/src
 )
 
-target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    KUI_INSTALL_DIR="${CMAKE_INSTALL_PREFIX}/share/kestrel-ui")
 if(MSVC)
     target_compile_definitions(kui PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(kui PRIVATE /W4)
