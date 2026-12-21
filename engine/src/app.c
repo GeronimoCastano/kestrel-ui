@@ -67,6 +67,18 @@ static int index_of(KuiAppRec *app, KuiNode handle) {
     return index;
 }
 
+/* The form a node stores its key in. A key too long for the record keeps its start and ends in a hash
+ * of the whole, so two long keys that begin alike stay two keys. */
+const char *kui_stored_key(const char *key, char buffer[KUI_KEY_CAP]) {
+    size_t length = strlen(key);
+    if (length < KUI_KEY_CAP) return key;
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < length; i++) hash = (hash ^ (unsigned char)key[i]) * UINT64_C(1099511628211);
+    size_t kept = SDL_utf8strlcpy(buffer, key, KUI_KEY_CAP - 17);
+    snprintf(buffer + kept, KUI_KEY_CAP - kept, "~%016llx", (unsigned long long)hash);
+    return buffer;
+}
+
 static int16_t *native_key_slot(KuiAppRec *app, const char *key) {
     uint32_t hash = UINT32_C(2166136261);
     for (const unsigned char *p = (const unsigned char *)key; *p; p++)
@@ -85,6 +97,23 @@ static void index_native_key(KuiAppRec *app, int index) {
     int16_t *slot = native_key_slot(app, app->nodes[index].key);
     /* A negative slot preserves the first index for probing but rejects the ambiguous key. */
     *slot = *slot == 0 ? (int16_t)(index + 1) : (int16_t)-abs(*slot);
+}
+
+/* Starts the key index, which later nodes join as they are built. */
+static bool start_key_index(KuiAppRec *app) {
+    if (app->native_key_slots != NULL) return true;
+    app->native_key_slots = calloc(KUI_NATIVE_KEY_SLOTS, sizeof(*app->native_key_slots));
+    if (app->native_key_slots == NULL) return false;
+    for (int i = 0; i < app->node_count; i++) index_native_key(app, i);
+    return true;
+}
+
+/* The first node this frame with a stored key, or -1. */
+static int first_with_key(KuiAppRec *app, const char *key) {
+    if (key[0] != '\0' && start_key_index(app)) return abs(*native_key_slot(app, key)) - 1;
+    for (int i = 0; i < app->node_count; i++)
+        if (app->nodes[i].used && strcmp(app->nodes[i].key, key) == 0) return i;
+    return -1;
 }
 
 static bool transition_name_char(char c) {
@@ -430,9 +459,8 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     const char *frames = getenv("KUI_FRAMES");
     if (frames != NULL) {
         int parsed = atoi(frames);
-        if (parsed > 0 && parsed < 100000) {
-            app->headless_frames = parsed;
-        }
+        if (parsed > 0) app->headless_frames = parsed;
+        else fprintf(stderr, "kui: KUI_FRAMES needs a number of frames above 0, not \"%s\"\n", frames);
     }
     if (app->headless) {
         const char *pointer = getenv("KUI_POINTER");
@@ -2252,7 +2280,8 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
     style_defaults(&node->style);
     default_role(kind, node->role);
     if (key != NULL) {
-        SDL_strlcpy(node->key, key, sizeof(node->key));
+        char shortened[KUI_KEY_CAP];
+        SDL_strlcpy(node->key, kui_stored_key(key, shortened), sizeof(node->key));
     }
 
     if (kind == KUI_SCROLL) {
@@ -2285,9 +2314,16 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
     return handle_of(index);
 }
 
+bool kui_nodes_full(KuiApp handle) {
+    const KuiAppRec *app = app_from(handle);
+    return app != NULL && app->node_count >= KUI_MAX_NODES;
+}
+
 KuiNode kui_node_find(KuiApp handle, const char *key) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL || key[0] == '\0') return 0;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     if (app->native_key_slots != NULL) {
         int slot = *native_key_slot(app, key);
         return slot > 0 ? handle_of(slot - 1) : 0;
@@ -2308,6 +2344,8 @@ KuiNode kui_node_find(KuiApp handle, const char *key) {
 int kui_node_key_count(KuiApp handle, const char *key) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL || key[0] == '\0') return 0;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     int count = 0;
     for (int i = 0; i < app->node_count; i++) {
         if (app->nodes[i].used && strcmp(app->nodes[i].key, key) == 0) count++;
@@ -2318,6 +2356,8 @@ int kui_node_key_count(KuiApp handle, const char *key) {
 KuiNode kui_node_key_at(KuiApp handle, const char *key, int index) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL || key[0] == '\0' || index < 0) return 0;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     for (int i = 0; i < app->node_count; i++) {
         if (!app->nodes[i].used || strcmp(app->nodes[i].key, key) != 0) continue;
         if (index-- == 0) return handle_of(i);
@@ -3632,6 +3672,17 @@ void kui_node_color(KuiApp handle, KuiNode node_handle, int prop, uint32_t rgba)
     }
 }
 
+/* Copies text a node holds, on whole characters. Text past the room for it is dropped, and the first few
+ * times the developer hears which node lost its end. */
+static void copy_node_text(const KuiNodeRec *node, const char *what, char *out, size_t size, const char *text) {
+    size_t kept = SDL_utf8strlcpy(out, text, size);
+    if (text[kept] == '\0') return;
+    static int reported;
+    if (reported >= 8) return;
+    reported++;
+    fprintf(stderr, "kui: the %s of node \"%s\" is %zu bytes long and is cut to %zu\n", what, node->key, strlen(text), kept);
+}
+
 void kui_node_text(KuiApp handle, KuiNode node_handle, const char *utf8) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
@@ -3639,7 +3690,7 @@ void kui_node_text(KuiApp handle, KuiNode node_handle, const char *utf8) {
         return;
     }
     KuiNodeRec *n = &app->nodes[index];
-    SDL_utf8strlcpy(n->text, utf8, sizeof(n->text));
+    copy_node_text(n, "text", n->text, sizeof(n->text), utf8);
     if (n->kind == KUI_TEXT && n->style.text_transform) {
         bool initial = true;
         for (char *p = n->text; *p; p++) {
@@ -3653,7 +3704,8 @@ void kui_node_text(KuiApp handle, KuiNode node_handle, const char *utf8) {
         }
     }
     n->span_count = 0;
-    if (n->label[0] == '\0') {
+    /* The text names the node. One too long for the label is read from the node's text instead. */
+    if (n->label[0] == '\0' && strlen(utf8) < sizeof(n->label)) {
         SDL_strlcpy(n->label, utf8, sizeof(n->label));
     }
 }
@@ -3815,7 +3867,7 @@ void kui_node_image(KuiApp handle, KuiNode node_handle, const char *path, int fi
         return;
     }
     app->nodes[index].kind = KUI_IMAGE;
-    SDL_strlcpy(app->nodes[index].image_path, path, sizeof(app->nodes[index].image_path));
+    copy_node_text(&app->nodes[index], "image path", app->nodes[index].image_path, sizeof(app->nodes[index].image_path), path);
     app->nodes[index].style.image_fit = fit;
 }
 
@@ -3954,7 +4006,8 @@ bool kui_node_transitioning(KuiApp handle, KuiNode node_handle) {
 bool kui_node_key_is(KuiApp handle, KuiNode node_handle, const char *key) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
-    return index >= 0 && key != NULL && strcmp(app->nodes[index].key, key) == 0;
+    char shortened[KUI_KEY_CAP];
+    return index >= 0 && key != NULL && strcmp(app->nodes[index].key, kui_stored_key(key, shortened)) == 0;
 }
 
 const char *kui_node_key_text(KuiApp handle, KuiNode node_handle) {
@@ -3983,7 +4036,8 @@ void kui_node_label(KuiApp handle, KuiNode node_handle, const char *label) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
     if (index >= 0 && label != NULL) {
-        SDL_strlcpy(app->nodes[index].label, label, sizeof(app->nodes[index].label));
+        KuiNodeRec *node = &app->nodes[index];
+        copy_node_text(node, "label", node->label, sizeof(node->label), label);
     }
 }
 
@@ -4874,11 +4928,7 @@ void kui_app_bind_dom(KuiApp handle, KuiDom *dom) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return;
     app->dom = dom;
-    if (dom != NULL && app->native_key_slots == NULL) {
-        app->native_key_slots = calloc(KUI_NATIVE_KEY_SLOTS, sizeof(*app->native_key_slots));
-        if (app->native_key_slots != NULL)
-            for (int i = 0; i < app->node_count; i++) index_native_key(app, i);
-    }
+    if (dom != NULL) start_key_index(app);
 }
 
 bool kui_dom_sync_native(KuiApp handle, KuiDom *dom) {
@@ -4915,6 +4965,8 @@ bool kui_dom_sync_focus(KuiApp handle, KuiDom *dom) {
 bool kui_node_bind_dom_text(KuiApp handle, const char *key, KuiDomNode *node) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL || node == NULL) return false;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     for (int i = 0; i < app->dom_binding_count; i++) {
         if (strcmp(app->dom_bindings[i].key, key) == 0) {
             app->dom_bindings[i].node = node;
@@ -4934,6 +4986,8 @@ bool kui_node_bind_dom_text(KuiApp handle, const char *key, KuiDomNode *node) {
 bool kui_node_is_hovered(KuiApp handle, const char *key) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL) return false;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     for (int index = app->hovered; index >= 0 && index < app->node_count; index = app->nodes[index].parent) {
         if (strcmp(app->nodes[index].key, key) == 0) return true;
     }
@@ -4951,8 +5005,8 @@ void kui_node_tooltip(KuiApp handle, KuiNode node_handle, const char *text) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
     if (app == NULL || index < 0) return;
-    SDL_strlcpy(app->nodes[index].tooltip, text != NULL ? text : "",
-                sizeof(app->nodes[index].tooltip));
+    KuiNodeRec *node = &app->nodes[index];
+    copy_node_text(node, "tooltip", node->tooltip, sizeof(node->tooltip), text != NULL ? text : "");
 }
 
 /* The scope field a kind names: 0 hover, 1 focus, 2 active. */
@@ -4963,11 +5017,12 @@ static int *scope_field(KuiStyle *s, int kind) {
 /* Points the node's scope at the node keyed `key`. A key not built yet this frame waits for the
  * frame's end, where the whole tree is known. */
 static void set_scope(KuiAppRec *app, int index, const char *key, int kind) {
-    for (int scope = 0; scope < app->node_count; scope++) {
-        if (app->nodes[scope].used && strcmp(app->nodes[scope].key, key) == 0) {
-            *scope_field(&app->nodes[index].style, kind) = scope + 1;
-            return;
-        }
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
+    int scope = first_with_key(app, key);
+    if (scope >= 0) {
+        *scope_field(&app->nodes[index].style, kind) = scope + 1;
+        return;
     }
     if (!grow_table((void **)&app->pending_scopes, &app->pending_scope_capacity, app->pending_scope_count + 1, 8,
                     INT_MAX / 2, sizeof(KuiPendingScope)))
@@ -4982,12 +5037,8 @@ static void resolve_pending_scopes(KuiAppRec *app) {
     for (int i = 0; i < app->pending_scope_count; i++) {
         KuiPendingScope *pending = &app->pending_scopes[i];
         if (pending->node < 0 || pending->node >= app->node_count) continue;
-        for (int scope = 0; scope < app->node_count; scope++) {
-            if (app->nodes[scope].used && strcmp(app->nodes[scope].key, pending->key) == 0) {
-                *scope_field(&app->nodes[pending->node].style, pending->kind) = scope + 1;
-                break;
-            }
-        }
+        int scope = first_with_key(app, pending->key);
+        if (scope >= 0) *scope_field(&app->nodes[pending->node].style, pending->kind) = scope + 1;
     }
     app->pending_scope_count = 0;
 }
@@ -5019,7 +5070,8 @@ void kui_node_label_for(KuiApp handle, KuiNode node_handle, const char *key) {
     link->node = index;
     link->identity = app->nodes[index].identity_hash;
     link->frame = app->frame;
-    SDL_strlcpy(link->key, key, sizeof(link->key));
+    char shortened[KUI_KEY_CAP];
+    SDL_strlcpy(link->key, kui_stored_key(key, shortened), sizeof(link->key));
 }
 
 /* The node a label at this index points at, or -1. A press arrives after the frame that declared
@@ -5039,12 +5091,10 @@ void kui_node_hover_except(KuiApp handle, KuiNode node_handle, const char *key) 
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
     if (app == NULL || index < 0 || key == NULL) return;
-    for (int scope = 0; scope < app->node_count; scope++) {
-        if (app->nodes[scope].used && strcmp(app->nodes[scope].key, key) == 0) {
-            app->nodes[index].style.hover_except_plus_one = scope + 1;
-            return;
-        }
-    }
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
+    int scope = first_with_key(app, key);
+    if (scope >= 0) app->nodes[index].style.hover_except_plus_one = scope + 1;
 }
 
 void kui_node_focus_scope(KuiApp handle, KuiNode node_handle, const char *key) {
@@ -5066,6 +5116,8 @@ void kui_node_active_scope(KuiApp handle, KuiNode node_handle, const char *key) 
 bool kui_node_is_pressed(KuiApp handle, const char *key) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL) return false;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     for (int index = app->press_node; index >= 0 && index < app->node_count; index = app->nodes[index].parent) {
         if (strcmp(app->nodes[index].key, key) == 0) return true;
     }
@@ -5083,6 +5135,8 @@ bool kui_node_bind_dom_style_transition(KuiApp handle, KuiDom *dom, const char *
                                         int property, double duration_ms, int easing) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || dom == NULL || key == NULL || node == NULL || css_property == NULL) return false;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     for (int i = 0; i < app->dom_style_binding_count; i++) {
         KuiDomStyleBinding *binding = &app->dom_style_bindings[i];
         if (strcmp(binding->key, key) == 0 && strcmp(binding->css_property, css_property) == 0 &&
@@ -8040,6 +8094,8 @@ bool kui_script_line(KuiAppRec *app, char *line) {
             event->kind = KUI_EVENT_RESIZE;
             event->x = width; event->y = height;
         }
+    } else {
+        fprintf(stderr, "kui: no script event is called \"%s\"\n", type);
     }
     return true;
 }

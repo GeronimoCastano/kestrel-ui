@@ -142,6 +142,47 @@ static void refresh_safe_area(KuiAppRec *app) {
     }
 }
 
+/* Opens a headless app that draws into a GPU texture and has no window at all. */
+static bool open_offscreen(KuiAppRec *app, double trace_start) {
+    if (g_sdl_users == 0) {
+        /* Without this, SDL adds a Dock icon and brings the process to the front on macOS. */
+        SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+        /* GPU device creation insists that SDL's video subsystem exists, but headless output
+         * never opens a window. A Linux server or container has no display for the normal
+         * backend, so use SDL's dummy one there; SDL tries it only when asked. */
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+            if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+                SDL_Log("SDL_Init failed: %s", SDL_GetError());
+                return false;
+            }
+        }
+    }
+    g_sdl_users++;
+    app->owns_sdl = true;
+    app->window = NULL;
+    app->renderer = NULL;
+    app->software = false;
+    app->scale = 1.0;
+    kui_platform_update_refresh_rate(app);
+    set_event_base(app, KUI_EVENT_NONE);
+    app->press_node = -1;
+    /* Keep the GPU command/render path and its offscreen target, but do not claim a window:
+     * headless images come from readback below. Fall back to software only if no GPU device
+     * exists (for example on a machine without Metal/Vulkan). */
+    if (software_forced() || !kui_gpu_init(app)) {
+        kui_gpu_shutdown(app);
+        app->software = true;
+        if (!kui_software_target(app)) return false;
+    }
+    if (getenv("KUI_START_TRACE") != NULL) {
+        double elapsed = (double)SDL_GetTicksNS() / 1e6 - trace_start;
+        fprintf(stderr, "start:   headless %.1f ms (%s offscreen, no video subsystem or window)\n", elapsed,
+                app->software ? "software" : "GPU");
+    }
+    return true;
+}
+
 bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height, int flags) {
     double trace_start = (double)SDL_GetTicksNS() / 1e6;
     if ((flags & KUI_APP_AGENT) != 0) {
@@ -166,43 +207,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
      * still creates its hidden window because native AppKit control tests attach views to it. */
     if (app->live != NULL ||
         (app->headless && getenv("KUI_HEADLESS_OFFSCREEN") != NULL && atoi(getenv("KUI_HEADLESS_OFFSCREEN")) != 0)) {
-        if (g_sdl_users == 0) {
-            /* Without this, SDL adds a Dock icon and brings the process to the front on macOS. */
-            SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
-            /* GPU device creation insists that SDL's video subsystem exists, but headless output
-             * never opens a window. A Linux server or container has no display for the normal
-             * backend, so use SDL's dummy one there; SDL tries it only when asked. */
-            if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-                SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-                if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
-                    SDL_Log("SDL_Init failed: %s", SDL_GetError());
-                    return false;
-                }
-            }
-        }
-        g_sdl_users++;
-        app->owns_sdl = true;
-        app->window = NULL;
-        app->renderer = NULL;
-        app->software = false;
-        app->scale = 1.0;
-        kui_platform_update_refresh_rate(app);
-        set_event_base(app, KUI_EVENT_NONE);
-        app->press_node = -1;
-        /* Keep the GPU command/render path and its offscreen target, but do not claim a window:
-         * headless images come from readback below. Fall back to software only if no GPU device
-         * exists (for example on a machine without Metal/Vulkan). */
-        if (software_forced() || !kui_gpu_init(app)) {
-            kui_gpu_shutdown(app);
-            app->software = true;
-            if (!kui_software_target(app)) return false;
-        }
-        if (getenv("KUI_START_TRACE") != NULL) {
-            double elapsed = (double)SDL_GetTicksNS() / 1e6 - trace_start;
-            fprintf(stderr, "start:   headless %.1f ms (%s offscreen, no video subsystem or window)\n", elapsed,
-                    app->software ? "software" : "GPU");
-        }
-        return true;
+        return open_offscreen(app, trace_start);
     }
     if (g_sdl_users == 0) {
         if (window_background_requested()) {
@@ -228,6 +233,8 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
          * scroller takes them with their phases (see wheel_details), as NSScrollView does. */
         SDL_SetHint(SDL_HINT_MAC_SCROLL_MOMENTUM, "1");
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+            /* A server or container has no display to open a hidden window on. */
+            if (app->headless) return open_offscreen(app, trace_start);
             SDL_Log("SDL_Init failed: %s", SDL_GetError());
             return false;
         }
@@ -1291,8 +1298,10 @@ bool kui_platform_script(KuiAppRec *app) {
     if ((scripted->kind == KUI_EVENT_POINTER_DOWN || scripted->kind == KUI_EVENT_POINTER_UP ||
          scripted->kind == KUI_EVENT_CONTEXT_MENU) && scripted->text[0]) {
         int found = -1;
+        char shortened[KUI_KEY_CAP];
+        const char *target = kui_stored_key(scripted->text, shortened);
         for (int i = 0; i < app->node_count; i++) {
-            if (strcmp(app->nodes[i].key, scripted->text) == 0) {
+            if (strcmp(app->nodes[i].key, target) == 0) {
                 if (found >= 0) return false;
                 found = i;
             }

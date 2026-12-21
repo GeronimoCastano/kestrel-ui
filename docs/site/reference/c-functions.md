@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 444 functions in the public headers, with the comments from the source.
+The 445 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3479,6 +3479,16 @@ Declared in `kui.h`.
 ```c
 int kui_mock_token_count(const char *text);
 ```
+
+Declared in `kui.h`.
+
+### `kui_nodes_full`
+
+```c
+bool kui_nodes_full(KuiApp app);
+```
+
+Whether the frame holds as many nodes as a frame can, so kui\_node returns 0.
 
 Declared in `kui.h`.
 

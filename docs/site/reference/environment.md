@@ -11,7 +11,7 @@ not list, or when the page lists one the source no longer reads.
 |---|---|---|
 | `KUI_HEADLESS` | `1` | Run without a visible window. The app database opens in memory unless its own variable names a file |
 | `KUI_PREFERENCES_DB` | path | On Windows and Linux, keep saved preferences in this SQLite file instead of the user's data folder. `KUI_HEADLESS` keeps them in memory otherwise |
-| `KUI_HEADLESS_OFFSCREEN` | `1` | With `KUI_HEADLESS`, create no hidden window either. Launches faster; native controls are unavailable |
+| `KUI_HEADLESS_OFFSCREEN` | `1` | With `KUI_HEADLESS`, create no hidden window either. Launches faster; native controls are unavailable. A headless run on a machine without a display works this way by itself |
 | `KUI_FRAMES` | count | Stop after this many frames |
 | `KUI_FRAME_MS` | milliseconds | Advance the clock by a fixed step each frame, so a run is repeatable |
 | `KUI_SCALE` | 1 to 4 | Pixels per point in the rendered output |

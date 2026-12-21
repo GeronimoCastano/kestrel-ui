@@ -3802,7 +3802,10 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     let kind := nativeInt(node.kind)?
     let handle := kk_node(app, kind, parent.toDouble(), node.key)
     if handle == 0 {
-        return RuntimeError.Io("node handle")
+        if kk_nodes_full(app) {
+            return RuntimeError.Io(f"the view has too many elements at \"{node.key}\": a frame holds 8192. Build only the rows on screen with kui.list.visibleRows")
+        }
+        return RuntimeError.Io(f"node handle for \"{node.key}\"")
     }
     if node.hoverFillColor != 0 {  kk_node_color(app, handle, 72, nativeUInt(palette(node.hoverFillColor))?)  }
     if node.hoverSelfFillColor != 0 {  kk_node_color(app, handle, 510, nativeUInt(palette(node.hoverSelfFillColor))?)  }
@@ -4450,11 +4453,6 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
             } else {
                  kk_node_role(app, handle, "text") 
             }
-        }
-        if node.label != "" {
-             kk_node_label(app, handle, node.label) 
-        } else {
-             kk_node_label(app, handle, node.text) 
         }
     }
     if node.scrollX != 0.0 {

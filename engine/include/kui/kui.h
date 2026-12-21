@@ -709,6 +709,8 @@ void kui_frame_begin(KuiApp app);
 KuiNode kui_node(KuiApp app, int kind, KuiNode parent, const char *key);
 /* Finds a unique nonempty key in the current tree; ambiguous keys return 0. */
 KuiNode kui_node_find(KuiApp app, const char *key);
+/* Whether the frame holds as many nodes as a frame can, so kui_node returns 0. */
+bool kui_nodes_full(KuiApp app);
 /* Every node whose key is `key`, in tree order. A CSS rule applies to the whole class of elements
  * that match it, so a key can name that set where kui_node_find answers only a single node:
  * `count` gives the size and `index` (0..count-1) the node. A key no node carries counts zero. */

@@ -244,6 +244,8 @@ void kui_focus_window(KuiAppRec *app, bool active) {
 
 bool kui_focus_key_held(KuiAppRec *app, const char *key) {
     if (key == NULL || key[0] == '\0') return false;
+    char shortened[KUI_KEY_CAP];
+    key = kui_stored_key(key, shortened);
     /* Mid-frame the focused node may not be built yet: the last frame's answer stands until it is. */
     if (app->in_frame && app->focused < 0)
         return app->focus_identity != 0 && strcmp(app->frame_focus_key, key) == 0;

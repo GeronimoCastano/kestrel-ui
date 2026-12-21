@@ -8,7 +8,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
-#define KUI_MAX_NODES 2048
+#define KUI_MAX_NODES 8192 /* native_key_slots holds 16-bit indices, so at most 16384 */
 #define KUI_TEXT_CAP 1024
 #define KUI_KEY_CAP 64
 #define KUI_ROLE_CAP 32
@@ -1950,6 +1950,7 @@ void kui_node_change_kind(KuiAppRec *app, int index, int kind);
 bool kui_focus_set_rec(KuiAppRec *app, int index);
 void kui_press_focus(KuiAppRec *app, int hit);
 void kui_focus_window(KuiAppRec *app, bool active);
+const char *kui_stored_key(const char *key, char buffer[KUI_KEY_CAP]);
 bool kui_focus_key_held(KuiAppRec *app, const char *key);
 /* The click (a release on the pressed node) that a `<label for>` turns into focus on its field. */
 void kui_click_focus(KuiAppRec *app, int hit);

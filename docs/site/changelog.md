@@ -28,6 +28,27 @@ The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCa
 - The platform builds share one source list in `engine/sources.cmake`.
   `tests/tools/test_portability.py` checks that each function Kestrel code can
   call links on each platform.
+- Text that wraps is shaped once per paragraph instead of once per line and
+  width. A window with 40 changing paragraphs builds and draws in 4.4 ms of CPU
+  time on an M2 Max, down from 24 ms, with the same pixels.
+- An app that keeps showing new text no longer slows down. The cache of shaped
+  text filled up after 1,024 strings and every later string searched all of it.
+- `hoverScope`, `focusScope` and `activeScope` find their element through an
+  index. A view with 900 scoped elements draws in half the time.
+- A frame holds 8,192 elements, up from 2,048. A view with more returns an error
+  that says so and names the element it stopped at.
+- `kui.list.visibleRows` tells a view which rows of a long list are on screen, so
+  a row can hold anything. `virtualRows` and `virtualList` draw rows as tall as
+  `rowHeight`; they were always 40 points tall.
+- Builders use every parameter they accept. `text` ignored 50, among them
+  `hoverOpacity`, `hoverWidth` and `hoverShadowColor`. `column`, `button` and
+  `svg` ignored `focusScope` and the focus transforms, `input` ignored
+  `maxWidth`, and `row` ignored `boxSizing`.
+- Two keys that share their first 63 bytes stay two keys.
+- A screen reader reads a text of more than 159 bytes to its end. The engine
+  reports text, labels, tooltips and image paths that it has to cut.
+- Headless runs work on a machine without a display. An unknown event in a
+  `KUI_SCRIPT` file and a `KUI_FRAMES` value that is not a number are reported.
 
 ## 1.3.0 - 2026-12-21
 

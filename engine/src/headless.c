@@ -227,7 +227,8 @@ static void write_a11y(FILE *out, KuiAppRec *app, int index, bool *first) {
                 (long long)(((KuiNode)1 << 32) | (KuiNode)(index + 1)));
         json_string(out, node->role);
         fprintf(out, ",\"label\":");
-        json_string(out, node->secure ? "Secure field" : node->label);
+        json_string(out, node->secure ? "Secure field" :
+                    node->label[0] == '\0' && node->kind == KUI_TEXT ? node->text : node->label);
         fprintf(out, ",\"value\":");
         json_string(out, node->secure ? "" : node->text);
         write_frame_bounds(out, node);

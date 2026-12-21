@@ -386,12 +386,13 @@ static int next_in_tree(const KuiAppRec *app, int index) {
 /* Resolve column flex items' content-based automatic minimum after widths are
  * known. Use intrinsic content instead of the height shrunk by the first layout. */
 static bool automatic_min_heights(KuiAppRec *app) {
-    double intrinsic[KUI_MAX_NODES] = {0};
     bool requested = false;
     for (int i = 0; i < app->node_count; i++)
         if (app->nodes[i].style.min_height == -1.0) requested = true;
     if (!requested) return false;
-    int order[KUI_MAX_NODES], count = 0;
+    double *intrinsic = calloc((size_t)app->node_count, sizeof(double) + sizeof(int));
+    if (intrinsic == NULL) return false;
+    int *order = (int *)(intrinsic + app->node_count), count = 0;
     for (int index = app->root; index >= 0; index = next_in_tree(app, index))
         order[count++] = index;
     while (count > 0) {
@@ -443,6 +444,7 @@ static bool automatic_min_heights(KuiAppRec *app) {
             YGNodeStyleSetMinHeight((YGNodeRef)kui_node_state(app, i)->yoga_node, (float)minimum);
         }
     }
+    free(intrinsic);
     return true;
 }
 
@@ -969,17 +971,10 @@ void kui_layout(KuiAppRec *app) {
     for (int i = 0; i < app->node_count; i++) {
         app->nodes[i].layout = NULL;
     }
-    int stack[KUI_MAX_NODES];
-    YGNodeRef ystack[KUI_MAX_NODES];
-    int top = 0;
-    stack[top] = app->root;
-    ystack[top] = root;
-    top++;
-    while (top > 0) {
-        top--;
-        int index = stack[top];
-        YGNodeRef ynode = ystack[top];
-        app->nodes[index].layout = ynode;
+    app->nodes[app->root].layout = root;
+    for (int index = app->root; index >= 0; index = next_in_tree(app, index)) {
+        YGNodeRef ynode = app->nodes[index].layout;
+        if (ynode == NULL) continue;
         int count = (int)YGNodeGetChildCount(ynode);
         int child = app->nodes[index].first_child;
         for (int c = 0; c < count && child >= 0; c++) {
@@ -989,11 +984,7 @@ void kui_layout(KuiAppRec *app) {
                 continue;
             }
             YGNodeRef ychild = YGNodeGetChild(ynode, (size_t)c);
-            if (ychild != NULL) {
-                stack[top] = child;
-                ystack[top] = ychild;
-                top++;
-            }
+            app->nodes[child].layout = ychild;
             child = app->nodes[child].next_sibling;
         }
     }

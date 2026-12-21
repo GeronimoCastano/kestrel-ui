@@ -1275,6 +1275,11 @@ double kk_node_y(double app, double node) {
     return kui_node_y(c_app, c_node);
 }
 
+bool kk_nodes_full(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_nodes_full(c_app);
+}
+
 double kk_oklch(double lightness, double chroma, double hue, double alpha) {
     return (double)kui_oklch(lightness, chroma, hue, alpha);
 }
