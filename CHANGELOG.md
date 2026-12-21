@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `httpHeader(app, id, name)` reads one response header from a completed
+  request, with case-insensitive names. Kestrel Music uses `Retry-After` to
+  wait out a Spotify quota or rate limit instead of retrying every few seconds.
+- Kestrel Music no longer polls a paused player or reloads its queue every four
+  seconds. It reads the player again when a playing track should end, after a
+  command, or after an interaction, so an idle window spends no request quota.
 - `kui.keyboard.character(key, shift, option, capsLock)` returns the text a
   physical key types in the layout selected for display, including shifted and
   Option layers. `kui.session.macKeyCharacter` exposes the same macOS lookup.

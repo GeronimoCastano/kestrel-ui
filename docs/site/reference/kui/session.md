@@ -6492,6 +6492,43 @@ All platforms with the HTTP bridge; see `httpRequest` for backend differences.
 - `httpText`
 - `httpFree`
 
+## `httpHeader`
+
+```kestrel
+public function httpHeader(app : AppRef, id : Int, name : String) : String or Error with Effects
+```
+
+Returns one value from a completed HTTP response's headers.
+
+## Discussion
+Header names are compared without case. Leading and trailing whitespace around a value is
+dropped. An absent header returns an empty string, the same as a header with no value.
+The response body is not needed for this lookup and may have been saved to a file.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `id` | `Int` | Required | Request id returned by `httpRequest`. |
+| `name` | `String` | Required | Header name, matched without case. |
+
+## Return value
+The header's value, or an empty string when the response has no such header or the request is
+not finished.
+
+## Errors
+`RuntimeError.Arithmetic` when `id` is outside the signed 32-bit Int range; `RuntimeError.Io` when
+the header bytes are not valid UTF-8 or byte construction fails.
+
+## Availability
+All platforms with the HTTP bridge; see `httpRequest` for backend differences.
+
+## See also
+- `httpRequest`
+- `httpStatus`
+- `httpText`
+- `httpFree`
+
 ## `httpText`
 
 ```kestrel

@@ -1325,6 +1325,11 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
                      const char *body, const char *save_path, int msg);
 int kui_event_http(KuiApp app);
 int kui_http_status(KuiApp app, int id);
+/* A response header value as stored after a completed request: the name is matched without
+ * case, leading and trailing whitespace is dropped, and an absent header has length 0 and
+ * byte -1. The saved response body is not needed for a header lookup. */
+int kui_http_header_length(KuiApp app, int id, const char *name);
+int kui_http_header_byte(KuiApp app, int id, const char *name, int index);
 int kui_http_length(KuiApp app, int id);
 int kui_http_byte(KuiApp app, int id, int index);
 void kui_http_free(KuiApp app, int id);

@@ -5,7 +5,7 @@ import std.encoding.{crc32, percentEncode}
 import std.fs.{exists, appendFile, readFile}
 import std.process
 import std.time.{now}
-import kui.session.{AppRef, httpRequest, httpStatus, httpText, httpFree, imageAccentColor}
+import kui.session.{AppRef, httpRequest, httpStatus, httpText, httpHeader, httpFree, imageAccentColor}
 import kui.db.{Database, validDatabase, putTextDatabase, getTextDatabase, execDatabase}
 import apps.kmusic.spotify.{API, ACCOUNTS, Item, Track, Device, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, KIND_LIKED, emptyTrack, copyItem,
     field, at, str, num, int, flag, items, isNull, firstOf, imageUrl, artistNames, parseTrack, parseItem, parseDevice,
@@ -148,6 +148,7 @@ function command(app : AppRef, mut state : MusicState, method : String, path : S
     state.retryKey = key
     state.retryCount = 0
     state.retryAt = 0.0
+    state.nextPollAt = 0.0
     send(app, state, method, path + devicePart(state, path), body, P_COMMAND, key)?
 }
 
@@ -165,6 +166,7 @@ public function readOwnDevice(mut state : MusicState) : void with Effects {
 public function retryCommand(app : AppRef, mut state : MusicState, nowMs : double) : void or Error with Effects {
     if state.retryAt <= 0.0 || nowMs < state.retryAt { return }
     state.retryAt = 0.0
+    state.nextPollAt = 0.0
     if state.ownDeviceId == "" { readOwnDevice(state) }
     let path := copyOf(state.retryPath)
     send(app, state, copyOf(state.retryMethod), path + devicePart(state, path), copyOf(state.retryBody), P_COMMAND,
@@ -247,6 +249,30 @@ function releaseAdd(mut state : MusicState, move item : Item, date : Int) : void
     }
     state.shelves[3].cards = cards
     state.releaseDates = dates
+}
+
+// Reading playback is the expensive part: Spotify groups the player endpoints in one quota
+// bucket. A paused player has nothing to report, so it is read only after a command or an
+// interaction. While something plays, the position is known locally; read again when that
+// track should end, with a slow heartbeat for changes made on another device.
+const PLAYER_HEARTBEAT_MS : double = 30000.0
+const PLAYER_SETTLE_MS : double = 2000.0
+const PLAYER_END_GRACE_MS : double = 1000.0
+public const PLAYER_ANSWER_WAIT_MS : double = 15000.0
+const PLAYER_TOGGLE_SETTLE_MS : double = 6000.0
+
+// When the next /me/player read is due after a response at nowMs; 0 means none.
+public function nextPlayerPoll(state : MusicState, nowMs : double) : double {
+    // Spotify reports the old track for a moment after a pick, and may briefly report the old
+    // play state after a toggle. Look again soon until the change has landed.
+    if state.playback.pending.id != "" { return nowMs + PLAYER_SETTLE_MS }
+    if state.toggleAt > 0.0 && nowMs < state.toggleAt + PLAYER_TOGGLE_SETTLE_MS &&
+       state.playback.playing != state.toggleSent { return nowMs + 1500.0 }
+    if !state.playback.playing { return 0.0 }
+    let duration := state.playback.track.durationMs
+    if duration <= 0 { return nowMs + PLAYER_HEARTBEAT_MS }
+    let left := duration - state.playback.progressMs
+    nowMs + (left.toDouble() + PLAYER_END_GRACE_MS).max(PLAYER_SETTLE_MS).min(PLAYER_HEARTBEAT_MS)
 }
 
 public function pollPlayer(app : AppRef, mut state : MusicState) : void or Error with Effects {
@@ -335,6 +361,37 @@ function traceResponse(purpose : Int, status : Int, key : String, body : String)
     }
 }
 
+// Spotify puts how long to wait before the quota or rate limit clears in Retry-After.
+function retryAfterSeconds(app : AppRef, id : Int) : Int with Effects {
+    let text := match httpHeader(app, id, "Retry-After") { Error(_) => "", value => value.trim() }
+    match parseInt(text) { Error(_) => 0, n => n.max(0) }
+}
+
+function waitPhrase(seconds : Int) : String {
+    if seconds <= 0 { return " Try again later." }
+    if seconds < 120 { return f" Try again in about {seconds} seconds." }
+    let minutes := (seconds + 59) / 60
+    if minutes < 60 { return f" Try again in about {minutes} minutes." }
+    let hours := minutes / 60
+    let rest := minutes % 60
+    let hourWord := if hours == 1 then "hour" else "hours"
+    if rest == 0 { return f" Try again in about {hours} {hourWord}." }
+    f" Try again in about {hours} {hourWord} {rest} minutes."
+}
+
+public function limitNotice(reason : String, seconds : Int) : String {
+    let head := if reason == "QUOTA_EXCEEDED" then "Spotify's request quota is used up." else "Spotify is limiting requests."
+    head + waitPhrase(seconds)
+}
+
+// How long a 429 asks us to leave the endpoint alone. Retry-After is authoritative; a quota
+// error without one backs off for an hour rather than a few seconds. The others are rate limits.
+public function limitBackoffMs(reason : String, retryAfter : Int) : double {
+    if retryAfter > 0 { return retryAfter.toDouble() * 1000.0 }
+    if reason == "QUOTA_EXCEEDED" { return 3600000.0 }
+    15000.0
+}
+
 // Makes "My Playlist #n" in the user's library, as Spotify's Create does, and opens it.
 public function createPlaylist(app : AppRef, mut state : MusicState) : void or Error with Effects {
     if state.demo {
@@ -402,7 +459,8 @@ function devicePart(state : MusicState, path : String) : String {
 // the next one goes out as soon as that window ends.
 function hold(mut state : MusicState, ms : double, nowMs : double) : void {
     state.commandHold = nowMs + ms
-    state.lastPoll = nowMs + ms - state.pollEvery + 60.0
+    // Check just after the hold ends, so the answer cannot still be the pre-command state.
+    state.nextPollAt = nowMs + ms + 60.0
 }
 
 // Shows a track in the player the moment it is asked for, before Spotify confirms it: the page's
@@ -415,7 +473,6 @@ public function showTrackValue(mut state : MusicState, value : Track, nowMs : do
     state.playback.progressMs = 0
     state.playback.playing = true
     state.lastProgressTime = nowMs
-    state.pollEvery = 2000.0
 }
 
 public function showTrack(mut state : MusicState, fromSearch : Bool, index : Int, nowMs : double) : void {
@@ -828,6 +885,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
         return true
     }
     let body := match httpText(app, id) { Error(_) => "", text => text }
+    let retryAfter := if status == 429 then retryAfterSeconds(app, id) else 0
     httpFree(app, id)?
     let purpose := pending.purpose
     traceResponse(purpose, status, pending.key, body)
@@ -872,15 +930,22 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
     if status == 401 {
         state.expiresAt = 0.0
         keepFresh(app, state)?
+        state.nextPollAt = nowMs + 5000.0
         return false
     }
     if status == 429 {
-        state.pollEvery = 5000.0
+        let reason := str(at(parseJson(body), ["error", "reason"]))
+        let wait := limitBackoffMs(reason, retryAfter)
+        // Do not keep asking while Spotify says its quota is used. Leave one check for the
+        // moment it says the limit clears.
+        if purpose == P_PLAYER || purpose == P_COMMAND || purpose == P_SAVE {
+            state.nextPollAt = nowMs + wait + 250.0
+        }
         if purpose == P_COMMAND || purpose == P_SAVE {
-            notice(state, "Spotify is busy. Try again in a few seconds.", nowMs)
+            notice(state, limitNotice(reason, retryAfter), nowMs)
             state.commandHold = 0.0
             state.playback.pending = emptyTrack()
-            state.lastPoll = nowMs - state.pollEvery + 1500.0
+            if pending.key == "toggle" { state.toggleInFlight = false; state.toggleWant = -1 }
             logFailure(purpose, status, body)
             return true
         }
@@ -895,7 +960,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
             state.retryCount = state.retryCount + 1
             state.retryAt = nowMs + 1000.0
             state.commandHold = state.retryAt + 1500.0
-            state.lastPoll = state.commandHold - state.pollEvery
+            state.nextPollAt = state.commandHold + 60.0
             if toggle { state.toggleAt = nowMs }
             loadDevices(app, state)?
             logFailure(purpose, status, body)
@@ -920,7 +985,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
             // Undo the optimistic state: the next poll shows what is really playing.
             state.commandHold = 0.0
             state.playback.pending = emptyTrack()
-            state.lastPoll = nowMs - state.pollEvery
+            state.nextPollAt = nowMs + 60.0
         } else if purpose == P_COMMAND {
             state.retryCount = 0
             hold(state, 1500.0, nowMs)
@@ -968,6 +1033,10 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
     }
     if status < 200 || status >= 300 {
         logFailure(purpose, status, body)
+        if purpose == P_PLAYER {
+            state.nextPollAt = if state.playback.playing || state.playback.pending.id != "" then nowMs + PLAYER_ANSWER_WAIT_MS
+                               else 0.0
+        }
         // New personal apps have no top-tracks endpoint: a search for the artist's tracks, which
         // Spotify orders by relevance, stands in for it.
         if purpose == P_ARTIST_TOP && state.page.id == pending.key && state.page.kind == PAGE_ARTIST {
@@ -1049,8 +1118,16 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
         requestReleases(app, state)?
     } else if purpose == P_PLAYER {
         // While a command is in flight or just answered, Spotify still reports the old state.
-        if nowMs < state.commandHold || state.retryAt > 0.0 { return false }
-        for (p in state.pending) { if p.purpose == P_COMMAND { return false } }
+        if nowMs < state.commandHold || state.retryAt > 0.0 {
+            state.nextPollAt = if state.retryAt > 0.0 then state.retryAt + 1500.0 else state.commandHold + 60.0
+            return false
+        }
+        let mut commandWaiting := false
+        for (p in state.pending) { if p.purpose == P_COMMAND { commandWaiting = true } }
+        if commandWaiting {
+            state.nextPollAt = nowMs + PLAYER_SETTLE_MS
+            return false
+        }
         if status == 204 || isNull(json) {
             state.playback.playing = false
             state.playback.active = false
@@ -1075,7 +1152,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
                 if state.nowPlayingOpen { loadQueue(app, state)? }
             }
         }
-        state.pollEvery = if state.playback.playing then 2000.0 else 5000.0
+        state.nextPollAt = nextPlayerPoll(state, nowMs)
     } else if purpose == P_CONTAINS {
         // One flag for each id asked about, in order.
         let asked := pending.key.split(",")

@@ -6307,6 +6307,44 @@ public function httpRequest(app : AppRef, method : String, url : String, headers
 /// - `httpFree`
 public function httpStatus(app : AppRef, id : Int) : Int or Error with Effects =
     intFromNative(kk_http_status(app.toDouble(), nativeInt(id)?))
+/// Returns one value from a completed HTTP response's headers.
+///
+/// ## Discussion
+/// Header names are compared without case. Leading and trailing whitespace around a value is
+/// dropped. An absent header returns an empty string, the same as a header with no value.
+/// The response body is not needed for this lookup and may have been saved to a file.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `id` | `Int` | Required | Request id returned by `httpRequest`. |
+/// | `name` | `String` | Required | Header name, matched without case. |
+///
+/// ## Return value
+/// The header's value, or an empty string when the response has no such header or the request is
+/// not finished.
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when `id` is outside the signed 32-bit Int range; `RuntimeError.Io` when
+/// the header bytes are not valid UTF-8 or byte construction fails.
+///
+/// ## Availability
+/// All platforms with the HTTP bridge; see `httpRequest` for backend differences.
+///
+/// ## See also
+/// - `httpRequest`
+/// - `httpStatus`
+/// - `httpText`
+/// - `httpFree`
+public function httpHeader(app : AppRef, id : Int, name : String) : String or Error with Effects {
+    let request := nativeInt(id)?
+    let length := intFromNative(kk_http_header_length(app.toDouble(), request, name)).max(0)
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length)) { bytes.append(intFromNative(kk_http_header_byte(app.toDouble(), request, name, i.toDouble()))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
 /// Returns the response body of a completed in-memory request decoded as UTF-8.
 ///
 /// ## Discussion

@@ -63,6 +63,7 @@ static void request_free(KuiHttpRequest *request) {
     free(request->body);
     free(request->save_path);
     free(request->data);
+    free(request->response_headers);
     free(request);
 }
 
@@ -80,7 +81,8 @@ static KuiHttpRequest *find_request(KuiApp app, int id) {
     return g_requests[index];
 }
 
-void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *data, size_t length) {
+void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *data, size_t length,
+                     const char *headers, size_t headers_length) {
     SDL_LockMutex(g_lock);
     if (!request->abandoned) {
         if (data != NULL && length > 0) {
@@ -88,6 +90,13 @@ void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *d
             if (request->data != NULL) {
                 memcpy(request->data, data, length);
                 request->length = length;
+            }
+        }
+        if (headers != NULL && headers_length > 0) {
+            request->response_headers = malloc(headers_length + 1);
+            if (request->response_headers != NULL) {
+                memcpy(request->response_headers, headers, headers_length);
+                request->response_headers[headers_length] = '\0';
             }
         }
         request->status = status;
@@ -135,7 +144,7 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
     SDL_UnlockMutex(g_lock);
     if (getenv("KUI_HEADLESS") != NULL && getenv("KUI_HTTP_LIVE") == NULL) {
         /* Headless runs are tests: they never reach the network. */
-        kui_http_finish(request, 0, NULL, 0);
+        kui_http_finish(request, 0, NULL, 0, NULL, 0);
     } else {
         kui_http_backend_start(request);
     }
@@ -154,6 +163,48 @@ int kui_http_status(KuiApp app, int id) {
     int status = request != NULL ? request->status : 0;
     SDL_UnlockMutex(g_lock);
     return status;
+}
+
+/* What a response header said, without its name, leading space or trailing whitespace. */
+static const char *header_value(const KuiHttpRequest *request, const char *name, size_t *length) {
+    if (request == NULL || request->status < 0 || request->response_headers == NULL ||
+        name == NULL || name[0] == '\0') return NULL;
+    size_t name_length = strlen(name);
+    const char *line = request->response_headers;
+    while (line != NULL && *line != '\0') {
+        const char *end = strchr(line, '\n');
+        size_t line_length = end != NULL ? (size_t)(end - line) : strlen(line);
+        if (line_length > name_length && line[name_length] == ':' &&
+            SDL_strncasecmp(line, name, name_length) == 0) {
+            const char *value = line + name_length + 1;
+            const char *limit = line + line_length;
+            while (value < limit && (*value == ' ' || *value == '\t')) value++;
+            while (limit > value && (limit[-1] == ' ' || limit[-1] == '\t' || limit[-1] == '\r')) limit--;
+            if (length != NULL) *length = (size_t)(limit - value);
+            return value;
+        }
+        line = end != NULL ? end + 1 : NULL;
+    }
+    return NULL;
+}
+
+int kui_http_header_length(KuiApp app, int id, const char *name) {
+    if (g_lock == NULL) return 0;
+    SDL_LockMutex(g_lock);
+    size_t length = 0;
+    const char *value = header_value(find_request(app, id), name, &length);
+    SDL_UnlockMutex(g_lock);
+    return value != NULL ? (int)length : 0;
+}
+
+int kui_http_header_byte(KuiApp app, int id, const char *name, int index) {
+    if (g_lock == NULL) return -1;
+    SDL_LockMutex(g_lock);
+    size_t length = 0;
+    const char *value = header_value(find_request(app, id), name, &length);
+    int byte = value != NULL && index >= 0 && (size_t)index < length ? (unsigned char)value[index] : -1;
+    SDL_UnlockMutex(g_lock);
+    return byte;
 }
 
 int kui_http_length(KuiApp app, int id) {
@@ -246,6 +297,7 @@ static int curl_main(void *data) {
     SDL_WaitSemaphore(g_slots);
     CURL *curl = curl_easy_init();
     Sink sink = {0};
+    Sink headers = {0};
     char temp_path[1100] = {0};
     if (request->save_path != NULL) {
         snprintf(temp_path, sizeof(temp_path), "%s.part", request->save_path);
@@ -275,6 +327,8 @@ static int curl_main(void *data) {
         curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, sink_write);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+        curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, sink_write);
+        curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headers);
         if (request->body != NULL) {
             curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request->body);
         } else if (strcmp(request->method, "PUT") == 0 || strcmp(request->method, "POST") == 0) {
@@ -292,7 +346,9 @@ static int curl_main(void *data) {
         else remove(temp_path);
     }
     SDL_SignalSemaphore(g_slots);
-    kui_http_finish(request, (int)status, sink.data, sink.length);
+    kui_http_finish(request, (int)status, sink.data, sink.length,
+                    (const char *)headers.data, headers.length);
+    free(headers.data);
     free(sink.data);
     return 0;
 }
@@ -305,12 +361,12 @@ void kui_http_backend_start(KuiHttpRequest *request) {
         started = true;
     }
     SDL_Thread *thread = SDL_CreateThread(curl_main, "kui-http", request);
-    if (thread == NULL) kui_http_finish(request, 0, NULL, 0);
+    if (thread == NULL) kui_http_finish(request, 0, NULL, 0, NULL, 0);
     else SDL_DetachThread(thread);
 }
 #else
 void kui_http_backend_start(KuiHttpRequest *request) {
-    kui_http_finish(request, 0, NULL, 0);
+    kui_http_finish(request, 0, NULL, 0, NULL, 0);
 }
 #endif
 #endif

@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 401 functions. Not exposed: 31.
+ * Exposed: 403 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -252,6 +252,8 @@ void kk_gpu_wait(double app);
 double kk_hit_test_node(double app, double x, double y);
 double kk_http_byte(double app, double id, double index);
 void kk_http_free(double app, double id);
+double kk_http_header_byte(double app, double id, const char *name, double index);
+double kk_http_header_length(double app, double id, const char *name);
 double kk_http_length(double app, double id);
 double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, double msg);
 void kk_http_shutdown(double app);

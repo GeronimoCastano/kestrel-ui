@@ -1,0 +1,56 @@
+// When Kestrel Music reads /me/player. An idle, paused player must cost nothing.
+import apps.kmusic.state.{MusicState}
+import apps.kmusic.api.{nextPlayerPoll, limitNotice, limitBackoffMs}
+import apps.kmusic.spotify.{Track, emptyTrack}
+import std.test.{assertEq}
+
+function track(durationMs : Int) : Track =
+    Track("t", "spotify:track:t", "Song", "Artist", "artist", "Album", "album", "", "", durationMs, false)
+
+// A fresh, unknown player has no automatic poll.
+let fresh := MusicState()
+assertEq(nextPlayerPoll(fresh, 1000.0), 0.0)
+
+// Playing is checked at the end of the track, never more than the heartbeat apart.
+let state := MusicState()
+state.playback.track = track(180000)
+state.playback.playing = true
+state.playback.progressMs = 30000
+assertEq(nextPlayerPoll(state, 1000.0), 31000.0)
+state.playback.progressMs = 170000
+assertEq(nextPlayerPoll(state, 1000.0), 12000.0)
+state.playback.progressMs = 180000
+assertEq(nextPlayerPoll(state, 1000.0), 3000.0)
+state.playback.progressMs = 190000
+assertEq(nextPlayerPoll(state, 1000.0), 3000.0)
+state.playback.track = track(0)
+assertEq(nextPlayerPoll(state, 1000.0), 31000.0)
+
+// Paused costs nothing, but a picked track still waiting to appear is checked again soon.
+state.playback.playing = false
+assertEq(nextPlayerPoll(state, 1000.0), 0.0)
+state.playback.pending = track(180000)
+assertEq(nextPlayerPoll(state, 1000.0), 3000.0)
+
+// A toggle that has not reached Spotify yet is checked again until it agrees or gives up.
+let toggle := MusicState()
+toggle.playback.track = track(180000)
+toggle.playback.playing = false
+toggle.toggleSent = true
+toggle.toggleAt = 5000.0
+assertEq(nextPlayerPoll(toggle, 6000.0), 7500.0)
+assertEq(nextPlayerPoll(toggle, 11000.0), 0.0)
+toggle.toggleSent = false
+assertEq(nextPlayerPoll(toggle, 6000.0), 0.0)
+toggle.playback.playing = true
+toggle.toggleSent = true
+assertEq(nextPlayerPoll(toggle, 6000.0), 36000.0)
+
+// Retry-After is authoritative; a quota error without it still backs off for an hour.
+assertEq(limitBackoffMs("QUOTA_EXCEEDED", 17415), 17415000.0)
+assertEq(limitBackoffMs("QUOTA_EXCEEDED", 0), 3600000.0)
+assertEq(limitBackoffMs("", 30), 30000.0)
+assertEq(limitBackoffMs("", 0), 15000.0)
+assertEq(limitNotice("QUOTA_EXCEEDED", 17415),
+         "Spotify's request quota is used up. Try again in about 4 hours 51 minutes.")
+assertEq(limitNotice("QUOTA_EXCEEDED", 0), "Spotify's request quota is used up. Try again later.")

@@ -18,7 +18,7 @@ import apps.kmusic.spotify.{emptyTrack, REDIRECT_PORT, REDIRECT_URI, Item, Track
     base64UrlOfHex, authorizeUrl, queryValue, validClientId}
 import apps.kmusic.state.{MusicState, Page, PAGE_HOME, PAGE_SEARCH, PAGE_PLAYLIST, PAGE_ALBUM, PAGE_ARTIST, PAGE_LIKED, PAGE_LIBRARY, PAGE_BROWSE, PAGE_SETTINGS,
     SETUP_OFF, SETUP_WELCOME, SETUP_CREATE, SETUP_CONNECT, SETUP_PLAYBACK, PLAYER_NEEDS_LINK, PLAYER_READY, PLAYER_EXPIRED, signedIn, inLibrary, libraryOf}
-import apps.kmusic.api.{MSG_HTTP, showTrackValue, copyTrack, loadTokens, storeTokens, signOut, keepFresh, exchangeCode, restoreClient, pollPlayer,
+import apps.kmusic.api.{MSG_HTTP, PLAYER_ANSWER_WAIT_MS, showTrackValue, copyTrack, loadTokens, storeTokens, signOut, keepFresh, exchangeCode, restoreClient, pollPlayer,
     loadDevices, loadQueue, loadQueueUris, storeQueueUris, runSearch, openPage, loadPage, togglePlay, skip, seek, setVolume, toggleShuffle, cycleRepeat, playContext, playUris,
     transfer, queueTrack, retryCommand, readOwnDevice, setSaved, setLibrary, addToPlaylist, pumpCovers, onResponse, settleColor, loadLyrics, settleTint, copyOf, createPlaylist}
 import apps.kmusic.demo.{startDemo, demoTick}
@@ -499,7 +499,6 @@ function run() : void or Error with Effects {
     let mut playerStarted := false
     let mut playerChecked := 0.0
     let mut lastTime := time(app)
-    let mut lastQueuePoll := -100000.0
     let mut lastScrollTime := frameTimeMs(app)
     let mut scrolling := false
     let mut seekSlider := Slider("seek-bar", "Position")
@@ -578,13 +577,11 @@ function run() : void or Error with Effects {
         if !state.demo && signedIn(state) && online {
             keepFresh(app, state)?
             retryCommand(app, state, nowMs)?
-            if nowMs - state.lastPoll > state.pollEvery {
-                state.lastPoll = nowMs
+            if state.nextPollAt > 0.0 && nowMs >= state.nextPollAt {
+                // Reserve the slot before sending: a slow answer or a poll already waiting
+                // must not send another.
+                state.nextPollAt = nowMs + PLAYER_ANSWER_WAIT_MS
                 pollPlayer(app, state)?
-            }
-            if state.nowPlayingOpen && nowMs - lastQueuePoll > 4000.0 {
-                lastQueuePoll = nowMs
-                loadQueue(app, state)?
             }
         }
         settleColor(state)
@@ -639,6 +636,14 @@ function run() : void or Error with Effects {
             let x := eventX(app)
             let y := eventY(app)
             let nowEvent := time(app)
+            // A click, key press or drop while the player is idle gets one fresh read. Pointer
+            // moves and typing share the same fifteen-second allowance and cannot become a poll loop.
+            if state.nextPollAt == 0.0 && nowEvent >= state.commandHold && !state.demo && signedIn(state) && online &&
+               nowEvent - state.lastInputPoll > 15000.0 &&
+               (eventIs(app, 2) || eventIs(app, 4) || eventIs(app, 13)) {
+                state.lastInputPoll = nowEvent
+                state.nextPollAt = nowEvent + 60.0
+            }
             // The seek and volume bars own their drags: a press, a move and a release are raw
             // pointer events, so they are applied before the message dispatch and consumed here.
             let _ := seekSlider.applyEvent(app, MSG_SEEK)?

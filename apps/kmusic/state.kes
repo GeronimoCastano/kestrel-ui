@@ -268,8 +268,11 @@ public class MusicState {
     // A window as narrow as a phone shows one column; the player opens over it as a sheet.
     public var phone : Bool
     public var sheet : Bool
-    public var lastPoll : double
-    public var pollEvery : double
+    // When the next /me/player poll is due on the app clock. Zero means no automatic poll:
+    // a paused player is only asked again after the user does something or a command finishes.
+    public var nextPollAt : double
+    // The last input that woke a paused player, so a stream of pointer moves asks only once.
+    public var lastInputPoll : double
     public var seeking : Bool
     public var seekFraction : double
     public var volumeDragging : Bool
@@ -380,8 +383,8 @@ public class MusicState {
         this.nowPlayingOpen = true
         this.phone = false
         this.sheet = false
-        this.lastPoll = -100000.0
-        this.pollEvery = 1500.0
+        this.nextPollAt = 0.0
+        this.lastInputPoll = -100000.0
         this.seeking = false
         this.seekFraction = 0.0
         this.volumeDragging = false

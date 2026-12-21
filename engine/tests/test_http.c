@@ -18,6 +18,14 @@ static int read_body(KuiApp app, int id, char *out, int cap) {
     return length;
 }
 
+static int read_header(KuiApp app, int id, const char *name, char *out, int cap) {
+    int length = kui_http_header_length(app, id, name);
+    int i = 0;
+    for (; i < length && i < cap - 1; i++) out[i] = (char)kui_http_header_byte(app, id, name, i);
+    out[i] = '\0';
+    return length;
+}
+
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
     KuiApp app = kui_app_create("http", 320, 200, KUI_APP_HEADLESS);
@@ -55,10 +63,20 @@ int main(void) {
     CHECK(kui_http_status(app, id) == 200);
     read_body(app, id, body, sizeof(body));
     CHECK(strcmp(body, "<p>Signed in</p>") == 0);
+    char header[256];
+    CHECK(read_header(app, id, "content-type", header, sizeof(header)) ==
+          (int)strlen("text/html; charset=utf-8"));
+    CHECK(strcmp(header, "text/html; charset=utf-8") == 0);
+    // Names do not depend on case, and a value's surrounding whitespace is not part of it.
+    CHECK(read_header(app, id, "Content-Type", header, sizeof(header)) ==
+          (int)strlen("text/html; charset=utf-8"));
+    CHECK(kui_http_header_length(app, id, "retry-after") == 0);
+    CHECK(kui_http_header_byte(app, id, "retry-after", 0) == -1);
     CHECK(kui_http_status(app, closed) == 0);
     kui_http_free(app, id);
     kui_http_free(app, closed);
     CHECK(kui_http_status(app, id) == 0 && kui_http_length(app, id) == 0);
+    CHECK(kui_http_header_length(app, id, "content-type") == 0);
     kui_loopback_stop(app);
     kui_app_destroy(app);
     if (failures == 0) printf("http ok\n");

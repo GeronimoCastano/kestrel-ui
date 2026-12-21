@@ -4,6 +4,14 @@
 
 #include "net/http.h"
 
+static NSData *response_header_block(NSURLResponse *response) {
+    if (![response isKindOfClass:NSHTTPURLResponse.class]) return nil;
+    NSDictionary *fields = ((NSHTTPURLResponse *)response).allHeaderFields;
+    NSMutableString *block = [NSMutableString string];
+    for (id key in fields) [block appendFormat:@"%@: %@\n", key, fields[key]];
+    return [block dataUsingEncoding:NSUTF8StringEncoding];
+}
+
 static NSURLSession *shared_session(void) {
     static NSURLSession *session;
     static dispatch_once_t once;
@@ -21,7 +29,7 @@ void kui_http_backend_start(KuiHttpRequest *request) {
     @autoreleasepool {
         NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:request->url]];
         if (url == nil) {
-            kui_http_finish(request, 0, NULL, 0);
+            kui_http_finish(request, 0, NULL, 0, NULL, 0);
             return;
         }
         NSMutableURLRequest *call = [NSMutableURLRequest requestWithURL:url];
@@ -46,14 +54,17 @@ void kui_http_backend_start(KuiHttpRequest *request) {
                 if (error == nil && [response isKindOfClass:NSHTTPURLResponse.class]) {
                     status = (int)((NSHTTPURLResponse *)response).statusCode;
                 }
+                NSData *headers = response_header_block(response);
+                const char *header_bytes = headers != nil ? (const char *)headers.bytes : NULL;
+                size_t header_length = headers != nil ? headers.length : 0;
                 if (save != nil) {
                     if (status >= 200 && status < 300 && data != nil) {
                         [data writeToFile:save atomically:YES];
                     }
-                    kui_http_finish(request, status, NULL, 0);
+                    kui_http_finish(request, status, NULL, 0, header_bytes, header_length);
                     return;
                 }
-                kui_http_finish(request, status, data.bytes, data.length);
+                kui_http_finish(request, status, data.bytes, data.length, header_bytes, header_length);
             }];
         [task resume];
     }

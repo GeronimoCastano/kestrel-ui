@@ -31,6 +31,19 @@ void kk_http_free(double app, double id) {
     kui_http_free(c_app, c_id);
 }
 
+double kk_http_header_byte(double app, double id, const char *name, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_id = kkimpl_int_in(id);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_http_header_byte(c_app, c_id, name, c_index);
+}
+
+double kk_http_header_length(double app, double id, const char *name) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_id = kkimpl_int_in(id);
+    return (double)kui_http_header_length(c_app, c_id, name);
+}
+
 double kk_http_length(double app, double id) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_id = kkimpl_int_in(id);
