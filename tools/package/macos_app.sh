@@ -31,7 +31,7 @@ build() { # architecture, vcpkg triplet, Kestrel target
     cmake --build "$out/engine-$arch"
     local host=()
     [[ $arch != "$(uname -m)" ]] || host=(-o "$work/host")
-    KESTREL_CC="$PWD/$work/cc" "$kestrel" build --root "$project" --target "$3" --emit-c "$work/$arch.c" \
+    KESTREL_CC="$PWD/tools/package/emit_cc.sh" "$kestrel" build --root "$project" --target "$3" --emit-c "$work/$arch.c" \
         --manifest "$work/resources.json" ${host[@]+"${host[@]}"} "$source"
     xcrun clang -arch "$arch" -mmacosx-version-min="$minimum" -O2 -Wl,-dead_strip -Iengine/include \
         "$work/$arch.c" "$out/engine-$arch/libkui.a" "$out/engine-$arch/yoga/libyogacore.a" \
@@ -46,18 +46,6 @@ build() { # architecture, vcpkg triplet, Kestrel target
         -framework CoreBluetooth -lpthread -lm -o "$work/$arch"
     strip -x "$work/$arch"
 }
-
-# The compiler links a program for its own architecture as well as writing its C. The link below
-# replaces that one, for an older macOS, so its C compiler skips it.
-cat > "$work/cc" <<'SHIM'
-#!/bin/bash
-if [[ " $* " == *" -lkui "* ]]; then
-    while [[ $1 != -o ]]; do shift; done
-    exec touch "$2"
-fi
-exec xcrun clang "$@"
-SHIM
-chmod +x "$work/cc"
 
 programs=()
 for arch in ${MACOS_ARCHS:-arm64 x86_64}; do

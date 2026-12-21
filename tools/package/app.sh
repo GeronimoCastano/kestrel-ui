@@ -34,8 +34,8 @@ case "$target" in
         arch=$(uname -m)
         out="build/linux-$arch"
         mkdir -p "$out"
-        "$KESTREL" build --root "$project" --target "linux-$arch" --emit-c "$out/$name.c" \
-            --manifest "$out/$name.json" "$source"
+        KESTREL_CC="$PWD/tools/package/emit_cc.sh" "$KESTREL" build --root "$project" --target "linux-$arch" \
+            --emit-c "$out/$name.c" -o "$out/$name-host" --manifest "$out/$name.json" "$source"
         tools/package/linux_app.sh "$out/$name.c" "$source" "$name" ;;
     *) usage ;;
 esac
