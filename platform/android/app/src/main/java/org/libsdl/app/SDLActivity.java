@@ -257,6 +257,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         String[] arguments = SDLActivity.mSingleton.getArguments();
 
         Log.v("SDL", "Running main function " + function + " from library " + library);
+        KestrelResources.prepare(this);
         SDLActivity.nativeRunMain(library, function, arguments);
         Log.v("SDL", "Finished main function");
     }

@@ -477,3 +477,9 @@ if(TARGET kui_accessibility_tests)
 endif()
 set_tests_properties(typography_cpu custom_font bidi_cpu event_cpu scissor_cpu raster_cpu backdrop_cpu transition_cpu whitespace_cpu focus_cpu db audio mock version shell motion PROPERTIES LABELS cpu)
 set_tests_properties(engine PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+# A target-specific translation unit from kestrel build --emit-c.
+if(KUI_APP_SOURCE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(kui_packaged_app "${KUI_APP_SOURCE}")
+    target_link_libraries(kui_packaged_app PRIVATE kui)
+endif()

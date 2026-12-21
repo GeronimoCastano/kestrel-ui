@@ -47,9 +47,9 @@ add_library(kui STATIC
     ../../../engine/src/platform/sdl3.c
     ../../../engine/src/platform/biometry_stub.c
     ../../../engine/src/platform/menu_stub.c
-    ../../engine/src/platform/native_ui_android.c
-    ../../engine/src/platform/scroll_stub.c
-    ../../engine/src/platform/accessibility_android.c
+    ../../../engine/src/platform/native_ui_android.c
+    ../../../engine/src/platform/scroll_stub.c
+    ../../../engine/src/platform/accessibility_android.c
     ../../../engine/src/platform/tooltip_stub.c
     ../../../engine/src/platform/text_fallback_stub.c
     ../../../engine/src/platform/chrome_android.c
@@ -80,7 +80,7 @@ target_include_directories(kui
     PRIVATE ${VCPKG_PREFIX}/include/harfbuzz
     PRIVATE ${VCPKG_PREFIX}/include/fribidi
 )
-target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../.." _CRT_SECURE_NO_WARNINGS)
+target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../.." _CRT_SECURE_NO_WARNINGS)
 target_compile_definitions(kui PRIVATE _GNU_SOURCE)
 target_compile_options(kui PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(kui PUBLIC SDL3::SDL3 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype android log)

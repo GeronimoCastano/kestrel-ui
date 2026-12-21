@@ -7,8 +7,8 @@
 The app's module graph is read from its imports (`import apps.chat.view.{...}` is
 apps/chat/app.kes, `import kui.ui` is kui/ui.kes). Every string literal that starts
 with `assets/` names what the app loads: a literal naming a file adds that file, and one that names
-a folder, or is cut short by an f-string's `{...}`, adds that folder. The primary face, Inter, is
-always added; JetBrains Mono only when the app names it or asks for the monospace family. Script
+a folder, or is cut short by an f-string's `{...}`, adds that folder. Inter and Lexend Deca ship with the app.
+JetBrains Mono is included for the monospace family. Script
 fallback faces (Arabic, Hebrew, Devanagari, CJK) are not: the engine finds them among the
 system's fonts on every platform.
 """
@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 IMPORT = re.compile(r"^\s*import\s+([A-Za-z_][\w.]*)", re.M)
 LITERAL = re.compile(r'f?"(assets/[^"]*)"')
-ALWAYS = ["assets/fonts/InterVariable.ttf"]
+ALWAYS = ["assets/fonts/InterVariable.ttf", "assets/fonts/LexendDeca-Regular.ttf"]
 MONO = "assets/fonts/JetBrainsMono-Regular.ttf"
 
 
@@ -54,6 +54,8 @@ def needed(entry):
         text = Path(module).read_text(encoding="utf-8")
         for literal in LITERAL.findall(text):
             fixed = literal.split("{", 1)[0]
+            if ".." in Path(fixed).parts:
+                raise ValueError(f"asset outside the asset folder: {literal}")
             full = os.path.join(ROOT, fixed)
             if fixed == literal and os.path.isfile(full):
                 paths.add(fixed)

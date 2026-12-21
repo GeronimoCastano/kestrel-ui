@@ -5,6 +5,10 @@ entry points are:
 
 | Script | Purpose |
 |---|---|
+| `app.sh` | package one source for Windows, Linux, iOS, iPadOS or Android |
+| `linux_app.sh` | link Linux C output and make a tar archive |
+| `ios_engine.sh` | build the engine for the selected Apple SDK |
+| `resources.py` | stage files from the compiler manifest |
 | `macos_apps.sh` | build and package a macOS app bundle |
 | `macos_app.kes` | build and package one Kestrel source as a macOS `.app` |
 | `windows_cross.sh` | MinGW cross-build for x64 Windows |
@@ -19,6 +23,46 @@ The macOS script includes the Chat helper when available. Other platform
 scripts build the UI without that helper. See [Chat setup](../samples/chat.md)
 and [Music setup](../samples/kmusic.md) for account and playback requirements.
 The iOS build defaults to the simulator. Use `ios_sign_device.sh` separately for a device. The Android script produces debug APKs.
+
+## Package one app
+
+From a UI checkout, choose the command for your target. The last two arguments
+are the application identifier and the project root. For a separate package,
+pass its entry file and its own root. Use a lowercase name starting with a
+letter and containing only letters and digits. Use your own identifier for distribution.
+
+```sh
+src=docs/site/examples/getting-started/counter.kes
+tools/package/app.sh windows "$src" counter org.example.counter .
+tools/package/app.sh linux "$src" counter org.example.counter .
+tools/package/app.sh ios-simulator "$src" counter org.example.counter .
+tools/package/app.sh ios "$src" counter org.example.counter .
+tools/package/app.sh android "$src" counter org.example.counter .
+```
+
+- **Windows x64** uses MinGW, Ninja and vcpkg with x64-mingw-static on an
+  Apple Silicon host. Extract `build/windows/dist/counter-windows-x64.zip`
+  and keep the assets next to `counter.exe`.
+- **Linux** builds on Linux with Clang, CMake, Ninja, the engine dependencies
+  and Kestrel. Extract `build/linux-<architecture>/dist/counter.tar.gz` and
+  launch `counter/AppRun`. The target needs compatible system libraries.
+  For cross compilation, emit C and a same-stem JSON manifest with
+  `kestrel build --target linux-aarch64 --emit-c build/counter.c --manifest build/counter.json "$src"`
+  and run `tools/package/linux_app.sh build/counter.c "$src" counter` on
+  Linux with the same absolute include paths available.
+- **iPhone and iPad** share one universal device family declaration. Use
+  Xcode, Ninja and vcpkg arm64-ios-simulator or arm64-ios with static SDL3.
+  Install `build/ios-simulator/counter.app` on an arm64 simulator. The device
+  output `build/ios/counter.ipa` is unsigned. Sign and provision before use.
+  Build dependencies for the intended minimum OS version.
+- **Android arm64** produces `build/android/dist/counter.apk` for debugging.
+  Use JDK 21, SDK 35, NDK 28.2.13676358 and vcpkg arm64-android. Link the
+  SDL 3.4.20 source directory at `platform/android/app/jni/SDL` before building.
+
+These commands package the UI and files declared with `fs.resource`.
+Use the resource API for project-owned files. Arbitrary computed paths and
+external helper programs require their own staging. Scripts share build
+directories, so run one build at a time for a given target.
 
 ## Generic macOS app bundles
 
@@ -50,10 +94,18 @@ The scripts write under `build/` unless a variable below says otherwise.
 
 | Variable | Read by | Meaning |
 |---|---|---|
+| `ANDROID_BUNDLE` | Android | Application ID |
+| `KUI_SOURCE`, `KUI_PROJECT` | single-app builds | Absolute entry and package root set by app.sh |
+| `KUI_APK` | resource staging | Stage resources in the APK asset tree |
+| `KESTREL_LIBRARY_PATH` | single-app builds | Includes this checkout for external projects |
 | `KESTREL_BIN` | macOS Makefile | Compiler path for app bundles |
 | `KESTREL` | iOS, Android, Windows | Compiler to use. Default: the release build in `../kestrel` |
 | `ANDROID_APPS`, `IOS_APPS`, `LINUX_APPS`, `WINDOWS_APPS` | the platform's script | Apps to build, as `name:source` pairs separated by spaces |
-| `MACOS_APPS_OUT` | `macos_apps.sh` | Folder for the bundles. Default: `build/apps` |
+| `MACOS_APPS_OUT` | `app.sh` | package one source for Windows, Linux, iOS, iPadOS or Android |
+| `linux_app.sh` | link Linux C output and make a tar archive |
+| `ios_engine.sh` | build the engine for the selected Apple SDK |
+| `resources.py` | stage files from the compiler manifest |
+| `macos_apps.sh` | Folder for the bundles. Default: `build/apps` |
 | `IOS_PLATFORM` | `ios_ipa.sh` | `simulator` or `device` |
 | `IOS_SOURCE`, `IOS_NAME`, `IOS_BUNDLE` | `ios_ipa.sh` | The app's source file, name and bundle identifier |
 | `IOS_ICON_SOURCE` | `ios_ipa.sh` | Image for the app icon |

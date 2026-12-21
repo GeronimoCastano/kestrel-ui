@@ -6,22 +6,20 @@ KESTREL=${KESTREL:-../kestrel/target/release/kestrel}
 IOS_PLATFORM=${IOS_PLATFORM:-simulator}
 case "$IOS_PLATFORM" in
     simulator)
-        DEFAULT_VCPKG="$HOME/vcpkg/installed/arm64-ios-simulator"
-        DEFAULT_SDL="third_party/cache/sdl3-ios-sim"
+        DEFAULT_VCPKG="${VCPKG_ROOT:-$HOME/vcpkg}/installed/arm64-ios-simulator"
         IOS_SDK=iphonesimulator
         IOS_VERSION_FLAG="-mios-simulator-version-min=16.0"
         ;;
     device)
-        DEFAULT_VCPKG="$HOME/vcpkg/installed/arm64-ios"
-        DEFAULT_SDL="$DEFAULT_VCPKG/lib"
+        DEFAULT_VCPKG="${VCPKG_ROOT:-$HOME/vcpkg}/installed/arm64-ios"
         IOS_SDK=iphoneos
         IOS_VERSION_FLAG="-miphoneos-version-min=16.0"
         ;;
     *) echo "unsupported IOS_PLATFORM=$IOS_PLATFORM (use simulator or device)" >&2; exit 2 ;;
 esac
-IOS_ENGINE_BUILD=${IOS_ENGINE_BUILD:-build/ios-engine-sim}
+IOS_ENGINE_BUILD=${IOS_ENGINE_BUILD:-build/ios-engine-$IOS_SDK}
 V=${VCPKG_PREFIX:-$DEFAULT_VCPKG}
-SDL=${SDL_PREFIX:-$DEFAULT_SDL}
+SDL=${SDL_PREFIX:-$V/lib}
 SOURCE=${IOS_SOURCE:-apps/tempo/tempo.kes}
 NAME=${IOS_NAME:-KestrelMusic}
 BUNDLE=${IOS_BUNDLE:-com.geronimocastano.kestrelui.music}
@@ -29,7 +27,7 @@ ICON_SOURCE=${IOS_ICON_SOURCE:-}
 OUT=${IOS_OUT:-build/ios}
 APP="$OUT/$NAME.app"
 mkdir -p "$OUT"
-cmake --build "$IOS_ENGINE_BUILD"
+IOS_ENGINE_BUILD="$IOS_ENGINE_BUILD" tools/package/ios_engine.sh
 
 if [ -n "${IOS_OBJC_SOURCE:-}" ]; then
     COMPILE_SOURCE="$OUT/$NAME-ios.m"
@@ -37,7 +35,7 @@ if [ -n "${IOS_OBJC_SOURCE:-}" ]; then
     OBJC_FLAGS=-fobjc-arc
 else
 LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
-    "$KESTREL" build --target ios --emit-c "$OUT/$NAME.c" --link kui --link kui_quickjs --link yogacore --link c++ \
+    "$KESTREL" build --root "${KUI_PROJECT:-.}" --manifest "$OUT/$NAME.json" --target ios --emit-c "$OUT/$NAME.c" --link kui --link kui_quickjs --link yogacore --link c++ \
     --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
     --link sqlite3 "$SOURCE" >/dev/null
 { printf '#include <SDL3/SDL_main.h>\n'; cat "$OUT/$NAME.c"; } > "$OUT/$NAME-ios.c"
@@ -48,7 +46,11 @@ fi
 
 rm -rf "$APP"
 # Only the assets this app loads (tools/package/assets.py); iOS supplies the script fallback faces.
-tools/package/copy_assets.sh "$SOURCE" "$APP"
+if [ -n "${IOS_OBJC_SOURCE:-}" ]; then
+    tools/package/copy_assets.sh "$SOURCE" "$APP"
+else
+    tools/package/copy_assets.sh "$SOURCE" "$APP" "$OUT/$NAME.json"
+fi
 ICON_PLIST=""
 if [ -n "$ICON_SOURCE" ] && [ -f "$ICON_SOURCE" ]; then
     for spec in 120:Icon-60@2x 152:Icon-76@2x 167:Icon-83.5@2x 180:Icon-60@3x 1024:Icon-1024; do

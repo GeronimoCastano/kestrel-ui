@@ -10,8 +10,7 @@ set(VCPKG_PREFIX "${VCPKG_ROOT}/installed/${VCPKG_TRIPLET}")
 
 list(APPEND CMAKE_PREFIX_PATH "${VCPKG_PREFIX}")
 find_package(SDL3 CONFIG REQUIRED)
-find_package(Freetype REQUIRED)
-find_package(harfbuzz CONFIG REQUIRED)
+
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/yoga/yoga ${CMAKE_BINARY_DIR}/yoga)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/quickjs ${CMAKE_BINARY_DIR}/quickjs)
@@ -37,6 +36,7 @@ add_library(kui STATIC
     ../../engine/src/menu.c
     ../../engine/src/dom.c
     ../../engine/src/js.c
+    ../../engine/src/js_net.c
     ../../engine/src/audio.c
     ../../engine/src/mock.c
     ../../engine/src/headless.c
@@ -88,7 +88,7 @@ target_include_directories(kui
 target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_compile_definitions(kui PRIVATE _GNU_SOURCE)
 target_compile_options(kui PRIVATE -Wall -Wextra -Wno-unused-parameter)
-target_link_libraries(kui PUBLIC SDL3::SDL3 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype kui_quickjs)
+target_link_libraries(kui PUBLIC SDL3::SDL3 PRIVATE yogacore ${VCPKG_PREFIX}/lib/libharfbuzz.a ${VCPKG_PREFIX}/lib/libfreetype.a kui_quickjs)
 target_link_libraries(kui PRIVATE
     ${VCPKG_PREFIX}/lib/libfribidi.a
     ${VCPKG_PREFIX}/lib/libunibreak.a

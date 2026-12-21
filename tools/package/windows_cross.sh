@@ -21,9 +21,9 @@ cmake --build "$OUT/engine"
 APPS=${WINDOWS_APPS:-"tempo:apps/tempo/tempo.kes chat:apps/chat/app.kes music:apps/kmusic/app.kes"}
 for spec in $APPS; do
     name=${spec%%:*}
-    source=${spec#*:}
+    source=${KUI_SOURCE:-${spec#*:}}
     LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
-        "$KESTREL" build --target windows-x86_64 --emit-c "$OUT/$name.c" --link kui --link yogacore --link c++ \
+        "$KESTREL" build --root "${KUI_PROJECT:-.}" --manifest "$OUT/$name.json" --target windows-x86_64 --emit-c "$OUT/$name.c" --link kui --link yogacore --link c++ \
         --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
         --link sqlite3 "$source" >/dev/null
     { printf '#include <SDL3/SDL_main.h>\n'; cat "$OUT/$name.c"; } > "$OUT/$name-win.c"
@@ -41,7 +41,7 @@ for spec in $APPS; do
     mkdir -p "$OUT/dist/$name"
     # The package carries this app's assets only, and an exe without symbols.
     x86_64-w64-mingw32-strip -o "$OUT/dist/$name/$name.exe" "$OUT/$name.exe"
-    tools/package/copy_assets.sh "$source" "$OUT/dist/$name"
+    tools/package/copy_assets.sh "$source" "$OUT/dist/$name" "$OUT/$name.json"
     echo "built $OUT/dist/$name/$name.exe"
 done
 

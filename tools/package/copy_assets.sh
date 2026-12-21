@@ -10,7 +10,8 @@ dest=${2:?destination}
 rm -rf "$dest/assets"
 mkdir -p "$dest/assets/licenses"
 cd "$ROOT"
-python3 tools/package/assets.py "$source" | while read -r path; do
+paths=$(python3 tools/package/assets.py "$source")
+printf '%s\n' "$paths" | while IFS= read -r path; do
     mkdir -p "$dest/$(dirname "$path")"
     cp -R "$path" "$dest/$path"
 done
@@ -23,3 +24,6 @@ for font in "$dest"/assets/fonts/*; do
         Noto*) cp assets/licenses/Noto-OFL.txt "$dest/assets/licenses/" ;;
     esac
 done
+if [ -n "${3:-}" ]; then
+    python3 tools/package/resources.py "${KUI_PROJECT:-.}" "$3" "$dest"
+fi

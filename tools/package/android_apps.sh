@@ -9,15 +9,19 @@ export JAVA_HOME
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 export ANDROID_SDK_ROOT=$ANDROID_HOME ANDROID_NDK_HOME=$NDK
 mkdir -p build/android/dist
+if [ ! -f platform/android/app/jni/SDL/CMakeLists.txt ]; then
+    echo "Link the SDL source tree at platform/android/app/jni/SDL first" >&2
+    exit 1
+fi
 tools/package/android_engine.sh
 
 # ANDROID_APPS picks the apps, as name:source pairs; tempo is apps/tempo.
 APPS=${ANDROID_APPS:-"tempo:apps/tempo/tempo.kes"}
 for spec in $APPS; do
     name=${spec%%:*}
-    source=${spec#*:}
+    source=${KUI_SOURCE:-${spec#*:}}
     LIBRARY_PATH="$ROOT/build/engine:$ROOT/build/yoga:$ROOT/build/third_party/quickjs:/opt/homebrew/lib" \
-        "$KESTREL" build --target android-aarch64 --emit-c "build/android/$name.c" --link kui --link yogacore --link c++ \
+        "$KESTREL" build --root "${KUI_PROJECT:-.}" --manifest "build/android/$name.json" --target android-aarch64 --emit-c "build/android/$name.c" --link kui --link yogacore --link c++ \
         --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi \
         --link sqlite3 "$source" >/dev/null
     python3 - "$name" <<'PY'
@@ -38,16 +42,19 @@ void *aligned_alloc(size_t alignment, size_t size) {
 '''
 Path(f'build/android/{name}.c').write_text(prefix + text)
 PY
+    rm -rf "build/android/assets-$name" "build/android/res-$name"
     mkdir -p "build/android/res-$name/mipmap-xxxhdpi"
     if [ -f "assets/app/$name.png" ]; then
         cp "assets/app/$name.png" "build/android/res-$name/mipmap-xxxhdpi/ic_launcher.png"
     fi
     # Each APK carries its own app's assets only (tools/package/assets.py), staged outside the
     # source tree; Android supplies the script fallback faces.
-    tools/package/copy_assets.sh "$source" "build/android/assets-$name"
+    KUI_APK=1 tools/package/copy_assets.sh "$source" "build/android/assets-$name" "build/android/$name.json"
+    label="Kestrel $name"
+    if [ -n "${KUI_SOURCE:-}" ]; then label=$name; fi
     (cd platform/android && ./gradlew assembleDebug \
-        -PkuiAssets="$ROOT/build/android/assets-$name/assets" -PkuiRes="$ROOT/build/android/res-$name" -PkuiApp="$name" -PkuiApplicationId="com.geronimocastano.kestrelui.$name" \
-        -PkuiAppName="Kestrel $name" >/dev/null)
+        -PkuiAssets="$ROOT/build/android/assets-$name/assets" -PkuiRes="$ROOT/build/android/res-$name" -PkuiApp="$name" -PkuiApplicationId="${ANDROID_BUNDLE:-com.geronimocastano.kestrelui.$name}" \
+        -PkuiAppName="$label" >/dev/null)
     cp platform/android/app/build/outputs/apk/debug/app-debug.apk "build/android/dist/$name.apk"
     echo "built build/android/dist/$name.apk"
 done
