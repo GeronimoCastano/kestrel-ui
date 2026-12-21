@@ -17,6 +17,11 @@ __asm__(".linker_option \"-framework\", \"AppKit\"");
 @property(nonatomic) BOOL focusable;
 @property(nonatomic) BOOL textInput;
 @property(nonatomic) BOOL slider;
+/* What the attributes below were last set from. AppKit stores each one through an associated object
+ * and a notification check, so a rebuild sets only those of the elements that changed. */
+@property(nonatomic) uint64_t described;
+@property(nonatomic) NSRect placed;
+@property(nonatomic) uint64_t pass; /* the rebuild that last kept this element */
 @end
 
 @implementation KuiAXElement
@@ -156,14 +161,18 @@ static BOOL enabled(KuiAppRec *app, int index) {
     return YES;
 }
 
-static NSRect screen_frame(NSView *view, const KuiNodeRec *node) {
+/* A node's rectangle on the screen, from the screen rectangle of the whole view. */
+static NSRect screen_frame(NSRect view_on_screen, const KuiNodeRec *node) {
     double frame[4] = {node->x, node->y, node->w, node->h};
     kui_transform_rect(node->transform, frame);
-    if (!view.isFlipped) frame[1] = view.bounds.size.height - frame[1] - frame[3];
-    NSRect local = NSMakeRect(frame[0], frame[1], frame[2], frame[3]);
-    return [view.window convertRectToScreen:[view convertRect:local toView:nil]];
+    return NSMakeRect(view_on_screen.origin.x + frame[0], NSMaxY(view_on_screen) - frame[1] - frame[3],
+                      frame[2], frame[3]);
 }
 
+static uint64_t mix(uint64_t hash, const char *text) {
+    for (const char *c = text; *c != '\0'; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211ULL;
+    return (hash ^ 0xFF) * 1099511628211ULL;
+}
 
 static NSArray *kui_view_children(NSView *view, SEL selector) {
     (void)selector;
@@ -194,6 +203,7 @@ void kui_accessibility_mark_stale(KuiAppRec *app) {
 }
 
 static uint64_t ax_children_signature;
+static uint64_t ax_pass;
 void kui_accessibility_update(KuiAppRec *app) {
     if (app_view(app) == nil) return;
     ax_app = app;
@@ -213,15 +223,17 @@ static void ax_rebuild(KuiAppRec *app) {
     ax_stale = NO;
     install_children(view);
     @autoreleasepool {
-        NSMutableDictionary<NSNumber *, KuiAXElement *> *previous = [NSMutableDictionary dictionary];
-        for (id child in view_children_raw(view)) {
-            if ([child isKindOfClass:KuiAXElement.class]) {
-                KuiAXElement *element = child;
-                previous[@(element.identity)] = element;
-            }
-        }
+        /* Elements mostly come back in the order they were left in, so each is looked for at the
+         * cursor first. The index is built the first time one is not there. */
+        NSMutableArray<KuiAXElement *> *old = [NSMutableArray array];
+        for (id child in view_children_raw(view))
+            if ([child isKindOfClass:KuiAXElement.class]) [old addObject:child];
+        NSMutableDictionary<NSNumber *, KuiAXElement *> *index = nil;
+        NSUInteger cursor = 0;
+        uint64_t pass = ++ax_pass;
         NSMutableArray *children = [NSMutableArray arrayWithCapacity:(NSUInteger)app->node_count];
         KuiAXElement *newFocus = nil;
+        NSRect on_screen = [view.window convertRectToScreen:[view convertRect:view.bounds toView:nil]];
         for (int i = 0; i < app->node_count; i++) {
             KuiNodeRec *node = &app->nodes[i];
             if (!kui_focus_within_scope(app, i) || node->w <= 0.0 || node->h <= 0.0) continue;
@@ -231,10 +243,25 @@ static void ax_rebuild(KuiAppRec *app) {
             for (int a = i; a >= 0 && !leaving; a = app->nodes[a].parent) leaving = app->nodes[a].inert;
             if (leaving) continue;
             uint64_t identity = kui_node_identity(app, i);
-            KuiAXElement *element = previous[@(identity)];
-            [previous removeObjectForKey:@(identity)];
-            if (element == nil) element = [[KuiAXElement alloc] init];
+            KuiAXElement *element = nil;
+            if (cursor < old.count && old[cursor].identity == identity) {
+                element = old[cursor++];
+            } else {
+                if (index == nil) {
+                    index = [NSMutableDictionary dictionaryWithCapacity:old.count];
+                    for (KuiAXElement *known in old) index[@(known.identity)] = known;
+                }
+                element = index[@(identity)];
+                if (element != nil) {
+                    NSUInteger at = [old indexOfObjectIdenticalTo:element];
+                    if (at != NSNotFound) cursor = at + 1;
+                }
+            }
+            if (element.pass == pass) element = nil; /* two nodes share an identity: one element each */
+            BOOL created = element == nil;
+            if (created) element = [[KuiAXElement alloc] init];
             BOOL wasFocused = element.accessibilityFocused;
+            element.pass = pass;
             element.identity = identity;
             element.node = ((KuiNode)node->generation << 32) | (KuiNode)(i + 1);
             element.app = app->handle;
@@ -242,21 +269,37 @@ static void ax_rebuild(KuiAppRec *app) {
             element.textInput = node->kind == KUI_INPUT;
             element.slider = strcmp(node->role, "slider") == 0;
             element.msg = element.focusable && node->kind != KUI_INPUT ? node->msg : 0;
-            NSString *label = [NSString stringWithUTF8String:kui_accessibility_name(app, i)];
-            [element setAccessibilityRole:role_for(node)];
-            [element setAccessibilitySubrole:node->secure ? NSAccessibilitySecureTextFieldSubrole : nil];
-            [element setAccessibilityFrame:screen_frame(view, node)];
-            [element setAccessibilityLabel:label];
-            [element setAccessibilityParent:view];
-            [element setAccessibilityEnabled:enabled(app, i)];
-            [element setAccessibilityFocused:i == app->focused];
-            [element setAccessibilitySelected:node->selected];
-            id value = nil;
-            if (node->kind == KUI_INPUT || node->kind == KUI_TEXT)
-                value = node->secure ? @"" : [NSString stringWithUTF8String:node->text];
-            else if ([element.accessibilityRole isEqualToString:NSAccessibilityCheckBoxRole] ||
-                     [element.accessibilityRole isEqualToString:NSAccessibilityRadioButtonRole]) value = @(node->selected);
-            [element setAccessibilityValue:value];
+            NSRect placed = screen_frame(on_screen, node);
+            if (created || !NSEqualRects(placed, element.placed)) {
+                element.placed = placed;
+                [element setAccessibilityFrame:placed];
+            }
+            const char *name = kui_accessibility_name(app, i);
+            BOOL shows_text = node->kind == KUI_INPUT || node->kind == KUI_TEXT;
+            BOOL is_enabled = enabled(app, i), is_focused = i == app->focused;
+            uint64_t described = mix(mix(1469598103934665603ULL, name), node->role);
+            if (shows_text && !node->secure) described = mix(described, node->text);
+            uint64_t flags = (uint64_t)shows_text | (uint64_t)(node->secure != 0) << 1 | (uint64_t)is_enabled << 2 |
+                             (uint64_t)is_focused << 3 | (uint64_t)(node->selected != 0) << 4 |
+                             (uint64_t)(node->msg != 0) << 5;
+            described = (described ^ flags) * 1099511628211ULL;
+            /* A client can move the focus attribute itself, so compare with what the element says now. */
+            if (created || described != element.described || wasFocused != is_focused) {
+                element.described = described;
+                [element setAccessibilityRole:role_for(node)];
+                [element setAccessibilitySubrole:node->secure ? NSAccessibilitySecureTextFieldSubrole : nil];
+                [element setAccessibilityLabel:[NSString stringWithUTF8String:name]];
+                [element setAccessibilityEnabled:is_enabled];
+                [element setAccessibilityFocused:is_focused];
+                [element setAccessibilitySelected:node->selected];
+                id value = nil;
+                if (shows_text)
+                    value = node->secure ? @"" : [NSString stringWithUTF8String:node->text];
+                else if ([element.accessibilityRole isEqualToString:NSAccessibilityCheckBoxRole] ||
+                         [element.accessibilityRole isEqualToString:NSAccessibilityRadioButtonRole]) value = @(node->selected);
+                [element setAccessibilityValue:value];
+            }
+            if (created) [element setAccessibilityParent:view];
             if (!wasFocused && i == app->focused) newFocus = element;
             [children addObject:element];
         }
@@ -267,7 +310,8 @@ static void ax_rebuild(KuiAppRec *app) {
         }
         /* External AX clients may retain a removed element. Invalidate its
          * actions before removing it, so it cannot post into a later frame. */
-        for (KuiAXElement *removed in previous.allValues) {
+        for (KuiAXElement *removed in old) {
+            if (removed.pass == pass) continue;
             removed.app = 0;
             removed.msg = 0;
             removed.slider = NO;

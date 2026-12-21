@@ -8,6 +8,8 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #c); failures++; } } while (0)
 
 static KuiNode saveNode, modalNode;
+static const char *saveLabel = "Save changes", *insertedText = "Inserted before existing controls";
+static bool saveDisabled;
 
 static KuiNode button(KuiApp app, KuiNode root, const char *key, const char *label, int msg) {
     KuiNode node = kui_node(app, KUI_BUTTON, root, key);
@@ -27,9 +29,10 @@ static void render(KuiApp app, BOOL insert, BOOL modal, BOOL trap) {
     kui_node_f32(app, root, KUI_PROP_PADDING_TOP, 12);
     if (insert) {
         KuiNode text = kui_node(app, KUI_TEXT, root, "inserted");
-        kui_node_text(app, text, "Inserted before existing controls");
+        kui_node_text(app, text, insertedText);
     }
-    saveNode = button(app, root, "save", "Save changes", 9);
+    saveNode = button(app, root, "save", saveLabel, 9);
+    kui_node_flag(app, saveNode, KUI_FLAG_DISABLED, saveDisabled);
     KuiNode secure = kui_node(app, KUI_INPUT, root, "password");
     kui_node_secure(app, secure, true);
     kui_node_text(app, secure, "never-expose-this-password");
@@ -104,6 +107,23 @@ int main(void) {
 
         render(app, YES, NO, NO);
         CHECK(find(view, @"Save changes") == save); /* keyed identity survives slot changes */
+
+        /* An element keeps its attributes between frames, so each kind of change must reach it. */
+        saveLabel = "Saved";
+        insertedText = "Updated text";
+        saveDisabled = true;
+        SDL_Delay(110);
+        render(app, YES, NO, NO);
+        CHECK(find(view, @"Save changes") == nil);
+        CHECK(find(view, @"Saved") == save && !save.accessibilityEnabled);
+        CHECK([find(view, @"Updated text").accessibilityValue isEqual:@"Updated text"]);
+        CHECK(find(view, @"Updated text").accessibilityParent == view);
+        saveLabel = "Save changes";
+        saveDisabled = false;
+        SDL_Delay(110);
+        render(app, YES, NO, NO);
+        CHECK(find(view, @"Save changes") == save && save.accessibilityEnabled);
+
         [save setAccessibilityFocused:YES];
         CHECK(kui_focused(app) == saveNode);
         CHECK([save accessibilityPerformPress]);

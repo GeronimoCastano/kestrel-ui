@@ -1694,7 +1694,10 @@ void kui_app_wait_frame(KuiApp handle) {
         if (app->present_mode == KUI_PRESENT_VSYNC && kui_uikit_wait_vsync(app)) interval = 0.0;
 #endif
         if (app->present_mode == KUI_PRESENT_VSYNC) {
-            if (interval <= period * 1.05) interval = 0.0;
+            /* A frame that matched the screen was not presented, so nothing held the loop. Sleep a
+             * little under one display period: the next drawn frame then waits for its own vsync. */
+            if (app->frame_kept) interval -= period * 0.1;
+            else if (interval <= period * 1.05) interval = 0.0;
             else interval -= period * 0.5;
         }
         Uint64 deadline = app->frame_start_counter +
@@ -6657,6 +6660,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
         if (samples > 240) samples = 240;
         double times[240];
         for (int i = 0; i < samples; i++) {
+            app->shown_frame = 0;
             Uint64 start = SDL_GetPerformanceCounter();
             kui_render(app);
             Uint64 end = SDL_GetPerformanceCounter();

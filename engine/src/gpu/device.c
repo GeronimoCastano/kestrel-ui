@@ -1407,15 +1407,22 @@ static bool ensure_scene(KuiAppRec *app, int width, int height) {
     return app->backdrop_scene != NULL;
 }
 
-/* Transient render targets never hold content across frames. Keep them through
- * short gaps in an animation. SDL defers destruction past in-flight commands. */
+/* Transient render targets never hold content across frames. Keep them through short gaps in an
+ * animation. Frames that are not drawn use none, so what the visible frame used stays longer: a
+ * change soon after finds it ready, and a window that has settled gives it back.
+ * SDL defers destruction past in-flight commands. */
+#define KUI_SETTLED_FRAMES 120
+static bool surface_idle(const KuiAppRec *app, unsigned long long used) {
+    return app->frame - used >= (used == app->drawn_frame ? KUI_SETTLED_FRAMES : 3u);
+}
+
 static void retire_surfaces(KuiAppRec *app) {
-    if (app->backdrop_scene && app->frame - app->scene_frame >= 3) {
+    if (app->backdrop_scene && surface_idle(app, app->scene_frame)) {
         SDL_ReleaseGPUTexture(app->gpu, app->backdrop_scene);
         app->backdrop_scene = NULL;
     }
     for (int i = 0; i <= KUI_BACKDROP_LEVELS; i++) {
-        if (app->frame - app->blur_frame[i] < 3) continue;
+        if (!surface_idle(app, app->blur_frame[i])) continue;
         for (int j = 0; j < 2; j++) {
             SDL_GPUTexture **slot = &app->backdrop_levels[i][j];
             if (*slot) SDL_ReleaseGPUTexture(app->gpu, *slot);
@@ -1425,7 +1432,7 @@ static void retire_surfaces(KuiAppRec *app) {
     for (int d = 0; d < KUI_FILTER_DEPTH; d++) {
         for (int j = 0; j < KUI_FILTER_SLOTS; j++) {
             SDL_GPUTexture **slot = &app->filter_textures[d][j];
-            if (*slot && app->frame - app->filter_frame[d][j] >= 3) {
+            if (*slot && surface_idle(app, app->filter_frame[d][j])) {
                 SDL_ReleaseGPUTexture(app->gpu, *slot);
                 *slot = NULL;
             }
@@ -2775,6 +2782,25 @@ static void quad_census(KuiAppRec *app, const KuiQuad *quads, int count, float c
     fflush(stdout);
 }
 
+/* A buffer that stays mostly empty shrinks to twice its use, headroom for animated content. Frames that are not
+ * drawn count too: a still view after a heavy one may never draw again. */
+static void shrink_instance_buffer(KuiAppRec *app) {
+    if (app->needed_instances > app->instance_capacity / 4 || app->instance_capacity <= (int)KUI_INITIAL_QUADS) {
+        app->sparse_instance_frames = 0;
+    } else if (++app->sparse_instance_frames >= 8) {
+        resize_instance_buffer(app, app->needed_instances * 2);
+        app->sparse_instance_frames = 0;
+    }
+}
+
+/* Gives back what earlier frames needed and this one did not. */
+static void settle(KuiAppRec *app) {
+    retire_surfaces(app);
+#if defined(SDL_PLATFORM_MACOS)
+    if (!app->headless) trim_after_burst(app);
+#endif
+}
+
 void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads, int count) {
     if (app == NULL || app->gpu == NULL || command == NULL) {
         return;
@@ -2793,17 +2819,10 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     int all_markers = count_backdrop_markers(quads, count);
     int reserved = KUI_BACKDROP_PASSES * all_markers + KUI_FILTER_PASSES * count_filter_begins(quads, count);
     int needed = count + (int)p3 + reserved;
-    /* Leave headroom for animated content. On allocation failure the old
-     * buffer pair remains valid, including the previous frame in flight. */
-    if (needed <= app->instance_capacity / 4 && app->instance_capacity > (int)KUI_INITIAL_QUADS) {
-        if (++app->sparse_instance_frames >= 8) {
-            resize_instance_buffer(app, needed * 2);
-            app->sparse_instance_frames = 0;
-        }
-    } else {
-        app->sparse_instance_frames = 0;
-        if (needed > app->instance_capacity) resize_instance_buffer(app, needed);
-    }
+    /* On allocation failure the old buffer pair remains valid, including the previous frame in flight. */
+    app->needed_instances = needed;
+    shrink_instance_buffer(app);
+    if (needed > app->instance_capacity) resize_instance_buffer(app, needed);
     if (needed > app->instance_capacity) p3 = false;
     int capacity = app->instance_capacity - (int)p3;
     int reachable = count < capacity ? count : capacity;
@@ -2936,11 +2955,16 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         blit.filter = SDL_GPU_FILTER_NEAREST;
         SDL_BlitGPUTexture(command, &blit);
     }
-    SDL_SubmitGPUCommandBuffer(command);
-    retire_surfaces(app);
-#if defined(SDL_PLATFORM_MACOS)
-    if (!app->headless) trim_after_burst(app);
-#endif
+    app->drawn_frame = app->frame;
+    if (SDL_SubmitGPUCommandBuffer(command) && packed == count) app->shown_frame = app->drawing_frame;
+    settle(app);
+}
+
+void kui_gpu_keep_frame(KuiAppRec *app) {
+    app->acquire_ms = app->fence_ms = 0.0;
+    if (app->gpu == NULL) return;
+    shrink_instance_buffer(app);
+    settle(app);
 }
 
 bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface) {

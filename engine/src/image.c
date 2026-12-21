@@ -768,6 +768,7 @@ void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *heig
  * through the mipmapped path below. */
 static SDL_GPUTexture *create_rgba_texture(KuiAppRec *app, const unsigned char *pixels, int w, int h) {
     if (app == NULL || pixels == NULL || w <= 0 || h <= 0) return NULL;
+    app->texture_epoch++;
     if (soft_images(app)) return soft_image(pixels, w, h);
     if (app->gpu == NULL) return NULL;
     SDL_GPUTexture *texture = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
@@ -812,6 +813,7 @@ static SDL_GPUTexture *create_rgba_texture(KuiAppRec *app, const unsigned char *
  * and one transfer buffer for the named lookup, and write the mapped pixels straight into the
  * upload buffer, so a drag does not allocate GPU resources or copy an intermediate bitmap. */
 static unsigned char *start_lookup_upload(KuiAppRec *app, KuiLookup *p) {
+    app->texture_epoch++;
     if (soft_images(app)) {
         if (!p->texture) p->texture = soft_image(NULL, p->w, p->h);
         return p->texture ? ((KuiSoftImage *)p->texture)->rgba : NULL;
@@ -1098,6 +1100,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         if (document == NULL) remember_missing_image(app, path, asset, cached, target_width, target_height);
         return NULL;
     }
+    app->texture_epoch++;
     if (soft_images(app)) {
         SDL_GPUTexture *image = soft_image(pixels, w, h);
         if (svg) free(pixels);

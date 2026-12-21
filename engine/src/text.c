@@ -1003,6 +1003,7 @@ static bool atlas_trace(void) {
 }
 
 static void atlas_reset(KuiAppRec *app) {
+    app->texture_epoch++;
     if (atlas_trace())
         fprintf(stderr, "atlas reset %dx%d glyphs=%d frame=%llu\n", app->atlas_width, app->atlas_height,
                 app->glyph_count, (unsigned long long)app->frame);

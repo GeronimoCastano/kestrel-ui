@@ -19,6 +19,12 @@ The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCa
   a disk image. The Linux target adds a `.deb` and an optional AppImage, and the
   Windows target adds an installer when `makensis` is available. All three take a
   title, version, icon and license folder.
+- A frame that matches the one on screen is no longer drawn or presented. A still
+  macOS window then keeps one frame buffer: on an M2 Max the Chat demo settles at
+  51 MB instead of 79 MB, and Music at 42 MB instead of 61 MB. iOS still draws
+  every frame. `KUI_REDRAW=1` turns this off to compare.
+- The macOS accessibility tree updates the elements that changed and leaves the
+  others alone.
 - The platform builds share one source list in `engine/sources.cmake`.
   `tests/tools/test_portability.py` checks that each function Kestrel code can
   call links on each platform.

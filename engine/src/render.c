@@ -3474,7 +3474,39 @@ static void software_render(KuiAppRec *app, const KuiQuad *quads, int count) {
     SDL_UpdateTexture(app->soft_frame, NULL, app->soft_pixels, width * 4);
     SDL_SetRenderClipRect(app->renderer, NULL);
     SDL_RenderTexture(app->renderer, app->soft_frame, NULL, NULL);
-    SDL_RenderPresent(app->renderer);
+    if (SDL_RenderPresent(app->renderer)) app->shown_frame = app->drawing_frame;
+}
+
+/* Mixes size bytes, a multiple of 8, into the hash. Each step is a bijection of its lane, so frames
+ * that differ in one place never share a signature. Four lanes keep it near memory speed. */
+static uint64_t hash_words(uint64_t hash, const void *data, size_t size) {
+    const unsigned char *at = data;
+    uint64_t lane[4] = {hash, hash ^ 0x9e3779b97f4a7c15ull, hash ^ 0xc2b2ae3d27d4eb4full, hash ^ 0x165667b19e3779f9ull};
+    size_t words = size / 8;
+    for (size_t i = 0; i < words; i++) {
+        uint64_t word;
+        memcpy(&word, at + i * 8, 8);
+        uint64_t mixed = (lane[i & 3] ^ word) * 0x9fb21c651e98df25ull;
+        lane[i & 3] = mixed ^ (mixed >> 32);
+    }
+    for (int i = 0; i < 4; i++) {
+        hash = (hash ^ lane[i]) * 0x9fb21c651e98df25ull;
+        hash ^= hash >> 32;
+    }
+    return hash;
+}
+
+/* Everything the drawing below reads: the quads, their clips, the size of the target and the pixels
+ * of the textures. A timer or a state change that alters nothing visible repeats the last signature. */
+static uint64_t frame_signature(KuiAppRec *app, int count) {
+    int pixels_w = 0, pixels_h = 0;
+    if (app->window != NULL && !app->headless) SDL_GetWindowSizeInPixels(app->window, &pixels_w, &pixels_h);
+    double shape[] = {app->width, app->height, app->render_scale, pixels_w, pixels_h, app->texture_epoch, count};
+    _Static_assert(sizeof(KuiQuad) % 8 == 0 && sizeof(KuiClipChain) % 8 == 0, "hash_words reads whole words");
+    uint64_t hash = hash_words(1469598103934665603ull, shape, sizeof(shape));
+    hash = hash_words(hash, app->clip_chains, (size_t)app->clip_chain_count * sizeof(KuiClipChain));
+    hash = hash_words(hash, app->quads, (size_t)count * sizeof(KuiQuad));
+    return hash != 0 ? hash : 1;
 }
 
 void kui_render(KuiAppRec *app) {
@@ -3500,6 +3532,21 @@ void kui_render(KuiAppRec *app) {
         app->sparse_quad_frames = 0;
     }
     int count = kui_render_collect(app);
+    app->frame_kept = false;
+#if !defined(SDL_PLATFORM_IOS)
+    /* The window still holds the pixels of its last frame, so an identical one needs no GPU work and
+     * no new drawable. UIKit presents a drawable in step with the native views, so it always draws.
+     * KUI_REDRAW and KUI_FRAME_METRICS draw every frame, to compare and to measure. */
+    static int redraw = -1;
+    if (redraw < 0) redraw = getenv("KUI_REDRAW") != NULL || getenv("KUI_FRAME_METRICS") != NULL;
+    app->drawing_frame = frame_signature(app, count);
+    app->frame_kept = !redraw && app->drawing_frame == app->shown_frame && app->atlas_staged_count == 0;
+    if (app->frame_kept) {
+        kui_gpu_keep_frame(app);
+        return;
+    }
+#endif
+    app->shown_frame = 0;
     if (app->software) {
         if (app->headless && !kui_software_target(app)) return;
         software_render(app, app->quads, count);

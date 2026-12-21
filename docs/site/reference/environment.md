@@ -95,6 +95,7 @@ Traces go to standard error unless the entry says otherwise.
 | `KUI_READY_FILE` | file | Write `ready` to this file after the first presented frame |
 | `KUI_HOLD_MS` | milliseconds | Sleep once after the first frame, so a tool can inspect the process |
 | `KUI_FRAME_METRICS` | set | Print layout, render and GPU wait times of each frame as JSON on standard output. Waits for the GPU |
+| `KUI_REDRAW` | set | Draw every frame, including those that match what the window already shows. Compares and measures drawing |
 | `KUI_FRAME_SAMPLES` | 2 to 240 | Render each frame this many times and print the p50 and p95 times on standard output |
 | `KUI_INPUT_METRICS` | file | Write input-to-frame latency samples with p50 and p95 at exit |
 | `KUI_FRAME_LOG` | set | Print a timestamp, CPU time and waits for each frame |

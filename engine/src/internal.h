@@ -1103,6 +1103,11 @@ typedef struct KuiAppRec {
     bool relief_due;     /* freed memory has built up since then */
     int burst_presents;  /* frames presented back to back since the last pause */
     int atlas_uploads;   /* glyph atlas uploads since the last frame log line */
+    uint64_t shown_frame;   /* signature of the frame on screen; 0 when it must be drawn again */
+    uint64_t drawing_frame; /* signature of the frame being drawn */
+    unsigned long long drawn_frame; /* the number of the last frame that was drawn */
+    uint32_t texture_epoch; /* counts changes to the pixels of any image or of the glyph atlas */
+    bool frame_kept;        /* the last frame matched the one on screen and was not drawn */
     SDL_GPUBuffer *vbo;
     SDL_GPUTransferBuffer *upload;
     Uint32 vbo_capacity;
@@ -1169,6 +1174,7 @@ typedef struct KuiAppRec {
     int active_clip_chain;
     int instance_capacity;
     int sparse_instance_frames;
+    int needed_instances; /* instances the last drawn frame packed, with its reserved passes */
     int submitted_instances;
     int present_mode;
     int refresh_rate;
@@ -1816,6 +1822,8 @@ bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface);
 
 /* render.c */
 void kui_render(KuiAppRec *app);
+/* The housekeeping of a frame that was not drawn because the screen already shows it. */
+void kui_gpu_keep_frame(KuiAppRec *app);
 bool kui_software_target(KuiAppRec *app);
 /* Draws quads into a straight-RGBA8 frame of width x height device pixels, as the GPU would. */
 void kui_raster_quads(KuiAppRec *app, unsigned char *pixels, int width, int height, const KuiQuad *quads, int count);

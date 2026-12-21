@@ -869,6 +869,12 @@ static void SDLCALL file_chosen(void *data, const char *const *paths, int filter
 
 static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     app->event_ticks_ns = event->common.timestamp;
+    /* The window or its display changed, so what it still shows is not certain. */
+    if ((event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST) ||
+        (event->type >= SDL_EVENT_DISPLAY_FIRST && event->type <= SDL_EVENT_DISPLAY_LAST) ||
+        event->type == SDL_EVENT_DID_ENTER_FOREGROUND || event->type == SDL_EVENT_RENDER_TARGETS_RESET ||
+        event->type == SDL_EVENT_RENDER_DEVICE_RESET)
+        app->shown_frame = 0;
     switch (event->type) {
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
         kui_focus_window(app, true);
