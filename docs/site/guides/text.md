@@ -13,6 +13,9 @@ One text node holds up to 1,023 bytes of UTF-8. The engine cuts a longer value
 and names the node on standard error. Give each paragraph of a long document its
 own `text`.
 
+A text field has the same limit. `TextBinding` and `TextBuffer` cut a longer
+starting value, so check the length before you let someone edit saved text.
+
 On macOS text has the fuller strokes of a native app. Pass
 `fontSmoothing = false` to `run` for the thin strokes of a web page that sets
 `-webkit-font-smoothing: antialiased`.
