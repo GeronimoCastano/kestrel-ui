@@ -32,6 +32,7 @@ test: engine
 	ctest --test-dir $(BUILD) --output-on-failure
 
 test.kui: engine
+	LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) test .
 	$(KESTREL_RUN) tests/kui/stylevalues.kes
 	$(KESTREL_RUN) tests/kui/keyboard.kes
 	$(KESTREL_RUN) tests/kui/stylecompose.kes

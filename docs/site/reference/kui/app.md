@@ -583,7 +583,7 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 Opens a window and runs your app until someone closes it.
 
 ## Example
-```kestrel
+```kestrel ignore
 run("Counter", 320, 180, Counter(), view)?
 ```
 

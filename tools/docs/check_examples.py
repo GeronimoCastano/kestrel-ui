@@ -67,7 +67,6 @@ import kui.app.{run, Ui, ALIGN}
 class Counter(public var saved : Bool = false, public var email : String = "ana@example.com") {}
 
 function view(s : Counter, mut ui : Ui[Counter]) : Node or Error {
-    let messages := ["One", "Two"]
     %s
 }
 
@@ -79,11 +78,11 @@ def check_comments(env: dict[str, str]) -> int:
     count = 0
     for module in (ROOT / "kui/ui.kes", ROOT / "kui/app.kes"):
         text = module.read_text()
-        for block in re.finditer(r"^/// ## Example\n/// ```kestrel\n(.*?)^/// ```", text, re.S | re.M):
+        for block in re.finditer(r"^/// ## Example\n/// ```kestrel(?: ignore)?\n(.*?)^/// ```", text, re.S | re.M):
             lines = [line[4:] for line in block.group(1).splitlines()]
             source = "\n".join(lines)
             if source.startswith("run("):
-                program = COMMENT_PROGRAM % ("text(messages.at(0))", source)
+                program = COMMENT_PROGRAM % ("text(\"One\")", source)
             else:
                 program = COMMENT_PROGRAM % ("\n    ".join(lines), 'run("Example", 320, 180, Counter(), view)?')
             with tempfile.TemporaryDirectory(prefix="kui-docs-comment-") as temp:

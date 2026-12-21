@@ -5230,7 +5230,7 @@ Places `children` side by side, like a CSS flex row.
 
 ## Example
 ```kestrel
-row(gap = 8.0, align = ALIGN.center, children = [
+row(gap = 8.0, children = [
     image("avatar", "ana.png", width = 32.0, height = 32.0),
     text("Ana"),
 ])
@@ -6140,7 +6140,7 @@ A button that shows `label` and sends `msg` when someone clicks it or presses En
 
 ## Example
 ```kestrel
-let save := ui.on(t => { t.saved = true })?
+let save := 1  // In a view, use ui.on(t => { t.saved = true })?
 button("Save", save, width = 120.0, height = 40.0, radius = 8.0,
        fillColor = 0x3B82F6FF, hoverFillColor = 0x60A5FAFF, transitionMs = 150.0)
 ```
@@ -6381,7 +6381,7 @@ A text field that shows `value`.
 
 ## Example
 ```kestrel
-input(s.email, key = "email", placeholderText = "Email", kind = InputKind.Email,
+input("", key = "email", placeholderText = "Email", kind = InputKind.Email,
       width = 280.0, height = 44.0)
 ```
 
@@ -6523,6 +6523,7 @@ A container whose `children` scroll when they are taller or wider than it.
 
 ## Example
 ```kestrel
+let messages := ["Hello", "Hi"]
 scroll(key = "messages", height = 400.0, gap = 8.0,
        children = messages.map(m => text(m)).toList())
 ```

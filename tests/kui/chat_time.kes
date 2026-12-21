@@ -1,0 +1,12 @@
+import std.test.{assertEq}
+import apps.chat.state.{stamp, dayName}
+
+@test
+function chatClockChangesAtLocalMidnight() : void {
+    let sent := 86400 - 60
+    assertEq(stamp(0, 0, 86400), "")
+    assertEq(stamp(sent, 0, 86400 - 1), "23:59")
+    assertEq(stamp(sent, 0, 86400), "Yesterday")
+    assertEq(stamp(sent, 3600, 86400 + 3600), "00:59")
+    assertEq(dayName(sent, 3600, 86400 + 3600), "Today")
+}

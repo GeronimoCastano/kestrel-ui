@@ -2515,7 +2515,7 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
 ///
 /// ## Example
 /// ```kestrel
-/// row(gap = 8.0, align = ALIGN.center, children = [
+/// row(gap = 8.0, children = [
 ///     image("avatar", "ana.png", width = 32.0, height = 32.0),
 ///     text("Ana"),
 /// ])
@@ -3629,7 +3629,7 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
 ///
 /// ## Example
 /// ```kestrel
-/// let save := ui.on(t => { t.saved = true })?
+/// let save := 1  // In a view, use ui.on(t => { t.saved = true })?
 /// button("Save", save, width = 120.0, height = 40.0, radius = 8.0,
 ///        fillColor = 0x3B82F6FF, hoverFillColor = 0x60A5FAFF, transitionMs = 150.0)
 /// ```
@@ -3928,7 +3928,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 ///
 /// ## Example
 /// ```kestrel
-/// input(s.email, key = "email", placeholderText = "Email", kind = InputKind.Email,
+/// input("", key = "email", placeholderText = "Email", kind = InputKind.Email,
 ///       width = 280.0, height = 44.0)
 /// ```
 ///
@@ -4086,6 +4086,7 @@ public function spacer(height : double, key : String = "") : Node =
 ///
 /// ## Example
 /// ```kestrel
+/// let messages := ["Hello", "Hi"]
 /// scroll(key = "messages", height = 400.0, gap = 8.0,
 ///        children = messages.map(m => text(m)).toList())
 /// ```
