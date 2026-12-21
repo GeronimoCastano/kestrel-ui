@@ -6,6 +6,7 @@ entry points are:
 | Script | Purpose |
 |---|---|
 | `macos_apps.sh` | build and package a macOS app bundle |
+| `macos_app.py` | build and package one Kestrel source as a macOS `.app` |
 | `windows_cross.sh` | MinGW cross-build for x64 Windows |
 | `linux_installers.sh` | AppImage and `.deb` packages from built Linux programs, on Debian or Ubuntu |
 | `ios_ipa.sh` | build a simulator or device IPA for one app |
@@ -18,6 +19,30 @@ The macOS script includes the Chat helper when available. Other platform
 scripts build the UI without that helper. See [Chat setup](../samples/chat.md)
 and [Music setup](../samples/kmusic.md) for account and playback requirements.
 The iOS build defaults to the simulator. Use `ios_sign_device.sh` separately for a device. The Android script produces debug APKs.
+
+## Generic macOS app bundles
+
+`macos_app.py` packages one source without adding it to `macos_apps.sh`, which
+is reserved for the bundled demo apps:
+
+```sh
+python3 tools/package/macos_app.py path/to/main.kes \
+    --name "My App" --bundle-id com.example.myapp --version 0.1.0 --out build/apps
+```
+
+It runs `kestrel build --manifest`, copies the declared `fs.resource` files
+beside the executable (where they resolve at runtime), writes the bundle's
+`Info.plist`, and adds the three built-in font faces and Kestrel UI licences
+under `Contents/Resources/assets`. A source outside this repository uses the
+same `KESTREL_BIN`, `KESTREL_LIBRARY_PATH` and `LIBRARY_PATH` environment as a
+direct build, and `--root` selects its package folder. `--extra-resource PATH`
+copies a source-owned file or folder beside the executable and may be repeated;
+use it for font source notes and licences. `--icon FILE.icns` sets the app icon.
+
+When `dylibbundler` is installed, non-system libraries are copied into
+`Contents/Frameworks` and their install names are rewritten to
+`@executable_path/../Frameworks`. On macOS the bundle is then signed ad hoc and
+verified with `codesign --verify --deep --strict`.
 
 The scripts write under `build/` unless a variable below says otherwise.
 

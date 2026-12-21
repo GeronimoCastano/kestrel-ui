@@ -15,6 +15,7 @@ system's fonts on every platform.
 import os
 import re
 import sys
+from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 IMPORT = re.compile(r"^\s*import\s+([A-Za-z_][\w.]*)", re.M)
@@ -39,7 +40,7 @@ def modules(entry):
         if path in seen:
             continue
         seen.add(path)
-        text = open(path, encoding="utf-8").read()
+        text = Path(path).read_text(encoding="utf-8")
         for name in IMPORT.findall(text):
             found = module_file(name)
             if found and found not in seen:
@@ -50,7 +51,7 @@ def modules(entry):
 def needed(entry):
     paths = set(ALWAYS)
     for module in modules(entry):
-        text = open(module, encoding="utf-8").read()
+        text = Path(module).read_text(encoding="utf-8")
         for literal in LITERAL.findall(text):
             fixed = literal.split("{", 1)[0]
             full = os.path.join(ROOT, fixed)
