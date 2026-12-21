@@ -273,7 +273,7 @@ target_compile_definitions(kui_custom_font_tests PRIVATE KUI_SOURCE_DIR="${CMAKE
 target_link_libraries(kui_gradient_tests PRIVATE kui)
 target_link_libraries(kui_shadow_tests PRIVATE kui)
 target_link_libraries(kui_shadow_layer_tests PRIVATE kui)
-target_link_libraries(kui_backdrop_blur_tests PRIVATE kui)
+target_link_libraries(kui_backdrop_blur_tests PRIVATE kui Freetype::Freetype)
 target_link_libraries(kui_filter_tests PRIVATE kui)
 target_link_libraries(kui_border_tests PRIVATE kui)
 target_link_libraries(kui_decoration_tests PRIVATE kui)

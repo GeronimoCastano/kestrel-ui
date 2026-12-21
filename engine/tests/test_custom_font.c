@@ -51,7 +51,7 @@ int main(void) {
     CHECK(kui_family_face(app, KUI_FONT_FAMILY_CUSTOM + 18) == 6);
     CHECK(kui_family_face(app, 1) == 5);
     /* Family 7 draws the bundled display face, Lexend Deca, found from the source folder. */
-    CHECK(app->faces[KUI_FACE_DISPLAY] != NULL);
+    CHECK(app->faces[KUI_FACE_DISPLAY] == NULL);
     CHECK(kui_family_face(app, 7) == KUI_FACE_DISPLAY);
     CHECK(strcmp(app->faces[KUI_FACE_DISPLAY]->family_name, "Lexend Deca") == 0);
     CHECK(kui_family_face(app, 0) == 0);

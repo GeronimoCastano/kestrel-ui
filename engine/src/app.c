@@ -1797,7 +1797,7 @@ bool kui_app_animating(KuiApp handle) {
             last = now;
             if (app->headless) fprintf(stderr, "frame %.0f\n", app->time_ms);
             for (int i = 0; i < app->anim_count; i++) if (app->anims[i].active) fprintf(stderr, "anim slot %d\n", i);
-            for (int i = 0; i < app->node_state_capacity && i < app->node_capacity; i++) {
+            for (int i = 0; i < app->node_count; i++) {
                 bool box = kui_node_box_active(app, i);
                 if (kui_node_state(app, i)->transition_active || kui_node_state(app, i)->opacity_active || kui_node_state(app, i)->radius_active || box || kui_node_state(app, i)->shadow_color_active)
                     fprintf(stderr, "animating node %d %s t%d o%d r%d b%d s%d\n", i, app->nodes[i].key, kui_node_state(app, i)->transition_active,
@@ -2189,10 +2189,21 @@ void kui_frame_begin(KuiApp handle) {
     /* The pointer may have moved since the last frame ended: test it against that frame's finished
      * tree, as CSS :hover does, so a view asking mid-frame sees where the pointer is now. */
     if (app->root >= 0) app->hovered = app->pointer_present ? kui_hover_test(app, app->pointer_x, app->pointer_y) : -1;
-    /* Clear the records the previous frame used before the count resets. */
-    int previous = app->node_count;
-    app->frame_cleared = previous;
-    for (int i = 0; i < previous; i++) clear_node_record(&app->nodes[i]);
+    /* The old tree has had its last hit test. Drop oversized storage without
+     * copying it. Keep headroom for small fluctuations and leave persistent
+     * Yoga, focus and animation state in their separate tables. */
+    bool sparse = app->node_capacity >= 256 && app->node_count <= app->node_capacity / 4;
+    if (sparse && app->was_sparse) {
+        int capacity = 64;
+        while (capacity < app->node_count * 2) capacity *= 2;
+        KuiNodeRec *smaller = malloc((size_t)capacity * sizeof(*smaller));
+        if (smaller != NULL) {
+            free(app->nodes);
+            app->nodes = smaller;
+            app->node_capacity = capacity;
+        }
+    }
+    app->was_sparse = sparse;
     app->node_count = 0;
     app->path_count = 0;
     app->text_span_arena_count = 0;
@@ -2215,8 +2226,6 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
         if (next > KUI_MAX_NODES) next = KUI_MAX_NODES;
         KuiNodeRec *grown = realloc(app->nodes, (size_t)next * sizeof(KuiNodeRec));
         if (grown == NULL) return 0;
-        memset(grown + app->node_capacity, 0,
-               (size_t)(next - app->node_capacity) * sizeof(KuiNodeRec));
         app->nodes = grown;
         app->node_capacity = next;
     }
@@ -2227,7 +2236,8 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
         if (index >= app->node_state_capacity || grown != &app->node_state[index]) return 0;
     }
     KuiNodeRec *node = &app->nodes[index];
-    if (index >= app->frame_cleared) clear_node_record(node);
+    /* Initialize only records this frame uses, immediately before filling them. */
+    clear_node_record(node);
     node->used = true;
     node->generation = 1;
     node->kind = kind;
@@ -5173,7 +5183,7 @@ static bool parse_css_box(const char *text, double out[4]) {
     return true;
 }
 
-static bool parse_css_transform(const char *value, double out[5]) {
+static bool parse_css_transform(const char *value, double out[4]) {
     if (value == NULL) return false;
     while (*value == ' ' || *value == '\t') value++;
     if (strncmp(value, "none", 4) == 0) {
@@ -6701,6 +6711,8 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
         }
     }
     kui_platform_present(app);
+    /* All visible textures have now been marked, including cache hits. */
+    if (app->image_budget_pending) kui_image_trim(app, KUI_IMAGE_BUDGET);
     app->frame_present_counter = SDL_GetPerformanceCounter();
     if (!app->ready_written) {
         const char *ready = getenv("KUI_READY_FILE");

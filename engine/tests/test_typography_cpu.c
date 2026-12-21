@@ -29,7 +29,8 @@ int main(void) {
     app->node_capacity = KUI_MAX_NODES;
     app->nodes = calloc((size_t)app->node_capacity, sizeof(KuiNodeRec));
     if (!app || !kui_text_init_fonts(app)) return 1;
-    CHECK(app->faces[5] != NULL);
+    CHECK(app->faces[5] == NULL);
+    CHECK(kui_family_face(app, 1) == 5);
     CHECK(app->faces[5] != NULL && strstr(app->faces[5]->family_name, "JetBrains") != NULL);
     KuiNodeRec node = {0};
     node.kind = KUI_TEXT;

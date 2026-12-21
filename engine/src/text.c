@@ -407,16 +407,7 @@ bool kui_text_init_fonts(KuiAppRec *app) {
     if (primary == NULL || !load_face_at(app, 0, primary)) {
         return false;
     }
-    const char *mono = bundled_or("assets/fonts/JetBrainsMono-Regular.ttf",
-        (const char *const[]){ "assets/fonts/JetBrainsMono-Regular.ttf",
-            "../assets/fonts/JetBrainsMono-Regular.ttf" }, 2);
-    if (mono != NULL) load_face_at(app, 5, mono);
-    else missing_font("JetBrainsMono-Regular.ttf", 1);
-    const char *display = bundled_or("assets/fonts/LexendDeca-Regular.ttf",
-        (const char *const[]){ "assets/fonts/LexendDeca-Regular.ttf",
-            "../assets/fonts/LexendDeca-Regular.ttf" }, 2);
-    if (display != NULL) load_face_at(app, KUI_FACE_DISPLAY, display);
-    else missing_font("LexendDeca-Regular.ttf", 7);
+    app->mono_probed = app->display_probed = false;
     const char *sans = getenv("KUI_SANS_FONT");
     if (sans == NULL || sans[0] == '\0') {
         const char *const candidates[] = {
@@ -714,12 +705,30 @@ static FT_Face primary_face(KuiAppRec *app) {
     return app->faces[0];
 }
 
+/* Probe optional bundled families once, on first selection. Inline spans
+ * can select a family after the surrounding run has already set its size. */
+static void ensure_bundled_family(KuiAppRec *app, int family) {
+    bool mono = family == 1;
+    bool *probed = mono ? &app->mono_probed : &app->display_probed;
+    if (*probed) return;
+    *probed = true;
+    const char *relative = mono ? "assets/fonts/JetBrainsMono-Regular.ttf" : "assets/fonts/LexendDeca-Regular.ttf";
+    const char *parent = mono ? "../assets/fonts/JetBrainsMono-Regular.ttf" : "../assets/fonts/LexendDeca-Regular.ttf";
+    const char *path = bundled_or(relative, (const char *const[]){relative, parent}, 2);
+    if (!path) {
+        missing_font(mono ? "JetBrainsMono-Regular.ttf" : "LexendDeca-Regular.ttf", family);
+        return;
+    }
+    if (load_face_at(app, mono ? 5 : KUI_FACE_DISPLAY, path) && app->face_sizes[0] > 0)
+        set_size64(app, app->face_sizes[0]);
+}
+
 /* Font-family index to face slot: 1 mono, 2 serif, 3 sans, 4 platform UI face,
  * 5 platform monospace face, 6 platform rounded UI face, 7 the bundled display face. Index 4 falls back to the sans face and
  * index 5 to the bundled mono face where the platform face is absent; index 6 falls back to the
  * platform UI face. KUI_FONT_FAMILY_CUSTOM + slot draws from a custom face, and from the sans face
  * until its file loads. */
-int kui_family_face(const KuiAppRec *app, int family) {
+int kui_family_face(KuiAppRec *app, int family) {
     if (family >= KUI_FONT_FAMILY_CUSTOM) {
         int slot = family - KUI_FONT_FAMILY_CUSTOM;
         if (slot >= KUI_FONT_SLOT_FIRST && slot < KUI_FONT_SLOT_FIRST + KUI_FONT_SLOT_COUNT &&
@@ -729,23 +738,23 @@ int kui_family_face(const KuiAppRec *app, int family) {
         return 6;
     }
     switch (family) {
-    case 1: return 5;
+    case 1: ensure_bundled_family(app, 1); return 5;
     case 2: return 7;
     case 3: return 6;
     /* With no platform UI face, the bundled Inter: a UI face with tabular figures, closer to
      * system-ui than Arial. */
     case 4: return app->faces[8] != NULL ? 8 : 0;
-    case 5: return app->faces[15] != NULL ? 15 : 5;
+    case 5: return app->faces[15] != NULL ? 15 : kui_family_face(app, 1);
     case 6: return app->faces[KUI_FACE_SYSTEM_ROUNDED] != NULL ? KUI_FACE_SYSTEM_ROUNDED
                                                               : (app->faces[8] != NULL ? 8 : 0);
-    case 7: return app->faces[KUI_FACE_DISPLAY] != NULL ? KUI_FACE_DISPLAY : 6;
+    case 7: ensure_bundled_family(app, 7); return app->faces[KUI_FACE_DISPLAY] != NULL ? KUI_FACE_DISPLAY : 6;
     default: return 0;
     }
 }
 
 /* Italic text takes the family's italic slot when one is loaded. Other text, and
  * families without an italic file, keep the upright face (sheared when italic). */
-int kui_family_face_for(const KuiAppRec *app, int family, int italic) {
+int kui_family_face_for(KuiAppRec *app, int family, int italic) {
     if (italic) {
         if (family == 2 && app->faces[9] != NULL) return 9;
         if (family == 3 && app->faces[10] != NULL) return 10;
@@ -1494,7 +1503,7 @@ static int span_at(const KuiAppRec *app, int offset) {
 
 /* A span's italic flag takes the italic face of its family. A span without a family keeps the
  * node's face. */
-static int span_face(const KuiAppRec *app, int span) {
+static int span_face(KuiAppRec *app, int span) {
     const KuiTextSpan *s = &app->text_spans[span];
     if (s->family < 0) return app->text_face;
     return kui_family_face_for(app, s->family, (app->text_italic != 0) || (s->flags & KUI_SPAN_ITALIC) != 0);

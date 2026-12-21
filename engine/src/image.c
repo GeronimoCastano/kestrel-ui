@@ -51,7 +51,7 @@ static SDL_GPUTexture *soft_image(const unsigned char *pixels, int w, int h) {
         free(copy);
         return NULL;
     }
-    memcpy(copy, pixels, (size_t)w * (size_t)h * 4);
+    if (pixels != NULL) memcpy(copy, pixels, (size_t)w * (size_t)h * 4);
     *image = (KuiSoftImage){w, h, copy};
     return (SDL_GPUTexture *)image;
 }
@@ -124,6 +124,7 @@ static bool store_image(KuiAppRec *app, const char *path, int width, int height,
         app->image_capacity = capacity;
     }
     KuiImageEntry *entry = &app->images[app->image_count++];
+    if (texture != NULL) app->image_budget_pending = true;
     SDL_strlcpy(entry->path, path, sizeof(entry->path));
     entry->width = width;
     entry->height = height;
@@ -137,7 +138,6 @@ static bool store_image(KuiAppRec *app, const char *path, int width, int height,
 
 /* Each (path, display size) texture. Textures not drawn for a while give memory back:
  * the cache is bounded by KUI_IMAGE_BUDGET rather than holding every cover a session saw. */
-#define KUI_IMAGE_BUDGET ((size_t)8 * 1024 * 1024)
 
 /* A texture close to the size it shows at needs no smaller levels: they are a third more memory for
  * nothing. One well past it (a decoder that cannot downsample) is drawn through its mip chain. */
@@ -213,6 +213,7 @@ void kui_image_trim(KuiAppRec *app, size_t budget) {
         app->images[oldest] = app->images[app->image_count - 1];
         app->image_count--;
     }
+    app->image_budget_pending = total > KUI_IMAGE_BUDGET;
 }
 
 void kui_image_invalidate(KuiAppRec *app, const char *path) {
@@ -714,8 +715,8 @@ static KuiLookup *lookup_find(KuiAppRec *app, const char *key) {
 }
 
 static void lookup_free(KuiAppRec *app, KuiLookup *p) {
+    release_texture(app, p->texture);
     if (app->gpu != NULL) {
-        if (p->texture) SDL_ReleaseGPUTexture(app->gpu, p->texture);
         if (p->transfer) SDL_ReleaseGPUTransferBuffer(app->gpu, p->transfer);
     }
     stbi_image_free(p->source);
@@ -811,6 +812,10 @@ static SDL_GPUTexture *create_rgba_texture(KuiAppRec *app, const unsigned char *
  * and one transfer buffer for the named lookup, and write the mapped pixels straight into the
  * upload buffer, so a drag does not allocate GPU resources or copy an intermediate bitmap. */
 static unsigned char *start_lookup_upload(KuiAppRec *app, KuiLookup *p) {
+    if (soft_images(app)) {
+        if (!p->texture) p->texture = soft_image(NULL, p->w, p->h);
+        return p->texture ? ((KuiSoftImage *)p->texture)->rgba : NULL;
+    }
     size_t bytes = (size_t)p->w * (size_t)p->h * 4;
     if (p->texture == NULL) {
         p->texture = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
@@ -965,7 +970,7 @@ bool kui_image_lookup(KuiApp handle, int slot, const double *values, int count) 
         for (int v = 0; v < 256; v++)
             if (p->source_bins[c][v] != 0) bins[c+1][table[c * 256 + v]] += p->source_bins[c][v];
     }
-    if (!finish_lookup_upload(app, p)) return false;
+    if (!soft_images(app) && !finish_lookup_upload(app, p)) return false;
     memcpy(p->bins, bins, sizeof(bins));
     memcpy(p->table, table, sizeof(table));
     return true;
@@ -1103,6 +1108,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
             cached->height = h;
             cached->texture = image;
             cached->last_used = app->frame;
+            app->image_budget_pending = true;
         } else if (!store_image(app, path, w, h, target_width, target_height, image)) {
             release_texture(app, image);
             return NULL;
@@ -1173,11 +1179,11 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         cached->height = h;
         cached->texture = texture;
         cached->last_used = app->frame;
+        app->image_budget_pending = true;
     } else if (!store_image(app, path, w, h, target_width, target_height, texture)) {
         SDL_ReleaseGPUTexture(app->gpu, texture);
         return NULL;
     }
-    if (app->image_count > 8) kui_image_trim(app, KUI_IMAGE_BUDGET);
     *width = w;
     *height = h;
     return texture;

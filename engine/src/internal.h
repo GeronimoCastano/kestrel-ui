@@ -1125,12 +1125,15 @@ typedef struct KuiAppRec {
     int filter_span_of_capacity;
     int *filter_stack;
     int filter_stack_capacity;
-    SDL_GPUTexture *backdrop_textures[3]; /* scene, horizontal blur, vertical blur */
+    SDL_GPUTexture *backdrop_scene;
+    unsigned long long scene_frame;
+    unsigned long long blur_frame[KUI_BACKDROP_LEVELS + 1];
+    unsigned long long filter_frame[KUI_FILTER_DEPTH][KUI_FILTER_SLOTS];
     int backdrop_width;
     int backdrop_height;
-    SDL_GPUTexture *backdrop_levels[KUI_BACKDROP_LEVELS][2];
-    int backdrop_level_width[KUI_BACKDROP_LEVELS];
-    int backdrop_level_height[KUI_BACKDROP_LEVELS];
+    SDL_GPUTexture *backdrop_levels[KUI_BACKDROP_LEVELS + 1][2];
+    int backdrop_level_width[KUI_BACKDROP_LEVELS + 1];
+    int backdrop_level_height[KUI_BACKDROP_LEVELS + 1];
     SDL_Renderer *renderer;
     SDL_Surface *soft_target;
     /* The software renderer's frame: quads rasterized on the CPU (raster.c), then drawn as one
@@ -1159,11 +1162,13 @@ typedef struct KuiAppRec {
     KuiQuad *quads;
     int quad_count;
     int quad_capacity;
+    int sparse_quad_frames;
     KuiClipChain *clip_chains;
     int clip_chain_count;
     int clip_chain_capacity;
     int active_clip_chain;
     int instance_capacity;
+    int sparse_instance_frames;
     int submitted_instances;
     int present_mode;
     int refresh_rate;
@@ -1337,11 +1342,9 @@ typedef struct KuiAppRec {
     unsigned long long layout_hash;
     bool has_layout;
     bool layout_scratch_valid;
-    /* How many node records the frame's clear covered; style is reset per node instead. */
-    int frame_cleared;
-
     KuiNodeRec *nodes;
     int node_capacity;
+    bool was_sparse;
     int node_count;
     /* Per-node state kept between frames, by node index; see KuiNodeState and kui_node_state. */
     KuiNodeState *node_state;
@@ -1501,6 +1504,7 @@ typedef struct KuiAppRec {
      * is not sheared again. */
     int face_declared_weight[KUI_FACE_COUNT];
     bool face_italic[KUI_FACE_COUNT];
+    bool mono_probed, display_probed;
     int face_count;
     char system_face_name[KUI_SYSTEM_FACE_COUNT][256];
     struct KuiFallbackEntry { uint32_t cp; int face; } *system_fallback;
@@ -1509,6 +1513,7 @@ typedef struct KuiAppRec {
     unsigned char *atlas_pixels; /* the whole atlas, for the software renderer; NULL on a GPU */
     struct KuiLookup *lookups;
     struct KuiImageEntry *images;
+    bool image_budget_pending;
     int image_count;
     int image_capacity;
     /* Parsed SVG documents, by path: an icon drawn at several sizes parses its file once. */
@@ -1591,14 +1596,14 @@ void kui_node_box_release(KuiAppRec *app, int index);
 /* Bytes the window holds in its record and its grown per-node tables (not fonts, images or GPU
  * resources), for the memory tests. */
 size_t kui_app_footprint(const KuiAppRec *app);
-int kui_family_face(const KuiAppRec *app, int family);
+int kui_family_face(KuiAppRec *app, int family);
 bool kui_hover_target(const KuiAppRec *app, int index);
 /* Whether `visibility` hides the node this frame: hidden and not shown by its hover rule. */
 bool kui_node_invisible(const KuiAppRec *app, int index);
 bool kui_focus_target(KuiAppRec *app, int index);
 bool kui_active_target(KuiAppRec *app, int index);
 int kui_drag_cursor(KuiAppRec *app);
-int kui_family_face_for(const KuiAppRec *app, int family, int italic);
+int kui_family_face_for(KuiAppRec *app, int family, int italic);
 
 /* The system font the platform's text system picks for a codepoint the loaded faces lack
  * (CoreText on Apple). Writes its file, its face index in that file and its PostScript name,
@@ -1842,6 +1847,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
                               int target_height, bool exact, int *width, int *height);
 void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *height);
 void kui_image_invalidate(KuiAppRec *app, const char *path);
+#define KUI_IMAGE_BUDGET ((size_t)8 * 1024 * 1024)
 void kui_image_trim(KuiAppRec *app, size_t budget);
 void kui_image_shutdown(KuiAppRec *app);
 

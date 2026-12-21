@@ -14,7 +14,7 @@
 #define KUI_INITIAL_QUADS 1024
 /* The instance buffer doubles from KUI_INITIAL_QUADS up to this many quads. */
 #define KUI_MAX_INSTANCES (1 << 20)
-static bool grow_instance_buffer(KuiAppRec *app, int needed);
+static bool resize_instance_buffer(KuiAppRec *app, int needed);
 
 static const char *kVertexMSL =
     "#include <metal_stdlib>\n"
@@ -1233,7 +1233,7 @@ bool kui_gpu_init(KuiAppRec *app) {
         return false;
     }
     app->instance_capacity = 0;
-    if (!grow_instance_buffer(app, (int)KUI_INITIAL_QUADS)) {
+    if (!resize_instance_buffer(app, (int)KUI_INITIAL_QUADS)) {
         return false;
     }
     if (app->headless && !ensure_headless_target(app)) return false;
@@ -1253,12 +1253,8 @@ void kui_gpu_shutdown(KuiAppRec *app) {
         SDL_ReleaseGPUTexture(app->gpu, app->gpu_target);
         app->gpu_target = NULL;
     }
-    for (int i = 0; i < 3; i++) {
-        if (app->backdrop_textures[i] != NULL) {
-            SDL_ReleaseGPUTexture(app->gpu, app->backdrop_textures[i]);
-            app->backdrop_textures[i] = NULL;
-        }
-    }
+    if (app->backdrop_scene) SDL_ReleaseGPUTexture(app->gpu, app->backdrop_scene);
+    app->backdrop_scene = NULL;
     for (int depth = 0; depth < KUI_FILTER_DEPTH; depth++) {
         for (int slot = 0; slot < KUI_FILTER_SLOTS; slot++) {
             if (app->filter_textures[depth][slot] != NULL) {
@@ -1292,7 +1288,7 @@ void kui_gpu_shutdown(KuiAppRec *app) {
     app->filter_stack_capacity = 0;
     app->backdrop_width = 0;
     app->backdrop_height = 0;
-    for (int i = 0; i < KUI_BACKDROP_LEVELS; i++) {
+    for (int i = 0; i <= KUI_BACKDROP_LEVELS; i++) {
         for (int slot = 0; slot < 2; slot++) {
             if (app->backdrop_levels[i][slot] != NULL) {
                 SDL_ReleaseGPUTexture(app->gpu, app->backdrop_levels[i][slot]);
@@ -1380,10 +1376,6 @@ static void pack_quad(float *out, const KuiQuad *quad) {
  * large one first box-averages the scene into a smaller target, blurs there, and the composite
  * upsamples it (see the blur geometry below). The blur passes read their instances from the tail of
  * the vertex buffer, after the frame's quads. */
-#define KUI_BACKDROP_SCENE 0
-#define KUI_BACKDROP_HORIZONTAL 1
-#define KUI_BACKDROP_VERTICAL 2
-
 static int count_backdrop_markers(const KuiQuad *quads, int count) {
     int markers = 0;
     for (int i = 0; i < count; i++) {
@@ -1394,37 +1386,51 @@ static int count_backdrop_markers(const KuiQuad *quads, int count) {
     return markers;
 }
 
-static bool ensure_backdrop_textures(KuiAppRec *app, int width, int height) {
-    if (app->backdrop_textures[KUI_BACKDROP_SCENE] != NULL && app->backdrop_width == width &&
-        app->backdrop_height == height) {
-        return true;
-    }
-    app->backdrop_width = 0;
-    app->backdrop_height = 0;
-    for (int i = 0; i < 3; i++) {
-        if (app->backdrop_textures[i] != NULL) {
-            SDL_ReleaseGPUTexture(app->gpu, app->backdrop_textures[i]);
-            app->backdrop_textures[i] = NULL;
-        }
-    }
-    for (int i = 0; i < 3; i++) {
-        app->backdrop_textures[i] = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
-            .type = SDL_GPU_TEXTURETYPE_2D,
-            .format = app->gpu_format,
-            .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
-            .width = (Uint32)width,
-            .height = (Uint32)height,
-            .layer_count_or_depth = 1,
-            .num_levels = 1,
-            .sample_count = SDL_GPU_SAMPLECOUNT_1,
-        });
-        if (app->backdrop_textures[i] == NULL) {
-            return false;
-        }
-    }
+/* Blending and P3 conversion need a sampled scene, but no blur scratch.
+ * Allocate each blur pair only at the resolution its passes actually use. */
+static bool ensure_scene(KuiAppRec *app, int width, int height) {
+    app->scene_frame = app->frame;
+    if (app->backdrop_scene && app->backdrop_width == width && app->backdrop_height == height) return true;
+    if (app->backdrop_scene) SDL_ReleaseGPUTexture(app->gpu, app->backdrop_scene);
+    app->backdrop_scene = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
+        .type = SDL_GPU_TEXTURETYPE_2D,
+        .format = app->gpu_format,
+        .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = (Uint32)width,
+        .height = (Uint32)height,
+        .layer_count_or_depth = 1,
+        .num_levels = 1,
+        .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    });
     app->backdrop_width = width;
     app->backdrop_height = height;
-    return true;
+    return app->backdrop_scene != NULL;
+}
+
+/* Transient render targets never hold content across frames. Keep them through
+ * short gaps in an animation. SDL defers destruction past in-flight commands. */
+static void retire_surfaces(KuiAppRec *app) {
+    if (app->backdrop_scene && app->frame - app->scene_frame >= 3) {
+        SDL_ReleaseGPUTexture(app->gpu, app->backdrop_scene);
+        app->backdrop_scene = NULL;
+    }
+    for (int i = 0; i <= KUI_BACKDROP_LEVELS; i++) {
+        if (app->frame - app->blur_frame[i] < 3) continue;
+        for (int j = 0; j < 2; j++) {
+            SDL_GPUTexture **slot = &app->backdrop_levels[i][j];
+            if (*slot) SDL_ReleaseGPUTexture(app->gpu, *slot);
+            *slot = NULL;
+        }
+    }
+    for (int d = 0; d < KUI_FILTER_DEPTH; d++) {
+        for (int j = 0; j < KUI_FILTER_SLOTS; j++) {
+            SDL_GPUTexture **slot = &app->filter_textures[d][j];
+            if (*slot && app->frame - app->filter_frame[d][j] >= 3) {
+                SDL_ReleaseGPUTexture(app->gpu, *slot);
+                *slot = NULL;
+            }
+        }
+    }
 }
 
 /* Blur geometry. A backdrop blur whose sigma is at most KUI_BACKDROP_TAP_SIGMA device pixels runs its
@@ -1533,8 +1539,9 @@ static void backdrop_pass_quads(const KuiAppRec *app, const KuiQuad *marker, flo
 /* The two targets of one downsampling factor, sized for this frame. They are created on first use and
  * replaced when the frame size changes. Returns false when the GPU cannot create them. */
 static bool ensure_backdrop_level(KuiAppRec *app, int level, int width, int height) {
-    int i = level - 1;
-    if (app->backdrop_levels[i][0] != NULL && app->backdrop_level_width[i] == width &&
+    int i = level;
+    app->blur_frame[i] = app->frame;
+    if (app->backdrop_levels[i][0] && app->backdrop_levels[i][1] && app->backdrop_level_width[i] == width &&
         app->backdrop_level_height[i] == height) {
         return true;
     }
@@ -1709,18 +1716,14 @@ static SDL_GPUTexture *draw_backdrop_blur(KuiAppRec *app, SDL_GPUCommandBuffer *
     int k = backdrop_level_for(marker->softness / css_per_pixel);
     int target_width = frame->pixel_width;
     int target_height = frame->pixel_height;
-    SDL_GPUTexture *first = app->backdrop_textures[KUI_BACKDROP_HORIZONTAL];
-    SDL_GPUTexture *second = app->backdrop_textures[KUI_BACKDROP_VERTICAL];
     if (k > 0) {
         int factor = 1 << k;
         target_width = (frame->pixel_width + factor - 1) / factor;
         target_height = (frame->pixel_height + factor - 1) / factor;
-        if (!ensure_backdrop_level(app, k, target_width, target_height)) {
-            return NULL;
-        }
-        first = app->backdrop_levels[k - 1][0];
-        second = app->backdrop_levels[k - 1][1];
     }
+    if (!ensure_backdrop_level(app, k, target_width, target_height)) return NULL;
+    SDL_GPUTexture *first = app->backdrop_levels[k][0];
+    SDL_GPUTexture *second = app->backdrop_levels[k][1];
     float bounds[4];
     backdrop_pass_bounds(app, marker, k, target_width, target_height, bounds);
     KuiView target = *frame;
@@ -2298,14 +2301,11 @@ static int prepare_filter_spans(KuiAppRec *app, KuiQuad *quads, int packed, int 
 /* The instance buffer starts at KUI_INITIAL_QUADS and doubles when a frame needs more room.
  * SDL frees the replaced buffers once the GPU has finished with them, so the previous frame may
  * still be in flight when they are released here. */
-static bool grow_instance_buffer(KuiAppRec *app, int needed) {
-    if (needed <= app->instance_capacity) {
-        return true;
-    }
+static bool resize_instance_buffer(KuiAppRec *app, int needed) {
     if (needed > KUI_MAX_INSTANCES) {
         return false;
     }
-    int capacity = app->instance_capacity > 0 ? app->instance_capacity : (int)KUI_INITIAL_QUADS;
+    int capacity = (int)KUI_INITIAL_QUADS;
     while (capacity < needed) {
         capacity *= 2;
     }
@@ -2344,6 +2344,7 @@ static bool grow_instance_buffer(KuiAppRec *app, int needed) {
  * the content layer and two downsampled layers. A target is replaced when its size changes. Returns
  * false when the GPU cannot create it. */
 static bool ensure_filter_texture(KuiAppRec *app, int depth, int slot, int width, int height) {
+    app->filter_frame[depth][slot] = app->frame;
     if (app->filter_textures[depth][slot] != NULL && app->filter_sizes[depth][slot][0] == width &&
         app->filter_sizes[depth][slot][1] == height) {
         return true;
@@ -2789,15 +2790,25 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
      * after the frame's quads. Grow the buffer for this frame before packing, so every quad and pass fits. */
     const char *space = getenv("KUI_COMPOSITING_SPACE");
     bool p3 = space && strcmp(space, "display-p3") == 0;
-    int needed = count + (int)p3 + KUI_BACKDROP_PASSES * count_backdrop_markers(quads, count) +
-                 KUI_FILTER_PASSES * count_filter_begins(quads, count);
-    if (needed > app->instance_capacity) {
-        grow_instance_buffer(app, needed);
+    int all_markers = count_backdrop_markers(quads, count);
+    int reserved = KUI_BACKDROP_PASSES * all_markers + KUI_FILTER_PASSES * count_filter_begins(quads, count);
+    int needed = count + (int)p3 + reserved;
+    /* Leave headroom for animated content. On allocation failure the old
+     * buffer pair remains valid, including the previous frame in flight. */
+    if (needed <= app->instance_capacity / 4 && app->instance_capacity > (int)KUI_INITIAL_QUADS) {
+        if (++app->sparse_instance_frames >= 8) {
+            resize_instance_buffer(app, needed * 2);
+            app->sparse_instance_frames = 0;
+        }
+    } else {
+        app->sparse_instance_frames = 0;
+        if (needed > app->instance_capacity) resize_instance_buffer(app, needed);
     }
     if (needed > app->instance_capacity) p3 = false;
     int capacity = app->instance_capacity - (int)p3;
     int reachable = count < capacity ? count : capacity;
-    int reserved = KUI_BACKDROP_PASSES * count_backdrop_markers(quads, reachable) +
+    if (reachable < count)
+        reserved = KUI_BACKDROP_PASSES * count_backdrop_markers(quads, reachable) +
                    KUI_FILTER_PASSES * count_filter_begins(quads, reachable);
     int packed = count > capacity - reserved ? capacity - reserved : count;
     if (packed < 0) {
@@ -2810,13 +2821,13 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     }
     float css_per_pixel = pixel_width > 0 ? (float)app->width / (float)pixel_width : 1.0f;
     quad_census(app, quads, packed, css_per_pixel);
-    int markers = count_backdrop_markers(quads, packed);
+    int markers = packed == count ? all_markers : count_backdrop_markers(quads, packed);
     int spans = prepare_filter_spans(app, quads, packed, pixel_width, pixel_height);
     bool blend_layers = false;
     for (int s = 0; s < spans; s++) if (app->filter_spans[s].blended) blend_layers = true;
     int tail = packed + KUI_BACKDROP_PASSES * markers + KUI_FILTER_PASSES * spans;
     app->display_p3_blend = p3 && pixel_width > 0 && pixel_height > 0 &&
-                            ensure_backdrop_textures(app, pixel_width, pixel_height);
+                            ensure_scene(app, pixel_width, pixel_height);
     int present = tail;
     if (app->display_p3_blend) tail++;
     if (tail > 0) {
@@ -2894,11 +2905,11 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     }
     /* A frame with backdrop filters draws into the sampled scene texture and copies it to the target. */
     bool layered = (markers > 0 || blend_layers) && pixel_width > 0 && pixel_height > 0 &&
-                   ensure_backdrop_textures(app, pixel_width, pixel_height);
+                   ensure_scene(app, pixel_width, pixel_height);
     if (!layered && blend_layers) {
         for (int s = 0; s < spans; s++) if (app->filter_spans[s].blended) app->filter_spans[s].valid = false;
     }
-    SDL_GPUTexture *scene = (layered || app->display_p3_blend) ? app->backdrop_textures[KUI_BACKDROP_SCENE] : target;
+    SDL_GPUTexture *scene = (layered || app->display_p3_blend) ? app->backdrop_scene : target;
     KuiView frame = {0.0f, 0.0f, (float)app->width, (float)app->height, pixel_width, pixel_height};
     KuiDraw draw = {
         .app = app,
@@ -2926,6 +2937,7 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         SDL_BlitGPUTexture(command, &blit);
     }
     SDL_SubmitGPUCommandBuffer(command);
+    retire_surfaces(app);
 #if defined(SDL_PLATFORM_MACOS)
     if (!app->headless) trim_after_burst(app);
 #endif

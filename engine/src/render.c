@@ -3482,6 +3482,23 @@ void kui_render(KuiAppRec *app) {
         return;
     }
     g_light_theme = app->light_theme && app->light_adapt;
+    /* After sustained low use, replace the previous frame's scratch space
+     * before collection. No quad needs to be copied into the new buffer. */
+    if (app->quad_capacity > 1024 && app->quad_count <= app->quad_capacity / 4) {
+        if (++app->sparse_quad_frames >= 8) {
+            int capacity = 1024;
+            while (capacity < app->quad_count * 2) capacity *= 2;
+            KuiQuad *smaller = malloc((size_t)capacity * sizeof(*smaller));
+            if (smaller) {
+                free(app->quads);
+                app->quads = smaller;
+                app->quad_capacity = capacity;
+            }
+            app->sparse_quad_frames = 0;
+        }
+    } else {
+        app->sparse_quad_frames = 0;
+    }
     int count = kui_render_collect(app);
     if (app->software) {
         if (app->headless && !kui_software_target(app)) return;

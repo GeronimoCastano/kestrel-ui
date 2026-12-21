@@ -2,7 +2,7 @@
  * cumulative curve: at distance t from the edge the value is Phi(t / sigma). A small sigma runs at
  * full resolution; a large one runs through a downsampled target, and both must agree. The colour
  * matrix is checked on a red backdrop (grayscale) and a white one (invert). */
-#include "kui/kui.h"
+#include "../src/internal.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,9 +109,59 @@ static void colour_scene(void) {
     kui_app_destroy(app);
 }
 
+static void target_lifetime(void) {
+    KuiApp app = kui_app_create("Target reuse", 300, 200, KUI_APP_HEADLESS);
+    CHECK(app != 0);
+    if (!app) return;
+    KuiAppRec *state = kui_internal_app(app);
+    if (!state->gpu) { kui_app_destroy(app); return; }
+    for (int cycle = 0; cycle < 2; cycle++) {
+        kui_frame_begin(app);
+        KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+        kui_node_color(app, root, KUI_PROP_FILL, 0xFFFFFFFF);
+        KuiNode black = absolute_box(app, root, "black", 0, 0, 150, 200);
+        kui_node_color(app, black, KUI_PROP_FILL, 0x000000FF);
+        KuiNode wide = absolute_box(app, root, "wide", 0, 0, 300, 200);
+        kui_node_f32(app, wide, KUI_PROP_BACKDROP_BLUR, 40);
+        kui_frame_end(app);
+        CHECK(state->backdrop_scene != NULL);
+        CHECK(!state->backdrop_levels[0][0] && !state->backdrop_levels[0][1]);
+        CHECK(state->backdrop_levels[2][0] && state->backdrop_levels[2][1]);
+        SDL_Surface *surface = snapshot(app, "wide-only");
+        if (surface) {
+            expect_rgb(surface, 190, 100, 215, 215, 215, 3);
+            SDL_DestroySurface(surface);
+        }
+
+        kui_frame_begin(app);
+        root = kui_node(app, KUI_COLUMN, 0, "root");
+        KuiNode group = absolute_box(app, root, "group", 0, 0, 300, 200);
+        kui_node_f32(app, group, KUI_PROP_FILTER_BLUR, 2);
+        for (int i = 0; i < 1100; i++) {
+            KuiNode box = absolute_box(app, group, "", i % 200, i / 200, 1, 1);
+            kui_node_color(app, box, KUI_PROP_FILL, 0xFF0000FF);
+        }
+        kui_frame_end(app);
+        CHECK(state->filter_textures[0][0] != NULL);
+        CHECK(state->quad_capacity > 1024 && state->instance_capacity > 1024);
+        for (int frame = 0; frame < 10; frame++) {
+            kui_frame_begin(app);
+            root = kui_node(app, KUI_COLUMN, 0, "root");
+            kui_node_color(app, root, KUI_PROP_FILL, 0xFF0000FF);
+            kui_frame_end(app);
+        }
+        CHECK(!state->backdrop_scene);
+        CHECK(!state->backdrop_levels[2][0] && !state->backdrop_levels[2][1]);
+        CHECK(!state->filter_textures[0][0]);
+        CHECK(state->quad_capacity == 1024 && state->instance_capacity == 1024);
+    }
+    kui_app_destroy(app);
+}
+
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
     setenv("KUI_SCALE", "1", 1);
+    target_lifetime();
     blur_scene();
     colour_scene();
     if (failures) {

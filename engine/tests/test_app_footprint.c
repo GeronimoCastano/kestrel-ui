@@ -92,9 +92,19 @@ int main(void) {
 
     /* Back to the small tree: the rows that left drop their transition state. */
     frames(app, 14, 2);
+    CHECK(state->node_capacity >= 1000);
+    frames(app, 14, 1);
     CHECK(state->node_count == 30);
     CHECK(box_blocks(state) == 2);
 
+    size_t settled = kui_app_footprint(state);
+    fprintf(stderr, "30 nodes after burst: %zu bytes\n", settled);
+    CHECK(state->node_capacity == 64);
+    CHECK(settled + 900 * sizeof(KuiNodeRec) < large);
+    frames(app, 499, 2);
+    CHECK(state->node_count == 1000);
+    CHECK(strcmp(state->nodes[999].key, "footer") == 0);
+    CHECK(box_blocks(state) == 2);
     kui_app_destroy(app);
     if (failures == 0) printf("app footprint tests passed\n");
     return failures == 0 ? 0 : 1;
