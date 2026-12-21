@@ -2,6 +2,13 @@
 
 The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCastano/kestrel-ui/blob/main/CHANGELOG.md).
 
+## 1.2.0 - 2026-12-21
+
+Response headers for HTTP requests, keyboard characters for selected layouts,
+the window in a startup hook, installed runtime assets and the display font,
+custom surface text input, and a Kestrel-native macOS app packager. It targets
+Kestrel 0.8.0.
+
 ## 1.1.0 - 2026-12-20
 
 Routed keyed events, physical keys, MIDI playback, preferences, dialogs,

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 - 2026-12-21
+
+It targets Kestrel 0.8.0.
 
 - `httpHeader(app, id, name)` reads one response header from a completed
   request, with case-insensitive names. Kestrel Music uses `Retry-After` to
@@ -21,6 +23,13 @@
   get JetBrains Mono, Inter and the `svgIcon` icons. A bundled face that is not
   found is reported once on standard error.
 - Font family 7 draws the bundled display face, Lexend Deca.
+- `kui.session.customTextInput` lets a custom drawing surface opt into native
+  SDL text composition, IME preedit and committed text around its own caret.
+- `tools/package/macos_app.kes` is a Kestrel-native packager for any Kestrel
+  source. It compiles the app, copies the resource manifest, writes
+  `Info.plist`, adds the shared fonts and licences, bundles non-system
+  libraries and signs the `.app` ad hoc. `tools/package/macos_apps.sh` still
+  packages the bundled demo apps.
 
 ## 1.1.0 - 2026-12-20
 
