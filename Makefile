@@ -40,6 +40,7 @@ test.kui: engine
 	$(KESTREL_RUN) tests/kui/controlbindings.kes
 	$(KESTREL_RUN) tests/kui/widgets.kes
 	$(KESTREL_RUN) tests/kui/filterlayers.kes
+	$(KESTREL_RUN) tests/kui/list.kes
 	$(KESTREL_RUN) tests/kui/scrollglide.kes
 	$(KESTREL_RUN) tests/kui/lyrics.kes
 	$(KESTREL_RUN) tests/kui/kmusic_poll.kes

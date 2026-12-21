@@ -1,19 +1,75 @@
 import kui.ui.{Node, text, scroll, row, spacer}
 
-function firstVisible(offset : double, rowHeight : double) : Int =
-    match (offset / rowHeight).floor().checkedToInt() {
+/// The rows a scrolled list has to build, and the space that stands for the rest.
+///
+/// ## See also
+/// - `kui.list.visibleRows`
+public record RowWindow(
+    /// The index of the first row to build.
+    start : Int,
+    /// The index after the last row to build; equal to `start` when there is none.
+    end : Int,
+    /// The height in points of the rows above `start`.
+    before : double,
+    /// The height in points of the rows from `end` on.
+    after : double
+)
+
+function wholeRows(rows : double) : Int =
+    match rows.checkedToInt() {
         n => n,
         _ => 0,
     }
 
-function visibleCount(viewport : double, rowHeight : double) : Int =
-    match (viewport / rowHeight).ceil().checkedToInt() {
-        n => n,
-        _ => 0,
-    }
+/// Finds which rows of a long list are on screen, so a view builds those and no others.
+///
+/// ## Example
+/// ```kestrel
+/// let shown := visibleRows(10000, 1280.0, viewport = 400.0, rowHeight = 64.0)
+/// shown.start  // => 16
+/// shown.end  // => 31
+/// shown.before  // => 1024.0
+/// ```
+///
+/// ## Discussion
+/// Build the rows from `start` up to `end` between two `spacer`s, `before` and `after` points tall,
+/// so the content stays as tall as the whole list. A row can hold anything, as long as every row is
+/// `rowHeight` points tall. Give each row a key made from its item, so it keeps its state while the
+/// list moves. The guide on lists and scrolling has a complete view.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `count` | `Int` | required | How many rows the whole list has. Zero or less gives an empty window. |
+/// | `offset` | `double` | required | The scroll offset in points. An offset past either end gives the rows at that end. |
+/// | `viewport` | `double` | required | The height in points of the part on screen. |
+/// | `rowHeight` | `double` | required | The height of every row in points. Zero or less gives an empty window. |
+/// | `overscan` | `Int` | `4` | How many more rows to build above and below the visible ones. |
+///
+/// ## Return value
+/// The range of rows to build and the space above and below it.
+///
+/// ## See also
+/// - `kui.list.virtualList`
+/// - `kui.ui.scroll`
+/// - `kui.ui.spacer`
+public function visibleRows(count : Int, offset : double, viewport : double, rowHeight : double,
+                            overscan : Int = 4) : RowWindow {
+    if count <= 0 || !(rowHeight > 0.0) { return RowWindow(0, 0, 0.0, 0.0) }
+    let last := (count.toDouble() * rowHeight - viewport).max(0.0)
+    let top := if offset > 0.0 then offset.min(last) else 0.0
+    let extra := overscan.max(0)
+    let start := (wholeRows((top / rowHeight).floor()) - extra).max(0).min(count)
+    let end := (wholeRows(((top + viewport.max(0.0)) / rowHeight).ceil()) + extra).max(start).min(count)
+    RowWindow(start, end, start.toDouble() * rowHeight, (count - end).toDouble() * rowHeight)
+}
 
-function rowNode(prefix : String, index : Int, label : String) : Node =
-    row(key = f"{prefix}-{index}", height = 40.0, children = [
+function firstVisible(offset : double, rowHeight : double) : Int = wholeRows((offset / rowHeight).floor())
+
+function visibleCount(viewport : double, rowHeight : double) : Int = wholeRows((viewport / rowHeight).ceil())
+
+function rowNode(prefix : String, index : Int, label : String, height : double) : Node =
+    row(key = f"{prefix}-{index}", height = height, children = [
         text(label, key = f"{prefix}-{index}-text"),
     ])
 
@@ -23,12 +79,12 @@ function rowNode(prefix : String, index : Int, label : String) : Node =
 /// The first visible index is `floor(offset / rowHeight)` and the visible count is
 /// `ceil(viewport / rowHeight)`; both fall back to `0` when the quotient cannot be converted to an
 /// `Int`. The mounted range is `[max(0, first - overscan), min(rows.length(), first + shown
-/// + overscan))`. Each mounted row is a `kui.ui.row` of fixed height `40.0` logical points,
+/// + overscan))`. Each mounted row is a `kui.ui.row` of height `rowHeight`,
 /// keyed `"{prefix}-{index}"`, containing one text node keyed `"{prefix}-{index}-text"` whose
 /// value is the row string. A leading `spacer` of `start * rowHeight` points, keyed
 /// `"{prefix}-pad"`, represents the off-screen rows above; there is no trailing spacer. The
-/// function only builds nodes and does not read or update a scroll position. `rowHeight` is used
-/// for the offset arithmetic and spacer, not for the emitted row height, which is always `40.0`.
+/// function only builds nodes and does not read or update a scroll position. For rows that hold more
+/// than one line of text, use `visibleRows`.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -36,7 +92,7 @@ function rowNode(prefix : String, index : Int, label : String) : Node =
 /// | `rows` | `List[String]` | required | Full row labels in display order. Out-of-range indices are never read; an empty list produces only the spacer. |
 /// | `offset` | `double` | required | Current vertical scroll offset in logical points; negative values floor to a negative first row, which is clamped to start at `0`. |
 /// | `viewport` | `double` | required | Visible viewport height in logical points; divided by `rowHeight` and rounded up. Non-positive values are not rejected: zero gives a visible count of `0` but overscan rows can still mount, and negative counts shrink the slice. |
-/// | `rowHeight` | `double` | required | Nominal height of each row in logical points, used to compute indices and the top spacer. Must be positive; zero gives a non-finite quotient and the fallback counts `0`, and negative values are not validated. |
+/// | `rowHeight` | `double` | required | Height of each row in logical points. Must be positive; zero gives a non-finite quotient and the fallback counts `0`, and negative values are not validated. |
 /// | `overscan` | `Int` | required | Extra rows mounted above and below the visible range; positive values add rows, zero mounts exactly the visible range, and negative values shrink it without validation. |
 /// | `prefix` | `String` | required | Prefix for every generated node key: `"{prefix}-{index}"`, `"{prefix}-{index}-text"` and `"{prefix}-pad"`. Empty is accepted but gives unstable identity if reused. |
 ///
@@ -49,6 +105,7 @@ function rowNode(prefix : String, index : Int, label : String) : Node =
 /// platform-neutral; the surrounding `scroll` applies native scrolling where available.
 ///
 /// ## See also
+/// - `kui.list.visibleRows`
 /// - `kui.list.virtualList`
 /// - `kui.ui.row`
 /// - `kui.ui.text`
@@ -59,7 +116,7 @@ public function virtualRows(rows : List[String], offset : double, viewport : dou
     let shown := visibleCount(viewport, rowHeight)
     let start := (first - overscan).max(0)
     let end := (first + shown + overscan).min(rows.length())
-    let mounted := range(start, end).map(i => rowNode(prefix, i, rows.at(i))).toList()
+    let mounted := range(start, end).map(i => rowNode(prefix, i, rows.at(i), rowHeight)).toList()
     [spacer(start.toDouble() * rowHeight, key = f"{prefix}-pad")] + mounted
 }
 
@@ -78,7 +135,7 @@ public function virtualRows(rows : List[String], offset : double, viewport : dou
 /// | `rows` | `List[String]` | required | Full row labels in order; only rows in the computed visible range plus overscan are mounted. |
 /// | `offset` | `double` | required | Vertical scroll offset in logical points passed to `virtualRows` and as the scroll node's `scrollY`. Negative offsets clamp the first mounted row to index `0`. |
 /// | `viewport` | `double` | required | Viewport height in logical points; also becomes the scroll node's fixed height and determines how many rows are visible. Zero or negative values are passed through without validation and may still mount overscan rows. |
-/// | `rowHeight` | `double` | required | Nominal row height in logical points for slice arithmetic and spacer height. Must be positive; the emitted row nodes themselves remain `40.0` points high. |
+/// | `rowHeight` | `double` | required | Height of each row in logical points. Must be positive. |
 /// | `overscan` | `Int` | required | Number of extra rows mounted on each side of the visible range; zero mounts only visible rows, negative is not validated. |
 /// | `key` | `String` | required | Stable node key for the scroll container and the prefix for its row, text and spacer keys. Empty gives no public identity. |
 ///
@@ -90,6 +147,7 @@ public function virtualRows(rows : List[String], offset : double, viewport : dou
 /// touch scrolling and bounce follow the platform's native scroll behaviour where enabled.
 ///
 /// ## See also
+/// - `kui.list.visibleRows`
 /// - `kui.list.virtualRows`
 /// - `kui.ui.scroll`
 /// - `kui.scroll.Scroller`

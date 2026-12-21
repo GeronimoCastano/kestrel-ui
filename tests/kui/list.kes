@@ -1,0 +1,39 @@
+// Which rows a long list builds, and that the rows it leaves out keep their space.
+import kui.list.{virtualRows, visibleRows}
+import std.test.{assertEq}
+
+function near(a : double, b : double) : Bool = (a - b).abs() < 0.001
+
+let middle := visibleRows(1000, 6400.0, 400.0, 64.0, overscan = 2)
+assertEq(middle.start, 98)
+assertEq(middle.end, 109)
+assertEq(near(middle.before, 98.0 * 64.0), true)
+assertEq(near(middle.after, (1000 - 109).toDouble() * 64.0), true)
+
+// A part of a row at both edges counts as visible.
+let between := visibleRows(1000, 6432.0, 400.0, 64.0, overscan = 0)
+assertEq(between.start, 100)
+assertEq(between.end, 107)
+
+// Past either end, the list shows the rows at that end.
+for (offset in [-500.0, 0.0, 1.0e18, 0.0 / 0.0]) {
+    let shown := visibleRows(20, offset, 400.0, 64.0, overscan = 0)
+    assertEq(shown.end > shown.start, true)
+    assertEq(shown.start >= 0 && shown.end <= 20, true)
+    assertEq(near(shown.before + shown.after + (shown.end - shown.start).toDouble() * 64.0, 1280.0), true)
+}
+assertEq(visibleRows(20, 1.0e18, 400.0, 64.0).end, 20)
+assertEq(visibleRows(20, -500.0, 400.0, 64.0).start, 0)
+
+// A list shorter than its viewport builds every row; nothing to show builds none.
+assertEq(visibleRows(3, 0.0, 400.0, 64.0).end, 3)
+for (none in [visibleRows(0, 0.0, 400.0, 64.0), visibleRows(20, 0.0, 400.0, 0.0), visibleRows(-1, 0.0, 400.0, 64.0)]) {
+    assertEq(none.end - none.start, 0)
+    assertEq(none.before + none.after, 0.0)
+}
+
+// A row is as tall as the arithmetic says it is.
+let labels := range(0, 100).map(i => f"Row {i}").toList()
+let mut heights : List[double] = []
+for (row in virtualRows(labels, 640.0, 128.0, 64.0, 0, "r")) { heights = heights + [row.height] }
+assertEq(heights, [640.0, 64.0, 64.0])
