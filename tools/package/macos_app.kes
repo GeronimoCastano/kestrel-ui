@@ -1,0 +1,223 @@
+import std.args
+import std.fs
+import std.json
+import std.path
+import std.process
+
+function usage() : String = "usage: kestrel run tools/package/macos_app.kes -- SOURCE --name NAME --bundle-id ID [--executable NAME] [--version V] [--build-version N] [--minimum-os V] [--out DIR] [--root DIR] [--ui-root DIR] [--kestrel BIN] [--icon FILE.icns] [--extra-resource PATH]"
+
+function quote(value : String) : String = "'" + value.split("'").join("'\"'\"'") + "'"
+
+function xml(value : String) : String =
+    value.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split("\"").join("&quot;")
+
+function absolute(value : String) : String with Effects =
+    if path.isAbsolute(value) then value else path.join(process.cwd(),value)
+
+function fail(message : String) : void with Effects {
+    print("macos_app: " + message)
+    process.exit(1)
+}
+
+function copyTree(from : String, to : String) : void or Error with Effects {
+    if fs.isDir(from) {
+        fs.createDirs(to)?
+        for (name in fs.listDir(from)?) {
+            copyTree(path.join(from,name),path.join(to,name))?
+        }
+    } else {
+        let folder := path.parent(to)
+        if folder != "" { fs.createDirs(folder)? }
+        fs.copy(from,to)?
+    }
+}
+
+function removeTree(at : String) : void or Error with Effects {
+    if !fs.exists(at) { return }
+    if fs.isDir(at) {
+        for (name in fs.listDir(at)?) { removeTree(path.join(at,name))? }
+    }
+    fs.remove(at)?
+}
+
+function safeRelative(value : String) : Bool {
+    if value == "" || path.isAbsolute(value) { return false }
+    for (part in path.parts(value)) { if part == ".." { return false } }
+    true
+}
+
+function extraPaths() : List[String] {
+    let words := process.args
+    let mut found : List[String] = []
+    let mut i := 0
+    while i + 1 < words.length() {
+        if words[i] == "--extra-resource" { found = found + [words[i + 1]]; i += 2 }
+        else { i += 1 }
+    }
+    found
+}
+
+function manifestResources(manifest : String) : List[String] or Error with Effects {
+    let text := fs.readFile(manifest)?
+    let data := json.parse(text)?
+    match data {
+        JObject(fields) => {
+            for ((key, value) in fields) {
+                if key == "resources" {
+                    match value {
+                        JArray(items) => {
+                            let mut names : List[String] = []
+                            for (item in items) {
+                                match item {
+                                    JString(name) => { names = names + [name] },
+                                    _ => { return RuntimeError.Io("resource manifest contains a non-string entry") },
+                                }
+                            }
+                            return names
+                        },
+                        _ => { return RuntimeError.Io("resource manifest has no resources array") },
+                    }
+                }
+            }
+            return RuntimeError.Io("resource manifest has no resources array")
+        },
+        _ => { return RuntimeError.Io("resource manifest is not an object") },
+    }
+}
+
+function plist(args : Map[String,String], executable : String, icon : String) : String {
+    let name := args.get("name") ?? ""
+    let bundle := args.get("bundle-id") ?? ""
+    let version := args.get("version") ?? "1.0.0"
+    let buildVersion := args.get("build-version") ?? "1"
+    let minimum := args.get("minimum-os") ?? "13.0"
+    let mut lines : List[String] = [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">",
+        "<plist version=\"1.0\"><dict>",
+        "<key>CFBundleExecutable</key><string>" + xml(executable) + "</string>",
+        "<key>CFBundleIdentifier</key><string>" + xml(bundle) + "</string>",
+        "<key>CFBundleName</key><string>" + xml(name) + "</string>",
+        "<key>CFBundleDisplayName</key><string>" + xml(name) + "</string>",
+        "<key>CFBundlePackageType</key><string>APPL</string>",
+        "<key>CFBundleShortVersionString</key><string>" + xml(version) + "</string>",
+        "<key>CFBundleVersion</key><string>" + xml(buildVersion) + "</string>",
+        "<key>LSMinimumSystemVersion</key><string>" + xml(minimum) + "</string>",
+        "<key>NSHighResolutionCapable</key><true/>",
+    ]
+    if icon != "" {
+        lines = lines + ["<key>CFBundleIconFile</key><string>" + xml(icon) + "</string>"]
+    }
+    lines = lines + ["</dict></plist>"]
+    lines.join("\n") + "\n"
+}
+
+function main() : void or Error with Effects {
+    let parsed := args.parse(process.args,valued = [
+        "name","bundle-id","executable","version","build-version","minimum-os",
+        "out","root","ui-root","kestrel","icon","extra-resource",
+    ])
+    let positional := parsed.positional()
+    if positional.isEmpty() { fail(usage()) }
+    let name := parsed.optionOr("name","")
+    let bundleID := parsed.optionOr("bundle-id","")
+    if name == "" || bundleID == "" { fail(usage()) }
+    if name.contains("/") || name == "." || name == ".." { fail("the app name must not contain a path separator") }
+    let root := absolute(parsed.optionOr("root","."))
+    let sourceArg := positional[0]
+    let source := if path.isAbsolute(sourceArg) then sourceArg else path.join(root,sourceArg)
+    if !fs.exists(source) { fail("source not found: " + source) }
+    let executable := parsed.optionOr("executable",path.stem(sourceArg))
+    if executable.contains("/") || executable == "." || executable == ".." { fail("invalid executable name") }
+    let out := absolute(parsed.optionOr("out","build/apps"))
+    let uiRoot := absolute(parsed.optionOr("ui-root","."))
+    let iconArg := parsed.optionOr("icon","")
+    let compiler := match parsed.option("kestrel") {
+        Some(value) => value,
+        None => match process.env("KESTREL_BIN") { Some(value) => value, None => "kestrel" },
+    }
+    fs.createDirs(out)?
+    let work := path.join(out,"." + name + ".package")
+    let bundle := path.join(work,name + ".app")
+    let contents := path.join(bundle,"Contents")
+    let macos := path.join(contents,"MacOS")
+    let resources := path.join(contents,"Resources")
+    let manifest := path.join(work,"resources.json")
+    if fs.exists(work) { removeTree(work)? }
+    fs.createDirs(macos)?
+
+    let build := quote(compiler) + " build --root " + quote(root) + " " + quote(source) +
+        " -o " + quote(path.join(macos,executable)) + " --manifest " + quote(manifest)
+    let (built, buildOutput) := process.run(build)?
+    if built != 0 {
+        print(buildOutput)
+        return RuntimeError.Io("kestrel build failed")
+    }
+    for (item in manifestResources(manifest)?) {
+        if !safeRelative(item) { return RuntimeError.Io("unsafe resource path: " + item) }
+        copyTree(path.join(root,item),path.join(macos,item))?
+    }
+    for (extra in extraPaths()) {
+        if !safeRelative(extra) { return RuntimeError.Io("unsafe extra resource path: " + extra) }
+        copyTree(path.join(root,extra),path.join(macos,extra))?
+    }
+
+    fs.createDirs(path.join(resources,"assets/fonts"))?
+    for (font in ["InterVariable.ttf","JetBrainsMono-Regular.ttf","LexendDeca-Regular.ttf"]) {
+        let from := path.join(uiRoot,path.join("assets/fonts",font))
+        if !fs.exists(from) { return RuntimeError.Io("Kestrel UI font is missing: " + from) }
+        fs.copy(from,path.join(resources,path.join("assets/fonts",font)))?
+    }
+    let licenses := path.join(uiRoot,"assets/licenses")
+    if fs.isDir(licenses) { copyTree(licenses,path.join(resources,"assets/licenses"))? }
+
+    let iconName := if iconArg == "" then "" else path.stem(iconArg)
+    if iconArg != "" {
+        let icon := absolute(iconArg)
+        if path.extension(icon).toLower() != "icns" { return RuntimeError.Io("--icon wants a .icns file") }
+        if !fs.exists(icon) { return RuntimeError.Io("icon not found: " + icon) }
+        copyTree(icon,path.join(resources,path.fileName(icon)))?
+    }
+    fs.writeFile(path.join(contents,"Info.plist"),plist(Map(
+        "name" => name,"bundle-id" => bundleID,"version" => parsed.optionOr("version","1.0.0"),
+        "build-version" => parsed.optionOr("build-version","1"),
+        "minimum-os" => parsed.optionOr("minimum-os","13.0")),executable,iconName))?
+
+    let exe := path.join(macos,executable)
+    let (bundler, _) := process.run("command -v dylibbundler >/dev/null 2>&1")?
+    if bundler == 0 {
+        let command := "dylibbundler -od -b -x " + quote(exe) +
+            " -d " + quote(path.join(contents,"Frameworks")) +
+            " -p " + quote("@executable_path/../Frameworks") + " 2>&1"
+        let (status, output) := process.run(command)?
+        if status != 0 {
+            print(output)
+            return RuntimeError.Io("dylibbundler failed")
+        }
+    } else {
+        print("macos_app: dylibbundler not installed; third-party libraries were not bundled")
+    }
+    let (signer, _) := process.run("command -v codesign >/dev/null 2>&1")?
+    if signer == 0 {
+        let (signed, signOutput) := process.run("codesign --force --deep --sign - " + quote(bundle) + " 2>&1")?
+        if signed != 0 {
+            print(signOutput)
+            return RuntimeError.Io("codesign failed")
+        }
+        let (verified, verifyOutput) := process.run("codesign --verify --deep --strict " + quote(bundle) + " 2>&1")?
+        if verified != 0 {
+            print(verifyOutput)
+            return RuntimeError.Io("codesign verification failed")
+        }
+    } else {
+        print("macos_app: codesign not installed; skipping the ad hoc signature")
+    }
+
+    let destination := path.join(out,name + ".app")
+    if fs.exists(destination) { removeTree(destination)? }
+    fs.rename(bundle,destination)?
+    removeTree(work)?
+    print("built " + destination)
+}
+
+main()?

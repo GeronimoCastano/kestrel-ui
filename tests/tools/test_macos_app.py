@@ -1,33 +1,32 @@
-"""The generic macOS packager writes the bundle layout its runtime reads."""
-import importlib.util
+"""The Kestrel-native macOS packager writes the bundle layout its runtime reads."""
 import json
+import os
 import plistlib
+import shutil
 import stat
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("macos_app", ROOT / "tools/package/macos_app.py")
-macos_app = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(macos_app)
+PACKAGER = ROOT / "tools/package/macos_app.kes"
+KESTREL = Path(os.environ.get("KESTREL_BIN", ROOT.parent / "kestrel/target/release/kestrel"))
 
 
-class MacOSApp(unittest.TestCase):
+@unittest.skipUnless(KESTREL.exists(), "the sibling Kestrel compiler is required")
+class NativeMacOSApp(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.temp = Path(scratch.name)
-        self.source_root = self.temp / "source"
-        self.source_root.mkdir()
-        (self.source_root / "main.kes").write_text(
-            'let _ := "assets/icons/search.svg"\n', encoding="utf-8"
-        )
-        (self.source_root / "data").mkdir()
-        (self.source_root / "data/hello.txt").write_text("hello\n", encoding="utf-8")
-        (self.source_root / "NOTES.md").write_text("notes\n", encoding="utf-8")
+        self.root = self.temp / "source root"
+        self.root.mkdir()
+        (self.root / "main.kes").write_text("// built by the fake compiler\n", encoding="utf-8")
+        (self.root / "data").mkdir()
+        (self.root / "data/hello.txt").write_text("hello\n", encoding="utf-8")
+        (self.root / "NOTES.md").write_text("notes\n", encoding="utf-8")
         self.compiler = self.temp / "fake-kestrel"
         self.compiler.write_text(
             "#!/usr/bin/env python3\n"
@@ -40,28 +39,43 @@ class MacOSApp(unittest.TestCase):
             encoding="utf-8",
         )
         self.compiler.chmod(self.compiler.stat().st_mode | stat.S_IXUSR)
+        stubs = self.temp / "stubs"
+        stubs.mkdir()
+        self.log = self.temp / "tools.log"
+        for name in ("dylibbundler", "codesign"):
+            script = stubs / name
+            script.write_text(
+                "#!/bin/sh\n"
+                f'printf "%s %s\\n" "{name}" "$*" >> "$PACKAGING_TEST_LOG"\n'
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            script.chmod(script.stat().st_mode | stat.S_IXUSR)
+        self.env = dict(os.environ)
+        self.env["PATH"] = str(stubs) + os.pathsep + self.env.get("PATH", "")
+        self.env["PACKAGING_TEST_LOG"] = str(self.log)
         self.out = self.temp / "out"
 
-    def args(self, *extra):
-        return macos_app.parser().parse_args([
-            "main.kes", "--name", "Test App", "--bundle-id", "com.example.testapp",
-            "--executable", "testapp", "--version", "0.2.0", "--root", str(self.source_root),
-            "--out", str(self.out), "--kestrel", str(self.compiler),
+    def package(self, *extra, source="main.kes"):
+        command = [
+            str(KESTREL), "run", "--root", str(ROOT), str(PACKAGER), "--",
+            source, "--name", "Test App", "--bundle-id", "com.example.testapp",
+            "--executable", "testapp", "--version", "0.2.0",
+            "--root", str(self.root), "--out", str(self.out),
+            "--ui-root", str(ROOT), "--kestrel", str(self.compiler),
             "--extra-resource", "NOTES.md", *extra,
-        ])
+        ]
+        return subprocess.run(command, cwd=ROOT, env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
-    def build(self, *extra):
-        with mock.patch.object(macos_app, "bundle_libraries"), mock.patch.object(macos_app, "sign"):
-            return macos_app.build_bundle(self.args(*extra))
-
-    def test_bundle_contains_manifest_resources_ui_assets_and_plist(self):
-        app = self.build()
-        self.assertEqual(app.resolve(), (self.out / "Test App.app").resolve())
+    def test_bundle_contains_manifest_resources_ui_fonts_and_plist(self):
+        result = self.package()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        app = self.out / "Test App.app"
         self.assertTrue((app / "Contents/MacOS/testapp").is_file())
         self.assertTrue((app / "Contents/MacOS/data/hello.txt").is_file())
         self.assertEqual((app / "Contents/MacOS/NOTES.md").read_text(), "notes\n")
-        self.assertTrue((app / "Contents/Resources/assets/icons/search.svg").is_file())
-        for font in macos_app.CORE_FONTS:
+        for font in ("InterVariable.ttf", "JetBrainsMono-Regular.ttf", "LexendDeca-Regular.ttf"):
             self.assertTrue((app / "Contents/Resources/assets/fonts" / font).is_file(), font)
         self.assertTrue((app / "Contents/Resources/assets/licenses/Inter-OFL.txt").is_file())
         with open(app / "Contents/Info.plist", "rb") as handle:
@@ -73,18 +87,25 @@ class MacOSApp(unittest.TestCase):
         self.assertEqual(info["CFBundleVersion"], "1")
         self.assertTrue(info["NSHighResolutionCapable"])
         self.assertEqual(sorted(path.name for path in self.out.iterdir()), ["Test App.app"])
+        called = self.log.read_text(encoding="utf-8")
+        self.assertIn("dylibbundler -od -b -x", called)
+        self.assertIn("codesign --force --deep --sign -", called)
+        self.assertIn("codesign --verify --deep --strict", called)
 
     def test_icon_is_copied_and_configured(self):
         icon = self.temp / "Test.icns"
         icon.write_bytes(b"fake icon")
-        app = self.build("--icon", str(icon))
+        result = self.package("--icon", str(icon))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        app = self.out / "Test App.app"
         self.assertEqual((app / "Contents/Resources/Test.icns").read_bytes(), b"fake icon")
         with open(app / "Contents/Info.plist", "rb") as handle:
             self.assertEqual(plistlib.load(handle)["CFBundleIconFile"], "Test")
 
     def test_resource_paths_cannot_escape_the_root(self):
-        with self.assertRaises(SystemExit):
-            macos_app.copy_resource(self.source_root, "../outside.txt", self.out)
+        result = self.package("--extra-resource", "../outside.txt")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unsafe extra resource path", result.stdout)
 
 
 if __name__ == "__main__":
