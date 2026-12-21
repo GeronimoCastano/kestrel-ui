@@ -1,7 +1,7 @@
 #ifndef KUI_KUI_H
 #define KUI_KUI_H
 
-#define KUI_VERSION "1.0.0"
+#define KUI_VERSION "1.3.0"
 
 /*
  * The only public kestrel-ui engine header.

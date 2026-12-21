@@ -2,6 +2,22 @@
 
 The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCastano/kestrel-ui/blob/main/CHANGELOG.md).
 
+## 1.3.0 - 2026-12-21
+
+This release targets Kestrel 0.9.0.
+
+- Package one Kestrel project with `tools/package/app.sh` for Windows x64,
+  Linux, iPhone, iPad or Android arm64. The scripts include declared resources.
+  Android builds are debug APKs. Device IPAs require signing and provisioning.
+- The renderer allocates blur textures only at the resolutions used by each
+  frame. It retires unused filter surfaces and shrinks oversized geometry
+  buffers after a burst. Large views can give back node storage when closed.
+- The image cache respects its byte budget even for a single large texture,
+  keeps visible images and retries eviction after the view changes. The
+  software renderer now supports image lookup tables.
+- Optional display and monospace fonts load on first use. Kestrel tests and
+  executable documentation examples run as part of `make verify`.
+
 ## 1.2.0 - 2026-12-21
 
 Response headers for HTTP requests, keyboard characters for selected layouts,

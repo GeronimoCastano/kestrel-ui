@@ -4,7 +4,7 @@
 #include <string.h>
 
 int main(void) {
-    if (strcmp(kui_version(), "1.0.0") != 0) {
+    if (strcmp(kui_version(), "1.3.0") != 0) {
         fprintf(stderr, "unexpected version %s\n", kui_version());
         return 1;
     }
