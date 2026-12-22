@@ -1,5 +1,5 @@
 // The shape of the ready-made controls: where a switch puts its knob, how far a slider fills, what a
-// disabled control does, and the inset and focus style of a bound text field. Both palettes share it.
+// disabled control does, and the inset and focus style of a bound text field. Every theme shares it.
 import kui.bindings.{CheckboxBinding, SliderBinding, TextBinding}
 import kui.ui.{Node}
 import kui.widgets
@@ -56,6 +56,17 @@ assertEq(disabled.fillColor != widgets.button("Save", 1, key = "b").fillColor, t
 assertEq(disabled.hoverFillColor, 0)
 assertEq(widgets.toggle("Sync", true, 1, key = "t", state = widgets.W_DISABLED).opacity < 1.0, true)
 assertEq(match disabled.states { Some(set) => set.activeVisualScale, None => -1.0 }, -1.0)
+
+// A theme changes the colours and nothing else, and the light names use the light theme.
+let brand := widgets.W_LIGHT.update(accent = 0x0A7D4FFF, raised = 0x10203040)
+let own := widgets.button("Save", 1, key = "b", theme = brand)
+assertEq(own.fillColor, 0x0A7D4FFF)
+assertEq(own.width, widgets.button("Save", 1, key = "b").width)
+assertEq(widgets.button("Save", 1, key = "b", state = widgets.W_DISABLED, theme = brand).fillColor, 0x10203040)
+assertEq(part(widgets.tree(["a", "b"], key = "r", theme = brand), "r-node-0").fillColor, 0x10203000)
+assertEq(widgets.menu(["a"], 1, key = "m").fillColor, widgets.W_DARK.surface)
+assertEq(widgetslight.menu(["a"], 1, key = "m").fillColor, widgets.W_LIGHT.surface)
+assertEq(part(widgetslight.dialog("Title", "Body", key = "d"), "d-title").textColor, widgets.W_LIGHT.text)
 
 // A bound field passes on its inset and shows focus in the colour it was given.
 let field := TextBinding("note", "Note").input(paddingX = 14.0, borderWidth = 1.0, borderColor = 0x4A4E58FF)

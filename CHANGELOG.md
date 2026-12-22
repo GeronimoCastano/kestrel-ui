@@ -35,6 +35,9 @@
   index. A view with 900 scoped elements draws in half the time.
 - A frame holds 8,192 elements, up from 2,048. A view with more returns an error
   that says so and names the element it stopped at.
+- The controls in `kui.widgets` take a `theme`: `W_DARK`, `W_LIGHT` or your own
+  colours, as in `W_LIGHT.update(accent = 0x0A7D4FFF)`. `kui.widgetslight` keeps its
+  names and draws the same controls with `W_LIGHT`.
 - `ui.list` shows a long list whose rows have one height. It keeps its scroll
   position, builds only the rows on screen and draws a scrollbar. `reveal` brings
   a row into view.

@@ -58,30 +58,142 @@ public const W_LOADING : Int = 2
 /// - `kui.widgets.W_LOADING`
 public const W_ERROR : Int = 3
 
-const W_CANVAS : Int = 0x0F1218FF
-const W_SURFACE : Int = 0x1B2230FF
-const W_SURFACE2 : Int = 0x232C3CFF
-const W_HOVER : Int = 0x2C374AFF
-const W_PRESS : Int = 0x35425AFF
-const W_CLEAR : Int = 0x232C3C00
-const W_TEXT : Int = 0xFFFFFFFF
-const W_MUTED : Int = 0x9AA4B2FF
-const W_VALUE : Int = 0x858B98FF
-const W_BORDER : Int = 0x313B4DFF
-const W_CONTROL : Int = 0x4C4F55FF
-const W_CHECK : Int = 0x2B2E38FF
-const W_FOCUS : Int = 0xD0FF5AFF
-const W_ACCENT : Int = 0x2F6BFFFF
-const W_ACCENT_HOVER : Int = 0x4B80FFFF
-const W_ACCENT_PRESS : Int = 0x2459DBFF
-const W_GLOW : Int = 0x2E6BFF40
-const W_ON_ACCENT : Int = 0xFFFFFFFF
-const W_GREEN : Int = 0x18B26BFF
-const W_ON_GREEN : Int = 0x0F1218FF
-const W_RED : Int = 0xE5484DFF
-const W_RED_HOVER : Int = 0xEC6468FF
-const W_RED_PRESS : Int = 0xC93A3FFF
-const W_RED_GLOW : Int = 0xE5484D40
+/// The colours that every control in `kui.widgets` draws with.
+///
+/// ## Example
+/// ```kestrel
+/// let brand := W_LIGHT.update(accent = 0x0A7D4FFF, accentHover = 0x086B43FF,
+///                             accentPress = 0x065A38FF, glow = 0x0A7D4F40)
+/// brand.accent == 0x0A7D4FFF  // => true
+/// ```
+///
+/// ## Discussion
+/// Pass a theme as the `theme` argument of a control. Start from `W_DARK` or `W_LIGHT` and change the
+/// colours you need with `update`. A new `accent` needs its own `accentHover`, `accentPress` and `glow`.
+/// Every colour is `0xRRGGBBAA`.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.widgets.W_DARK`
+/// - `kui.widgets.W_LIGHT`
+public record WidgetTheme(
+    /// Text on a tooltip, whose fill is `text`.
+    canvas : Int,
+    /// Fill of menus, dialogs, toolbars and sidebars.
+    surface : Int,
+    /// Fill of fields, rows and icon buttons on a surface.
+    raised : Int,
+    /// Fill of a row or a quiet button under the pointer.
+    hover : Int,
+    /// Fill of a row or a quiet button while it is pressed.
+    press : Int,
+    /// Main text, and the fill of a tooltip.
+    text : Int,
+    /// Placeholders, headings, arrows and the text of a disabled control.
+    muted : Int,
+    /// The number beside a slider.
+    value : Int,
+    /// Border of fields, menus and dialogs.
+    border : Int,
+    /// Track of a switch that is off, and the border of an empty checkbox or radio button.
+    control : Int,
+    /// Inside of an empty checkbox or radio button.
+    check : Int,
+    /// Outline of the control that has keyboard focus.
+    focus : Int,
+    /// Fill of buttons, selected controls and the active tab.
+    accent : Int,
+    /// Fill of a button under the pointer.
+    accentHover : Int,
+    /// Fill of a button while it is pressed.
+    accentPress : Int,
+    /// Ring around a text field that has focus.
+    glow : Int,
+    /// Text and marks on `accent` or `danger`, and the knob of a switch.
+    onAccent : Int,
+    /// Fill of a badge.
+    success : Int,
+    /// Text on `success`.
+    onSuccess : Int,
+    /// Fill, border or text of a control in the `W_ERROR` state.
+    danger : Int,
+    /// Fill of a button in the `W_ERROR` state under the pointer.
+    dangerHover : Int,
+    /// Fill of a button in the `W_ERROR` state while it is pressed.
+    dangerPress : Int,
+    /// Ring around a text field in the `W_ERROR` state that has focus.
+    dangerGlow : Int
+)
+
+/// `W_DARK` is the dark theme, which every control uses unless it gets another one.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.widgets.WidgetTheme`
+/// - `kui.widgets.W_LIGHT`
+public const W_DARK : WidgetTheme = WidgetTheme(
+    canvas = 0x0F1218FF,
+    surface = 0x1B2230FF,
+    raised = 0x232C3CFF,
+    hover = 0x2C374AFF,
+    press = 0x35425AFF,
+    text = 0xFFFFFFFF,
+    muted = 0x9AA4B2FF,
+    value = 0x858B98FF,
+    border = 0x313B4DFF,
+    control = 0x4C4F55FF,
+    check = 0x2B2E38FF,
+    focus = 0xD0FF5AFF,
+    accent = 0x2F6BFFFF,
+    accentHover = 0x4B80FFFF,
+    accentPress = 0x2459DBFF,
+    glow = 0x2E6BFF40,
+    onAccent = 0xFFFFFFFF,
+    success = 0x18B26BFF,
+    onSuccess = 0x0F1218FF,
+    danger = 0xE5484DFF,
+    dangerHover = 0xEC6468FF,
+    dangerPress = 0xC93A3FFF,
+    dangerGlow = 0xE5484D40
+)
+
+/// `W_LIGHT` is the light theme.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.widgets.WidgetTheme`
+/// - `kui.widgets.W_DARK`
+public const W_LIGHT : WidgetTheme = WidgetTheme(
+    canvas = 0xF4F6F9FF,
+    surface = 0xFFFFFFFF,
+    raised = 0xE8ECF3FF,
+    hover = 0xDDE3ECFF,
+    press = 0xCFD7E3FF,
+    text = 0x1B2230FF,
+    muted = 0x5D6678FF,
+    value = 0x5D6678FF,
+    border = 0xD4DAE4FF,
+    control = 0xA9B2C1FF,
+    check = 0xFFFFFFFF,
+    focus = 0x2F6BFFFF,
+    accent = 0x2F6BFFFF,
+    accentHover = 0x2560EFFF,
+    accentPress = 0x1D50CCFF,
+    glow = 0x2E6BFF40,
+    onAccent = 0xFFFFFFFF,
+    success = 0x18B26BFF,
+    onSuccess = 0x0F1218FF,
+    danger = 0xE5484DFF,
+    dangerHover = 0xDA3B40FF,
+    dangerPress = 0xBF3136FF,
+    dangerGlow = 0xE5484D40
+)
 
 // Fast at the start and slow to settle, for parts that move.
 const W_GLIDE : Ease = cubicBezier(0.32, 0.72, 0.0, 1.0)
@@ -92,14 +204,14 @@ const ABSOLUTE : Int = 1
 const RELATIVE : Int = 3
 const POINTER : Int = 1
 
-function ink(state : Int) : Int =
-    if state == W_DISABLED || state == W_LOADING then W_MUTED else W_TEXT
+function ink(state : Int, theme : WidgetTheme) : Int =
+    if state == W_DISABLED || state == W_LOADING then theme.muted else theme.text
 
-function fillOf(state : Int, normal : Int) : Int =
-    if state == W_DISABLED then W_SURFACE2 else normal
+function fillOf(state : Int, normal : Int, theme : WidgetTheme) : Int =
+    if state == W_DISABLED then theme.raised else normal
 
-function edge(state : Int) : Int =
-    if state == W_ERROR then W_RED else W_BORDER
+function edge(state : Int, theme : WidgetTheme) : Int =
+    if state == W_ERROR then theme.danger else theme.border
 
 function shown(label : String, state : Int) : String =
     if state == W_LOADING then "Loading" else label
@@ -107,6 +219,9 @@ function shown(label : String, state : Int) : String =
 function dim(state : Int) : double = if state == W_DISABLED then 0.55 else 1.0
 
 function hand(state : Int) : Int = if state == W_DISABLED then 0 else POINTER
+
+// The raised fill at no opacity, so a fade from it keeps its hue.
+function clear(theme : WidgetTheme) : Int = theme.raised & 0xFFFFFF00
 
 // A hover or press fill, or none for a control that cannot be used.
 function live(state : Int, fill : Int) : Int = if state == W_DISABLED then 0 else fill
@@ -122,13 +237,13 @@ function mark(points : List[double], key : String, size : double, color : Int) :
     Node(12, key = key, width = size, height = size, fillColor = color,
          path = points.map(value => value * size / 24.0).toList(), strokeWidth = 2.0 * size / 24.0)
 
-function chevronDown(key : String) : Node =
-    mark([6.0, 9.0, 12.0, 15.0, 12.0, 15.0, 18.0, 9.0], key, 16.0, W_MUTED)
+function chevronDown(key : String, theme : WidgetTheme) : Node =
+    mark([6.0, 9.0, 12.0, 15.0, 12.0, 15.0, 18.0, 9.0], key, 16.0, theme.muted)
 
-function chevronRight(key : String) : Node =
-    mark([9.0, 6.0, 15.0, 12.0, 15.0, 12.0, 9.0, 18.0], key, 16.0, W_MUTED)
+function chevronRight(key : String, theme : WidgetTheme) : Node =
+    mark([9.0, 6.0, 15.0, 12.0, 15.0, 12.0, 9.0, 18.0], key, 16.0, theme.muted)
 
-/// `button` builds a filled dark-palette button that posts `msg` when activated.
+/// `button` builds a filled button that posts `msg` when activated.
 ///
 /// ## Discussion
 /// The button is one `button`-role node, 44 points tall with 8-point corners, 10-point padding and
@@ -146,6 +261,7 @@ function chevronRight(key : String) : Node =
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes; `W_LOADING` shows `Loading`; `W_ERROR` fills the button red; other values fall through to default. |
 /// | `width` | `double` | `150.0` | Width in logical points; used directly with no clamping. `0.0` is allowed and follows normal layout sizing. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` for a button.
@@ -157,32 +273,32 @@ function chevronRight(key : String) : Node =
 /// - `kui.widgets.iconButton`
 /// - `kui.widgets.toggle`
 public function button(label : String, msg : Int, key : String = "", state : Int = W_DEFAULT,
-                       width : double = 150.0) : Node {
+                       width : double = 150.0, theme : WidgetTheme = W_DARK) : Node {
     let bad := state == W_ERROR
     Node(5, key = key, text = shown(label, state), msg = msg, padding = 10.0,
-         width = width, height = 44.0, fillColor = fillOf(state, if bad then W_RED else W_ACCENT),
-         hoverFillColor = live(state, if bad then W_RED_HOVER else W_ACCENT_HOVER),
-         activeFillColor = live(state, if bad then W_RED_PRESS else W_ACCENT_PRESS),
+         width = width, height = 44.0, fillColor = fillOf(state, if bad then theme.danger else theme.accent, theme),
+         hoverFillColor = live(state, if bad then theme.dangerHover else theme.accentHover),
+         activeFillColor = live(state, if bad then theme.dangerPress else theme.accentPress),
          activeVisualScale = if state == W_DISABLED then -1.0 else 0.97,
          transitionMs = 150.0, ease = W_GLIDE, transitionFillEase = EASE,
-         textColor = if state == W_DISABLED then W_MUTED else W_ON_ACCENT,
+         textColor = if state == W_DISABLED then theme.muted else theme.onAccent,
          opacity = if state == W_LOADING then 0.7 else 1.0, cursor = hand(state),
-         noFocusRing = true, outlineWidth = 2.0, outlineOffset = 3.0, focusVisibleOutlineColor = W_FOCUS,
+         noFocusRing = true, outlineWidth = 2.0, outlineOffset = 3.0, focusVisibleOutlineColor = theme.focus,
          radius = 8.0, fontSize = 14.0, role = "button", label = label,
          disabled = state == W_DISABLED)
 }
 
 // A button without the accent fill, for the second choice in a group.
-function quietButton(label : String, msg : Int, key : String, state : Int, width : double) : Node =
+function quietButton(label : String, msg : Int, key : String, state : Int, width : double, theme : WidgetTheme) : Node =
     Node(5, key = key, text = label, msg = msg, padding = 10.0, width = width, height = 44.0,
-         fillColor = W_CLEAR, hoverFillColor = live(state, W_HOVER),
-         activeFillColor = live(state, W_PRESS),
+         fillColor = clear(theme), hoverFillColor = live(state, theme.hover),
+         activeFillColor = live(state, theme.press),
          activeVisualScale = if state == W_DISABLED then -1.0 else 0.97,
          transitionMs = 150.0, ease = W_GLIDE, transitionFillEase = EASE,
-         textColor = ink(state), cursor = hand(state), radius = 8.0, fontSize = 14.0,
+         textColor = ink(state, theme), cursor = hand(state), radius = 8.0, fontSize = 14.0,
          role = "button", label = label, disabled = state == W_DISABLED)
 
-/// `iconButton` builds a square dark-palette icon button showing a glyph and posting `msg` when
+/// `iconButton` builds a square icon button showing a glyph and posting `msg` when
 /// activated.
 ///
 /// ## Discussion
@@ -198,6 +314,7 @@ function quietButton(label : String, msg : Int, key : String, state : Int, width
 /// | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables the button and mutes the glyph; `W_LOADING` mutes the glyph; `W_ERROR` paints it red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` for an icon button.
@@ -208,26 +325,26 @@ function quietButton(label : String, msg : Int, key : String, state : Int, width
 /// ## See also
 /// - `kui.widgets.button`
 /// - `kui.widgets.toolbar`
-public function iconButton(glyph : String, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node =
+public function iconButton(glyph : String, msg : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     Node(5, key = key, text = glyph, msg = msg, padding = 10.0, width = 44.0, height = 44.0,
-         fillColor = W_SURFACE2, hoverFillColor = live(state, W_HOVER),
-         activeFillColor = live(state, W_PRESS),
+         fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
+         activeFillColor = live(state, theme.press),
          activeVisualScale = if state == W_DISABLED then -1.0 else 0.97,
          transitionMs = 150.0, ease = W_GLIDE, transitionFillEase = EASE, cursor = hand(state),
-         textColor = if state == W_ERROR then W_RED else ink(state), radius = 8.0,
+         textColor = if state == W_ERROR then theme.danger else ink(state, theme), radius = 8.0,
          fontSize = 16.0, role = "button", label = glyph, disabled = state == W_DISABLED)
 
 // An icon button with a drawn mark and a name a screen reader can say.
-function markButton(points : List[double], label : String, msg : Int, key : String, state : Int) : Node =
+function markButton(points : List[double], label : String, msg : Int, key : String, state : Int, theme : WidgetTheme) : Node =
     box(key = key, msg = msg, width = 36.0, height = 36.0, radius = 8.0, align = CENTER, justify = CENTER,
-        fillColor = W_CLEAR, hoverFillColor = live(state, W_HOVER),
-        activeFillColor = live(state, W_PRESS),
+        fillColor = clear(theme), hoverFillColor = live(state, theme.hover),
+        activeFillColor = live(state, theme.press),
         activeVisualScale = if state == W_DISABLED then -1.0 else 0.97,
         transitionMs = 150.0, ease = W_GLIDE, transitionFillEase = EASE, cursor = hand(state),
         role = "button", label = label, tooltip = label, disabled = state == W_DISABLED,
-        children = [mark(points, f"{key}-mark", 18.0, ink(state))])
+        children = [mark(points, f"{key}-mark", 18.0, ink(state, theme))])
 
-/// `toggle` builds a labelled dark-palette switch styled on or off according to `on`.
+/// `toggle` builds a labelled switch styled on or off according to `on`.
 ///
 /// ## Discussion
 /// The row has `switch` role and a 12-point gap between the label and a 43-by-24-point track. The
@@ -246,6 +363,7 @@ function markButton(points : List[double], label : String, msg : Int, key : Stri
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` rings the track in red; out-of-range values behave as default. |
 /// | `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` row containing the label and switch track.
@@ -258,25 +376,25 @@ function markButton(points : List[double], label : String, msg : Int, key : Stri
 /// - `kui.widgets.radio`
 /// - `kui.widgets.button`
 public function toggle(label : String, on : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT,
-                       fontSize : double = 14.0) : Node =
+                       fontSize : double = 14.0, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, gap = 12.0, align = CENTER, role = "switch", label = label, selected = on,
         disabled = state == W_DISABLED, msg = msg, cursor = hand(state), opacity = dim(state),
         noFocusRing = key != "", children = [
         text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6,
-             textColor = ink(state)),
+             textColor = ink(state, theme)),
         box(key = f"{key}-track", position = RELATIVE, width = 43.0, height = 24.0, radius = 12.0, shrink = 0.0,
-            fillColor = if on then W_ACCENT else W_CONTROL, transitionMs = 200.0, ease = EASE,
-            shadowColor = if state == W_ERROR then W_RED else 0,
+            fillColor = if on then theme.accent else theme.control, transitionMs = 200.0, ease = EASE,
+            shadowColor = if state == W_ERROR then theme.danger else 0,
             shadowSpread = if state == W_ERROR then 2.0 else 0.0,
             focusScope = key, outlineWidth = 2.0, outlineOffset = 3.0,
-            focusVisibleOutlineColor = W_FOCUS, children = [
+            focusVisibleOutlineColor = theme.focus, children = [
             box(key = f"{key}-knob", position = ABSOLUTE, left = 3.0, top = 3.0, width = 18.0, height = 18.0,
-                radius = 9.0, fillColor = W_ON_ACCENT, translateX = if on then 19.0 else 0.0,
+                radius = 9.0, fillColor = theme.onAccent, translateX = if on then 19.0 else 0.0,
                 transitionMs = 200.0, ease = W_GLIDE),
         ]),
     ])
 
-/// `checkbox` builds a labelled dark-palette checkbox with a 20-point box and a white tick when
+/// `checkbox` builds a labelled checkbox with a 20-point box and a white tick when
 /// `checked`.
 ///
 /// ## Discussion
@@ -295,6 +413,7 @@ public function toggle(label : String, on : Bool, msg : Int, key : String = "", 
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` makes the box border red; out-of-range values behave as default. |
 /// | `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` row containing the box and label.
@@ -306,26 +425,26 @@ public function toggle(label : String, on : Bool, msg : Int, key : String = "", 
 /// - `kui.widgets.toggle`
 /// - `kui.widgets.radio`
 public function checkbox(label : String, checked : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT,
-                         fontSize : double = 14.0) : Node =
+                         fontSize : double = 14.0, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, gap = 8.0, align = CENTER, role = "checkbox", label = label, selected = checked,
         disabled = state == W_DISABLED, msg = msg, cursor = hand(state), opacity = dim(state),
         noFocusRing = key != "", children = [
         box(key = f"{key}-box", width = 20.0, height = 20.0, radius = 5.0, shrink = 0.0,
             align = CENTER, justify = CENTER, borderWidth = 1.0,
-            borderColor = if state == W_ERROR then W_RED else if checked then W_ACCENT else W_CONTROL,
-            fillColor = if checked then W_ACCENT else W_CHECK, transitionMs = 120.0, ease = EASE,
+            borderColor = if state == W_ERROR then theme.danger else if checked then theme.accent else theme.control,
+            fillColor = if checked then theme.accent else theme.check, transitionMs = 120.0, ease = EASE,
             focusScope = key, outlineWidth = 2.0, outlineOffset = 3.0,
-            focusVisibleOutlineColor = W_FOCUS, children = [
+            focusVisibleOutlineColor = theme.focus, children = [
             // The left and bottom edges of a small box, turned to make a tick.
             box(key = f"{key}-mark", width = 10.0, height = 6.0, borderSideLeft = 2.0, borderSideBottom = 2.0,
-                borderColor = W_ON_ACCENT, offsetY = -1.0, rotate = -45.0,
+                borderColor = theme.onAccent, offsetY = -1.0, rotate = -45.0,
                 visualScale = if checked then 1.0 else 0.0, transitionMs = 120.0, ease = W_GLIDE),
         ]),
         text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6,
-             textColor = ink(state)),
+             textColor = ink(state, theme)),
     ])
 
-/// `radio` builds a labelled dark-palette radio button with a 20-point circle and a white dot when
+/// `radio` builds a labelled radio button with a 20-point circle and a white dot when
 /// `selected`.
 ///
 /// ## Discussion
@@ -344,6 +463,7 @@ public function checkbox(label : String, checked : Bool, msg : Int, key : String
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` makes the border red; out-of-range values behave as default. |
 /// | `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` row containing the ring and label.
@@ -356,24 +476,24 @@ public function checkbox(label : String, checked : Bool, msg : Int, key : String
 /// - `kui.widgets.toggle`
 /// - `kui.sketch.selectValue`
 public function radio(label : String, selected : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT,
-                      fontSize : double = 14.0) : Node =
+                      fontSize : double = 14.0, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, gap = 8.0, align = CENTER, role = "radio", label = label, selected = selected,
         disabled = state == W_DISABLED, msg = msg, cursor = hand(state), opacity = dim(state),
         noFocusRing = key != "", children = [
         box(key = f"{key}-outer", width = 20.0, height = 20.0, radius = 10.0, shrink = 0.0,
             align = CENTER, justify = CENTER, borderWidth = 1.0,
-            borderColor = if state == W_ERROR then W_RED else if selected then W_ACCENT else W_CONTROL,
-            fillColor = if selected then W_ACCENT else W_CHECK, transitionMs = 120.0, ease = EASE,
+            borderColor = if state == W_ERROR then theme.danger else if selected then theme.accent else theme.control,
+            fillColor = if selected then theme.accent else theme.check, transitionMs = 120.0, ease = EASE,
             focusScope = key, outlineWidth = 2.0, outlineOffset = 3.0,
-            focusVisibleOutlineColor = W_FOCUS, children = [
-            box(key = f"{key}-dot", width = 8.0, height = 8.0, radius = 4.0, fillColor = W_ON_ACCENT,
+            focusVisibleOutlineColor = theme.focus, children = [
+            box(key = f"{key}-dot", width = 8.0, height = 8.0, radius = 4.0, fillColor = theme.onAccent,
                 visualScale = if selected then 1.0 else 0.0, transitionMs = 120.0, ease = W_GLIDE),
         ]),
         text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6,
-             textColor = ink(state)),
+             textColor = ink(state, theme)),
     ])
 
-/// `slider` builds a labelled dark-palette value read-out and a 220-point bar filled to the `value`
+/// `slider` builds a labelled value read-out and a 220-point bar filled to the `value`
 /// fraction.
 ///
 /// ## Discussion
@@ -392,6 +512,7 @@ public function radio(label : String, selected : Bool, msg : Int, key : String =
 /// | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the column; `W_LOADING` shows `Loading` as the value; `W_ERROR` paints the fill red; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column with the heading and rail.
@@ -402,25 +523,25 @@ public function radio(label : String, selected : Bool, msg : Int, key : String =
 /// ## See also
 /// - `kui.slider.Slider`
 /// - `kui.widgets.textInput`
-public function slider(value : double, label : String, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node {
+public function slider(value : double, label : String, msg : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
     let part := value.max(0.0).min(1.0)
     column(key = key, gap = 6.0, role = "slider", label = label, disabled = state == W_DISABLED,
            msg = msg, opacity = dim(state), noFocusRing = key != "", children = [
         row(key = f"{key}-head", gap = 8.0, children = [
-            text(label, key = f"{key}-label", size = 13.0, lineHeight = 16.0 / 13.0, textColor = W_TEXT),
+            text(label, key = f"{key}-label", size = 13.0, lineHeight = 16.0 / 13.0, textColor = theme.text),
             text(if state == W_LOADING then "Loading" else twoPlaces(value),
-                 key = f"{key}-value", size = 13.0, lineHeight = 16.0 / 13.0, textColor = W_VALUE),
+                 key = f"{key}-value", size = 13.0, lineHeight = 16.0 / 13.0, textColor = theme.value),
         ]),
         box(key = f"{key}-rail", width = 220.0, height = 8.0, radius = 4.0, clip = true,
-            fillColor = W_SURFACE2, cursor = hand(state), focusScope = key, outlineWidth = 2.0,
-            outlineOffset = 4.0, focusVisibleOutlineColor = W_FOCUS, children = [
+            fillColor = theme.raised, cursor = hand(state), focusScope = key, outlineWidth = 2.0,
+            outlineOffset = 4.0, focusVisibleOutlineColor = theme.focus, children = [
             box(key = f"{key}-fill", widthPercent = 100.0 * part, height = 8.0, radius = 4.0,
-                fillColor = if state == W_ERROR then W_RED else W_ACCENT),
+                fillColor = if state == W_ERROR then theme.danger else theme.accent),
         ]),
     ])
 }
 
-/// `textInput` builds a dark-palette single-line input showing `value` in a 44-point field.
+/// `textInput` builds a single-line input showing `value` in a 44-point field.
 ///
 /// ## Discussion
 /// The node is a text input (`KIND_INPUT`, role `textbox`) with a 1-point border, 8-point corners,
@@ -439,6 +560,7 @@ public function slider(value : double, label : String, msg : Int, key : String =
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the field; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
 /// | `secure` | `Bool` | `false` | When true, marks the input as secure so the engine hides its characters. |
 /// | `width` | `double` | `280.0` | Field width in logical points; used directly with no clamping. `0.0` follows normal layout sizing. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` for a single-line text input.
@@ -451,22 +573,22 @@ public function slider(value : double, label : String, msg : Int, key : String =
 /// - `kui.ui.input`
 public function textInput(value : String, placeholder : String, key : String = "",
                           state : Int = W_DEFAULT, secure : Bool = false,
-                          width : double = 280.0) : Node {
+                          width : double = 280.0, theme : WidgetTheme = W_DARK) : Node {
     let bad := state == W_ERROR
     Node(8, key = key, text = if state == W_LOADING then "Loading" else value,
-         width = width, height = 44.0, fillColor = W_SURFACE2,
-         borderWidth = 1.0, borderColor = edge(state),
-         focusBorderColor = if bad then W_RED else W_ACCENT, focusRing = false,
-         extraShadows = [ShadowLayer(if bad then W_RED_GLOW else W_GLOW, 0.0, 0.0, 0.0, 3.0, false,
+         width = width, height = 44.0, fillColor = theme.raised,
+         borderWidth = 1.0, borderColor = edge(state, theme),
+         focusBorderColor = if bad then theme.danger else theme.accent, focusRing = false,
+         extraShadows = [ShadowLayer(if bad then theme.dangerGlow else theme.glow, 0.0, 0.0, 0.0, 3.0, false,
                                      when = SHADOW_FOCUS)],
          transitionMs = 150.0, ease = EASE, opacity = dim(state),
-         textColor = ink(state), radius = 8.0, fontSize = 14.0, paddingLeft = 12.0, paddingRight = 12.0,
-         placeholder = true, hint = placeholder, placeholderColor = W_MUTED,
+         textColor = ink(state, theme), radius = 8.0, fontSize = 14.0, paddingLeft = 12.0, paddingRight = 12.0,
+         placeholder = true, hint = placeholder, placeholderColor = theme.muted,
          role = "textbox", label = placeholder, disabled = state == W_DISABLED,
          secure = secure)
 }
 
-/// `textArea` builds a dark-palette 320-by-90-point text area displaying `value`.
+/// `textArea` builds a 320-by-90-point text area displaying `value`.
 ///
 /// ## Discussion
 /// The column has `textbox` role, accessible label `Text area`, a 1-point border, 12-point padding,
@@ -480,6 +602,7 @@ public function textInput(value : String, placeholder : String, key : String = "
 /// | `value` | `String` | required | Text displayed inside the area; `W_LOADING` replaces it with `Loading`. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the column; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column containing the text.
@@ -489,15 +612,15 @@ public function textInput(value : String, placeholder : String, key : String = "
 ///
 /// ## See also
 /// - `kui.widgets.textInput`
-public function textArea(value : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function textArea(value : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     column(key = key, width = 320.0, height = 90.0, padding = 12.0, radius = 8.0,
-           fillColor = W_SURFACE2, borderWidth = 1.0, borderColor = edge(state),
+           fillColor = theme.raised, borderWidth = 1.0, borderColor = edge(state, theme),
            role = "textbox", label = "Text area", opacity = dim(state),
            disabled = state == W_DISABLED, children = [
-        text(shown(value, state), key = f"{key}-text", size = 14.0, lineHeight = 1.45, textColor = ink(state)),
+        text(shown(value, state), key = f"{key}-text", size = 14.0, lineHeight = 1.45, textColor = ink(state, theme)),
     ])
 
-/// `select` builds a dark-palette 240-by-40-point combobox showing `value` and a small arrow.
+/// `select` builds a 240-by-40-point combobox showing `value` and a small arrow.
 ///
 /// ## Discussion
 /// The row has `combobox` role and accessible label `Select`, a 1-point border, 8-point corners,
@@ -512,6 +635,7 @@ public function textArea(value : String, key : String = "", state : Int = W_DEFA
 /// | `value` | `String` | required | Selected value text shown before the chevron; `W_LOADING` displays `Loading` instead. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` row for a combobox.
@@ -522,27 +646,27 @@ public function textArea(value : String, key : String = "", state : Int = W_DEFA
 /// ## See also
 /// - `kui.widgets.menu`
 /// - `kui.widgets.textInput`
-public function select(value : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function select(value : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, width = 240.0, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
-        align = CENTER, justify = SPACE_BETWEEN, fillColor = W_SURFACE2,
-        hoverFillColor = live(state, W_HOVER), borderWidth = 1.0, borderColor = edge(state),
+        align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised,
+        hoverFillColor = live(state, theme.hover), borderWidth = 1.0, borderColor = edge(state, theme),
         transitionMs = 150.0, ease = EASE, cursor = hand(state), opacity = dim(state),
         role = "combobox", label = "Select", disabled = state == W_DISABLED, msg = 1, children = [
-        text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = ink(state)),
-        chevronDown(f"{key}-arrow"),
+        text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = ink(state, theme)),
+        chevronDown(f"{key}-arrow", theme),
     ])
 
-function menuItem(label : String, msg : Int, key : String, state : Int, width : double, role : String) : Node =
+function menuItem(label : String, msg : Int, key : String, state : Int, width : double, role : String, theme : WidgetTheme) : Node =
     row(key = key, width = width, padding = 10.0, radius = 6.0, align = CENTER,
-        fillColor = W_CLEAR, hoverFillColor = live(state, W_HOVER),
-        activeFillColor = live(state, W_PRESS), transitionMs = 150.0, ease = EASE,
+        fillColor = clear(theme), hoverFillColor = live(state, theme.hover),
+        activeFillColor = live(state, theme.press), transitionMs = 150.0, ease = EASE,
         cursor = hand(state), opacity = dim(state), role = role, label = label,
         disabled = state == W_DISABLED, msg = msg, children = [
         text(shown(label, state), key = f"{key}-text", size = 14.0,
-             textColor = if state == W_ERROR then W_RED else ink(state)),
+             textColor = if state == W_ERROR then theme.danger else ink(state, theme)),
     ])
 
-/// `menu` builds a dark-palette vertical menu whose items post consecutive messages starting at
+/// `menu` builds a vertical menu whose items post consecutive messages starting at
 /// `msgBase`.
 ///
 /// ## Discussion
@@ -560,6 +684,7 @@ function menuItem(label : String, msg : Int, key : String, state : Int, width : 
 /// | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column containing the menu items.
@@ -571,11 +696,11 @@ function menuItem(label : String, msg : Int, key : String, state : Int, width : 
 /// - `kui.widgets.contextMenu`
 /// - `kui.widgets.list`
 /// - `kui.widgets.select`
-public function menu(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT) : Node =
+public function menu(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     column(key = key, width = 240.0, padding = 6.0, gap = 2.0, radius = 10.0,
-           fillColor = W_SURFACE, borderWidth = 1.0, borderColor = W_BORDER, role = "menu", label = "Menu",
+           fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "menu", label = "Menu",
            children = range(0, items.length()).map(i =>
-               menuItem(items.at(i), msgBase + i, f"{key}-item-{i}", state, 226.0, "menuitem")).toList())
+               menuItem(items.at(i), msgBase + i, f"{key}-item-{i}", state, 226.0, "menuitem", theme)).toList())
 
 /// `contextMenu` builds a context menu with exactly the same layout, items and messages as `menu`.
 ///
@@ -591,6 +716,7 @@ public function menu(items : List[String], msgBase : Int, key : String = "", sta
 /// | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column containing the menu items, identical to the result of `menu`.
@@ -601,10 +727,10 @@ public function menu(items : List[String], msgBase : Int, key : String = "", sta
 /// ## See also
 /// - `kui.widgets.menu`
 public function contextMenu(items : List[String], msgBase : Int, key : String = "",
-                           state : Int = W_DEFAULT) : Node =
-    menu(items, msgBase, key, state)
+                           state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
+    menu(items, msgBase, key, state, theme = theme)
 
-/// `dialog` builds a dark-palette modal-looking panel with a title, body text and Confirm/Cancel
+/// `dialog` builds a modal-looking panel with a title, body text and Confirm/Cancel
 /// buttons.
 ///
 /// ## Discussion
@@ -623,6 +749,7 @@ public function contextMenu(items : List[String], msgBase : Int, key : String = 
 /// | `body` | `String` | required | Secondary body text painted in muted 14-point text; shown verbatim in every state. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State forwarded to the title and Confirm button and to the border: `W_ERROR` makes the border and Confirm red, `W_DISABLED` mutes the title and disables Confirm, `W_LOADING` shows `Loading` in the title and Confirm; Cancel stays default; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column for the dialog.
@@ -633,19 +760,19 @@ public function contextMenu(items : List[String], msgBase : Int, key : String = 
 /// ## See also
 /// - `kui.widgets.toast`
 /// - `kui.widgets.button`
-public function dialog(title : String, body : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function dialog(title : String, body : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     column(key = key, width = 420.0, padding = 20.0, gap = 12.0, radius = 14.0,
-           fillColor = W_SURFACE, borderWidth = 1.0, borderColor = edge(state),
+           fillColor = theme.surface, borderWidth = 1.0, borderColor = edge(state, theme),
            role = "dialog", label = title, children = [
-        text(shown(title, state), key = f"{key}-title", size = 20.0, fontWeight = 600.0, textColor = ink(state)),
-        text(body, key = f"{key}-body", size = 14.0, lineHeight = 1.45, textColor = W_MUTED),
+        text(shown(title, state), key = f"{key}-title", size = 20.0, fontWeight = 600.0, textColor = ink(state, theme)),
+        text(body, key = f"{key}-body", size = 14.0, lineHeight = 1.45, textColor = theme.muted),
         row(key = f"{key}-actions", gap = 10.0, marginTop = 8.0, justify = END, children = [
-            quietButton("Cancel", 2, f"{key}-cancel", W_DEFAULT, 110.0),
-            button("Confirm", 1, f"{key}-confirm", state, 110.0),
+            quietButton("Cancel", 2, f"{key}-cancel", W_DEFAULT, 110.0, theme),
+            button("Confirm", 1, f"{key}-confirm", state, 110.0, theme = theme),
         ]),
     ])
 
-/// `toast` builds a 360-point dark-palette notification row with `message` and a Dismiss button.
+/// `toast` builds a 360-point notification row with `message` and a Dismiss button.
 ///
 /// ## Discussion
 /// The row has `status` role and accessible label `message`, a 10-point gap, 10-point corners, a
@@ -660,6 +787,7 @@ public function dialog(title : String, body : String, key : String = "", state :
 /// | `message` | `String` | required | Notification text and accessible label; `W_LOADING` replaces it with `Loading`. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the border red; `W_DISABLED` dims the row and disables Dismiss; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` status row.
@@ -670,27 +798,27 @@ public function dialog(title : String, body : String, key : String = "", state :
 /// ## See also
 /// - `kui.widgets.dialog`
 /// - `kui.widgets.badge`
-public function toast(message : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function toast(message : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, width = 360.0, paddingTop = 8.0, paddingRight = 8.0, paddingBottom = 8.0, paddingLeft = 16.0,
         gap = 10.0, radius = 10.0, align = CENTER,
-        fillColor = W_SURFACE2, borderWidth = 1.0, borderColor = edge(state), opacity = dim(state),
+        fillColor = theme.raised, borderWidth = 1.0, borderColor = edge(state, theme), opacity = dim(state),
         role = "status", label = message, children = [
         box(key = f"{key}-body", grow = 1.0, shrink = 1.0, flexBasis = 0.0, children = [
-            text(shown(message, state), key = f"{key}-text", size = 14.0, lineHeight = 1.45, textColor = ink(state))]),
-        quietButton("Dismiss", 3, f"{key}-dismiss", state, 86.0),
+            text(shown(message, state), key = f"{key}-text", size = 14.0, lineHeight = 1.45, textColor = ink(state, theme))]),
+        quietButton("Dismiss", 3, f"{key}-dismiss", state, 86.0, theme),
     ])
 
-function tab(label : String, active : Bool, msg : Int, key : String, state : Int) : Node =
+function tab(label : String, active : Bool, msg : Int, key : String, state : Int, theme : WidgetTheme) : Node =
     Node(5, key = key, text = shown(label, state), msg = msg, padding = 10.0, width = 110.0,
-         fillColor = if !active then W_SURFACE2 else if state == W_ERROR then W_RED else W_ACCENT,
-         hoverFillColor = if active then 0 else live(state, W_HOVER),
+         fillColor = if !active then theme.raised else if state == W_ERROR then theme.danger else theme.accent,
+         hoverFillColor = if active then 0 else live(state, theme.hover),
          transitionMs = 150.0, ease = EASE, cursor = hand(state),
-         textColor = if active then W_ON_ACCENT else if state == W_ERROR then W_RED else ink(state), radius = 8.0,
-         noFocusRing = true, outlineWidth = 2.0, outlineOffset = 2.0, focusVisibleOutlineColor = W_FOCUS,
+         textColor = if active then theme.onAccent else if state == W_ERROR then theme.danger else ink(state, theme), radius = 8.0,
+         noFocusRing = true, outlineWidth = 2.0, outlineOffset = 2.0, focusVisibleOutlineColor = theme.focus,
          fontSize = 14.0, role = "tab", label = label, selected = active,
          disabled = state == W_DISABLED)
 
-/// `tabs` builds a horizontal strip of dark-palette tabs with `active` selected and each tab
+/// `tabs` builds a horizontal strip of tabs with `active` selected and each tab
 /// posting a consecutive message from `msgBase`.
 ///
 /// ## Discussion
@@ -709,6 +837,7 @@ function tab(label : String, active : Bool, msg : Int, key : String, state : Int
 /// | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading` on every tab; `W_ERROR` shows the tabs in red; `W_DISABLED` dims the row and disables tabs; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` row containing the tabs.
@@ -720,13 +849,13 @@ function tab(label : String, active : Bool, msg : Int, key : String, state : Int
 /// - `kui.widgets.sidebar`
 /// - `kui.widgets.button`
 public function tabs(labels : List[String], active : Int, msgBase : Int, key : String = "",
-                     state : Int = W_DEFAULT) : Node =
+                     state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, gap = 6.0, role = "tablist", label = "Tabs",
         opacity = if state == W_DISABLED then 0.55 else 1.0, children =
         range(0, labels.length()).map(i =>
-            tab(labels.at(i), i == active, msgBase + i, f"{key}-tab-{i}", state)).toList())
+            tab(labels.at(i), i == active, msgBase + i, f"{key}-tab-{i}", state, theme)).toList())
 
-/// `list` builds a 300-point-wide dark-palette list whose rows post consecutive messages starting
+/// `list` builds a 300-point-wide list whose rows post consecutive messages starting
 /// at `msgBase`.
 ///
 /// ## Discussion
@@ -743,6 +872,7 @@ public function tabs(labels : List[String], active : Int, msgBase : Int, key : S
 /// | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column containing the rows.
@@ -755,12 +885,12 @@ public function tabs(labels : List[String], active : Int, msgBase : Int, key : S
 /// - `kui.widgets.table`
 /// - `kui.widgets.tree`
 /// - `kui.widgets.scrollPane`
-public function list(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT) : Node =
+public function list(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     column(key = key, width = 300.0, gap = 4.0, role = "list", label = "List",
            children = range(0, items.length()).map(i =>
-               menuItem(items.at(i), msgBase + i, f"{key}-row-{i}", state, 300.0, "listitem")).toList())
+               menuItem(items.at(i), msgBase + i, f"{key}-row-{i}", state, 300.0, "listitem", theme)).toList())
 
-/// `table` builds a 440-point-wide dark-palette table with a header row and single-column rows from
+/// `table` builds a 440-point-wide table with a header row and single-column rows from
 /// `rows`.
 ///
 /// ## Discussion
@@ -778,6 +908,7 @@ public function list(items : List[String], msgBase : Int, key : String = "", sta
 /// | `rows` | `List[String]` | required | Body row texts, one single-cell row per entry; ignored in `W_LOADING` and `W_ERROR`. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading table`; `W_ERROR` shows red `Table failed`; `W_DISABLED` dims the table to 0.55 opacity; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column containing the header and body.
@@ -789,22 +920,22 @@ public function list(items : List[String], msgBase : Int, key : String = "", sta
 /// - `kui.widgets.list`
 /// - `kui.widgets.tree`
 public function table(headers : List[String], rows : List[String], key : String = "",
-                       state : Int = W_DEFAULT) : Node =
+                       state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     column(key = key, width = 440.0, gap = 2.0, role = "table", label = "Table",
            opacity = if state == W_DISABLED then 0.55 else 1.0, children = [
         row(key = f"{key}-head", gap = 10.0, paddingLeft = 8.0, paddingBottom = 4.0, children = range(0, headers.length()).map(i =>
-            text(headers.at(i), key = f"{key}-h-{i}", size = 12.0, textColor = W_MUTED,
+            text(headers.at(i), key = f"{key}-h-{i}", size = 12.0, textColor = theme.muted,
                  width = 130.0)).toList()),
-        if state == W_LOADING then text("Loading table", key = f"{key}-loading", size = 13.0, textColor = W_MUTED)
-        else if state == W_ERROR then text("Table failed", key = f"{key}-error", size = 13.0, textColor = W_RED)
+        if state == W_LOADING then text("Loading table", key = f"{key}-loading", size = 13.0, textColor = theme.muted)
+        else if state == W_ERROR then text("Table failed", key = f"{key}-error", size = 13.0, textColor = theme.danger)
         else column(key = f"{key}-body", gap = 2.0, children = range(0, rows.length()).map(i =>
-            row(key = f"{key}-r-{i}", gap = 10.0, padding = 8.0, fillColor = W_SURFACE2,
+            row(key = f"{key}-r-{i}", gap = 10.0, padding = 8.0, fillColor = theme.raised,
                 radius = 6.0, children = [
-                text(rows.at(i), key = f"{key}-c-{i}", size = 14.0, textColor = W_TEXT, width = 400.0),
+                text(rows.at(i), key = f"{key}-c-{i}", size = 14.0, textColor = theme.text, width = 400.0),
             ])).toList()),
     ])
 
-/// `tree` builds a 300-point-wide dark-palette tree whose rows are labelled from `items`.
+/// `tree` builds a 300-point-wide tree whose rows are labelled from `items`.
 ///
 /// ## Discussion
 /// The column has `tree` role and label `Tree`, 2-point gap; in the normal or disabled state each
@@ -820,6 +951,7 @@ public function table(headers : List[String], rows : List[String], key : String 
 /// | `items` | `List[String]` | required | Tree item labels in order; an empty list produces an empty tree. The chevron at index 0 points down and index 1 is marked selected. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading tree`; `W_ERROR` shows red `Tree failed`; `W_DISABLED` dims the tree to 0.55 opacity; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column containing the tree rows or status message.
@@ -830,20 +962,20 @@ public function table(headers : List[String], rows : List[String], key : String 
 /// ## See also
 /// - `kui.widgets.list`
 /// - `kui.widgets.table`
-public function tree(items : List[String], key : String = "", state : Int = W_DEFAULT) : Node =
+public function tree(items : List[String], key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     column(key = key, width = 300.0, gap = 2.0, role = "tree", label = "Tree", opacity = dim(state),
-           children = if state == W_LOADING then [text("Loading tree", key = f"{key}-loading", size = 13.0, textColor = W_MUTED)]
-           else if state == W_ERROR then [text("Tree failed", key = f"{key}-error", size = 13.0, textColor = W_RED)]
+           children = if state == W_LOADING then [text("Loading tree", key = f"{key}-loading", size = 13.0, textColor = theme.muted)]
+           else if state == W_ERROR then [text("Tree failed", key = f"{key}-error", size = 13.0, textColor = theme.danger)]
            else range(0, items.length()).map(i =>
                row(key = f"{key}-node-{i}", padding = 8.0, gap = 6.0, align = CENTER,
-                   fillColor = if i == 1 then W_SURFACE2 else W_CLEAR, hoverFillColor = live(state, W_HOVER),
+                   fillColor = if i == 1 then theme.raised else clear(theme), hoverFillColor = live(state, theme.hover),
                    transitionMs = 150.0, ease = EASE, radius = 6.0, role = "treeitem",
                    label = items.at(i), selected = i == 1, children = [
-                   if i == 0 then chevronDown(f"{key}-tw-{i}") else chevronRight(f"{key}-tw-{i}"),
-                   text(items.at(i), key = f"{key}-tx-{i}", size = 14.0, textColor = W_TEXT),
+                   if i == 0 then chevronDown(f"{key}-tw-{i}", theme) else chevronRight(f"{key}-tw-{i}", theme),
+                   text(items.at(i), key = f"{key}-tx-{i}", size = 14.0, textColor = theme.text),
                ])).toList())
 
-/// `scrollPane` wraps a 150-point-high dark-palette list of `items` in a scrollable region.
+/// `scrollPane` wraps a 150-point-high list of `items` in a scrollable region.
 ///
 /// ## Discussion
 /// The wrapper is a scroll node with `region` role, label `Scroll`, 150-point height and key `key`;
@@ -858,6 +990,7 @@ public function tree(items : List[String], key : String = "", state : Int = W_DE
 /// | `items` | `List[String]` | required | Row labels passed to the inner list; an empty list produces an empty scrollable region. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State forwarded to the list: `W_DISABLED` disables and dims rows, `W_LOADING` shows `Loading` rows, `W_ERROR` paints the labels red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` of kind scroll containing the list.
@@ -868,11 +1001,11 @@ public function tree(items : List[String], key : String = "", state : Int = W_DE
 /// ## See also
 /// - `kui.widgets.list`
 /// - `kui.ui.scroll`
-public function scrollPane(items : List[String], key : String = "", state : Int = W_DEFAULT) : Node =
-    scroll(children = [list(items, 1, f"{key}-list", state)], height = 150.0, key = key,
+public function scrollPane(items : List[String], key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
+    scroll(children = [list(items, 1, f"{key}-list", state, theme = theme)], height = 150.0, key = key,
            role = "region", label = "Scroll")
 
-/// `split` builds a two-pane dark-palette split row holding `left` and `right`.
+/// `split` builds a two-pane split row holding `left` and `right`.
 ///
 /// ## Discussion
 /// The row has `group` role, label `Split`, a 2-point gap and wraps the moved nodes `left` and
@@ -888,6 +1021,7 @@ public function scrollPane(items : List[String], key : String = "", state : Int 
 /// | `right` | `Node` | required | Content node placed inside the 360-point right pane; moved into the returned row. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading split`; `W_ERROR` shows red `Split failed`; `W_DISABLED` dims the row to 0.55 opacity; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` row with the two panes or the status message.
@@ -898,17 +1032,17 @@ public function scrollPane(items : List[String], key : String = "", state : Int 
 /// ## See also
 /// - `kui.ui.row`
 /// - `kui.widgets.sidebar`
-public function split(move left : Node, move right : Node, key : String = "", state : Int = W_DEFAULT) : Node =
+public function split(move left : Node, move right : Node, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, gap = 2.0, role = "group", label = "Split",
         opacity = if state == W_DISABLED then 0.55 else 1.0,
-        children = if state == W_LOADING then [text("Loading split", key = f"{key}-loading", size = 13.0, textColor = W_MUTED)]
-        else if state == W_ERROR then [text("Split failed", key = f"{key}-error", size = 13.0, textColor = W_RED)]
+        children = if state == W_LOADING then [text("Loading split", key = f"{key}-loading", size = 13.0, textColor = theme.muted)]
+        else if state == W_ERROR then [text("Split failed", key = f"{key}-error", size = 13.0, textColor = theme.danger)]
         else [
-            box(key = f"{key}-left", width = 220.0, fillColor = W_SURFACE, children = [left]),
-            box(key = f"{key}-right", width = 360.0, fillColor = W_SURFACE2, children = [right]),
+            box(key = f"{key}-left", width = 220.0, fillColor = theme.surface, children = [left]),
+            box(key = f"{key}-right", width = 360.0, fillColor = theme.raised, children = [right]),
         ])
 
-/// `toolbar` builds a dark-palette toolbar row with add, remove and close icon buttons.
+/// `toolbar` builds a toolbar row with add, remove and close icon buttons.
 ///
 /// ## Discussion
 /// The row has `toolbar` role and label `Toolbar`, a 6-point gap, 6-point padding, 10-point corners
@@ -923,6 +1057,7 @@ public function split(move left : Node, move right : Node, key : String = "", st
 /// | --- | --- | --- | --- |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` dims the row and disables all three buttons; `W_LOADING` mutes the marks; `W_ERROR` and out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` toolbar row with the three icon buttons.
@@ -934,15 +1069,15 @@ public function split(move left : Node, move right : Node, key : String = "", st
 /// - `kui.widgets.iconButton`
 /// - `kui.widgets.sidebar`
 /// - `kui.widgets.statusBar`
-public function toolbar(key : String = "", state : Int = W_DEFAULT) : Node =
-    row(key = key, gap = 6.0, padding = 6.0, fillColor = W_SURFACE, radius = 10.0,
+public function toolbar(key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
+    row(key = key, gap = 6.0, padding = 6.0, fillColor = theme.surface, radius = 10.0,
         role = "toolbar", label = "Toolbar", opacity = dim(state), children = [
-        markButton([12.0, 5.0, 12.0, 19.0, 5.0, 12.0, 19.0, 12.0], "Add", 1, f"{key}-add", state),
-        markButton([5.0, 12.0, 19.0, 12.0], "Remove", 2, f"{key}-remove", state),
-        markButton([6.0, 6.0, 18.0, 18.0, 6.0, 18.0, 18.0, 6.0], "Close", 3, f"{key}-close", state),
+        markButton([12.0, 5.0, 12.0, 19.0, 5.0, 12.0, 19.0, 12.0], "Add", 1, f"{key}-add", state, theme),
+        markButton([5.0, 12.0, 19.0, 12.0], "Remove", 2, f"{key}-remove", state, theme),
+        markButton([6.0, 6.0, 18.0, 18.0, 6.0, 18.0, 18.0, 6.0], "Close", 3, f"{key}-close", state, theme),
     ])
 
-/// `sidebar` builds a 200-point-wide dark-palette navigation sidebar listing `items` with `active`
+/// `sidebar` builds a 200-point-wide navigation sidebar listing `items` with `active`
 /// selected.
 ///
 /// ## Discussion
@@ -963,6 +1098,7 @@ public function toolbar(key : String = "", state : Int = W_DEFAULT) : Node =
 /// | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading sidebar`; `W_ERROR` shows red `Sidebar failed`; `W_DISABLED` dims the column to 0.55 opacity and keeps the items visible; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` navigation column.
@@ -975,24 +1111,24 @@ public function toolbar(key : String = "", state : Int = W_DEFAULT) : Node =
 /// - `kui.widgets.toolbar`
 /// - `kui.widgets.statusBar`
 public function sidebar(items : List[String], active : Int, msgBase : Int, key : String = "",
-                        state : Int = W_DEFAULT) : Node =
-    column(key = key, width = 200.0, padding = 12.0, gap = 4.0, fillColor = W_SURFACE,
+                        state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
+    column(key = key, width = 200.0, padding = 12.0, gap = 4.0, fillColor = theme.surface,
            role = "navigation", label = "Sidebar", opacity = if state == W_DISABLED then 0.55 else 1.0,
            children = [
-        text("kestrel", key = f"{key}-brand", size = 20.0, fontWeight = 600.0, textColor = W_TEXT),
-        if state == W_LOADING then text("Loading sidebar", key = f"{key}-loading", size = 13.0, textColor = W_MUTED)
-        else if state == W_ERROR then text("Sidebar failed", key = f"{key}-error", size = 13.0, textColor = W_RED)
+        text("kestrel", key = f"{key}-brand", size = 20.0, fontWeight = 600.0, textColor = theme.text),
+        if state == W_LOADING then text("Loading sidebar", key = f"{key}-loading", size = 13.0, textColor = theme.muted)
+        else if state == W_ERROR then text("Sidebar failed", key = f"{key}-error", size = 13.0, textColor = theme.danger)
         else column(key = f"{key}-items", gap = 2.0, children = range(0, items.length()).map(i =>
             row(key = f"{key}-item-{i}", padding = 8.0, radius = 6.0,
-                fillColor = if i == active then W_SURFACE2 else W_CLEAR,
-                hoverFillColor = if i == active then 0 else live(state, W_HOVER),
+                fillColor = if i == active then theme.raised else clear(theme),
+                hoverFillColor = if i == active then 0 else live(state, theme.hover),
                 transitionMs = 150.0, ease = EASE, cursor = hand(state),
                 role = "link", label = items.at(i), selected = i == active, msg = msgBase + i,
                 children = [text(items.at(i), key = f"{key}-t-{i}", size = 14.0,
-                                 textColor = if i == active then W_TEXT else W_MUTED)])).toList()),
+                                 textColor = if i == active then theme.text else theme.muted)])).toList()),
     ])
 
-/// `statusBar` builds a 640-point-wide dark-palette status row displaying `message`.
+/// `statusBar` builds a 640-point-wide status row displaying `message`.
 ///
 /// ## Discussion
 /// The row has `status` role, accessible label from `message`, 12 points of space on each side,
@@ -1006,6 +1142,7 @@ public function sidebar(items : List[String], active : Int, msgBase : Int, key :
 /// | `message` | `String` | required | Status text and accessible label; `W_LOADING` replaces it with `Loading`. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` paints the text red; `W_DISABLED` dims the row to 0.55 opacity; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` status row.
@@ -1016,16 +1153,16 @@ public function sidebar(items : List[String], active : Int, msgBase : Int, key :
 /// ## See also
 /// - `kui.widgets.toolbar`
 /// - `kui.widgets.sidebar`
-public function statusBar(message : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function statusBar(message : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     row(key = key, width = 640.0, paddingTop = 6.0, paddingRight = 12.0, paddingBottom = 6.0,
-        paddingLeft = 12.0, gap = 8.0, align = CENTER, fillColor = W_SURFACE2,
+        paddingLeft = 12.0, gap = 8.0, align = CENTER, fillColor = theme.raised,
         role = "status", label = shown(message, state),
         opacity = if state == W_DISABLED then 0.55 else 1.0, children = [
         text(shown(message, state), key = f"{key}-text", size = 12.0,
-             textColor = if state == W_ERROR then W_RED else W_MUTED),
+             textColor = if state == W_ERROR then theme.danger else theme.muted),
     ])
 
-/// `commandPalette` builds a 420-point-wide dark-palette command palette with a search field and
+/// `commandPalette` builds a 420-point-wide command palette with a search field and
 /// three fixed commands.
 ///
 /// ## Discussion
@@ -1042,6 +1179,7 @@ public function statusBar(message : String, key : String = "", state : Int = W_D
 /// | --- | --- | --- | --- |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag forwarded to the input and list: `W_DISABLED` disables and dims the children; `W_LOADING` shows `Loading` for the field and commands; `W_ERROR` shows them in red; out-of-range values look like the default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` column for the command palette.
@@ -1053,19 +1191,19 @@ public function statusBar(message : String, key : String = "", state : Int = W_D
 /// - `kui.widgets.textInput`
 /// - `kui.widgets.list`
 /// - `kui.widgets.dialog`
-public function commandPalette(key : String = "", state : Int = W_DEFAULT) : Node =
-    column(key = key, width = 420.0, padding = 12.0, gap = 8.0, fillColor = W_SURFACE,
-           radius = 12.0, borderWidth = 1.0, borderColor = W_BORDER, role = "dialog", label = "Command palette",
+public function commandPalette(key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
+    column(key = key, width = 420.0, padding = 12.0, gap = 8.0, fillColor = theme.surface,
+           radius = 12.0, borderWidth = 1.0, borderColor = theme.border, role = "dialog", label = "Command palette",
            children = [
-        textInput("", "Type a command", f"{key}-search", state, width = 394.0),
+        textInput("", "Type a command", f"{key}-search", state, width = 394.0, theme = theme),
         column(key = f"{key}-commands", gap = 2.0, role = "list", label = "Commands", children = [
-            menuItem("Open file", 1, f"{key}-commands-row-0", state, 394.0, "listitem"),
-            menuItem("Toggle theme", 2, f"{key}-commands-row-1", state, 394.0, "listitem"),
-            menuItem("Run tests", 3, f"{key}-commands-row-2", state, 394.0, "listitem"),
+            menuItem("Open file", 1, f"{key}-commands-row-0", state, 394.0, "listitem", theme),
+            menuItem("Toggle theme", 2, f"{key}-commands-row-1", state, 394.0, "listitem", theme),
+            menuItem("Run tests", 3, f"{key}-commands-row-2", state, 394.0, "listitem", theme),
         ]),
     ])
 
-/// `tooltip` builds a compact dark-palette tooltip bubble carrying `label`.
+/// `tooltip` builds a compact tooltip bubble carrying `label`.
 ///
 /// ## Discussion
 /// The box has `tooltip` role, 10 points of space on each side, 6-point corners, accessible label
@@ -1079,6 +1217,7 @@ public function commandPalette(key : String = "", state : Int = W_DEFAULT) : Nod
 /// | `label` | `String` | required | Tooltip text and accessible label; `W_LOADING` replaces it with `Loading`. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the bubble red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` for the tooltip bubble.
@@ -1089,14 +1228,14 @@ public function commandPalette(key : String = "", state : Int = W_DEFAULT) : Nod
 /// ## See also
 /// - `kui.widgets.badge`
 /// - `kui.widgets.avatar`
-public function tooltip(label : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function tooltip(label : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     box(key = key, paddingTop = 6.0, paddingRight = 10.0, paddingBottom = 6.0, paddingLeft = 10.0, radius = 6.0,
-        fillColor = if state == W_ERROR then W_RED else W_TEXT, role = "tooltip",
+        fillColor = if state == W_ERROR then theme.danger else theme.text, role = "tooltip",
         opacity = if state == W_DISABLED then 0.55 else 1.0,
         label = shown(label, state), children = [
-        text(shown(label, state), key = f"{key}-text", size = 12.0, textColor = if state == W_ERROR then W_ON_ACCENT else W_CANVAS)])
+        text(shown(label, state), key = f"{key}-text", size = 12.0, textColor = if state == W_ERROR then theme.onAccent else theme.canvas)])
 
-/// `avatar` builds a 40-point round dark-palette avatar showing `initials`.
+/// `avatar` builds a 40-point round avatar showing `initials`.
 ///
 /// ## Discussion
 /// The box is 40 by 40 points with a 20-point radius, accent fill (red in `W_ERROR`), centred
@@ -1109,6 +1248,7 @@ public function tooltip(label : String, key : String = "", state : Int = W_DEFAU
 /// | `initials` | `String` | required | Initials or text shown centred and used as the accessible label; `W_LOADING` shows an ellipsis and the label `Loading`. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the circle red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` for the avatar.
@@ -1119,17 +1259,17 @@ public function tooltip(label : String, key : String = "", state : Int = W_DEFAU
 /// ## See also
 /// - `kui.widgets.badge`
 /// - `kui.widgets.tooltip`
-public function avatar(initials : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function avatar(initials : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     box(key = key, width = 40.0, height = 40.0, radius = 20.0,
-        fillColor = if state == W_ERROR then W_RED else W_ACCENT,
+        fillColor = if state == W_ERROR then theme.danger else theme.accent,
         opacity = if state == W_DISABLED then 0.55 else 1.0,
         align = 2, justify = 2,
         role = "img", label = shown(initials, state), children = [
         text(if state == W_LOADING then "…" else initials, key = f"{key}-text", size = 14.0, fontWeight = 600.0,
-             textColor = W_ON_ACCENT),
+             textColor = theme.onAccent),
     ])
 
-/// `badge` builds a compact dark-palette status badge with a green fill and `label`.
+/// `badge` builds a compact status badge with a green fill and `label`.
 ///
 /// ## Discussion
 /// The box has `status` role, 8 points of space on each side, 10-point corners, semibold 11-point
@@ -1143,6 +1283,7 @@ public function avatar(initials : String, key : String = "", state : Int = W_DEF
 /// | `label` | `String` | required | Badge text and accessible label; `W_LOADING` replaces it with `Loading`. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the badge red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
 /// A `Node` for the badge.
@@ -1153,11 +1294,11 @@ public function avatar(initials : String, key : String = "", state : Int = W_DEF
 /// ## See also
 /// - `kui.widgets.avatar`
 /// - `kui.widgets.tooltip`
-public function badge(label : String, key : String = "", state : Int = W_DEFAULT) : Node =
+public function badge(label : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node =
     box(key = key, paddingTop = 3.0, paddingRight = 8.0, paddingBottom = 3.0, paddingLeft = 8.0, radius = 10.0,
-        fillColor = if state == W_ERROR then W_RED else W_GREEN, role = "status",
+        fillColor = if state == W_ERROR then theme.danger else theme.success, role = "status",
         opacity = if state == W_DISABLED then 0.55 else 1.0,
         label = shown(label, state), children = [
         text(shown(label, state), key = f"{key}-text", size = 11.0, fontWeight = 600.0,
-             textColor = if state == W_ERROR then W_ON_ACCENT else W_ON_GREEN),
+             textColor = if state == W_ERROR then theme.onAccent else theme.onSuccess),
     ])

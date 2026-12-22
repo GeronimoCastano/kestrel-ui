@@ -83,13 +83,254 @@ All supported platforms.
 - `kui.widgets.W_DISABLED`
 - `kui.widgets.W_LOADING`
 
+## `WidgetTheme`
+
+```kestrel
+public record WidgetTheme(canvas : Int, surface : Int, raised : Int, hover : Int, press : Int, text : Int, muted : Int, value : Int, border : Int, control : Int, check : Int, focus : Int, accent : Int, accentHover : Int, accentPress : Int, glow : Int, onAccent : Int, success : Int, onSuccess : Int, danger : Int, dangerHover : Int, dangerPress : Int, dangerGlow : Int)
+```
+
+The colours that every control in `kui.widgets` draws with.
+
+## Example
+```kestrel
+let brand := W_LIGHT.update(accent = 0x0A7D4FFF, accentHover = 0x086B43FF,
+                            accentPress = 0x065A38FF, glow = 0x0A7D4F40)
+brand.accent == 0x0A7D4FFF  // => true
+```
+
+## Discussion
+Pass a theme as the `theme` argument of a control. Start from `W_DARK` or `W_LIGHT` and change the
+colours you need with `update`. A new `accent` needs its own `accentHover`, `accentPress` and `glow`.
+Every colour is `0xRRGGBBAA`.
+
+## Availability
+All supported platforms.
+
+## See also
+- `kui.widgets.W_DARK`
+- `kui.widgets.W_LIGHT`
+
+### `canvas`
+
+```kestrel
+canvas : Int
+```
+
+Text on a tooltip, whose fill is `text`.
+
+### `surface`
+
+```kestrel
+surface : Int
+```
+
+Fill of menus, dialogs, toolbars and sidebars.
+
+### `raised`
+
+```kestrel
+raised : Int
+```
+
+Fill of fields, rows and icon buttons on a surface.
+
+### `hover`
+
+```kestrel
+hover : Int
+```
+
+Fill of a row or a quiet button under the pointer.
+
+### `press`
+
+```kestrel
+press : Int
+```
+
+Fill of a row or a quiet button while it is pressed.
+
+### `text`
+
+```kestrel
+text : Int
+```
+
+Main text, and the fill of a tooltip.
+
+### `muted`
+
+```kestrel
+muted : Int
+```
+
+Placeholders, headings, arrows and the text of a disabled control.
+
+### `value`
+
+```kestrel
+value : Int
+```
+
+The number beside a slider.
+
+### `border`
+
+```kestrel
+border : Int
+```
+
+Border of fields, menus and dialogs.
+
+### `control`
+
+```kestrel
+control : Int
+```
+
+Track of a switch that is off, and the border of an empty checkbox or radio button.
+
+### `check`
+
+```kestrel
+check : Int
+```
+
+Inside of an empty checkbox or radio button.
+
+### `focus`
+
+```kestrel
+focus : Int
+```
+
+Outline of the control that has keyboard focus.
+
+### `accent`
+
+```kestrel
+accent : Int
+```
+
+Fill of buttons, selected controls and the active tab.
+
+### `accentHover`
+
+```kestrel
+accentHover : Int
+```
+
+Fill of a button under the pointer.
+
+### `accentPress`
+
+```kestrel
+accentPress : Int
+```
+
+Fill of a button while it is pressed.
+
+### `glow`
+
+```kestrel
+glow : Int
+```
+
+Ring around a text field that has focus.
+
+### `onAccent`
+
+```kestrel
+onAccent : Int
+```
+
+Text and marks on `accent` or `danger`, and the knob of a switch.
+
+### `success`
+
+```kestrel
+success : Int
+```
+
+Fill of a badge.
+
+### `onSuccess`
+
+```kestrel
+onSuccess : Int
+```
+
+Text on `success`.
+
+### `danger`
+
+```kestrel
+danger : Int
+```
+
+Fill, border or text of a control in the `W_ERROR` state.
+
+### `dangerHover`
+
+```kestrel
+dangerHover : Int
+```
+
+Fill of a button in the `W_ERROR` state under the pointer.
+
+### `dangerPress`
+
+```kestrel
+dangerPress : Int
+```
+
+Fill of a button in the `W_ERROR` state while it is pressed.
+
+### `dangerGlow`
+
+```kestrel
+dangerGlow : Int
+```
+
+Ring around a text field in the `W_ERROR` state that has focus.
+
+## `W_DARK`
+
+```kestrel
+public const W_DARK : WidgetTheme
+```
+
+`W_DARK` is the dark theme, which every control uses unless it gets another one.
+
+## Availability
+All supported platforms.
+
+## See also
+- `kui.widgets.WidgetTheme`
+- `kui.widgets.W_LIGHT`
+
+## `W_LIGHT`
+
+```kestrel
+public const W_LIGHT : WidgetTheme
+```
+
+`W_LIGHT` is the light theme.
+
+## Availability
+All supported platforms.
+
+## See also
+- `kui.widgets.WidgetTheme`
+- `kui.widgets.W_DARK`
+
 ## `button`
 
 ```kestrel
-public function button(label : String, msg : Int, key : String = "", state : Int = W_DEFAULT, width : double = 150.0) : Node
+public function button(label : String, msg : Int, key : String = "", state : Int = W_DEFAULT, width : double = 150.0, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`button` builds a filled dark-palette button that posts `msg` when activated.
+`button` builds a filled button that posts `msg` when activated.
 
 ## Discussion
 The button is one `button`-role node, 44 points tall with 8-point corners, 10-point padding and
@@ -107,6 +348,7 @@ width is fixed to `width` points.
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes; `W_LOADING` shows `Loading`; `W_ERROR` fills the button red; other values fall through to default. |
 | `width` | `double` | `150.0` | Width in logical points; used directly with no clamping. `0.0` is allowed and follows normal layout sizing. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` for a button.
@@ -121,10 +363,10 @@ All supported platforms.
 ## `iconButton`
 
 ```kestrel
-public function iconButton(glyph : String, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function iconButton(glyph : String, msg : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`iconButton` builds a square dark-palette icon button showing a glyph and posting `msg` when
+`iconButton` builds a square icon button showing a glyph and posting `msg` when
 activated.
 
 ## Discussion
@@ -140,6 +382,7 @@ the glyph and `W_ERROR` paints it red. The glyph is never replaced with `Loading
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables the button and mutes the glyph; `W_LOADING` mutes the glyph; `W_ERROR` paints it red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` for an icon button.
@@ -154,10 +397,10 @@ All supported platforms.
 ## `toggle`
 
 ```kestrel
-public function toggle(label : String, on : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0) : Node
+public function toggle(label : String, on : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`toggle` builds a labelled dark-palette switch styled on or off according to `on`.
+`toggle` builds a labelled switch styled on or off according to `on`.
 
 ## Discussion
 The row has `switch` role and a 12-point gap between the label and a 43-by-24-point track. The
@@ -176,6 +419,7 @@ to 0.55 opacity.
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` rings the track in red; out-of-range values behave as default. |
 | `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` row containing the label and switch track.
@@ -191,10 +435,10 @@ All supported platforms.
 ## `checkbox`
 
 ```kestrel
-public function checkbox(label : String, checked : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0) : Node
+public function checkbox(label : String, checked : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`checkbox` builds a labelled dark-palette checkbox with a 20-point box and a white tick when
+`checkbox` builds a labelled checkbox with a 20-point box and a white tick when
 `checked`.
 
 ## Discussion
@@ -213,6 +457,7 @@ the box border red, and `W_DISABLED` disables the row and dims it to 0.55 opacit
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` makes the box border red; out-of-range values behave as default. |
 | `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` row containing the box and label.
@@ -227,10 +472,10 @@ All supported platforms.
 ## `radio`
 
 ```kestrel
-public function radio(label : String, selected : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0) : Node
+public function radio(label : String, selected : Bool, msg : Int, key : String = "", state : Int = W_DEFAULT, fontSize : double = 14.0, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`radio` builds a labelled dark-palette radio button with a 20-point circle and a white dot when
+`radio` builds a labelled radio button with a 20-point circle and a white dot when
 `selected`.
 
 ## Discussion
@@ -249,6 +494,7 @@ turns the border red, and `W_DISABLED` disables the row and dims it to 0.55 opac
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` makes the border red; out-of-range values behave as default. |
 | `fontSize` | `double` | `14.0` | Label size in logical points; its line is 1.6 times as tall. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` row containing the ring and label.
@@ -264,10 +510,10 @@ All supported platforms.
 ## `slider`
 
 ```kestrel
-public function slider(value : double, label : String, msg : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function slider(value : double, label : String, msg : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`slider` builds a labelled dark-palette value read-out and a 220-point bar filled to the `value`
+`slider` builds a labelled value read-out and a 220-point bar filled to the `value`
 fraction.
 
 ## Discussion
@@ -286,6 +532,7 @@ to 0.55 opacity.
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the column; `W_LOADING` shows `Loading` as the value; `W_ERROR` paints the fill red; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column with the heading and rail.
@@ -300,10 +547,10 @@ All supported platforms.
 ## `textInput`
 
 ```kestrel
-public function textInput(value : String, placeholder : String, key : String = "", state : Int = W_DEFAULT, secure : Bool = false, width : double = 280.0) : Node
+public function textInput(value : String, placeholder : String, key : String = "", state : Int = W_DEFAULT, secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`textInput` builds a dark-palette single-line input showing `value` in a 44-point field.
+`textInput` builds a single-line input showing `value` in a 44-point field.
 
 ## Discussion
 The node is a text input (`KIND_INPUT`, role `textbox`) with a 1-point border, 8-point corners,
@@ -322,6 +569,7 @@ and dims it to 0.55 opacity.
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the field; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
 | `secure` | `Bool` | `false` | When true, marks the input as secure so the engine hides its characters. |
 | `width` | `double` | `280.0` | Field width in logical points; used directly with no clamping. `0.0` follows normal layout sizing. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` for a single-line text input.
@@ -336,10 +584,10 @@ All supported platforms.
 ## `textArea`
 
 ```kestrel
-public function textArea(value : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function textArea(value : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`textArea` builds a dark-palette 320-by-90-point text area displaying `value`.
+`textArea` builds a 320-by-90-point text area displaying `value`.
 
 ## Discussion
 The column has `textbox` role, accessible label `Text area`, a 1-point border, 12-point padding,
@@ -353,6 +601,7 @@ the border red; `W_DISABLED` disables the column and dims it to 0.55 opacity.
 | `value` | `String` | required | Text displayed inside the area; `W_LOADING` replaces it with `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the column; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column containing the text.
@@ -366,10 +615,10 @@ All supported platforms.
 ## `select`
 
 ```kestrel
-public function select(value : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function select(value : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`select` builds a dark-palette 240-by-40-point combobox showing `value` and a small arrow.
+`select` builds a 240-by-40-point combobox showing `value` and a small arrow.
 
 ## Discussion
 The row has `combobox` role and accessible label `Select`, a 1-point border, 8-point corners,
@@ -384,6 +633,7 @@ and dims it to 0.55 opacity.
 | `value` | `String` | required | Selected value text shown before the chevron; `W_LOADING` displays `Loading` instead. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims the row; `W_LOADING` shows `Loading`; `W_ERROR` turns the border red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` row for a combobox.
@@ -398,10 +648,10 @@ All supported platforms.
 ## `menu`
 
 ```kestrel
-public function menu(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function menu(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`menu` builds a dark-palette vertical menu whose items post consecutive messages starting at
+`menu` builds a vertical menu whose items post consecutive messages starting at
 `msgBase`.
 
 ## Discussion
@@ -419,6 +669,7 @@ paints the labels red; an empty list builds an empty menu.
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column containing the menu items.
@@ -434,7 +685,7 @@ All supported platforms.
 ## `contextMenu`
 
 ```kestrel
-public function contextMenu(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function contextMenu(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
 `contextMenu` builds a context menu with exactly the same layout, items and messages as `menu`.
@@ -451,6 +702,7 @@ attachment applied by this builder.
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column containing the menu items, identical to the result of `menu`.
@@ -464,10 +716,10 @@ All supported platforms.
 ## `dialog`
 
 ```kestrel
-public function dialog(title : String, body : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function dialog(title : String, body : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`dialog` builds a dark-palette modal-looking panel with a title, body text and Confirm/Cancel
+`dialog` builds a modal-looking panel with a title, body text and Confirm/Cancel
 buttons.
 
 ## Discussion
@@ -486,6 +738,7 @@ Confirm. Cancel stays default and enabled, and the dialog column itself is not m
 | `body` | `String` | required | Secondary body text painted in muted 14-point text; shown verbatim in every state. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State forwarded to the title and Confirm button and to the border: `W_ERROR` makes the border and Confirm red, `W_DISABLED` mutes the title and disables Confirm, `W_LOADING` shows `Loading` in the title and Confirm; Cancel stays default; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column for the dialog.
@@ -500,10 +753,10 @@ All supported platforms.
 ## `toast`
 
 ```kestrel
-public function toast(message : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function toast(message : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`toast` builds a 360-point dark-palette notification row with `message` and a Dismiss button.
+`toast` builds a 360-point notification row with `message` and a Dismiss button.
 
 ## Discussion
 The row has `status` role and accessible label `message`, a 10-point gap, 10-point corners, a
@@ -518,6 +771,7 @@ opacity and disables Dismiss while the row itself is not marked disabled.
 | `message` | `String` | required | Notification text and accessible label; `W_LOADING` replaces it with `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the border red; `W_DISABLED` dims the row and disables Dismiss; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` status row.
@@ -532,10 +786,10 @@ All supported platforms.
 ## `tabs`
 
 ```kestrel
-public function tabs(labels : List[String], active : Int, msgBase : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function tabs(labels : List[String], active : Int, msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`tabs` builds a horizontal strip of dark-palette tabs with `active` selected and each tab
+`tabs` builds a horizontal strip of tabs with `active` selected and each tab
 posting a consecutive message from `msgBase`.
 
 ## Discussion
@@ -554,6 +808,7 @@ pointer. An `active` outside the list leaves no tab selected.
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading` on every tab; `W_ERROR` shows the tabs in red; `W_DISABLED` dims the row and disables tabs; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` row containing the tabs.
@@ -568,10 +823,10 @@ All supported platforms.
 ## `list`
 
 ```kestrel
-public function list(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function list(items : List[String], msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`list` builds a 300-point-wide dark-palette list whose rows post consecutive messages starting
+`list` builds a 300-point-wide list whose rows post consecutive messages starting
 at `msgBase`.
 
 ## Discussion
@@ -588,6 +843,7 @@ every row; `W_ERROR` paints the labels red; an empty `items` list builds no rows
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and dims every row; `W_LOADING` shows `Loading` in every row; `W_ERROR` paints the labels red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column containing the rows.
@@ -604,10 +860,10 @@ All supported platforms.
 ## `table`
 
 ```kestrel
-public function table(headers : List[String], rows : List[String], key : String = "", state : Int = W_DEFAULT) : Node
+public function table(headers : List[String], rows : List[String], key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`table` builds a 440-point-wide dark-palette table with a header row and single-column rows from
+`table` builds a 440-point-wide table with a header row and single-column rows from
 `rows`.
 
 ## Discussion
@@ -625,6 +881,7 @@ dims the whole table to 0.55 opacity.
 | `rows` | `List[String]` | required | Body row texts, one single-cell row per entry; ignored in `W_LOADING` and `W_ERROR`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading table`; `W_ERROR` shows red `Table failed`; `W_DISABLED` dims the table to 0.55 opacity; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column containing the header and body.
@@ -639,10 +896,10 @@ All supported platforms.
 ## `tree`
 
 ```kestrel
-public function tree(items : List[String], key : String = "", state : Int = W_DEFAULT) : Node
+public function tree(items : List[String], key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`tree` builds a 300-point-wide dark-palette tree whose rows are labelled from `items`.
+`tree` builds a 300-point-wide tree whose rows are labelled from `items`.
 
 ## Discussion
 The column has `tree` role and label `Tree`, 2-point gap; in the normal or disabled state each
@@ -658,6 +915,7 @@ pointer is over them. `W_LOADING` and `W_ERROR` replace the rows with `Loading t
 | `items` | `List[String]` | required | Tree item labels in order; an empty list produces an empty tree. The chevron at index 0 points down and index 1 is marked selected. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading tree`; `W_ERROR` shows red `Tree failed`; `W_DISABLED` dims the tree to 0.55 opacity; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column containing the tree rows or status message.
@@ -672,10 +930,10 @@ All supported platforms.
 ## `scrollPane`
 
 ```kestrel
-public function scrollPane(items : List[String], key : String = "", state : Int = W_DEFAULT) : Node
+public function scrollPane(items : List[String], key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`scrollPane` wraps a 150-point-high dark-palette list of `items` in a scrollable region.
+`scrollPane` wraps a 150-point-high list of `items` in a scrollable region.
 
 ## Discussion
 The wrapper is a scroll node with `region` role, label `Scroll`, 150-point height and key `key`;
@@ -690,6 +948,7 @@ The builder leaves the scroll offsets at their defaults.
 | `items` | `List[String]` | required | Row labels passed to the inner list; an empty list produces an empty scrollable region. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State forwarded to the list: `W_DISABLED` disables and dims rows, `W_LOADING` shows `Loading` rows, `W_ERROR` paints the labels red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` of kind scroll containing the list.
@@ -704,10 +963,10 @@ All supported platforms.
 ## `split`
 
 ```kestrel
-public function split(move left : Node, move right : Node, key : String = "", state : Int = W_DEFAULT) : Node
+public function split(move left : Node, move right : Node, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`split` builds a two-pane dark-palette split row holding `left` and `right`.
+`split` builds a two-pane split row holding `left` and `right`.
 
 ## Discussion
 The row has `group` role, label `Split`, a 2-point gap and wraps the moved nodes `left` and
@@ -723,6 +982,7 @@ without marking descendants disabled.
 | `right` | `Node` | required | Content node placed inside the 360-point right pane; moved into the returned row. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading split`; `W_ERROR` shows red `Split failed`; `W_DISABLED` dims the row to 0.55 opacity; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` row with the two panes or the status message.
@@ -737,10 +997,10 @@ All supported platforms.
 ## `toolbar`
 
 ```kestrel
-public function toolbar(key : String = "", state : Int = W_DEFAULT) : Node
+public function toolbar(key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`toolbar` builds a dark-palette toolbar row with add, remove and close icon buttons.
+`toolbar` builds a toolbar row with add, remove and close icon buttons.
 
 ## Discussion
 The row has `toolbar` role and label `Toolbar`, a 6-point gap, 6-point padding, 10-point corners
@@ -755,6 +1015,7 @@ buttons; `W_LOADING` mutes the marks; `W_ERROR` has no distinct styling.
 | --- | --- | --- | --- |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` dims the row and disables all three buttons; `W_LOADING` mutes the marks; `W_ERROR` and out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` toolbar row with the three icon buttons.
@@ -770,10 +1031,10 @@ All supported platforms.
 ## `sidebar`
 
 ```kestrel
-public function sidebar(items : List[String], active : Int, msgBase : Int, key : String = "", state : Int = W_DEFAULT) : Node
+public function sidebar(items : List[String], active : Int, msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`sidebar` builds a 200-point-wide dark-palette navigation sidebar listing `items` with `active`
+`sidebar` builds a 200-point-wide navigation sidebar listing `items` with `active`
 selected.
 
 ## Discussion
@@ -794,6 +1055,7 @@ items.
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading sidebar`; `W_ERROR` shows red `Sidebar failed`; `W_DISABLED` dims the column to 0.55 opacity and keeps the items visible; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` navigation column.
@@ -809,10 +1071,10 @@ All supported platforms.
 ## `statusBar`
 
 ```kestrel
-public function statusBar(message : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function statusBar(message : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`statusBar` builds a 640-point-wide dark-palette status row displaying `message`.
+`statusBar` builds a 640-point-wide status row displaying `message`.
 
 ## Discussion
 The row has `status` role, accessible label from `message`, 12 points of space on each side,
@@ -826,6 +1088,7 @@ row to 0.55 opacity and leaves the text muted.
 | `message` | `String` | required | Status text and accessible label; `W_LOADING` replaces it with `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` paints the text red; `W_DISABLED` dims the row to 0.55 opacity; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` status row.
@@ -840,10 +1103,10 @@ All supported platforms.
 ## `commandPalette`
 
 ```kestrel
-public function commandPalette(key : String = "", state : Int = W_DEFAULT) : Node
+public function commandPalette(key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`commandPalette` builds a 420-point-wide dark-palette command palette with a search field and
+`commandPalette` builds a 420-point-wide command palette with a search field and
 three fixed commands.
 
 ## Discussion
@@ -860,6 +1123,7 @@ the commands red.
 | --- | --- | --- | --- |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag forwarded to the input and list: `W_DISABLED` disables and dims the children; `W_LOADING` shows `Loading` for the field and commands; `W_ERROR` shows them in red; out-of-range values look like the default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` column for the command palette.
@@ -875,10 +1139,10 @@ All supported platforms.
 ## `tooltip`
 
 ```kestrel
-public function tooltip(label : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function tooltip(label : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`tooltip` builds a compact dark-palette tooltip bubble carrying `label`.
+`tooltip` builds a compact tooltip bubble carrying `label`.
 
 ## Discussion
 The box has `tooltip` role, 10 points of space on each side, 6-point corners, accessible label
@@ -892,6 +1156,7 @@ text with `Loading`.
 | `label` | `String` | required | Tooltip text and accessible label; `W_LOADING` replaces it with `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the bubble red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` for the tooltip bubble.
@@ -906,10 +1171,10 @@ All supported platforms.
 ## `avatar`
 
 ```kestrel
-public function avatar(initials : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function avatar(initials : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`avatar` builds a 40-point round dark-palette avatar showing `initials`.
+`avatar` builds a 40-point round avatar showing `initials`.
 
 ## Discussion
 The box is 40 by 40 points with a 20-point radius, accent fill (red in `W_ERROR`), centred
@@ -922,6 +1187,7 @@ to `Loading` and shows an ellipsis; `W_DISABLED` dims the avatar to 0.55 opacity
 | `initials` | `String` | required | Initials or text shown centred and used as the accessible label; `W_LOADING` shows an ellipsis and the label `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the circle red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` for the avatar.
@@ -936,10 +1202,10 @@ All supported platforms.
 ## `badge`
 
 ```kestrel
-public function badge(label : String, key : String = "", state : Int = W_DEFAULT) : Node
+public function badge(label : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
-`badge` builds a compact dark-palette status badge with a green fill and `label`.
+`badge` builds a compact status badge with a green fill and `label`.
 
 ## Discussion
 The box has `status` role, 8 points of space on each side, 10-point corners, semibold 11-point
@@ -953,6 +1219,7 @@ opacity.
 | `label` | `String` | required | Badge text and accessible label; `W_LOADING` replaces it with `Loading`. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the badge red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value
 A `Node` for the badge.
