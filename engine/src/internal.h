@@ -644,7 +644,6 @@ typedef struct {
 
 typedef struct KuiMeasureCache {
     bool used;
-    unsigned long long hash;
     int size;
     int font_weight;
     double letter_spacing;
@@ -652,7 +651,8 @@ typedef struct KuiMeasureCache {
     double word_spacing;
     double text_indent;
     double text_end_reserve;
-    char *text;
+    char *text; /* owned by the entry, and reused when the next text fits */
+    size_t text_capacity;
     double max_width;
     double line_height;
     double strut_size;
@@ -1339,6 +1339,8 @@ typedef struct KuiAppRec {
     int anim_capacity;
     KuiDom *dom;
     int16_t *native_key_slots;
+    /* How many of this frame's nodes are in the table. */
+    int native_key_count;
     /* `<label for>` links declared this frame and the last, grown on demand. */
     struct KuiLabelFor { int node; uint64_t identity; unsigned long long frame; char key[KUI_KEY_CAP]; } *label_fors;
     int label_for_count;
@@ -1354,12 +1356,13 @@ typedef struct KuiAppRec {
      * a chat screen measures hundreds of strings a frame, and a ring this size rarely thrashes.
      * The ring's storage grows as it fills, so a window with little text keeps a few entries. */
     KuiMeasureCache *measure_cache;
+    /* Each entry's text and size hashed, so a lookup reads the entries that can match. */
+    uint64_t *measure_hashes;
     int measure_capacity;
     int measure_next;
     /* Shaped text by hash, open addressing over text_emit_capacity slots (a power of two). The
      * table doubles, rehashing, once half full; from KUI_TEXT_EMIT_SLOTS on it drops stale text. */
     KuiTextEmitCache *text_emit_cache;
-    size_t measure_text_bytes;
     KuiParagraph **paragraphs; /* a power of two buckets */
     int paragraph_buckets;
     int paragraph_count;
@@ -1626,6 +1629,60 @@ typedef struct KuiAppRec {
     bool headless_dump_pending;
     void *frame_pool; /* Apple: the autorelease pool drained at each frame start */
 } KuiAppRec;
+
+/* One step of the hashes below, a bijection of the hash and of the word. The rotation moves the top
+ * bit into the middle before the next multiplication. Without it two values that change sign
+ * together, whose words differ only in the top bit, cancel out and a frame looks unchanged. */
+static inline uint64_t kui_hash_mix(uint64_t hash, uint64_t word) {
+    return (((hash >> 29) | (hash << 35)) ^ word) * 0x9fb21c651e98df25ull;
+}
+
+/* Mixes any bytes into the hash. The last step holds the length of the tail, so two strings hashed
+ * one after the other never read as another pair with the same joined text. */
+static inline uint64_t kui_hash_bytes(uint64_t hash, const void *data, size_t size) {
+    const unsigned char *at = data;
+    for (; size >= 8; at += 8, size -= 8) {
+        uint64_t word;
+        memcpy(&word, at, 8);
+        hash = kui_hash_mix(hash, word);
+    }
+    uint64_t tail = size + 1;
+    if (size & 4) {
+        uint32_t part;
+        memcpy(&part, at, 4);
+        tail = tail << 32 | part;
+        at += 4;
+    }
+    if (size & 2) {
+        uint16_t part;
+        memcpy(&part, at, 2);
+        tail = tail << 16 | part;
+        at += 2;
+    }
+    if (size & 1) tail = tail << 8 | *at;
+    return kui_hash_mix(hash, tail);
+}
+
+/* Mixes size bytes, a multiple of 8, into the hash. Inputs that differ in one place never share a
+ * hash. Four lanes keep it near memory speed. */
+static inline uint64_t kui_hash_words(uint64_t hash, const void *data, size_t size) {
+    const unsigned char *at = data;
+    uint64_t a = hash, b = hash ^ 0x9e3779b97f4a7c15ull, c = hash ^ 0xc2b2ae3d27d4eb4full, d = hash ^ 0x165667b19e3779f9ull;
+    uint64_t word[4];
+    for (; size >= 32; at += 32, size -= 32) {
+        memcpy(word, at, 32);
+        a = kui_hash_mix(a, word[0]);
+        b = kui_hash_mix(b, word[1]);
+        c = kui_hash_mix(c, word[2]);
+        d = kui_hash_mix(d, word[3]);
+    }
+    for (; size >= 8; at += 8, size -= 8) {
+        memcpy(word, at, 8);
+        a = kui_hash_mix(a, word[0]);
+    }
+    hash = kui_hash_mix(kui_hash_mix(kui_hash_mix(a, b), c), d);
+    return hash ^ (hash >> 32);
+}
 
 /* Layer k of a node's box shadow layers past the third. */
 static inline KuiShadowLayer *kui_shadow_layer(const KuiAppRec *app, const KuiStyle *s, int k) {

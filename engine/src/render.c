@@ -3525,9 +3525,10 @@ static uint64_t frame_signature(KuiAppRec *app, int count) {
     int pixels_w = 0, pixels_h = 0;
     if (app->window != NULL && !app->headless) SDL_GetWindowSizeInPixels(app->window, &pixels_w, &pixels_h);
     double shape[] = {app->width, app->height, app->render_scale, pixels_w, pixels_h, app->texture_epoch, count};
-    uint64_t hash = kui_hash_block(1469598103934665603ull, shape, sizeof(shape));
-    hash = kui_hash_block(hash, app->clip_chains, (size_t)app->clip_chain_count * sizeof(KuiClipChain));
-    hash = kui_hash_block(hash, app->quads, (size_t)count * sizeof(KuiQuad));
+    _Static_assert(sizeof(KuiQuad) % 8 == 0 && sizeof(KuiClipChain) % 8 == 0, "kui_hash_words reads whole words");
+    uint64_t hash = kui_hash_words(1469598103934665603ull, shape, sizeof(shape));
+    hash = kui_hash_words(hash, app->clip_chains, (size_t)app->clip_chain_count * sizeof(KuiClipChain));
+    hash = kui_hash_words(hash, app->quads, (size_t)count * sizeof(KuiQuad));
     return hash != 0 ? hash : 1;
 }
 

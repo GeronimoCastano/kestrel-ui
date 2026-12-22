@@ -982,6 +982,7 @@ static void justifyMainAxis(
     const float availableInnerMainDim,
     const float availableInnerCrossDim,
     const float availableInnerWidth,
+    const bool isNodeBaselineLayout,
     const bool performLayout) {
   const auto& style = node->style();
 
@@ -1070,7 +1071,6 @@ static void justifyMainAxis(
 
   float maxAscentForCurrentLine = 0;
   float maxDescentForCurrentLine = 0;
-  bool isNodeBaselineLayout = isBaselineLayout(node);
   for (auto child : flexLine.itemsInFlow) {
     const LayoutResults& childLayout = child->getLayout();
     if (child->style().flexStartMarginIsAuto(mainAxis, direction) &&
@@ -1457,6 +1457,10 @@ static void calculateLayoutImpl(
 
   // Max main dimension of all the lines.
   float maxLineMainDim = 0;
+
+  // This reads every child, and no child's style changes while the lines are
+  // laid out, so one answer serves them all.
+  const bool isNodeBaselineLayout = isBaselineLayout(node);
   for (; startOfLineIterator != node->getLayoutChildren().end(); lineCount++) {
     auto flexLine = calculateFlexLine(
         node,
@@ -1595,6 +1599,7 @@ static void calculateLayoutImpl(
         availableInnerMainDim,
         availableInnerCrossDim,
         availableInnerWidth,
+        isNodeBaselineLayout,
         performLayout);
 
     float containerCrossAxis = availableInnerCrossDim;
@@ -1757,7 +1762,7 @@ static void calculateLayoutImpl(
 
   // STEP 8: MULTI-LINE CONTENT ALIGNMENT
   // currentLead stores the size of the cross dim
-  if (performLayout && (isNodeFlexWrap || isBaselineLayout(node))) {
+  if (performLayout && (isNodeFlexWrap || isNodeBaselineLayout)) {
     float leadPerLine = 0;
     float currentLead = leadingPaddingAndBorderCross;
     float extraSpacePerLine = 0;

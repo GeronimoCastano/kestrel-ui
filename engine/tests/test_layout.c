@@ -214,6 +214,32 @@ static void check_measure_invalidations(KuiApp app) {
     CHECK(spanned[1] > spanned[0] + 4.0);
 }
 
+/* Two values that change sign together. The change must reach the layout, for one node and for
+ * two nodes that each change one value. */
+static double signed_margins(KuiApp app, double left, double right, double other) {
+    kui_frame_begin(app);
+    KuiNode root = kui_node(app, KUI_ROW, 0, "signs");
+    kui_node_f32(app, root, KUI_PROP_PADDING_LEFT, 50.0);
+    KuiNode box = kui_node(app, KUI_COLUMN, root, "signed");
+    kui_node_f32(app, box, KUI_PROP_WIDTH, 40.0);
+    kui_node_f32(app, box, KUI_PROP_HEIGHT, 40.0);
+    kui_node_f32(app, box, KUI_PROP_MARGIN_LEFT, left);
+    kui_node_f32(app, box, KUI_PROP_MARGIN_RIGHT, right);
+    KuiNode after = kui_node(app, KUI_COLUMN, root, "after");
+    kui_node_f32(app, after, KUI_PROP_WIDTH, 40.0);
+    kui_node_f32(app, after, KUI_PROP_HEIGHT, 40.0);
+    kui_node_f32(app, after, KUI_PROP_MARGIN_LEFT, other);
+    kui_frame_end(app);
+    return kui_node_x(app, box) - kui_node_x(app, root);
+}
+
+static void check_sign_changes(KuiApp app) {
+    CHECK(signed_margins(app, 8.0, 8.0, 8.0) == 58.0);
+    CHECK(signed_margins(app, -8.0, -8.0, 8.0) == 42.0);
+    CHECK(signed_margins(app, 8.0, 0.0, 8.0) == 58.0);
+    CHECK(signed_margins(app, -8.0, 0.0, -8.0) == 42.0);
+}
+
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
     KuiApp app = kui_app_create("layout test", 900, 600, KUI_APP_HEADLESS);
@@ -296,6 +322,7 @@ int main(void) {
     check_relative_offsets(app);
     check_percent_dimensions(app);
     check_measure_invalidations(app);
+    check_sign_changes(app);
     /* Cached nodes and their config must also be released after an empty frame. */
     kui_frame_begin(app);
     kui_frame_end(app);

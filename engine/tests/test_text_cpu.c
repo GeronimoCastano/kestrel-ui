@@ -337,6 +337,17 @@ int main(void) {
         double boosted_texels = (boosted[0].u1 - boosted[0].u0) * (boosted[0].v1 - boosted[0].v0);
         CHECK(boosted_texels > sharp_texels * 3.0);
     }
+    /* Unchanged text comes from the cache at any size. A size like 13.6 missed on every frame. */
+    KuiNodeRec fractional = shadowed;
+    fractional.style.font_size = 13.6;
+    fractional.text = "D";
+    CHECK(kui_text_node_emit(app, &fractional, 0xFFFFFFFF, sharp, 4) == 1);
+    for (int i = 0; i < app->text_emit_capacity; i++) {
+        KuiTextEmitCache *entry = &app->text_emit_cache[i];
+        if (entry->used && entry->size == 13 && entry->count == 1) entry->quads[0].w = 777.0f;
+    }
+    CHECK(kui_text_node_emit(app, &fractional, 0xFFFFFFFF, sharp, 4) == 1 && sharp[0].w == 777.0f);
+
     kui_text_shutdown(app);
     free(app->quads);
     free(app);
