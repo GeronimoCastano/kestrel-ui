@@ -31,6 +31,7 @@ engine:
 test: engine
 	ctest --test-dir $(BUILD) --output-on-failure
 
+LONGLIST = KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_SCALE=1 KUI_FRAMES=210 KUI_SCRIPT=tests/kui/longlist.script
 test.kui: engine
 	LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) test .
 	$(KESTREL_RUN) tests/kui/stylevalues.kes
@@ -58,6 +59,11 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/routing.script ./$(BUILD)/test-routing
 	$(KESTREL_APP) tests/kui/startup.kes -o $(BUILD)/test-startup
 	KUI_HEADLESS=1 KUI_FRAMES=3 ./$(BUILD)/test-startup
+	$(KESTREL_APP) tests/kui/longlist.kes -o $(BUILD)/test-longlist
+	rm -rf $(BUILD)/longlist && mkdir -p $(BUILD)/longlist/list $(BUILD)/longlist/all
+	$(LONGLIST) KUI_SNAPSHOT_DIR=$(BUILD)/longlist/list ./$(BUILD)/test-longlist
+	ALL_ROWS=1 $(LONGLIST) KUI_SNAPSHOT_DIR=$(BUILD)/longlist/all ./$(BUILD)/test-longlist
+	diff -rq $(BUILD)/longlist/list $(BUILD)/longlist/all
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q

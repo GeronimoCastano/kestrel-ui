@@ -2,6 +2,7 @@
 // plain titles and a dark now-playing column. The same views draw the Spotify library and the demo.
 import kui.ui.{Node, column, row, box, text, image, scroll, cubicBezier}
 import kui.icons.{svgIcon}
+import kui.list.{visibleRows}
 import kui.textedit.input.{textEditor}
 import apps.kmusic.spotify.{Item, Track, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, REDIRECT_URI, validClientId, formatDuration, formatTotal}
 import apps.kmusic.lyrics.{lyricShade, LYRIC_NONE, LYRIC_LOADING, LYRIC_SYNCED, LYRIC_PLAIN, LYRIC_INSTRUMENTAL, LYRIC_FAILED}
@@ -543,12 +544,11 @@ function libraryView(state : MusicState, width : double) : Node {
     let rowH := w + 74.0
     let rows := (list.length() + n - 1) / n
     // Only the rows near the view are built; spacers keep the content's height.
-    let first := (whole(((state.mainOffset - 140.0) / rowH).floor()) - 1).max(0).min(rows)
-    let last := (whole(((state.mainOffset + state.mainScroll.viewport.max(400.0)) / rowH).ceil()) + 1).max(first).min(rows)
+    let shown := visibleRows(rows, state.mainOffset - 140.0, state.mainScroll.viewport.max(400.0) + 140.0, rowH, overscan = 1)
     let mut grid : List[Node] := []
-    for (r in range(last - first)) {
-        let at := (first + r) * n
-        grid = grid + [row(key = f"grid-{first + r}", height = rowH, gap = 20.0, shrink = 0.0, children =
+    for (r in range(shown.start, shown.end)) {
+        let at := r * n
+        grid = grid + [row(key = f"grid-{r}", height = rowH, gap = 20.0, shrink = 0.0, children =
             range(n.min(list.length() - at)).map(c => card(state, f"lib-{list[at + c]}", state.library[list[at + c]], GROUP_LIBRARY, list[at + c], w)).toList())]
     }
     let title := if id == "artists" then "Artists" else if id == "playlists" then "Playlists" else "Albums"
@@ -567,7 +567,7 @@ function libraryView(state : MusicState, width : double) : Node {
         if id == "artists" then emptyNote("You don't follow anyone yet.", "Open an artist and choose Follow to keep them here.")
         else if id == "playlists" then emptyNote("No playlists yet.", "Choose the plus beside Playlists to make one.")
         else emptyNote("No saved albums yet.", "Open an album and choose Save to keep it here.")] else [
-        box(height = first.toDouble() * rowH, shrink = 0.0)] + grid + [box(height = (rows - last).toDouble() * rowH, shrink = 0.0)]))
+        box(height = shown.before, shrink = 0.0)] + grid + [box(height = shown.after, shrink = 0.0)]))
 }
 
 function whole(value : double) : Int = match value.checkedToInt() { n => n, _ => 0 }
@@ -681,9 +681,8 @@ function pageView(state : MusicState, width : double) : Node {
                      else cover(state, "page-cover", page.image, art, 20.0, artist)
     let rowsShown := if artist then page.tracks.length().min(10) else page.tracks.length()
     // Only the rows near the view are built, so a long playlist costs no more than a short one.
-    let first := (whole(((state.mainOffset - state.rowsTop) / ROW_H).floor()) - 8).max(0).min(rowsShown)
-    let last := (whole(((state.mainOffset + state.mainScroll.viewport.max(400.0) - state.rowsTop) / ROW_H).ceil()) + 8).max(first).min(rowsShown)
-    let rows := range(last - first).map(k => trackRow(state, page.tracks[first + k], FROM_PAGE, first + k, page.kind != PAGE_ALBUM,
+    let shown := visibleRows(rowsShown, state.mainOffset - state.rowsTop, state.mainScroll.viewport.max(400.0), ROW_H, overscan = 8)
+    let rows := range(shown.start, shown.end).map(i => trackRow(state, page.tracks[i], FROM_PAGE, i, page.kind != PAGE_ALBUM,
                                                      page.kind != PAGE_ALBUM && width > 620.0)).toList()
     let about := [
                 eyebrow(page.kindLabel.toUpper() + (if page.kind == PAGE_ALBUM && page.description != "" then f" · {page.description}" else "")),
@@ -711,7 +710,7 @@ function pageView(state : MusicState, width : double) : Node {
             else if rowsShown == 0 then [if liked then emptyNote("No liked songs yet.", "The heart beside any song puts it here.")
                                          else if artist then emptyNote("No songs to show.", "Open one of the albums below.")
                                          else emptyNote("This playlist is empty.", "Find a song, open its menu and choose Add to playlist.")]
-            else [box(height = first.toDouble() * ROW_H, shrink = 0.0)] + rows + [box(height = (rowsShown - last).toDouble() * ROW_H, shrink = 0.0)]),
+            else [box(height = shown.before, shrink = 0.0)] + rows + [box(height = shown.after, shrink = 0.0)]),
     ] + (if page.related.length() > 0 then [relatedGrid(state, width)] else []) +
       (if page.kind == PAGE_ALBUM && page.detail != "" then [text(page.detail, size = 11.0, textColor = MUTED, marginTop = 20.0, marginLeft = 12.0)] else []))
 }

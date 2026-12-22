@@ -563,6 +563,9 @@ typedef int64_t KuiDb;
 #define KUI_PROP_SCROLLBAR_COLOR 333
 #define KUI_SCROLLBAR_NONE 0
 #define KUI_SCROLLBAR_QUIET 1
+/* Moves a scroll container to a vertical offset for this frame (a number). KUI_PROP_SCROLL_Y makes the app the
+ * owner of the offset; this one leaves the wheel, the keyboard and the scrollbar in charge of it. Layout clamps it. */
+#define KUI_PROP_SCROLL_TO_Y 639
 #define KUI_PROP_PLACEHOLDER_COLOR 146
 #define KUI_PROP_TRANSITION_FILL 147
 #define KUI_PROP_TRANSITION_OPACITY 148
@@ -802,6 +805,9 @@ double kui_node_w(KuiApp app, KuiNode node);
 double kui_node_h(KuiApp app, KuiNode node);
 double kui_node_max_scroll_x(KuiApp app, KuiNode node);
 double kui_node_max_scroll_y(KuiApp app, KuiNode node);
+/* The vertical offset a scroll container has in the next frame. It counts the input handled since the last frame
+ * and the next step of a wheel notch, so an app can build the rows that frame shows. */
+double kui_node_scroll_y(KuiApp app, KuiNode node);
 /* Scrolls the containers above a node so that the node's bottom edge meets their visible bottom,
  * as a browser's scrollIntoView(false) does. The next layout clamps the offset to the range. */
 void kui_scroll_into_view(KuiApp app, KuiNode node);

@@ -1828,6 +1828,31 @@ or has no overflow.
 - `nodeMaxScrollX`
 - `scrollIntoView`
 
+## `nodeScrollY`
+
+```kestrel
+public function nodeScrollY(app : AppRef, node : NodeRef) : double with Effects
+```
+
+Returns the vertical offset a scroll container has in the next frame.
+
+## Discussion
+The value counts input handled since the last frame and the next step of a wheel notch. Read it
+before `beginFrame` to build the rows that frame shows; `Ui.list` does this for you.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `node` | `NodeRef` | Required | Node handle from the current tree; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+Vertical offset in logical points, or `0.0` when the node is not a scroll container.
+
+## See also
+- `nodeMaxScrollY`
+- `kui.app.Ui.list`
+
 ## `scrollIntoView`
 
 ```kestrel

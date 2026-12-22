@@ -1088,6 +1088,8 @@ public class NodePlacing {
     public final cursorHotspotY : double
     /// The scrollbar style: 0 none, 1 quiet.
     public final scrollbar : Int
+    /// Moves the vertical scroll offset here for this frame, in points, and leaves it to the user after; a negative value leaves it alone.
+    public final scrollToY : double
     /// The scrollbar thumb colour as `0xRRGGBBAA`; `0` keeps the system colour.
     public final scrollbarColor : Int
     /// The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse.
@@ -1139,7 +1141,7 @@ public class NodePlacing {
         scrollY : double, translateXPercent : double, translateYPercent : double, blockFlow : Bool,
         transformOriginX : double, transformOriginY : double, transformOriginXPx : double,
         transformOriginYPx : double, cursorImage : String, cursorHotspotX : double, cursorHotspotY : double,
-        scrollbar : Int, scrollbarColor : Int, flexWrap : Int, flexDirection : Int, offsetX : double,
+        scrollbar : Int, scrollToY : double, scrollbarColor : Int, flexWrap : Int, flexDirection : Int, offsetX : double,
         offsetY : double, rotateY : double, backfaceHidden : Bool, perspective : double, space3d : List[double],
         skewX : double, scaleX : double, scaleY : double, pointerEvents : Bool, visibilityHidden : Bool,
         pointerEventsAuto : Bool, localTranslateX : Bool, scaledTranslation : Bool, rotate : double,
@@ -1166,6 +1168,7 @@ public class NodePlacing {
         this.cursorHotspotX = cursorHotspotX
         this.cursorHotspotY = cursorHotspotY
         this.scrollbar = scrollbar
+        this.scrollToY = scrollToY
         this.scrollbarColor = scrollbarColor
         this.flexWrap = flexWrap
         this.flexDirection = flexDirection
@@ -1966,6 +1969,7 @@ public class Node {
     /// | `hoverTransitionDelayMs` | `double` | `-1.0` | The transition delay in milliseconds applied while the hover scope is hovered; a negative value leaves it unset. |
     /// | `transitionFillMs` | `double` | `-1.0` | The duration in milliseconds of fill colour transitions; a negative value uses `transitionMs`. |
     /// | `transitionFillEase` | `Ease` | `NO_EASE` | The cubic-bezier easing of fill colour transitions; `NO_EASE` uses the easing of the other properties. |
+    /// | `scrollToY` | `double` | `-1.0` | Moves the vertical offset here for this frame, in points, and leaves the wheel, touch and the scrollbar in charge of it. A negative value leaves the offset alone. |
     /// | `ease` | `Ease` | `NO_EASE` | A cubic-bezier easing whose four control points override `transitionBezierX1` to `transitionBezierY2`; `NO_EASE` leaves the explicit values. |
     /// | `transitionBezierX1` | `double` | `0.0` | The first cubic-bezier control point's x coordinate, which must lie from 0 to 1. |
     /// | `transitionBezierY1` | `double` | `0.0` | The first cubic-bezier control point's y coordinate. |
@@ -2191,7 +2195,7 @@ public class Node {
         imageFit : Int = 0, imagePositionX : double = 0.5, imagePositionY : double = 0.5,
         imageRepeat : Int = 0, imageTileWidth : double = 0.0, imageTileHeight : double = 0.0,
         imageOffsetX : double = 0.0, imageOffsetY : double = 0.0,
-        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, allowDiscrete : Bool = false, hidden : Bool = false, selectable : Bool = false, startOffsetX : double = 0.0, startOffsetY : double = 0.0, startOpacity : double = -1.0, startScale : double = -1.0, textEndReserve : double = 0.0, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, hoverVisible : Bool = false, svgCssTransform : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", inputKind : Int = 0, inputCapitalization : Int = 0, inputAutocorrect : Bool = true, inputAndroidType : Int = 0, iconColor : Int = -1, transitionFillEase : Ease = NO_EASE) {
+        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, allowDiscrete : Bool = false, hidden : Bool = false, selectable : Bool = false, startOffsetX : double = 0.0, startOffsetY : double = 0.0, startOpacity : double = -1.0, startScale : double = -1.0, textEndReserve : double = 0.0, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, hoverVisible : Bool = false, svgCssTransform : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", inputKind : Int = 0, inputCapitalization : Int = 0, inputAutocorrect : Bool = true, inputAndroidType : Int = 0, iconColor : Int = -1, transitionFillEase : Ease = NO_EASE, scrollToY : double = -1.0) {
 
         this.kind = kind
         this.key = key
@@ -2373,7 +2377,7 @@ public class Node {
             boxSizing != 0 || scrollX != 0.0 || scrollY != 0.0 || translateXPercent != 0.0 ||
             translateYPercent != 0.0 || blockFlow || transformOriginX != 0.5 || transformOriginY != 0.5 ||
             transformOriginXPx != INSET_UNSET || transformOriginYPx != INSET_UNSET || cursorImage != "" ||
-            cursorHotspotX != 0.0 || cursorHotspotY != 0.0 || scrollbar != 0 || scrollbarColor != 0 ||
+            cursorHotspotX != 0.0 || cursorHotspotY != 0.0 || scrollbar != 0 || scrollToY >= 0.0 || scrollbarColor != 0 ||
             flexWrap != 0 || flexDirection != 0 || offsetX != 0.0 || offsetY != 0.0 || rotateY != 0.0 ||
             backfaceHidden || perspective != 0.0
         let anyPlacing2 := space3d.length() > 0 || skewX != 0.0 || scaleX != 1.0 || scaleY != 1.0 ||
@@ -2383,7 +2387,7 @@ public class Node {
             then Some(box(NodePlacing(minWidthPercent, minHeightPercent, maxWidthPercent, maxHeightPercent, rowGap,
                 columnGap, alignSelf, alignContent, boxSizing, scrollX, scrollY, translateXPercent,
                 translateYPercent, blockFlow, transformOriginX, transformOriginY, transformOriginXPx,
-                transformOriginYPx, cursorImage, cursorHotspotX, cursorHotspotY, scrollbar, scrollbarColor, flexWrap,
+                transformOriginYPx, cursorImage, cursorHotspotX, cursorHotspotY, scrollbar, scrollToY, scrollbarColor, flexWrap,
                 flexDirection, offsetX, offsetY, rotateY, backfaceHidden, perspective, space3d, skewX, scaleX,
                 scaleY, pointerEvents, visibilityHidden, pointerEventsAuto, localTranslateX, scaledTranslation,
                 rotate, transformMatrix)))
@@ -4435,6 +4439,7 @@ public function spacer(height : double, key : String = "") : Node =
 /// | `transitionEasing` | `Int` | `-1` | The easing code: 0 linear, 1 out, 2 in, 3 in-out, 4 ease, 5 ease-in, 6 ease-out, 7 ease-in-out, 8 cubic-bezier, 9 steps; a negative value inherits the scene default. |
 /// | `transitionOpacity` | `Bool` | `false` | Whether opacity changes transition over `transitionMs`; true enables them. |
 /// | `transitionTransform` | `Bool` | `false` | Whether transform changes transition over `transitionMs`; true enables them. |
+/// | `scrollToY` | `double` | `-1.0` | Moves the vertical offset here for this frame, in points, and leaves the wheel, touch and the scrollbar in charge of it. A negative value leaves the offset alone. |
 ///
 /// ## Return value
 /// The scrolling container.
@@ -4453,9 +4458,9 @@ public function scroll(children : List[Node], height : double = 0.0, key : Strin
                        scrollbar : Int = 0, scrollbarColor : Int = 0,
                      transitionMs : double = 0.0, transitionDelayMs : double = 0.0,
                      transitionEasing : Int = -1, transitionOpacity : Bool = false,
-                     transitionTransform : Bool = false) : Node =
+                     transitionTransform : Bool = false, scrollToY : double = -1.0) : Node =
     Node(KIND_SCROLL, key = key, children = children, height = height, width = width,
-         scrollbar = scrollbar, scrollbarColor = scrollbarColor,
+         scrollbar = scrollbar, scrollbarColor = scrollbarColor, scrollToY = scrollToY,
          scrollX = scrollX, scrollY = scrollY, role = role, label = label, grow = grow,
          padding = padding, gap = gap, fillColor = fillColor, radius = radius, shrink = shrink, minHeight = minHeight, cursor = cursor, tooltip = tooltip, borderSideLeft = borderSideLeft, borderSideTop = borderSideTop, borderSideRight = borderSideRight, borderSideBottom = borderSideBottom, borderLeftColor = borderLeftColor, borderTopColor = borderTopColor, borderRightColor = borderRightColor, borderBottomColor = borderBottomColor, offsetX = offsetX, offsetY = offsetY, visualScale = visualScale, scaleX = scaleX, scaleY = scaleY, hoverScaleX = hoverScaleX, hoverScaleY = hoverScaleY, activeScaleX = activeScaleX, activeScaleY = activeScaleY, rotate = rotate, transformMatrix = transformMatrix, extraShadows = extraShadows, transitionMs = transitionMs, transitionDelayMs = transitionDelayMs,
          transitionEasing = transitionEasing, transitionOpacity = transitionOpacity,

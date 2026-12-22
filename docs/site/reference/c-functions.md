@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 445 functions in the public headers, with the comments from the source.
+The 446 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -959,6 +959,16 @@ Declared in `kui.h`.
 ```c
 void kui_node_role(KuiApp app, KuiNode node, const char *role);
 ```
+
+Declared in `kui.h`.
+
+### `kui_node_scroll_y`
+
+```c
+double kui_node_scroll_y(KuiApp app, KuiNode node);
+```
+
+The vertical offset a scroll container has in the next frame. It counts the input handled since the last frame and the next step of a wheel notch, so an app can build the rows that frame shows.
 
 Declared in `kui.h`.
 

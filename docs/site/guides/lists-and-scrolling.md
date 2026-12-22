@@ -4,45 +4,51 @@
 whose scroll offset the engine owns. Pointer wheels, touch drags and native
 scroll views update it. `KUI_SCRIPT` can send `scroll` events in headless runs.
 
-For a list with many rows use `kui.list.virtualList`. You pass the row labels as
-strings, the scroll offset and the viewport height, and keep the offset in your
-state:
+A list of rows with the same height needs only `ui.list`. It builds the rows on
+screen, keeps the scroll position and draws a scrollbar:
 
-```kestrel title="rows.kes"
-import kui.app.{run, Ui}
-import kui.list.{virtualList}
-import kui.session.{AppRef, eventScrollPy}
-import kui.ui.{Node}
+```kestrel title="people.kes"
+import kui.app.{run, Ui, ALIGN}
+import kui.ui.{Node, column, row, text}
 
-let VIEWPORT := 400.0
-let ROW_HEIGHT := 40.0
-
-class Rows {
-    public var labels : List[String]
-    public var offset : double
+class People {
+    public var names : List[String]
+    public var picked : Int
     new() {
-        this.labels = range(0, 10000).map(index => f"Row {index}").toList()
-        this.offset = 0.0
+        this.names = range(0, 10000).map(index => f"Person {index}").toList()
+        this.picked = 0
     }
 }
 
-function view(s : Rows, mut ui : Ui[Rows]) : Node or Error =
-    virtualList(s.labels, s.offset, VIEWPORT, ROW_HEIGHT, overscan = 4, key = "rows")
+function view(s : People, mut ui : Ui[People]) : Node or Error =
+    column(width = ui.width, height = ui.height, children = [
+        text(f"Picked: {s.names.at(s.picked)}", key = "picked"),
+        ui.list("people", s.names.length(), rowHeight = 56.0, reveal = s.picked,
+            row = (mut item, i) => row(key = f"person-{i}", height = 56.0, align = ALIGN.center,
+                hoverFillColor = 0x22252EFF, role = "button",
+                msg = item.on(move state => { state.picked = i })?,
+                children = [text(s.names.at(i))]))?,
+    ])
 
-function scrolled(mut s : Rows, app : AppRef) : Bool or Error with Effects {
-    let end := s.labels.length().toDouble() * ROW_HEIGHT - VIEWPORT
-    s.offset = (s.offset - eventScrollPy(app)).min(end).max(0.0)
-    true
-}
-
-run("Rows", 320, 400, Rows(), view, barColor = 0x0C0C11FF, onEvent = scrolled)?
+run("People", 360, 480, People(), view, barColor = 0x0C0C11FF)?
 ```
 
-`virtualList` builds the rows in the viewport plus `overscan` rows above and
-below it. Each row is one line of text, `rowHeight` points tall.
+`row` builds the row at an index and receives a `Ui` of its own, here `item`, to
+register the row's handlers. A row can hold anything. Give it a `key` made from
+its item, so it keeps its state when items move. The list fills the free space of
+its parent unless you set `height`.
 
-For rows with other content, ask `kui.list.visibleRows` which ones are on
-screen and build those:
+Set `reveal` to an index to bring that row into view, for example after an arrow
+key changes the selection. The list moves by the shortest distance that shows
+the whole row.
+
+A row that scrolls away is removed, so keep what it must remember in your state.
+A frame holds at most 8,192 elements; a view with more returns an error.
+
+## Without `Ui`
+
+An app with its own event loop, or a grid, can ask `kui.list.visibleRows` which
+rows are on screen and build those:
 
 ```kestrel
 import kui.list.{visibleRows}
@@ -61,11 +67,15 @@ function people(names : List[String], offset : double) : Node {
 ```
 
 The spacers stand for the rows above and below, so the content keeps its full
-height. A frame holds at most 8,192 elements; a view with more returns an error.
+height. The offset belongs to your app here. The engine stops moving a scroll
+node once you set its `scrollY` to a value other than zero, so your event handler
+adds the wheel and trackpad delta and clamps the result. `kui.session.nodeScrollY`
+reads the offset of a node that the engine scrolls, and `scrollToY` moves such a
+node once without taking it over.
 
-The offset belongs to your app here. The engine stops moving a scroll node once
-you set its `scrollY` to a value other than zero, so `onEvent` adds the wheel and
-trackpad delta and clamps the result.
+`kui.list.virtualList` does the same for rows that are one line of text.
+
+## Move a scroller yourself
 
 Use `scrollTo`, `scrollBy`, `scrollStep` and `scrollAnimateTo` from
 `kui.scroll` when a control needs to move a scroller. `Scroller` tracks

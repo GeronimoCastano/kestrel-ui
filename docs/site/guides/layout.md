@@ -29,6 +29,6 @@ root inside the title bar, status bar, home indicator and display cutout.
 ## Scroll and lists
 
 `scroll(children = ..., height = ...)` clips one viewport. For long lists use
-`kui.list.virtualList` and `virtualRows` so only visible rows are built.
+`ui.list` so only visible rows are built.
 
 Try the [live row and column example](../examples/components.md#row-and-column).

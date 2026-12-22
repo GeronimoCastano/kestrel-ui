@@ -617,7 +617,8 @@ function run() : void or Error with Effects {
             }
         }
         let now := time(app)
-        if animating(app) && now > lastTime { tick(app, now - lastTime) }
+        // A scripted run ticks on idle frames too, or its next transition would start part way through.
+        if (animating(app) || headless(app)) && now > lastTime { tick(app, now - lastTime) }
         lastTime = now
 
         let moving := a || b || c || grew || animating(app) || state.threadDue || state.jump != "" || refocused || state.threadScroll.gliding

@@ -483,6 +483,9 @@ typedef struct KuiStyle {
     /* Paint-only offsets are excluded from the Yoga input hash. */
     double scroll_x;
     double scroll_y;
+    /* Moves the held vertical offset once and leaves the wheel in charge of it. */
+    double scroll_to_y;
+    bool scroll_to_set;
     /* clip-path: inset() edges in CSS pixels. has_clip_inset distinguishes an
      * explicit inset(0) from a node that never set the property. */
     double clip_inset[4];

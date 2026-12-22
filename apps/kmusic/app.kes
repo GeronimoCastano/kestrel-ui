@@ -609,7 +609,8 @@ function run() : void or Error with Effects {
         if !nodeIsNull(rowsNode) && !nodeIsNull(mainNode) { state.rowsTop = nodeViewportY(app, rowsNode) - nodeViewportY(app, mainNode) }
         let followed := !guided && followLyrics(app, state, nowMs)
         let now := time(app)
-        if animating(app) && now > lastTime { tick(app, now - lastTime) }
+        // A scripted run ticks on idle frames too, or its next transition would start part way through.
+        if (animating(app) || headless(app)) && now > lastTime { tick(app, now - lastTime) }
         lastTime = now
 
         // The bars follow the model while nothing drags them, so a mute, a keyboard step or a track

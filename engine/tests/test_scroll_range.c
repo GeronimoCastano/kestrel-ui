@@ -1,4 +1,4 @@
-#include "kui/kui.h"
+#include "../src/internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,6 +86,51 @@ static void check_far_offset(void) {
         kui_frame_end(app);
         CHECK(fabs(kui_node_viewport_y(app, content) - drawn[i]) < 0.001);
     }
+    kui_app_destroy(app);
+}
+
+/* A one-time move leaves the wheel in charge, and the offset for the next frame is known before it is built. */
+static void check_scroll_to(void) {
+    KuiApp app = kui_app_create("scroll to", 400, 400, KUI_APP_HEADLESS);
+    CHECK(app != 0);
+    if (!app) return;
+    const double asked[] = {-1.0, 120.0, -1.0, 9000.0, -1.0};
+    const double drawn[] = {0.0, 120.0, 120.0, 350.0, 350.0};
+    KuiNode list = 0;
+    for (int i = 0; i < 5; i++) {
+        kui_frame_begin(app);
+        KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+        list = scroll_box(app, root, "to-list", 100, 100);
+        if (asked[i] >= 0.0) kui_node_f32(app, list, KUI_PROP_SCROLL_TO_Y, asked[i]);
+        KuiNode content = sized_box(app, list, "to-content", 50, 450);
+        kui_frame_end(app);
+        CHECK(fabs(kui_node_viewport_y(app, content) + drawn[i]) < 0.001);
+        CHECK(fabs(kui_node_scroll_y(app, list) - drawn[i]) < 0.001);
+        CHECK(kui_node_scroll_y(app, content) == 0.0);
+    }
+    CHECK(kui_node_scroll_y(app, 0) == 0.0);
+    /* Two notches down glide. Every offset read before a frame is the one the frame draws. */
+    KuiAppRec *state = kui_internal_app(app);
+    state->event_node = (int)list - 1;
+    state->event_wheel = (KuiWheel){0};
+    state->event_dy = 2;
+    state->pending_default = KUI_EVENT_SCROLL;
+    kui_event_resolve(app, false);
+    double last = 350.0;
+    for (int i = 0; i < 20; i++) {
+        while (kui_event_poll(app, 0)) {}
+        kui_app_tick(app, 16);
+        double ahead = kui_node_scroll_y(app, list);
+        kui_frame_begin(app);
+        KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+        list = scroll_box(app, root, "to-list", 100, 100);
+        KuiNode content = sized_box(app, list, "to-content", 50, 450);
+        kui_frame_end(app);
+        CHECK(fabs(kui_node_viewport_y(app, content) + ahead) <= 0.5);
+        CHECK(ahead <= last);
+        last = ahead;
+    }
+    CHECK(fabs(last - 270.0) < 0.001);
     kui_app_destroy(app);
 }
 
@@ -189,6 +234,7 @@ int main(void) {
     kui_app_destroy(app);
     check_scroll_into_view();
     check_far_offset();
+    check_scroll_to();
     if (failures == 0) { printf("scroll range tests passed\n"); return 0; }
     return 1;
 }

@@ -35,6 +35,11 @@
   index. A view with 900 scoped elements draws in half the time.
 - A frame holds 8,192 elements, up from 2,048. A view with more returns an error
   that says so and names the element it stopped at.
+- `ui.list` shows a long list whose rows have one height. It keeps its scroll
+  position, builds only the rows on screen and draws a scrollbar. `reveal` brings
+  a row into view.
+- `scrollToY` moves a scroll container once and leaves it to the user, and
+  `kui.session.nodeScrollY` reads the offset the next frame draws.
 - `kui.list.visibleRows` tells a view which rows of a long list are on screen, so
   a row can hold anything. `virtualRows` and `virtualList` draw rows as tall as
   `rowHeight`; they were always 40 points tall.

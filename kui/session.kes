@@ -1507,6 +1507,26 @@ public function nodeMaxScrollX(app : AppRef, node : NodeRef) : double with Effec
 /// - `scrollIntoView`
 public function nodeMaxScrollY(app : AppRef, node : NodeRef) : double with Effects =
     kk_node_max_scroll_y(app.toDouble(), node.toDouble())
+/// Returns the vertical offset a scroll container has in the next frame.
+///
+/// ## Discussion
+/// The value counts input handled since the last frame and the next step of a wheel notch. Read it
+/// before `beginFrame` to build the rows that frame shows; `Ui.list` does this for you.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `node` | `NodeRef` | Required | Node handle from the current tree; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// Vertical offset in logical points, or `0.0` when the node is not a scroll container.
+///
+/// ## See also
+/// - `nodeMaxScrollY`
+/// - `kui.app.Ui.list`
+public function nodeScrollY(app : AppRef, node : NodeRef) : double with Effects =
+    kk_node_scroll_y(app.toDouble(), node.toDouble())
 // Scrolls the scroll containers above a node so the node's bottom edge meets their visible bottom.
 // The next frame clamps the offset to each container's range.
 /// Scrolls the scroll containers above a node so that its bottom edge meets their visible bottom.
@@ -4079,6 +4099,7 @@ function emitPlacing(app : double, handle : double, node : Node, placing : NodeP
     if placing.pointerEventsAuto {  kk_node_f32(app, handle, 384, -1.0)  }
     if placing.cursorImage.length() > 0 {  kk_node_cursor_image(app, handle, placing.cursorImage, placing.cursorHotspotX, placing.cursorHotspotY)  }
     if placing.scrollbar != 0 {  kk_node_i32(app, handle, 332, nativeInt(placing.scrollbar)?)  }
+    if placing.scrollToY >= 0.0 { kk_node_f32(app, handle, 639, placing.scrollToY) }
     if placing.scrollbarColor != 0 {  kk_node_color(app, handle, 333, nativeUInt(palette(placing.scrollbarColor))?)  }
     if placing.flexWrap != 0 {  kk_node_i32(app, handle, 57, nativeInt(placing.flexWrap)?)  }
     if placing.alignContent != 0 {  kk_node_i32(app, handle, 188, nativeInt(placing.alignContent)?)  }

@@ -1146,6 +1146,12 @@ void kk_node_role(double app, double node, const char *role) {
     kui_node_role(c_app, c_node, role);
 }
 
+double kk_node_scroll_y(double app, double node) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    return kui_node_scroll_y(c_app, c_node);
+}
+
 void kk_node_secure(double app, double node, bool secure) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);

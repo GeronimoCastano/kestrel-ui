@@ -17,10 +17,11 @@ import kui.events.{Router}
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{AppRef, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
-    waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand}
+    waitFrame, nodeFind, nodeIsNull, nodeHeight, nodeScrollY, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand}
 import kui.look.{look}
+import kui.list.{visibleRows}
 import kui.bindings.{TextBinding}
-import kui.ui.{Node, Ease, EASE}
+import kui.ui.{Node, Ease, EASE, KIND_SCROLL, column, spacer}
 
 // Names for the layout codes nodes take, grouped so each group holds only values that are valid
 // where it is used: align = ALIGN.center, justify = JUSTIFY.spaceBetween, position = ABSOLUTE.
@@ -230,6 +231,32 @@ function valueAt(m : Motion, now : double) : double =
     if m.ms <= 0.0 || now - m.start >= m.ms then m.to
     else m.from + (m.to - m.from) * eased(m.ease, (now - m.start) / m.ms)
 
+// Where a list was in the last frame, and which row it last brought into view.
+class ListPlace {
+    public final key : String
+    public var offset : double = 0.0
+    public var height : double = 0.0
+    public var drawn : Bool = false
+    public var revealed : Int = -1
+    new(key : String) { this.key = key }
+
+    // A list that left the scene keeps its offset, so it returns to where it was.
+    public mut function measure(app : AppRef) : void with Effects {
+        let node := nodeFind(app, this.key)
+        this.drawn = !nodeIsNull(node)
+        if !this.drawn { return }
+        this.offset = nodeScrollY(app, node)
+        this.height = nodeHeight(app, node)
+    }
+}
+
+// The space of one row. Its key follows the item's, so a row keeps its state when the items move.
+function rowSlot(list : String, index : Int, height : double, item : List[Node]) : Node {
+    let mut name := f"{list}-row-{index}"
+    for (let node : Node in item) { if node.key != "" { name = f"{list}-row-{node.key}" } }
+    column(key = name, height = height, shrink = 0.0, children = item)
+}
+
 // What a view can ask of the app while it builds the scene.
 /// The per-scene builder a view uses to register handlers, text fields and animated values.
 ///
@@ -254,6 +281,7 @@ public class Ui[S] {
     private var motions : MutMap[String, Motion]
     private var textBindings : Array[TextBinding]
     private var inFlight : Bool
+    private var lists : Array[ListPlace]
     // The handler that opens the settings, or 0.
     private var settingsHandler : Int
     // The time of this scene, in milliseconds.
@@ -282,6 +310,7 @@ public class Ui[S] {
         this.first = 2
         this.nextId = 2
         this.motions = MutMap()
+        this.lists = Array.empty()
         this.textBindings = Array.empty()
         this.inFlight = false
         this.settingsHandler = 0
@@ -443,7 +472,105 @@ public class Ui[S] {
         }
     }
 
+    /// Builds a scrolling list of rows that all have the same height, and only the rows on screen.
+    ///
+    /// ## Example
+    /// ```kestrel ignore
+    /// ui.list("people", s.names.length(), rowHeight = 56.0, row = (mut item, i) =>
+    ///     button(s.names.at(i), key = s.ids.at(i), height = 56.0,
+    ///            msg = item.on(move state => { state.picked = i })?))?
+    /// ```
+    ///
+    /// ## Discussion
+    /// The list keeps its own scroll position, so your state does not track one. `row` builds the row
+    /// at an index; it runs for the rows on screen and `overscan` more on each side, however long the
+    /// list is. Use the `Ui` that `row` receives to register the row's handlers.
+    ///
+    /// Each row gets a space `rowHeight` points tall and as wide as the list. Give a row the same
+    /// `height`, or `grow = 1.0`, to fill that space, and count any gap between rows in `rowHeight`.
+    /// Give each row a `key` made from its item. The row then keeps its state when items are added or
+    /// reordered. A row that scrolls away is removed, so keep what it must remember in your state.
+    ///
+    /// Set `reveal` to an index to bring that row into view. The list moves when the index changes, by
+    /// the shortest distance that shows the whole row, and the wheel still scrolls it afterwards.
+    ///
+    /// Positions stay exact while the rows add up to less than 16 million points, which is 250,000 rows
+    /// of 64 points.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Stable name of this list. Two lists in one scene need two names. |
+    /// | `count` | `Int` | Required | How many rows the list has. Zero or less shows no rows. |
+    /// | `rowHeight` | `double` | Required | Height of every row in points. Must be more than zero. |
+    /// | `row` | `(mut ui : Ui[S], index : Int) -> Node or Error` | Required | Builds the row at an index from `0` up to `count - 1`. |
+    /// | `width` | `double` | `0.0` | Width in points; `0.0` lets the layout decide. |
+    /// | `height` | `double` | `0.0` | Height in points; `0.0` fills the free space of the parent. |
+    /// | `grow` | `double` | `1.0` | The share of the parent's free space to take when `height` is `0.0`. |
+    /// | `padding` | `double` | `0.0` | Space around the rows in points. It scrolls with them. |
+    /// | `overscan` | `Int` | `4` | How many more rows to build above and below the visible ones. |
+    /// | `reveal` | `Int` | `-1` | The row to bring into view. An index outside the list moves nothing. |
+    /// | `fillColor` | `Int` | `0` | Background colour as `0xRRGGBBAA`; `0` draws none. |
+    /// | `radius` | `double` | `0.0` | Corner radius in points. |
+    /// | `scrollbar` | `Int` | `1` | `1` shows a thin scrollbar while the pointer is over the list; `0` shows none. |
+    /// | `scrollbarColor` | `Int` | `0` | Scrollbar colour as `0xRRGGBBAA`; `0` keeps the system colour. |
+    /// | `role` | `String` | `"list"` | Accessibility role. |
+    /// | `label` | `String` | `""` | Accessible name. |
+    ///
+    /// ## Return value
+    /// The scrolling list.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Io` when `rowHeight` is not more than zero, and any error from `row`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.list.visibleRows`
+    /// - `kui.ui.scroll`
+    public mut function list(key : String, count : Int, rowHeight : double,
+            row : (mut ui : Ui[S], index : Int) -> Node or Error,
+            width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0,
+            overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0,
+            scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error {
+        if !(rowHeight > 0.0) { return RuntimeError.Io(f"the list \"{key}\" needs a rowHeight above zero") }
+        let mut at := 0
+        while at < this.lists.length() && this.lists[at].key != key { at += 1 }
+        if at == this.lists.length() { this.lists.append(ListPlace(key)) }
+        let drawn := this.lists[at].drawn
+        let mut offset := this.lists[at].offset
+        // A list that was not in the last frame tells the engine where it was.
+        let mut moveTo := if drawn then -1.0 else offset
+        if reveal >= 0 && reveal < count && reveal != this.lists[at].revealed {
+            let top := padding + reveal.toDouble() * rowHeight
+            let bottom := top + rowHeight
+            let visible := if height > 0.0 then height else if drawn then this.lists[at].height else rowHeight
+            if top < offset { moveTo = if reveal == 0 then 0.0 else top }
+            else if bottom > offset + visible { moveTo = bottom - visible }
+            if moveTo >= 0.0 { offset = moveTo }
+        }
+        this.lists[at].revealed = reveal
+        // The layout decides the height after this. Rows for the whole window leave no gap in any case.
+        let shown := visibleRows(count, offset - padding, if height > 0.0 then height else this.height, rowHeight,
+                                 overscan = overscan)
+        let mut rows : List[Node] := [spacer(shown.before, key = f"{key}-above")]
+        for (i in range(shown.start, shown.end)) {
+            let made : List[Node] := [row(this, i)?]
+            rows = rows + [rowSlot(key, i, rowHeight, made)]
+        }
+        // Without a height the list takes free space only, never the height of all its rows.
+        Node(KIND_SCROLL, children = rows + [spacer(shown.after, key = f"{key}-below")], key = key, width = width, height = height,
+             grow = if height > 0.0 then 0.0 else grow, shrink = if height > 0.0 then 0.0 else 1.0,
+             flexBasis = if height > 0.0 || grow <= 0.0 then -1.0 else 0.0,
+             padding = padding, fillColor = fillColor, radius = radius, scrollbar = scrollbar,
+             scrollbarColor = scrollbarColor, role = role, label = label, scrollToY = moveTo)
+    }
+
     package mut function beginScene(app : AppRef) : void with Effects {
+        for (i in range(this.lists.length())) {
+            this.lists[i].measure(app)
+        }
         this.handlers = Array.empty()
         this.components.begin()
         this.jobs.begin(profileClock())

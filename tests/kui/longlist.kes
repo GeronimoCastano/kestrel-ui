@@ -1,0 +1,59 @@
+// A list draws what a scroll view with every row draws, frame by frame. The Makefile runs this app twice with
+// the same script, once with ALL_ROWS set, and compares the frames.
+// The rows have no hover colour: after a jump a plain scroll view takes one more frame to move the hover.
+import std.process
+import kui.app.{run, Ui, ALIGN}
+import kui.ui.{Node, box, column, row, text, scroll}
+
+class Rows {
+    public var ids : List[Int]
+    public var picked : Int
+    public var reveal : Int
+    public var header : double
+    public var shown : Bool
+    public var all : Bool
+    new(all : Bool) {
+        this.ids = range(0, 400).toList()
+        this.picked = -1
+        this.reveal = -1
+        this.header = 260.0
+        this.shown = true
+        this.all = all
+    }
+}
+
+function item(rows : Rows, mut ui : Ui[Rows], index : Int) : Node or Error {
+    let id := rows.ids.at(index)
+    row(key = f"row-{id}", height = 40.0, shrink = 0.0, align = ALIGN.center, paddingLeft = 12.0, role = "button",
+        fillColor = if id % 2 == 0 then 0x15171DFF else 0x1D2028FF,
+        msg = ui.on(move state => { state.picked = id })?, children = [text(f"Row {id}", textColor = 0xFFFFFFFF)])
+}
+
+function control(key : String, msg : Int) : Node =
+    box(key = key, width = 40.0, height = 30.0, fillColor = 0x4D96FFFF, msg = msg)
+
+function rowsView(s : Rows, mut ui : Ui[Rows]) : Node or Error {
+    if !s.all {
+        return ui.list("rows", s.ids.length(), rowHeight = 40.0, padding = 9.0, reveal = s.reveal,
+                       row = (mut u, i) => item(s, u, i)?)
+    }
+    let mut nodes : List[Node] := []
+    for (i in range(s.ids.length())) { nodes = nodes + [item(s, ui, i)?] }
+    column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, children = [
+        scroll(nodes, key = "rows", grow = 1.0, shrink = 1.0, padding = 9.0, scrollbar = 1)])
+}
+
+function view(s : Rows, mut ui : Ui[Rows]) : Node or Error {
+    let bar := row(height = s.header, gap = 8.0, shrink = 0.0, children = [
+        text(f"Picked {s.picked}", textColor = 0xFFFFFFFF),
+        control("grow", ui.on(move state => { state.header = 40.0 })?),
+        control("add", ui.on(move state => { state.ids = [1000, 1001, 1002] + state.ids })?),
+        control("few", ui.on(move state => { state.ids = state.ids.take(5) })?),
+        control("many", ui.on(move state => { state.ids = range(0, 400).toList() })?),
+        control("toggle", ui.on(move state => { state.shown = !state.shown })?),
+    ])
+    let body := if s.shown then [rowsView(s, ui)?] else []
+    column(width = ui.width, height = ui.height, fillColor = 0x0D0C11FF, children = [bar] + body)
+}
+
+run("Rows", 400, 500, Rows(process.env("ALL_ROWS").isSome()), view)?

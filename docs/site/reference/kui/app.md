@@ -345,6 +345,7 @@ public class Ui[S] {
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
+    public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
 }
 ```
 
@@ -573,6 +574,70 @@ The current interpolated value at `now`; equals `target` on the first call or wh
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+### `list`
+
+```kestrel
+public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
+```
+
+Builds a scrolling list of rows that all have the same height, and only the rows on screen.
+
+## Example
+```kestrel ignore
+ui.list("people", s.names.length(), rowHeight = 56.0, row = (mut item, i) =>
+    button(s.names.at(i), key = s.ids.at(i), height = 56.0,
+           msg = item.on(move state => { state.picked = i })?))?
+```
+
+## Discussion
+The list keeps its own scroll position, so your state does not track one. `row` builds the row
+at an index; it runs for the rows on screen and `overscan` more on each side, however long the
+list is. Use the `Ui` that `row` receives to register the row's handlers.
+
+Each row gets a space `rowHeight` points tall and as wide as the list. Give a row the same
+`height`, or `grow = 1.0`, to fill that space, and count any gap between rows in `rowHeight`.
+Give each row a `key` made from its item. The row then keeps its state when items are added or
+reordered. A row that scrolls away is removed, so keep what it must remember in your state.
+
+Set `reveal` to an index to bring that row into view. The list moves when the index changes, by
+the shortest distance that shows the whole row, and the wheel still scrolls it afterwards.
+
+Positions stay exact while the rows add up to less than 16 million points, which is 250,000 rows
+of 64 points.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | Required | Stable name of this list. Two lists in one scene need two names. |
+| `count` | `Int` | Required | How many rows the list has. Zero or less shows no rows. |
+| `rowHeight` | `double` | Required | Height of every row in points. Must be more than zero. |
+| `row` | `(mut ui : Ui[S], index : Int) -> Node or Error` | Required | Builds the row at an index from `0` up to `count - 1`. |
+| `width` | `double` | `0.0` | Width in points; `0.0` lets the layout decide. |
+| `height` | `double` | `0.0` | Height in points; `0.0` fills the free space of the parent. |
+| `grow` | `double` | `1.0` | The share of the parent's free space to take when `height` is `0.0`. |
+| `padding` | `double` | `0.0` | Space around the rows in points. It scrolls with them. |
+| `overscan` | `Int` | `4` | How many more rows to build above and below the visible ones. |
+| `reveal` | `Int` | `-1` | The row to bring into view. An index outside the list moves nothing. |
+| `fillColor` | `Int` | `0` | Background colour as `0xRRGGBBAA`; `0` draws none. |
+| `radius` | `double` | `0.0` | Corner radius in points. |
+| `scrollbar` | `Int` | `1` | `1` shows a thin scrollbar while the pointer is over the list; `0` shows none. |
+| `scrollbarColor` | `Int` | `0` | Scrollbar colour as `0xRRGGBBAA`; `0` keeps the system colour. |
+| `role` | `String` | `"list"` | Accessibility role. |
+| `label` | `String` | `""` | Accessible name. |
+
+## Return value
+The scrolling list.
+
+## Errors
+`RuntimeError.Io` when `rowHeight` is not more than zero, and any error from `row`.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.list.visibleRows`
+- `kui.ui.scroll`
 
 ## `run`
 

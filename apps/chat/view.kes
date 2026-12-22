@@ -1,6 +1,7 @@
 // Everything Kestrel Chat draws, as a function of its state.
 import kui.ui.{Node, column, row, box, text, scroll, image, cubicBezier, Ease, INSET_UNSET}
 import kui.icons.{svgIcon}
+import kui.list.{visibleRows}
 import kui.textedit.input.{textEditor}
 import kui.textedit.buffer.{TextBuffer}
 import apps.chat.state.{ChatState, Message, Chat, Hit, Person, Reaction, copyOf, isGroup, phoneOf, messageAt, within, summary, clock, dayName, stamp, sizeText, duration,
@@ -307,12 +308,10 @@ function selection(state : ChatState, width : double) : List[Node] {
 // Only the rows near the visible part become nodes: an account can have thousands of chats.
 function chatRows(state : ChatState, width : double, view : double) : List[Node] {
     let n := state.chats.length()
-    let first := ((state.listOffset - 300.0) / ROW_H).floor().max(0.0)
-    let from := (match first.checkedToInt() { v => v, _ => 0 }).min(n)
-    let to := (from + (match ((view + 600.0) / ROW_H).ceil().checkedToInt() { v => v, _ => 0 }) + 1).min(n)
-    selection(state, width) + (if from > 0 then [box(key = "rows-above", height = from.toDouble() * ROW_H, shrink = 0.0)] else []) +
-        range(to - from).map(k => box(key = f"slot-{state.chats[from + k].id}", height = ROW_H, shrink = 0.0, children = [chatRow(state, from + k, width, fills = false)])).toList() +
-        (if to < n then [box(key = "rows-below", height = (n - to).toDouble() * ROW_H, shrink = 0.0)] else [])
+    let shown := visibleRows(n, state.listOffset, view, ROW_H)
+    selection(state, width) + (if shown.start > 0 then [box(key = "rows-above", height = shown.before, shrink = 0.0)] else []) +
+        range(shown.start, shown.end).map(i => box(key = f"slot-{state.chats[i].id}", height = ROW_H, shrink = 0.0, children = [chatRow(state, i, width, fills = false)])).toList() +
+        (if shown.end < n then [box(key = "rows-below", height = shown.after, shrink = 0.0)] else [])
 }
 
 function hitRow(state : ChatState, i : Int, width : double) : Node {

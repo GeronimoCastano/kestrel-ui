@@ -3528,6 +3528,10 @@ void kui_node_f32(KuiApp handle, KuiNode node_handle, int prop, double value) {
     case KUI_PROP_SCROLL_Y:
         s->scroll_y = value;
         break;
+    case KUI_PROP_SCROLL_TO_Y:
+        s->scroll_to_y = value;
+        s->scroll_to_set = true;
+        break;
     default:
         break;
     }
@@ -4431,6 +4435,15 @@ void kui_scrollbar_release(KuiAppRec *app) {
     app->scroll_drag = 0;
 }
 
+double kui_node_scroll_y(KuiApp handle, KuiNode node_handle) {
+    KuiAppRec *app = app_from(handle);
+    int index = index_of(app, node_handle);
+    if (index < 0 || app->nodes[index].kind != KUI_SCROLL) return 0.0;
+    const KuiScrollEntry *entry = scroll_find(app, kui_node_identity(app, index));
+    if (entry == NULL) return app->nodes[index].style.scroll_y;
+    return entry->glide_y.active ? kui_glide_at(&entry->glide_y, app->time_ms) : entry->y;
+}
+
 /* Before layout, each scroll container takes the offset the engine holds for it. An offset the
  * app set differently from the last frame replaces the held one. */
 static void scroll_apply(KuiAppRec *app) {
@@ -4446,6 +4459,10 @@ static void scroll_apply(KuiAppRec *app) {
             entry->app_x = entry->x;
             entry->app_y = entry->y;
             entry->glide_x.active = entry->glide_y.active = false;
+        }
+        if (node->style.scroll_to_set) {
+            entry->y = node->style.scroll_to_y;
+            entry->glide_y.active = false;
         }
         kui_glide_step(&entry->glide_x, app->time_ms, &entry->x);
         kui_glide_step(&entry->glide_y, app->time_ms, &entry->y);

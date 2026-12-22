@@ -1,0 +1,65 @@
+{"type": "wait", "frames": 3}
+{"type": "scroll", "x": 200, "y": 400, "dy": -3}
+{"type": "wait", "frames": 16}
+{"type": "scroll", "x": 200, "y": 400, "dy": -9}
+{"type": "wait", "frames": 4}
+{"type": "scroll", "x": 200, "y": 400, "dy": -9}
+{"type": "wait", "frames": 3}
+{"type": "scroll", "x": 200, "y": 400, "dy": -9}
+{"type": "wait", "frames": 16}
+{"type": "click", "x": 200, "y": 400}
+{"type": "wait", "frames": 12}
+{"type": "scroll", "x": 200, "y": 400, "py": -700.5}
+{"type": "wait", "frames": 1}
+{"type": "scroll", "x": 200, "y": 400, "py": -700.5}
+{"type": "wait", "frames": 1}
+{"type": "scroll", "x": 200, "y": 400, "py": -700.5}
+{"type": "wait", "frames": 1}
+{"type": "scroll", "x": 200, "y": 400, "py": -700.5}
+{"type": "wait", "frames": 1}
+{"type": "scroll", "x": 200, "y": 400, "py": -700.5}
+{"type": "wait", "frames": 1}
+{"type": "scroll", "x": 200, "y": 400, "py": -700.5}
+{"type": "wait", "frames": 1}
+{"type": "scroll", "x": 200, "y": 400, "py": -9000}
+{"type": "wait", "frames": 3}
+{"type": "scroll", "x": 200, "y": 400, "py": 4000}
+{"type": "wait", "frames": 3}
+{"type": "click", "target": "add"}
+{"type": "wait", "frames": 4}
+{"type": "click", "target": "grow"}
+{"type": "wait", "frames": 6}
+{"type": "scroll", "x": 200, "y": 400, "dy": 5}
+{"type": "wait", "frames": 16}
+{"type": "pointer_move", "x": 394, "y": 300}
+{"type": "wait", "frames": 2}
+{"type": "pointer_down", "x": 394, "y": 100}
+{"type": "wait", "frames": 2}
+{"type": "pointer_move", "x": 394, "y": 200}
+{"type": "wait", "frames": 2}
+{"type": "pointer_move", "x": 394, "y": 320}
+{"type": "wait", "frames": 2}
+{"type": "pointer_move", "x": 394, "y": 450}
+{"type": "wait", "frames": 2}
+{"type": "pointer_move", "x": 394, "y": 480}
+{"type": "wait", "frames": 2}
+{"type": "pointer_move", "x": 394, "y": 140}
+{"type": "wait", "frames": 2}
+{"type": "pointer_move", "x": 394, "y": 60}
+{"type": "wait", "frames": 2}
+{"type": "pointer_up", "x": 394, "y": 60}
+{"type": "wait", "frames": 2}
+{"type": "scroll", "x": 200, "y": 400, "py": -6000}
+{"type": "wait", "frames": 3}
+{"type": "click", "target": "toggle"}
+{"type": "wait", "frames": 3}
+{"type": "click", "target": "toggle"}
+{"type": "wait", "frames": 4}
+{"type": "click", "target": "few"}
+{"type": "wait", "frames": 5}
+{"type": "click", "target": "many"}
+{"type": "wait", "frames": 5}
+{"type": "scroll", "x": 200, "y": 400, "py": -20000}
+{"type": "wait", "frames": 3}
+{"type": "scroll", "x": 200, "y": 400, "py": 300}
+{"type": "wait", "frames": 4}

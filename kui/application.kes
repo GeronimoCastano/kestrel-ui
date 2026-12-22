@@ -202,7 +202,8 @@ function eventLoop[S : Application](app : AppRef, mut state : S) : void or Error
     let mut redraw := true
     let mut lastTime := time(app)
     while running(app) {
-        if animating(app) {
+        // A headless run ticks on idle frames too, or its next transition would start part way through.
+        if animating(app) || headless(app) {
             let now := time(app)
             tick(app, now - lastTime)
             redraw = true
