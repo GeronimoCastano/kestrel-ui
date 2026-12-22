@@ -480,10 +480,11 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     }
     kui_reduced_motion_refresh(app);
     const char *hot_window = getenv("KESTREL_HOT_WINDOW");
-    if (hot_window != NULL && hot_window[0] != '\0' && !app->headless && !app->agent) {
+    if (hot_window != NULL && hot_window[0] != '\0' && !app->agent) {
         SDL_strlcpy(app->hot_window_path, hot_window, sizeof(app->hot_window_path));
         int hot_width = 0, hot_height = 0;
-        if (hot_window_read(hot_window, &app->hot_x, &app->hot_y, &hot_width, &hot_height)) {
+        /* A headless run has no place to restore. It still stops on a signal, so tests can check that. */
+        if (!app->headless && hot_window_read(hot_window, &app->hot_x, &app->hot_y, &hot_width, &hot_height)) {
             app->hot_place = true;
             app->width = hot_width;
             app->height = hot_height;

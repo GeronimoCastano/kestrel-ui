@@ -16,7 +16,6 @@ import signal
 import stat
 import subprocess
 import tempfile
-import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -173,6 +172,9 @@ class HotStateTests(unittest.TestCase):
         build_dir = ROOT / "build"
         if not compiler or not Path(compiler).is_file():
             raise unittest.SkipTest("set KESTREL_BIN to a hot-capable kestrel (make test.kui does)")
+        usage = subprocess.run([compiler, "--help"], capture_output=True, text=True, timeout=60)
+        if "--hot" not in usage.stdout + usage.stderr:
+            raise unittest.SkipTest("this kestrel has no `build --hot`")
         if not (build_dir / "engine").is_dir():
             raise unittest.SkipTest("the engine is not built (make engine)")
         cls.compiler = compiler
@@ -254,23 +256,28 @@ class HotStateTests(unittest.TestCase):
         binary, built = self.build("long", [COUNT, LABEL], "Notes")
         self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
         state = self.snapshot('{"count":5,"label":"stop"}')
-        # The engine takes KUI_FRAMES only below 100000; 99999 frames at 10 ms run far longer than the test.
+        # A headless app also exits when its frames run out. The control gets no signal, so it must
+        # still be running when the stopped app has exited. The engine takes KUI_FRAMES below 100000.
         env = dict(self.env, KESTREL_HOT_STATE=str(state), KUI_HEADLESS="1", KUI_FRAME_MS="10",
-                   KUI_FRAMES="99999")
-        process = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=True)
+                   KUI_FRAMES="99999", KESTREL_HOT_WINDOW=str(self.dir / "window.json"))
+        spare = self.dir / "control.json"
+        spare.write_text("", encoding="utf-8")
+        process = subprocess.Popen([str(binary)], env=env, stderr=subprocess.PIPE, text=True)
+        control = subprocess.Popen([str(binary)], env=dict(env, KESTREL_HOT_STATE=str(spare)),
+                                   stderr=subprocess.DEVNULL)
         try:
-            time.sleep(1.0)
-            self.assertIsNone(process.poll(), "the app exited before the stop request")
-            stopped = time.monotonic()
+            for line in process.stderr:
+                if line.strip() == dev.FIRST_FRAME:
+                    break
             process.send_signal(signal.SIGTERM)
-            out, err = process.communicate(timeout=30)
-            self.assertEqual(process.returncode, 0, out + err)
-            self.assertLess(time.monotonic() - stopped, 5.0)
+            err = process.communicate(timeout=30)[1]
+            self.assertIsNone(control.poll(), "the control ran out of frames, so this shows nothing")
+            self.assertEqual(process.returncode, 0, err)
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
+            for app in (process, control):
+                if app.poll() is None:
+                    app.kill()
+                    app.wait()
         self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"count": 5, "label": "stop"})
 
     def test_named_state_argument_is_kept(self):
