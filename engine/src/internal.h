@@ -1220,6 +1220,13 @@ typedef struct KuiAppRec {
     Uint64 frame_present_counter;
     Uint64 frame_start_counter;
     bool ready_written;
+    /* Hot reload (KESTREL_HOT_WINDOW): the file the window restores its place from and writes it to
+     * when it closes, the place read from it, and whether the first frame was reported. */
+    char hot_window_path[1024];
+    bool hot_place;
+    int hot_x;
+    int hot_y;
+    bool hot_first_frame_reported;
     bool hold_done;
     bool reduced_motion;
     bool reduced_motion_set; /* the app or KUI_REDUCED_MOTION chose it, so the system setting does not */
@@ -2004,9 +2011,10 @@ void kui_paint_shutdown(KuiAppRec *app);
 int kui_svg_filter_register(KuiAppRec *app, uint64_t hash, const char *markup);
 KuiSvgFilter *kui_svg_filter_get(KuiAppRec *app, int id);
 void kui_svg_filter_shutdown(KuiAppRec *app);
-/* exact: rasterise at the target size itself rather than on the coarse ladder a resizing image uses. */
+/* exact: rasterise at the target size itself rather than on the coarse ladder a resizing image uses.
+ * themed: SVG art and paints take the theme's colours. A photo ignores it. */
 SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const char *path, int target_width,
-                              int target_height, bool exact, int *width, int *height);
+                              int target_height, bool exact, bool themed, int *width, int *height);
 void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *height);
 void kui_image_invalidate(KuiAppRec *app, const char *path);
 #define KUI_IMAGE_BUDGET ((size_t)8 * 1024 * 1024)

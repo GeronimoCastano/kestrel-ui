@@ -7,6 +7,7 @@ import kui.session.{AppRef, beginSession, placeWindowButtons, startChild, setLin
     frameTimeMs, width, height, openUrl, loopbackStart, loopbackTarget, loopbackStop, secureRandomByte, cacheDirectory, clipboardSetText, clipboardGetText, eventText,
     headless, reducedMotion, safeHeight, setChrome, command, settingsCommand, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioStop}
 import kui.scroll.{Scroller, scrollAdopt, scrollBounds, scrollPosition, scrollBy, scrollStep, scrollNative, scrollGlideTo, scrollTo, scrollMoving}
+import kui.actions.{Actions}
 import kui.slider.{Slider}
 import kui.db.{Database, openDatabaseOrNone, getTextDatabase, putTextDatabase}
 import kui.textedit.buffer.{TextBuffer}
@@ -23,20 +24,13 @@ import apps.kmusic.api.{MSG_HTTP, PLAYER_ANSWER_WAIT_MS, showTrackValue, copyTra
     transfer, queueTrack, retryCommand, readOwnDevice, setSaved, setLibrary, addToPlaylist, pumpCovers, onResponse, settleColor, loadLyrics, settleTint, copyOf, createPlaylist}
 import apps.kmusic.demo.{startDemo, demoTick}
 import apps.kmusic.lyrics.{LYRIC_NONE, LYRIC_SYNCED, activeLine, nextLineAt}
-import apps.kmusic.view.{darkColor, MENU_APPEARANCE, musicView, progressMs, mainHeight, playerShown, narrow, BG, INK, TOP_H, GENRES, DEMO_IDEAS, MSG_HOME, MSG_BROWSE, MSG_SEARCH_FOCUS,
-    lyricsShown, MSG_LYRICS, MSG_LYRICS_RETRY, MSG_LYRIC, MSG_BACK, MSG_FORWARD, MSG_PLAY, MSG_NEXT, MSG_PREVIOUS, MSG_SHUFFLE, MSG_REPEAT, MSG_LIKE_CURRENT, MSG_DEVICES, MSG_PANEL, MSG_PAGE_PLAY,
-    MSG_PAGE_SAVE, MSG_SEEK, MSG_VOLUME, MSG_MUTE, MSG_PROFILE, MSG_LIKED, MSG_ALBUMS, MSG_ARTISTS, MSG_PLAYLISTS, MSG_NEW_PLAYLIST,
-    MSG_CURRENT_ARTIST, MSG_CURRENT_ALBUM, MSG_PAGE_MORE, MSG_PAGE_OWNER, MSG_CLEAR_SEARCH, MSG_DISMISS, MSG_PAGE_RETRY, MSG_SETUP_START,
-    MSG_SETUP_DEMO, MSG_SETUP_DASHBOARD, MSG_SETUP_COPY_URI, MSG_SETUP_NEXT, MSG_SETUP_BACK, MSG_SETUP_CONNECT, MSG_SETUP_CANCEL, MSG_SETUP_DONE,
-    MSG_SETUP_CHECK, MSG_SETUP_COPY_INSTALL, MSG_SETUP_COPY_KEY, MSG_SETUP_KEY_PAGE, MSG_SETUP_SPOTIFY, MSG_SETUP_PLAYER, MSG_SETUP_PASTE, MSG_MENU,
-    MSG_DEVICE, MSG_GENRE, ROWS, FROM_PAGE, FROM_SEARCH, FROM_RECENT, FROM_QUEUE, ROW_PLAY, ROW_LIKE, ROW_MORE, ROW_ARTIST, ROW_ALBUM, ITEMS,
-    GROUP_LIBRARY, GROUP_SEARCH, GROUP_RELATED, GROUP_SHELF, ITEM_OPEN, ITEM_PLAY, ITEM_MORE, MENU_QUEUE, MENU_SAVE, MENU_UNSAVE, MENU_ARTIST,
-    MENU_ALBUM, MENU_COPY, MENU_OPEN, MENU_PLAY, MENU_ACCOUNT, MENU_LOG_OUT, MENU_OPEN_PAGE, MENU_ADD_TO, MENU_KEEP, MENU_UNKEEP, MENU_SETUP,
-    MENU_CONNECT, MENU_PLAYER, MENU_SETTINGS, MENU_LIST, MSG_SETTINGS, MSG_PANEL_SIDE, MSG_PANEL_BOTTOM, MSG_ACCOUNT_PAGE, MSG_CHANGE_CLIENT, MSG_LOG_OUT, MSG_APPEARANCE}
+import apps.kmusic.view.{Msg, darkColor, MENU_APPEARANCE, musicView, progressMs, mainHeight, playerShown, narrow, BG, INK, TOP_H, GENRES, DEMO_IDEAS,
+    lyricsShown, FROM_PAGE, FROM_SEARCH, FROM_RECENT, FROM_QUEUE, GROUP_LIBRARY, GROUP_SEARCH, GROUP_RELATED, GROUP_SHELF, MENU_QUEUE, MENU_SAVE, MENU_UNSAVE,
+    MENU_ARTIST, MENU_ALBUM, MENU_COPY, MENU_OPEN, MENU_PLAY, MENU_ACCOUNT, MENU_LOG_OUT, MENU_OPEN_PAGE, MENU_ADD_TO, MENU_KEEP, MENU_UNKEEP, MENU_SETUP,
+    MENU_CONNECT, MENU_PLAYER, MENU_SETTINGS, MENU_LIST}
 
-const MSG_REDIRECT : Int = 90001
-const MSG_VOLUME_UP : Int = 160
-const MSG_VOLUME_DOWN : Int = 161
+// Even, like MSG_HTTP: the numbers a press carries are odd.
+const MSG_REDIRECT : Int = 90002
 const DASHBOARD : String = "https://developer.spotify.com/dashboard"
 const ACCOUNT : String = "https://www.spotify.com/account/overview/"
 
@@ -223,6 +217,12 @@ function openMenu(mut state : MusicState, x : Int, y : Int, title : String, acti
 // "Open in Spotify" and "Copy link" mean nothing for a made-up record.
 function links(state : MusicState) : List[Int] = if state.demo then [] else [0, MENU_COPY, MENU_OPEN]
 
+// The track a message names; one without an id when the list has changed since.
+function trackAt(state : MusicState, source : Int, index : Int) : Track {
+    let tracks := tracksOf(state, source)
+    if index >= 0 && index < tracks.length() then copyTrack(tracks[index]) else emptyTrack()
+}
+
 function openTrackMenu(mut state : MusicState, source : Int, index : Int, x : Int, y : Int) : void {
     let tracks := tracksOf(state, source)
     if index < 0 || index >= tracks.length() { return }
@@ -252,20 +252,22 @@ function pageItem(state : MusicState) : Item {
 }
 
 // A secondary click: the menu for whatever the message names.
-function contextFor(mut state : MusicState, message : Int, x : Int, y : Int) : void {
-    if message >= ROWS && message < ITEMS {
-        openTrackMenu(state, (message - ROWS) / 10000, (message - ROWS) % 1000, x, y)
-        return
-    }
-    if message >= ITEMS && message < ITEMS + 100000 {
-        let item := itemAt(state, (message - ITEMS) / 10000, (message - ITEMS) % 1000)
-        if item.id != "" { openItemMenu(state, item, x, y) }
-        return
-    }
-    if message == MSG_LIKED { openMenu(state, x, y, "Liked Songs", [MENU_PLAY, MENU_OPEN_PAGE] + links(state), "collection", "tracks", "") }
-    if (message == MSG_CURRENT_ALBUM || message == MSG_CURRENT_ARTIST) && state.playback.track.id != "" {
-        let t := copyTrack(state.playback.track)
-        trackMenu(state, t, x, y)
+function contextFor(mut state : MusicState, message : Msg, x : Int, y : Int) : void {
+    match message {
+        PlayTrack(source, index) | LikeTrack(source, index) | TrackMore(source, index) | TrackArtist(source, index) | TrackAlbum(source, index) =>
+            openTrackMenu(state, source, index, x, y),
+        OpenItem(group, index) | PlayItem(group, index) => {
+            let item := itemAt(state, group, index)
+            if item.id != "" { openItemMenu(state, item, x, y) }
+        },
+        Liked => openMenu(state, x, y, "Liked Songs", [MENU_PLAY, MENU_OPEN_PAGE] + links(state), "collection", "tracks", ""),
+        CurrentAlbum | CurrentArtist => {
+            if state.playback.track.id != "" {
+                let t := copyTrack(state.playback.track)
+                trackMenu(state, t, x, y)
+            }
+        },
+        _ => {},
     }
 }
 
@@ -379,25 +381,27 @@ function startGuide(mut state : MusicState, step : Int) : void with Effects {
 
 // The usual player shortcuts, as menu bar items where the platform has a menu bar. Space and the
 // arrow keys stay in the key handler: they also edit text, so they act only outside a field.
-function registerCommands(app : AppRef) : void or Error with Effects {
-    settingsCommand(app, MSG_SETTINGS)?
-    command(app, "File", "New Playlist", 110, MOD_PRIMARY, MSG_NEW_PLAYLIST)?
-    command(app, "Playback", "Shuffle", 115, MOD_PRIMARY, MSG_SHUFFLE)?
-    command(app, "Playback", "Repeat", 114, MOD_PRIMARY, MSG_REPEAT)?
-    command(app, "Playback", "Save to Liked Songs", 98, MOD_ALT + MOD_SHIFT, MSG_LIKE_CURRENT)?
-    command(app, "Go", "Back", 91, MOD_PRIMARY, MSG_BACK)?
-    command(app, "Go", "Forward", 93, MOD_PRIMARY, MSG_FORWARD)?
-    command(app, "Go", "Home", 104, MOD_ALT + MOD_SHIFT, MSG_HOME)?
-    command(app, "Go", "Search", 107, MOD_PRIMARY, MSG_SEARCH_FOCUS)?
-    command(app, "Go", "Liked Songs", 115, MOD_ALT + MOD_SHIFT, MSG_LIKED)?
-    command(app, "View", "Now Playing Column", 114, MOD_ALT + MOD_SHIFT, MSG_PANEL)?
-    command(app, "View", "Lyrics", 121, MOD_PRIMARY, MSG_LYRICS)?
+function registerCommands(app : AppRef, mut messages : Actions[Msg]) : void or Error with Effects {
+    settingsCommand(app, messages.keep(Settings))?
+    command(app, "File", "New Playlist", 110, MOD_PRIMARY, messages.keep(NewPlaylist))?
+    command(app, "Playback", "Shuffle", 115, MOD_PRIMARY, messages.keep(Shuffle))?
+    command(app, "Playback", "Repeat", 114, MOD_PRIMARY, messages.keep(Repeat))?
+    command(app, "Playback", "Save to Liked Songs", 98, MOD_ALT + MOD_SHIFT, messages.keep(LikeCurrent))?
+    command(app, "Go", "Back", 91, MOD_PRIMARY, messages.keep(Back))?
+    command(app, "Go", "Forward", 93, MOD_PRIMARY, messages.keep(Forward))?
+    command(app, "Go", "Home", 104, MOD_ALT + MOD_SHIFT, messages.keep(Home))?
+    command(app, "Go", "Search", 107, MOD_PRIMARY, messages.keep(FocusSearch))?
+    command(app, "Go", "Liked Songs", 115, MOD_ALT + MOD_SHIFT, messages.keep(Liked))?
+    command(app, "View", "Now Playing Column", 114, MOD_ALT + MOD_SHIFT, messages.keep(Panel))?
+    command(app, "View", "Lyrics", 121, MOD_PRIMARY, messages.keep(ShowLyrics))?
 }
 
-// The key of the "more" button a message came from, or "" for any other message.
-function moreKey(message : Int) : String {
-    if message < ROWS || message >= ITEMS || (message - ROWS) % 10000 / 1000 != ROW_MORE { return "" }
-    f"track-{(message - ROWS) / 10000}-{(message - ROWS) % 1000}-more"
+// The key of the control a menu opened by this message hangs from, or "".
+function menuSource(message : Msg) : String = match message {
+    Profile => "profile-more",
+    PageMore => "page-more",
+    TrackMore(source, index) => f"track-{source}-{index}-more",
+    _ => "",
 }
 
 function whole(value : double) : Int = match value.round().checkedToInt() { n => n, _ => 0 }
@@ -490,7 +494,10 @@ function run() : void or Error with Effects {
     let app := beginSession("Kestrel Music", 1120, 700, barColor = BG, textColor = INK, mode = 2)?
     placeWindowButtons(app, 24.0, 20.0, 20.0)
     setLineHeightRounding(app, true)
-    registerCommands(app)?
+    let messages := Actions[Msg]()
+    registerCommands(app, messages)?
+    let seekMsg := messages.keep(Seek)
+    let volumeMsg := messages.keep(Volume)
     let online := !headless(app)
     state.playerState = playerSetup()
     if state.demo { state.demo = false; startDemo(state) }
@@ -594,12 +601,14 @@ function run() : void or Error with Effects {
 
         let searchFocused := focused(app, "search-input")
         let clientFocused := focused(app, "client-input")
+        messages.beginScene()
         beginFrame(app)
-        match renderWithPalette(app, musicView(state, winW, winH, nowMs, searchFocused, clientFocused), color => if dark then darkColor(color) else color) {
+        match renderWithPalette(app, musicView(state, m => messages.id(m), winW, winH, nowMs, searchFocused, clientFocused), color => if dark then darkColor(color) else color) {
             RuntimeError.Io(message) => print(message),
             _ => {},
         }
         endFrame(app)
+        messages.endScene()
         if pendingFocus != "" { let _moved := focusKey(app, pendingFocus); pendingFocus = "" }
         state.mainContentHeight = measured(app, if guided then "setup-content" else "main-content", state.mainContentHeight)
         state.libraryContentHeight = measured(app, "library-content", state.libraryContentHeight)
@@ -633,7 +642,7 @@ function run() : void or Error with Effects {
         if searchDue > 0.0 { wait = wait.min((searchDue - now).max(1.0)) }
         while poll(app, wait) {
             wait = 0.0
-            let message := eventMsg(app)
+            let posted := eventMsg(app)
             let x := eventX(app)
             let y := eventY(app)
             let nowEvent := time(app)
@@ -647,8 +656,8 @@ function run() : void or Error with Effects {
             }
             // The seek and volume bars own their drags: a press, a move and a release are raw
             // pointer events, so they are applied before the message dispatch and consumed here.
-            let _ := seekSlider.applyEvent(app, MSG_SEEK)?
-            let volumeChanged := volumeSlider.applyEvent(app, MSG_VOLUME)?
+            let _ := seekSlider.applyEvent(app, seekMsg)?
+            let volumeChanged := volumeSlider.applyEvent(app, volumeMsg)?
             if seekSlider.began() { state.seeking = true }
             if seekSlider.dragging() { state.seekFraction = seekSlider.value() }
             if seekSlider.ended() || seekSlider.adjusted() {
@@ -671,14 +680,14 @@ function run() : void or Error with Effects {
             }
             if seekSlider.dragging() || seekSlider.ended() || seekSlider.adjusted() ||
                volumeSlider.dragging() || volumeSlider.ended() || volumeSlider.adjusted() { continue }
-            if eventIs(app, 20) && message == MSG_HTTP {
+            if eventIs(app, 20) && posted == MSG_HTTP {
                 let id := eventHttp(app)
                 let before := state.setup
                 let _changed := onResponse(app, db, state, id, nowEvent)?
                 if state.setup != before { state.mainOffset = 0.0; state.playerState = playerSetup() }
                 continue
             }
-            if eventIs(app, 20) && message == MSG_REDIRECT { finishSignIn(app, state)?; continue }
+            if eventIs(app, 20) && posted == MSG_REDIRECT { finishSignIn(app, state)?; continue }
             if eventIs(app, 7) {
                 let py := eventScrollPy(app)
                 let precise := eventScrollPrecise(app)
@@ -702,7 +711,12 @@ function run() : void or Error with Effects {
                 continue
             }
             if eventIs(app, 22) || eventIs(app, 15) {
-                if !guided { contextFor(state, message, x, y) }
+                if !guided {
+                    match messages.resolve(posted) {
+                        Some(message) => contextFor(state, message, x, y),
+                        None => {},
+                    }
+                }
                 continue
             }
             // A press outside an open menu or popup closes it and does nothing else.
@@ -749,68 +763,76 @@ function run() : void or Error with Effects {
             }
             // Buttons act on release. A press from assistive technology arrives as a posted message,
             // a menu bar command as a shortcut.
-            let pressed := message != 0 && (eventIs(app, 3) && eventActivated(app) || eventIs(app, 20) || eventIs(app, 21))
+            let pressed := posted != 0 && (eventIs(app, 3) && eventActivated(app) || eventIs(app, 20) || eventIs(app, 21))
             if !pressed { continue }
             if swallow { swallow = false; continue }
-            // A posted press has no pointer position: its menu hangs from the pressed control.
-            let posted := !eventIs(app, 3)
-            let source := nodeFind(app, if message == MSG_PROFILE then "profile-more" else if message == MSG_PAGE_MORE then "page-more" else moreKey(message))
-            let menuX := if posted && !nodeIsNull(source) then whole(nodeX(app, source) + nodeWidth(app, source)) else x
-            let menuY := if posted && !nodeIsNull(source) then whole(nodeViewportY(app, source) + nodeHeight(app, source)) else y
+            let Some(message) := messages.resolve(posted) otherwise { continue }
+            // A press without a pointer has no position: its menu hangs from the pressed control.
+            let source := nodeFind(app, menuSource(message))
+            let hangs := !eventIs(app, 3) && !nodeIsNull(source)
+            let menuX := if hangs then whole(nodeX(app, source) + nodeWidth(app, source)) else x
+            let menuY := if hangs then whole(nodeViewportY(app, source) + nodeHeight(app, source)) else y
 
             // ---- the guide ----
-            if message == MSG_SETUP_START { startGuide(state, SETUP_CREATE); continue }
-            if message == MSG_SETUP_DEMO {
-                if !state.demo { startDemo(state); storeTokens(db, state) }
-                state.setup = SETUP_OFF
-                state.mainOffset = 0.0
-                continue
+            match message {
+                SetupStart => { startGuide(state, SETUP_CREATE); continue },
+                SetupDemo => {
+                    if !state.demo { startDemo(state); storeTokens(db, state) }
+                    state.setup = SETUP_OFF
+                    state.mainOffset = 0.0
+                    continue
+                },
+                SetupDashboard => { let _opened := openUrl(app, DASHBOARD); continue },
+                SetupKeyPage => { let _opened := openUrl(app, KEY_PAGE); continue },
+                SetupSpotify => { let _opened := openUrl(app, "spotify:"); continue },
+                SetupCopyUri => { let _copied := clipboardSetText(app, REDIRECT_URI); show(state, "Redirect address copied", nowEvent); continue },
+                SetupCopyInstall => {
+                    let _copied := clipboardSetText(app, if state.playerState == PLAYER_EXPIRED then UPDATE_COMMAND else INSTALL_COMMAND)
+                    show(state, "Command copied. Paste it into Terminal.", nowEvent)
+                    continue
+                },
+                SetupCopyKey => { let _copied := clipboardSetText(app, KEY_COMMAND); show(state, "Command copied. Paste it into Terminal.", nowEvent); continue },
+                SetupNext => { startGuide(state, SETUP_CONNECT); pendingFocus = "client-input"; continue },
+                SetupPaste => {
+                    let text := if clipboardGetText(app) > 0 then eventText(app, true)?.trim() else ""
+                    state.clientField = TextBuffer(if text.length() > 64 then text.substring(0, 64) else text)
+                    state.authError = ""
+                    continue
+                },
+                SetupBack => {
+                    cancelSignIn(app, state)
+                    let account := signedIn(state) && !state.demo
+                    state.setup = if account then SETUP_OFF else if state.setup == SETUP_CONNECT then SETUP_CREATE else SETUP_WELCOME
+                    state.mainOffset = 0.0
+                    continue
+                },
+                SetupConnect => { startSignIn(app, state)?; continue },
+                SetupCancel => { cancelSignIn(app, state); continue },
+                SetupCheck => {
+                    state.playerState = playerSetup()
+                    if state.playerState != PLAYER_READY { show(state, "Checked. The step above is still to do.", nowEvent) }
+                    continue
+                },
+                SetupPlayer => { startGuide(state, SETUP_PLAYBACK); continue },
+                SetupDone => { state.setup = SETUP_OFF; state.mainOffset = 0.0; loadDevices(app, state)?; continue },
+                Dismiss => { state.notice = ""; continue },
+                _ => {},
             }
-            if message == MSG_SETUP_DASHBOARD { let _opened := openUrl(app, DASHBOARD); continue }
-            if message == MSG_SETUP_KEY_PAGE { let _opened := openUrl(app, KEY_PAGE); continue }
-            if message == MSG_SETUP_SPOTIFY { let _opened := openUrl(app, "spotify:"); continue }
-            if message == MSG_SETUP_COPY_URI { let _copied := clipboardSetText(app, REDIRECT_URI); show(state, "Redirect address copied", nowEvent); continue }
-            if message == MSG_SETUP_COPY_INSTALL {
-                let _copied := clipboardSetText(app, if state.playerState == PLAYER_EXPIRED then UPDATE_COMMAND else INSTALL_COMMAND)
-                show(state, "Command copied. Paste it into Terminal.", nowEvent)
-                continue
-            }
-            if message == MSG_SETUP_COPY_KEY { let _copied := clipboardSetText(app, KEY_COMMAND); show(state, "Command copied. Paste it into Terminal.", nowEvent); continue }
-            if message == MSG_SETUP_NEXT { startGuide(state, SETUP_CONNECT); pendingFocus = "client-input"; continue }
-            if message == MSG_SETUP_PASTE {
-                let text := if clipboardGetText(app) > 0 then eventText(app, true)?.trim() else ""
-                state.clientField = TextBuffer(if text.length() > 64 then text.substring(0, 64) else text)
-                state.authError = ""
-                continue
-            }
-            if message == MSG_SETUP_BACK {
-                cancelSignIn(app, state)
-                let account := signedIn(state) && !state.demo
-                state.setup = if account then SETUP_OFF else if state.setup == SETUP_CONNECT then SETUP_CREATE else SETUP_WELCOME
-                state.mainOffset = 0.0
-                continue
-            }
-            if message == MSG_SETUP_CONNECT { startSignIn(app, state)?; continue }
-            if message == MSG_SETUP_CANCEL { cancelSignIn(app, state); continue }
-            if message == MSG_SETUP_CHECK {
-                state.playerState = playerSetup()
-                if state.playerState != PLAYER_READY { show(state, "Checked. The step above is still to do.", nowEvent) }
-                continue
-            }
-            if message == MSG_SETUP_PLAYER { startGuide(state, SETUP_PLAYBACK); continue }
-            if message == MSG_SETUP_DONE { state.setup = SETUP_OFF; state.mainOffset = 0.0; loadDevices(app, state)?; continue }
-            if message == MSG_DISMISS { state.notice = ""; continue }
             if guided { continue }
             // Assistive presses skip the pointer check above, so any other press closes the popup here.
-            if message != MSG_DEVICES && (message < MSG_DEVICE || message >= MSG_DEVICE + 100) { state.devicesOpen = false }
+            match message {
+                Devices | PlayOn(_, _) => {},
+                _ => { state.devicesOpen = false },
+            }
 
             // ---- menus ----
-            let mut leaving := message == MSG_LOG_OUT
-            if message >= MSG_MENU && message < MSG_MENU + 50 {
-                let index := message - MSG_MENU
-                let action := if index < state.menuActions.length() then state.menuActions[index] else 0
-                if action != 0 && state.menuOpen { leaving = runMenu(app, state, action, nowEvent, db)? }
-                if !leaving { continue }
+            let mut leaving := message == LogOut
+            match message {
+                Choose(action) => {
+                    if action != 0 && state.menuOpen { leaving = runMenu(app, state, action, nowEvent, db)? }
+                    if !leaving { continue }
+                },
+                _ => {},
             }
             if leaving {
                 audioStop()
@@ -829,135 +851,132 @@ function run() : void or Error with Effects {
                 state.setup = SETUP_WELCOME
                 continue
             }
-            if message == MSG_PROFILE {
-                let actions := [MENU_APPEARANCE, MENU_APPEARANCE + 1, MENU_APPEARANCE + 2, 0, MENU_SETTINGS] + (if state.demo then [MENU_CONNECT, 0, MENU_LOG_OUT] else [MENU_ACCOUNT, MENU_PLAYER, MENU_SETUP, 0, MENU_LOG_OUT])
-                openMenu(state, menuX, menuY - 16, "", actions, "user", copyOf(state.userId), "")
-                continue
-            }
-            if message == MSG_PAGE_MORE {
-                if state.page.kind == PAGE_LIKED { openMenu(state, menuX, menuY + 14, "", [MENU_PLAY] + links(state), "collection", "tracks", "") }
-                else { let item := pageItem(state); openItemMenu(state, item, menuX, menuY + 14, open = false) }
-                continue
-            }
-            if message == MSG_DEVICES {
-                state.devicesOpen = !state.devicesOpen
-                if state.devicesOpen { loadDevices(app, state)?; if !state.demo { state.playerState = playerSetup() } }
-                continue
-            }
-            if message >= MSG_DEVICE && message < MSG_DEVICE + 100 {
-                let index := message - MSG_DEVICE
-                if index < state.devices.length() {
-                    let id := copyOf(state.devices[index].id)
-                    let name := copyOf(state.devices[index].name)
-                    transfer(app, state, id, name, nowEvent)?
-                }
-                state.devicesOpen = false
-                continue
-            }
+            match message {
+                Profile => {
+                    let actions := [MENU_APPEARANCE, MENU_APPEARANCE + 1, MENU_APPEARANCE + 2, 0, MENU_SETTINGS] + (if state.demo then [MENU_CONNECT, 0, MENU_LOG_OUT] else [MENU_ACCOUNT, MENU_PLAYER, MENU_SETUP, 0, MENU_LOG_OUT])
+                    openMenu(state, menuX, menuY - 16, "", actions, "user", copyOf(state.userId), "")
+                },
+                PageMore => {
+                    if state.page.kind == PAGE_LIKED { openMenu(state, menuX, menuY + 14, "", [MENU_PLAY] + links(state), "collection", "tracks", "") }
+                    else { let item := pageItem(state); openItemMenu(state, item, menuX, menuY + 14, open = false) }
+                },
+                Devices => {
+                    state.devicesOpen = !state.devicesOpen
+                    if state.devicesOpen { loadDevices(app, state)?; if !state.demo { state.playerState = playerSetup() } }
+                },
+                PlayOn(id, name) => { transfer(app, state, id, name, nowEvent)?; state.devicesOpen = false },
 
-            // ---- pages ----
-            if message == MSG_HOME { openPage(app, state, PAGE_HOME, "")? }
-            if message == MSG_BROWSE { openPage(app, state, PAGE_BROWSE, "")? }
-            if message == MSG_SETTINGS { openSettings(app, state)? }
-            if message >= MSG_APPEARANCE && message < MSG_APPEARANCE + 3 { setAppearance(db, state, message - MSG_APPEARANCE) }
-            if message == MSG_PANEL_SIDE || message == MSG_PANEL_BOTTOM { setPanel(db, state, message == MSG_PANEL_SIDE) }
-            if message == MSG_ACCOUNT_PAGE { let _opened := openUrl(app, ACCOUNT) }
-            if message == MSG_CHANGE_CLIENT { startGuide(state, SETUP_CONNECT) }
-            if message == MSG_LIKED { openPage(app, state, PAGE_LIKED, "liked")? }
-            if message == MSG_ALBUMS { openPage(app, state, PAGE_LIBRARY, "albums")? }
-            if message == MSG_ARTISTS { openPage(app, state, PAGE_LIBRARY, "artists")? }
-            if message == MSG_PLAYLISTS { openPage(app, state, PAGE_LIBRARY, "playlists")? }
-            if message == MSG_SEARCH_FOCUS {
-                state.lyrics.open = false
-                if state.page.kind != PAGE_SEARCH { openPage(app, state, PAGE_SEARCH, "")? }
-                let _moved := focusKey(app, "search-input")
-            }
-            if message == MSG_CLEAR_SEARCH { searchDue = 0.0; state.search = TextBuffer(""); runSearch(app, state, "")?; pendingFocus = "search-input" }
-            if message >= MSG_GENRE && message < MSG_GENRE + 50 {
-                let index := message - MSG_GENRE
-                let words := if state.demo then DEMO_IDEAS else GENRES
-                if index < words.length() { search(app, state, copyOf(words.at(index)))? }
-            }
-            if message == MSG_BACK { travel(app, state, true)? }
-            if message == MSG_FORWARD { travel(app, state, false)? }
-            if message == MSG_PAGE_RETRY {
-                let kind := state.page.kind
-                let id := copyOf(state.page.id)
-                state.page = Page(kind, id)
-                loadPage(app, state)?
-            }
-            if message == MSG_NEW_PLAYLIST { createPlaylist(app, state)? }
-            if message == MSG_PAGE_OWNER && state.page.ownerId != "" { let id := copyOf(state.page.ownerId); openPage(app, state, PAGE_ARTIST, id)? }
-            if message == MSG_CURRENT_ARTIST && state.playback.track.artistId != "" {
-                let id := copyOf(state.playback.track.artistId)
-                openPage(app, state, PAGE_ARTIST, id)?
-            }
-            if message == MSG_CURRENT_ALBUM && state.playback.track.albumId != "" {
-                let id := copyOf(state.playback.track.albumId)
-                openPage(app, state, PAGE_ALBUM, id)?
-            }
-            if message == MSG_PAGE_SAVE {
-                let item := pageItem(state)
-                let keep := !inLibrary(state, item.uri)
-                setLibrary(app, state, item, keep)?
-            }
+                // ---- pages ----
+                Home => { openPage(app, state, PAGE_HOME, "")? },
+                Browse => { openPage(app, state, PAGE_BROWSE, "")? },
+                Settings => { openSettings(app, state)? },
+                Appearance(mode) => { setAppearance(db, state, mode) },
+                PanelSide | PanelBottom => { setPanel(db, state, message == PanelSide) },
+                AccountPage => { let _opened := openUrl(app, ACCOUNT) },
+                ChangeClient => { startGuide(state, SETUP_CONNECT) },
+                Liked => { openPage(app, state, PAGE_LIKED, "liked")? },
+                Albums => { openPage(app, state, PAGE_LIBRARY, "albums")? },
+                Artists => { openPage(app, state, PAGE_LIBRARY, "artists")? },
+                Playlists => { openPage(app, state, PAGE_LIBRARY, "playlists")? },
+                FocusSearch => {
+                    state.lyrics.open = false
+                    if state.page.kind != PAGE_SEARCH { openPage(app, state, PAGE_SEARCH, "")? }
+                    let _moved := focusKey(app, "search-input")
+                },
+                ClearSearch => { searchDue = 0.0; state.search = TextBuffer(""); runSearch(app, state, "")?; pendingFocus = "search-input" },
+                SearchFor(words) => { search(app, state, words)? },
+                Back => { travel(app, state, true)? },
+                Forward => { travel(app, state, false)? },
+                PageRetry => {
+                    let kind := state.page.kind
+                    let id := copyOf(state.page.id)
+                    state.page = Page(kind, id)
+                    loadPage(app, state)?
+                },
+                NewPlaylist => { createPlaylist(app, state)? },
+                PageOwner => { if state.page.ownerId != "" { let id := copyOf(state.page.ownerId); openPage(app, state, PAGE_ARTIST, id)? } },
+                CurrentArtist => {
+                    if state.playback.track.artistId != "" {
+                        let id := copyOf(state.playback.track.artistId)
+                        openPage(app, state, PAGE_ARTIST, id)?
+                    }
+                },
+                CurrentAlbum => {
+                    if state.playback.track.albumId != "" {
+                        let id := copyOf(state.playback.track.albumId)
+                        openPage(app, state, PAGE_ALBUM, id)?
+                    }
+                },
+                PageSave => {
+                    let item := pageItem(state)
+                    let keep := !inLibrary(state, item.uri)
+                    setLibrary(app, state, item, keep)?
+                },
+                OpenItem(group, index) => {
+                    let item := itemAt(state, group, index)
+                    if item.id != "" { openItem(app, state, item)? }
+                },
+                TrackArtist(from, index) => {
+                    let id := trackAt(state, from, index).artistId
+                    if id != "" { openPage(app, state, PAGE_ARTIST, id)? }
+                },
+                TrackAlbum(from, index) => {
+                    let id := trackAt(state, from, index).albumId
+                    if id != "" { openPage(app, state, PAGE_ALBUM, id)? }
+                },
 
-            // ---- playing ----
-            if message == MSG_PLAY { togglePlay(app, state, nowEvent)? }
-            if message == MSG_NEXT { skip(app, state, true, nowEvent)? }
-            if message == MSG_PREVIOUS { skip(app, state, false, nowEvent)? }
-            if message == MSG_SHUFFLE { toggleShuffle(app, state, nowEvent)? }
-            if message == MSG_REPEAT { cycleRepeat(app, state, nowEvent)? }
-            if message == MSG_LIKE_CURRENT && state.playback.track.id != "" {
-                let id := copyOf(state.playback.track.id)
-                let saved := state.playback.track.saved
-                setSaved(app, state, id, !saved)?
-            }
-            if message == MSG_PANEL {
-                // The mini player under the words leads back to the sheet.
-                if state.phone { state.sheet = state.lyrics.open || !state.sheet; state.lyrics.open = false }
-                else { setPanel(db, state, !state.nowPlayingOpen) }
-                if state.nowPlayingOpen || state.sheet { loadQueue(app, state)? }
-            }
-            if message == MSG_LYRICS && (state.lyrics.open || state.playback.track.id != "") { let open := !state.lyrics.open || state.lyrics.closeAt > 0.0; openLyrics(app, state, open) }
-            if message == MSG_LYRICS_RETRY { state.lyrics.status = LYRIC_NONE }
-            if message >= MSG_LYRIC && message < MSG_LYRIC + state.lyrics.lines.length() {
-                let at := state.lyrics.lines[message - MSG_LYRIC].timeMs
-                if at >= 0 { seek(app, state, at, nowEvent)?; state.lyrics.following = true }
-            }
-            if message == MSG_MUTE {
-                if state.playback.volume > 0 { mutedVolume = state.playback.volume; setVolume(app, state, 0, nowEvent)? }
-                else { setVolume(app, state, mutedVolume.max(10), nowEvent)? }
-            }
-            if message == MSG_PAGE_PLAY {
-                let uri := copyOf(state.page.uri)
-                let liked := state.page.kind == PAGE_LIKED
-                if uri != "" && state.playback.contextUri == uri || liked && state.playback.contextUri.contains("collection") { togglePlay(app, state, nowEvent)? }
-                else if liked || state.page.kind == PAGE_ARTIST && uri == "" { playFrom(app, state, FROM_PAGE, 0, nowEvent)? }
-                else if uri != "" { state.playback.pending = emptyTrack(); playContext(app, state, uri, -1, nowEvent)? }
-            }
-            if message >= ROWS && message < ITEMS {
-                let from := (message - ROWS) / 10000
-                let action := (message - ROWS) % 10000 / 1000
-                let index := (message - ROWS) % 1000
-                let tracks := tracksOf(state, from)
-                if index < tracks.length() {
-                    let t := copyTrack(tracks[index])
-                    if action == ROW_PLAY { playFrom(app, state, from, index, nowEvent)? }
-                    if action == ROW_LIKE { setSaved(app, state, copyOf(t.id), !t.saved)? }
-                    if action == ROW_MORE { trackMenu(state, t, menuX - 236, menuY + 14) }
-                    if action == ROW_ARTIST && t.artistId != "" { openPage(app, state, PAGE_ARTIST, copyOf(t.artistId))? }
-                    if action == ROW_ALBUM && t.albumId != "" { openPage(app, state, PAGE_ALBUM, copyOf(t.albumId))? }
-                }
-            }
-            if message >= ITEMS && message < ITEMS + 100000 {
-                let action := (message - ITEMS) % 10000 / 1000
-                let item := itemAt(state, (message - ITEMS) / 10000, (message - ITEMS) % 1000)
-                if item.id != "" {
-                    if action == ITEM_OPEN { openItem(app, state, item)? }
-                    if action == ITEM_PLAY { playItem(app, state, item, nowEvent)? }
-                    if action == ITEM_MORE { openItemMenu(state, item, menuX, menuY + 14) }
-                }
+                // ---- playing ----
+                PlayPause => { togglePlay(app, state, nowEvent)? },
+                Next => { skip(app, state, true, nowEvent)? },
+                Previous => { skip(app, state, false, nowEvent)? },
+                Shuffle => { toggleShuffle(app, state, nowEvent)? },
+                Repeat => { cycleRepeat(app, state, nowEvent)? },
+                LikeCurrent => {
+                    if state.playback.track.id != "" {
+                        let id := copyOf(state.playback.track.id)
+                        let saved := state.playback.track.saved
+                        setSaved(app, state, id, !saved)?
+                    }
+                },
+                Panel => {
+                    // The mini player under the words leads back to the sheet.
+                    if state.phone { state.sheet = state.lyrics.open || !state.sheet; state.lyrics.open = false }
+                    else { setPanel(db, state, !state.nowPlayingOpen) }
+                    if state.nowPlayingOpen || state.sheet { loadQueue(app, state)? }
+                },
+                ShowLyrics => {
+                    if state.lyrics.open || state.playback.track.id != "" {
+                        let open := !state.lyrics.open || state.lyrics.closeAt > 0.0
+                        openLyrics(app, state, open)
+                    }
+                },
+                RetryLyrics => { state.lyrics.status = LYRIC_NONE },
+                SeekTo(ms) => { if ms >= 0 { seek(app, state, ms, nowEvent)?; state.lyrics.following = true } },
+                Mute => {
+                    if state.playback.volume > 0 { mutedVolume = state.playback.volume; setVolume(app, state, 0, nowEvent)? }
+                    else { setVolume(app, state, mutedVolume.max(10), nowEvent)? }
+                },
+                PagePlay => {
+                    let uri := copyOf(state.page.uri)
+                    let liked := state.page.kind == PAGE_LIKED
+                    if uri != "" && state.playback.contextUri == uri || liked && state.playback.contextUri.contains("collection") { togglePlay(app, state, nowEvent)? }
+                    else if liked || state.page.kind == PAGE_ARTIST && uri == "" { playFrom(app, state, FROM_PAGE, 0, nowEvent)? }
+                    else if uri != "" { state.playback.pending = emptyTrack(); playContext(app, state, uri, -1, nowEvent)? }
+                },
+                PlayTrack(from, index) => { playFrom(app, state, from, index, nowEvent)? },
+                LikeTrack(from, index) => {
+                    let t := trackAt(state, from, index)
+                    if t.id != "" { setSaved(app, state, copyOf(t.id), !t.saved)? }
+                },
+                TrackMore(from, index) => { openTrackMenu(state, from, index, menuX - 236, menuY + 14) },
+                PlayItem(group, index) => {
+                    let item := itemAt(state, group, index)
+                    if item.id != "" { playItem(app, state, item, nowEvent)? }
+                },
+
+                // Handled above, or by the sliders themselves.
+                Choose(_) | LogOut | Seek | Volume | Dismiss | SetupStart | SetupDemo | SetupDashboard | SetupCopyUri | SetupNext | SetupBack | SetupConnect | SetupCancel |
+                SetupDone | SetupCheck | SetupCopyInstall | SetupCopyKey | SetupKeyPage | SetupSpotify | SetupPlayer | SetupPaste => {},
             }
         }
     }

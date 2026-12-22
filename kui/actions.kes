@@ -3,6 +3,9 @@
 // reassigned to a different action and memory follows the mounted scene.
 import kui.ui.{Node, button}
 
+// kui.app gives 2147483645 to the Settings command.
+const LAST_ID : Int = 2147483643
+
 /// `Actions` maps typed action values to stable, never-recycled odd native message IDs for one
 /// mounted scene.
 ///
@@ -33,6 +36,8 @@ public class Actions[A : Equals + Copy] {
     private var seen : MutSet[Int]
     private var registered : Array[Int]
     private var nextId : Int
+    private var exhausted : Bool
+    private var kept : MutSet[Int]
 
     /// `new` creates an empty action registry whose first allocated ID will be `1`.
     ///
@@ -56,6 +61,8 @@ public class Actions[A : Equals + Copy] {
         this.seen = MutSet()
         this.registered = Array.empty()
         this.nextId = 1
+        this.exhausted = false
+        this.kept = MutSet()
     }
 
     /// `beginScene` starts a new mounting scene by clearing the set of action IDs seen in it.
@@ -95,12 +102,12 @@ public class Actions[A : Equals + Copy] {
     /// | `action` | `A` | required | Action value to look up or allocate. Compared by `Equals`; equal values share one ID while live. |
     ///
     /// ## Return value
-    /// A positive odd `Int` message ID in the range `1` through `2147483647`, or an `Error` when
+    /// A positive odd `Int` message ID in the range `1` through `2147483643`, or an `Error` when
     /// the ID space is exhausted.
     ///
     /// ## Errors
     /// `RuntimeError.Arithmetic` with message `"UI action ID space exhausted"` when the next ID
-    /// would exceed `2147483647`. No mapping or seen entry is changed in that case.
+    /// would exceed `2147483643`. No mapping or seen entry is changed in that case.
     ///
     /// ## Availability
     /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
@@ -114,7 +121,7 @@ public class Actions[A : Equals + Copy] {
             Some(id) => { this.seen.add(id); return id },
             None => {},
         }
-        if this.nextId > 2147483647 {
+        if this.nextId > LAST_ID {
             return RuntimeError.Arithmetic("UI action ID space exhausted")
         }
         let id := this.nextId
@@ -125,6 +132,75 @@ public class Actions[A : Equals + Copy] {
         this.registered.append(id)
         id
     }
+
+    /// `id` is `register` for a view: it returns the ID itself, with no `Error` to handle.
+    ///
+    /// ## Discussion
+    /// Use it where a node takes a message, as in `msg = actions.id(Open(chat.id))`. When the ID
+    /// space is exhausted it returns `0`, which means "no message", and `full` returns `true`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `action` | `A` | required | Action value to look up or allocate. Equal values share one ID while live. |
+    ///
+    /// ## Return value
+    /// A positive odd message ID, or `0` when no ID is left.
+    ///
+    /// ## Availability
+    /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.actions.Actions.register`
+    /// - `kui.actions.Actions.full`
+    /// - `kui.app.runMessages`
+    public mut function id(action : A) : Int =
+        match this.register(action) {
+            Error(_) => { this.exhausted = true; 0 },
+            number => number,
+        }
+
+    /// `keep` gives an action an ID that stays valid for as long as the registry lives.
+    ///
+    /// ## Discussion
+    /// Use it for a message that no node carries, such as a menu command, which an app registers
+    /// once: `command(app, "File", "New Chat", 110, MOD_PRIMARY, actions.keep(New))`. A control
+    /// that sends the same action shares the ID.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `action` | `A` | required | Action value to look up or allocate. |
+    ///
+    /// ## Return value
+    /// A positive odd message ID, or `0` when no ID is left.
+    ///
+    /// ## Availability
+    /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.actions.Actions.id`
+    public mut function keep(action : A) : Int {
+        let number := this.id(action)
+        if number != 0 { this.kept.add(number) }
+        number
+    }
+
+    /// `full` tells whether `id` has run out of message IDs.
+    ///
+    /// ## Discussion
+    /// An app reaches this after more than a billion different actions. `runMessages` checks it
+    /// after each view and stops with an `Error`; check it yourself when you own the event loop.
+    ///
+    /// ## Return value
+    /// `true` once `id` has returned `0`.
+    ///
+    /// ## Availability
+    /// All supported platforms: macOS, Windows, Linux, iOS, and Android.
+    ///
+    /// ## See also
+    /// - `kui.actions.Actions.id`
+    public function full() : Bool = this.exhausted
 
     /// `endScene` retires every action ID that was not seen during the current scene.
     ///
@@ -148,7 +224,7 @@ public class Actions[A : Equals + Copy] {
     public mut function endScene() : void {
         let mut retained : Array[Int] = Array.empty()
         for (id in this.registered) {
-            if this.seen.contains(id) { retained.append(id) }
+            if this.seen.contains(id) || this.kept.contains(id) { retained.append(id) }
             else {
                 match this.byId.get(id) {
                     Some(action) => { let _ := this.byAction.remove(action) },
@@ -185,7 +261,7 @@ public class Actions[A : Equals + Copy] {
     /// - `kui.actions.actionButton`
     /// - `kui.actions.Actions.beginScene`
     public function resolve(id : Int) : Option[A] =
-        if this.seen.contains(id) then this.byId.get(id) else None
+        if this.seen.contains(id) || this.kept.contains(id) then this.byId.get(id) else None
 }
 
 // Familiar named argument for a typed action. Explicit style values stay on

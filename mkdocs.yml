@@ -82,6 +82,7 @@ nav:
       - Text and fonts: guides/text.md
       - Images: guides/images.md
       - Lists and scrolling: guides/lists-and-scrolling.md
+      - Charts: guides/charts.md
       - Animation and motion: guides/animation.md
       - Gestures and input: guides/gestures.md
       - Navigation and routing: guides/navigation.md
@@ -92,6 +93,7 @@ nav:
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
       - Live preview in VS Code: guides/live-preview.md
+      - Hot reload in development: guides/hot-reload.md
       - Testing headless: guides/testing.md
       - Performance: guides/performance.md
       - What each platform ships: guides/platform-shipping.md
@@ -116,6 +118,7 @@ nav:
           - app: reference/kui/app.md
           - application: reference/kui/application.md
           - bindings: reference/kui/bindings.md
+          - chart: reference/kui/chart.md
           - audio: reference/kui/audio.md
           - clipboard: reference/kui/clipboard.md
           - components: reference/kui/components.md

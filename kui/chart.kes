@@ -1,0 +1,1398 @@
+import kui.app.{Ui}
+import kui.ui.{Node, Ease, EASE, box, text, svg, cssColor}
+import kui.events.{Kind}
+import kui.keyboard.{Key}
+import std.math.{log10, pow, sqrt}
+
+// A chart is ordinary Kestrel built from the framework's own nodes. One inline SVG draws the grid, bars,
+// lines and areas; text nodes draw the labels; keyed boxes take the pointer and the keyboard. The hovered
+// point lives in the component state of the chart's key, so an app needs no callback and no field of its own.
+
+/// The default series colours: six colours from the Okabe and Ito palette that stay apart for readers with colour-vision deficiency.
+///
+/// ## Discussion
+/// The colours, in order, are blue, orange, bluish green, reddish purple, vermillion and sky blue. Yellow and
+/// black are left out: yellow is too faint on a light surface and black disappears on a dark one. Series past
+/// the sixth reuse the colours in order. The legend and the tooltip name each series, so colour is never the
+/// only key.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.ChartStyle`
+/// - `kui.chart.chartSeries`
+public const CHART_PALETTE : List[Int] = [0x0072B2FF, 0xE69F00FF, 0x009E73FF, 0xCC79A7FF, 0xD55E00FF, 0x56B4E9FF]
+
+/// The default grid colour: a translucent grey that reads on both light and dark surfaces.
+///
+/// ## Discussion
+/// The grid, the axis and the hover guide use this colour with its alpha byte as opacity. A grey at about a third
+/// opacity stays visible on white and on near-black without knowing the theme.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.ChartStyle`
+public const CHART_GRID : Int = 0x8A8F9A59
+
+// The tooltip is a dark translucent panel with white text, which reads in light and dark themes alike.
+const TIP_FILL : Int = 0x1B1D24F2
+const TIP_INK : Int = 0xFFFFFFFF
+// The chart kinds the shared renderer draws.
+const KIND_BARS : Int = 0
+const KIND_LINES : Int = 1
+const KIND_AREAS : Int = 2
+// Values beyond this magnitude are clamped before any scale arithmetic, so huge numbers cannot overflow.
+const DOMAIN_LIMIT : double = 1.0e300
+// Markers are drawn only when there are few enough points for them to read.
+const MARKER_LIMIT : Int = 60
+// The target number of value-axis steps.
+const TICK_COUNT : Int = 5
+
+// Clamps a value into the domain limit. Infinities clamp to the limit; NaN clamps to the lower limit.
+function clampDomain(x : double) : double {
+    if !x.isFinite() {
+        if x > 0.0 {
+            return DOMAIN_LIMIT
+        }
+        return -DOMAIN_LIMIT
+    }
+    max(-DOMAIN_LIMIT, min(DOMAIN_LIMIT, x))
+}
+
+// Converts a double to an Int for indexing; a value that does not fit becomes 0.
+function wholeIndex(x : double) : Int = match x.checkedToInt() {
+    n => n,
+    _ => 0,
+}
+
+/// Whether a value is missing, which is NaN or an infinity. A chart leaves a gap where a value is missing.
+///
+/// ## Discussion
+/// A missing value is never drawn and never widens the axis. Use it for points you do not have yet.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `double` | required | Any number. NaN, positive infinity and negative infinity are missing. |
+///
+/// ## Return value
+/// `true` when `value` is not finite, and `false` for every other number, including zero and negatives.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Line chart](../../examples/ui/chart/line.kes)
+///
+/// ## See also
+/// - `kui.chart.chartSeries`
+public function isMissing(value : double) : Bool = !value.isFinite()
+
+/// Returns the step of a nice axis: 1, 2 or 5 times a power of ten, the smallest that covers `span` in `count` steps.
+///
+/// ## Discussion
+/// The raw step `span / count` is rounded up to 1, 2, 5 or 10 times a power of ten, so the result is never below
+/// the raw step and `count` steps always cover the span. A span or count that cannot make a step returns `1.0`.
+/// A span beyond the domain limit is treated as the limit.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `span` | `double` | required | The distance from the lowest to the highest value. Zero, negative and non-finite spans return `1.0`. |
+/// | `count` | `Int` | required | The number of steps to fit the span into. A count of zero or less returns `1.0`. |
+///
+/// ## Return value
+/// A positive `double` equal to 1, 2, 5 or 10 times a power of ten, and at least `span / count`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.niceTicks`
+public function niceStep(span : double, count : Int) : double {
+    if !(span.isFinite() && span > 0.0 && count > 0) {
+        return 1.0
+    }
+    let raw := min(span, DOMAIN_LIMIT) / count.toDouble()
+    if raw < 1.0e-300 {
+        return raw
+    }
+    let mut magnitude := pow(10.0, floor(log10(raw)))
+    if raw / magnitude >= 10.0 {
+        magnitude = magnitude * 10.0
+    }
+    if raw / magnitude < 1.0 {
+        magnitude = magnitude / 10.0
+    }
+    let fraction := raw / magnitude
+    let unit := if fraction <= 1.0 then 1.0 else if fraction <= 2.0 then 2.0 else if fraction <= 5.0 then 5.0 else 10.0
+    let step := unit * magnitude
+    if step < raw {
+        return step * 10.0
+    }
+    step
+}
+
+/// Returns the tick values of an axis that covers `low` to `high` in about `count` nice steps.
+///
+/// ## Discussion
+/// Each tick is a whole multiple of the step from `niceStep`, so the first tick is at or below `low` and the last
+/// is at or above `high`. When the range spans zero, zero is one of the ticks. Values are clamped to ±1e300 first,
+/// so huge data cannot overflow. A range that would need more than 10^15 steps returns only its two ends. A range
+/// that is empty or reversed returns the single value `low`. A count of zero or less returns the two ends.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `low` | `double` | required | The lowest value the axis must show. Non-finite values are clamped to ±1e300. |
+/// | `high` | `double` | required | The highest value the axis must show. Must be above `low` to produce several ticks. |
+/// | `count` | `Int` | required | The target number of steps; the result has about `count + 1` ticks. |
+///
+/// ## Return value
+/// A non-empty ascending `List[double]` of tick values.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.niceStep`
+public function niceTicks(low : double, high : double, count : Int) : List[double] {
+    let a := clampDomain(low)
+    let b := clampDomain(high)
+    if !(b > a) {
+        return [a]
+    }
+    if count <= 0 {
+        return [a, b]
+    }
+    let step := niceStep(b - a, count)
+    let first := floor(a / step)
+    let last := ceil(b / step)
+    if abs(first) > 1.0e15 || abs(last) > 1.0e15 {
+        return [a, b]
+    }
+    let kFirst := wholeIndex(first)
+    let kLast := wholeIndex(last)
+    range(kFirst, kLast + 1).map(k => k.toDouble() * step).toList()
+}
+
+/// Maps a value from one range onto another, linearly and without clamping.
+///
+/// ## Discussion
+/// `low` maps to `from` and `high` maps to `to`. A value outside the source range maps outside the target range, so
+/// callers that must stay inside the frame clamp the result with `clampInside`. When the source range is empty the
+/// result is the midpoint of the target range, which centres a degenerate axis.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `double` | required | The value to map. Any finite number. |
+/// | `low` | `double` | required | The source value that maps to `from`. Equal to `high` gives the midpoint. |
+/// | `high` | `double` | required | The source value that maps to `to`. |
+/// | `from` | `double` | required | The target coordinate, in points, for `low`. |
+/// | `to` | `double` | required | The target coordinate, in points, for `high`. It may be below `from`, which flips the axis. |
+///
+/// ## Return value
+/// The mapped coordinate, in the same unit as `from` and `to`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.clampInside`
+public function linearMap(value : double, low : double, high : double, from : double, to : double) : double {
+    if high == low {
+        return (from + to) / 2.0
+    }
+    from + (value - low) / (high - low) * (to - from)
+}
+
+/// Returns how many categories to skip between axis labels so that neighbouring labels do not overlap.
+///
+/// ## Discussion
+/// Each category has a slot `slot` points wide, and a label is `labelWidth` points wide. The result is the smallest
+/// whole number of slots that holds one label, so the chart draws every `k`-th label. A stride of one means every
+/// label fits.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `count` | `Int` | required | The number of categories. Zero or one gives a stride of one. |
+/// | `slot` | `double` | required | The width in points of one category slot. Zero or less gives `count`, so one label shows. |
+/// | `labelWidth` | `double` | required | The estimated width in points of the widest label. Not above `slot` gives a stride of one. |
+///
+/// ## Return value
+/// An `Int` from one to `max(count, 1)`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.estimateTextWidth`
+public function labelStride(count : Int, slot : double, labelWidth : double) : Int {
+    if count <= 1 {
+        return 1
+    }
+    if !(slot > 0.0) {
+        return count
+    }
+    if labelWidth <= slot {
+        return 1
+    }
+    let ratio := ceil(labelWidth / slot)
+    if ratio >= count.toDouble() {
+        return count
+    }
+    max(1, wholeIndex(ratio))
+}
+
+/// Estimates the width in points of `value` set at `fontSize` points in the chart's font.
+///
+/// ## Discussion
+/// The estimate allows 0.6 em for each character. It is generous for proportional sans-serif faces, which keeps
+/// labels and tooltips clear of their neighbours. The view builders cannot measure text, so the layout relies on
+/// this estimate.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `String` | required | The text to measure. The empty string has width zero. |
+/// | `fontSize` | `double` | required | The font size in points. Zero or less gives zero or a negative width. |
+///
+/// ## Return value
+/// The estimated width in points.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.labelStride`
+public function estimateTextWidth(value : String, fontSize : double) : double = value.length().toDouble() * fontSize * 0.6
+
+/// Moves a box of `size` points so that it lies inside `[0, limit]`, keeping its start as near `position` as it can.
+///
+/// ## Discussion
+/// Tooltips and labels use this to stay inside the chart. A box wider than the limit starts at zero, so its near
+/// edge stays visible.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `position` | `double` | required | The desired start, in points, from the near edge. |
+/// | `size` | `double` | required | The box length in points. Zero clamps the position to the limit. |
+/// | `limit` | `double` | required | The length of the container in points. |
+///
+/// ## Return value
+/// A start in `[0, limit - size]`, or `0.0` when `size` is not less than `limit`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.linearMap`
+public function clampInside(position : double, size : double, limit : double) : double {
+    let room := limit - size
+    if !(room > 0.0) {
+        return 0.0
+    }
+    max(0.0, min(position, room))
+}
+
+/// Formats a number for axis ticks, tooltips and the text summary, with at most two decimals and no trailing zeros.
+///
+/// ## Discussion
+/// Whole numbers print without a decimal point. Other numbers print with one or two decimals, whichever is needed.
+/// Very small and very large magnitudes print in scientific notation. NaN and the infinities print as a dash,
+/// because a missing value has no number to show.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `value` | `double` | required | Any number. NaN and infinities print as `-`. Magnitudes below 0.001 or at least 10^12 use scientific notation. |
+///
+/// ## Return value
+/// The formatted `String`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.ChartStyle`
+public function chartNumber(value : double) : String {
+    if !value.isFinite() {
+        return "-"
+    }
+    let size := value.abs()
+    if size != 0.0 && (size < 0.001 || size >= 1.0e12) {
+        return f"{value:.2e}"
+    }
+    let rounded := round(value * 100.0) / 100.0
+    if rounded == 0.0 {
+        return "0"
+    }
+    if rounded == floor(rounded) {
+        return f"{rounded:.0f}"
+    }
+    if rounded * 10.0 == floor(rounded * 10.0) {
+        return f"{rounded:.1f}"
+    }
+    f"{rounded:.2f}"
+}
+
+// The slope between two points, or zero when x does not increase.
+function segmentSlope(x0 : double, x1 : double, y0 : double, y1 : double) : double {
+    let dx := x1 - x0
+    if dx > 0.0 {
+        return (y1 - y0) / dx
+    }
+    0.0
+}
+
+// The starting tangent at point k of a run with n points and the given segment slopes.
+function startTangent(d : List[double], k : Int, n : Int) : double {
+    if k == 0 {
+        return d.at(0)
+    }
+    if k == n - 1 {
+        return d.at(n - 2)
+    }
+    let p := d.at(k - 1)
+    let q := d.at(k)
+    if p * q <= 0.0 {
+        return 0.0
+    }
+    (p + q) / 2.0
+}
+
+// The Fritsch–Carlson scale for segment k: below one only where the tangents would overshoot.
+function segmentScale(d : List[double], tangents : List[double], k : Int) : double {
+    let dk := d.at(k)
+    if dk == 0.0 {
+        return 0.0
+    }
+    let a := tangents.at(k) / dk
+    let b := tangents.at(k + 1) / dk
+    let s := a * a + b * b
+    if s > 9.0 {
+        return 3.0 / sqrt(s)
+    }
+    1.0
+}
+
+/// Returns the monotone tangents (slopes) that make a smooth curve pass through points without overshooting.
+///
+/// ## Discussion
+/// This is the Fritsch and Carlson method for monotone cubic interpolation. Each tangent is chosen so that the curve
+/// between two neighbours never leaves the range of their values, which keeps a smooth line from dipping below a
+/// minimum or rising above a maximum that the data does not reach. A flat segment gives flat tangents at both ends.
+/// When `xs` do not increase across a pair, that pair contributes a zero slope.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `xs` | `List[double]` | required | The x positions, increasing. Only the first `min(xs, ys)` pairs are used. |
+/// | `ys` | `List[double]` | required | The y values at the same positions. Non-finite values give non-finite slopes. |
+///
+/// ## Return value
+/// A `List[double]` with one slope per point, in order. It is empty when there are no points, and zero for a single point.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Line chart](../../examples/ui/chart/line.kes)
+///
+/// ## See also
+/// - `kui.chart.hermiteValue`
+public function monotoneSlopes(xs : List[double], ys : List[double]) : List[double] {
+    let n := min(xs.length(), ys.length())
+    if n < 2 {
+        return range(n).map(k => 0.0).toList()
+    }
+    let d := range(n - 1).map(k => segmentSlope(xs.at(k), xs.at(k + 1), ys.at(k), ys.at(k + 1))).toList()
+    let tangents := range(n).map(k => startTangent(d, k, n)).toList()
+    range(n).map(k => {
+        let left := if k > 0 then segmentScale(d, tangents, k - 1) else 1.0
+        let right := if k < n - 1 then segmentScale(d, tangents, k) else 1.0
+        tangents.at(k) * min(left, right)
+    }).toList()
+}
+
+/// Evaluates the cubic Hermite curve between two points at parameter `t`, using their slopes.
+///
+/// ## Discussion
+/// Between two points the curve is a function of `t`, from 0 at the first point to 1 at the second. Slopes from
+/// `monotoneSlopes` keep the value between `y0` and `y1` for every `t` in that range. The slopes are per unit of
+/// `x`, so the basis scales them by the x span `dx`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `y0` | `double` | required | The value at `t = 0`. |
+/// | `y1` | `double` | required | The value at `t = 1`. |
+/// | `m0` | `double` | required | The slope at the first point, per unit of x. |
+/// | `m1` | `double` | required | The slope at the second point, per unit of x. |
+/// | `dx` | `double` | required | The distance in x between the points. |
+/// | `t` | `double` | required | The parameter from 0 to 1. Values outside that range extrapolate. |
+///
+/// ## Return value
+/// The curve's value at `t`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Line chart](../../examples/ui/chart/line.kes)
+///
+/// ## See also
+/// - `kui.chart.monotoneSlopes`
+public function hermiteValue(y0 : double, y1 : double, m0 : double, m1 : double, dx : double, t : double) : double {
+    let t2 := t * t
+    let t3 := t2 * t
+    (2.0 * t3 - 3.0 * t2 + 1.0) * y0 + (t3 - 2.0 * t2 + t) * dx * m0 + (-2.0 * t3 + 3.0 * t2) * y1 + (t3 - t2) * dx * m1
+}
+
+/// The category and series a chart point refers to. Nothing hovered is an index of `-1`.
+///
+/// ## Discussion
+/// The hover state of a chart is one of these. A grouped bar sets both fields for the bar under the pointer. A line,
+/// an area or a stacked bar sets `series` to `-1`, so the tooltip lists every series at that category. Keyboard and
+/// touch set the same fields, so each reaches the same information.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `index` | `Int` | required | The category or x index, counted from zero. `-1` means nothing is hovered. |
+/// | `series` | `Int` | required | The series of a grouped bar, counted from zero. `-1` covers every series at `index`. |
+///
+/// ## Example
+/// [Hover readout](../../examples/ui/chart/hover.kes)
+///
+/// ## See also
+/// - `kui.chart.chartHover`
+public record ChartHover(
+    /// The category or x index, counted from zero. `-1` means nothing is hovered.
+    index : Int,
+    /// The series of a grouped bar, counted from zero. `-1` covers every series at `index`.
+    series : Int
+)
+
+// Reads an integer from text, or the fallback when the text is not a number.
+function intOr(text : String, fallback : Int) : Int = match parseInt(text) {
+    n => n,
+    _ => fallback,
+}
+
+// Reads "index/series" as a hover; anything else is no hover.
+function parseHover(value : String) : ChartHover {
+    let parts := value.split("/")
+    if parts.length() != 2 {
+        return ChartHover(-1, -1)
+    }
+    ChartHover(intOr(parts.at(0), -1), intOr(parts.at(1), -1))
+}
+
+/// Returns the hovered point of the chart built with `key`, so an app can show or log what the user picked.
+///
+/// ## Discussion
+/// The chart keeps its hover state in the component state of `key`. Call this in the view with the same `key` the
+/// chart uses. It mounts that state, so it can run before or after the chart in one scene. Hover follows the pointer
+/// and the keyboard: arrow keys move it between categories and Escape clears it.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | The `key` the chart was built with. A key no chart uses reports `ChartHover(-1, -1)`. |
+///
+/// ## Return value
+/// The `ChartHover` of the chart. Its `index` is `-1` when nothing is hovered or focused.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Hover readout](../../examples/ui/chart/hover.kes)
+///
+/// ## See also
+/// - `kui.chart.ChartHover`
+public function chartHover[S](mut ui : Ui[S], key : String) : ChartHover {
+    parseHover(ui.components.state(key + "/hover", "-1/-1"))
+}
+
+/// One named series of values for a chart, with an optional colour.
+///
+/// ## Discussion
+/// Values are matched to categories by position. A missing point is NaN or an infinite number, and it leaves a gap
+/// in a line or an area and an empty slot in a bar chart. A series may be shorter or longer than the others; the
+/// chart has as many points as the longest of the categories, the x values and the series.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `name` | `String` | required | The series name for the legend, the tooltip and the text summary. |
+/// | `values` | `List[double]` | required | One value per category. NaN and infinities are missing. |
+/// | `color` | `Int` | `0` | The colour as `0xRRGGBBAA`. `0` takes the palette colour for the series' position. |
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.chartSeries`
+/// - `kui.chart.CHART_PALETTE`
+public record ChartSeries(
+    /// The name shown in the legend, in the tooltip and in the text summary.
+    name : String,
+    /// One value per category or x value. NaN and infinite values are missing and leave a gap.
+    values : List[double],
+    /// The series colour as `0xRRGGBBAA`; `0` takes the palette colour for the series' position.
+    color : Int
+)
+
+/// Creates a `ChartSeries` from a name, its values and an optional colour.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `name` | `String` | required | The series name for the legend, the tooltip and the summary. |
+/// | `values` | `List[double]` | required | One value per category. NaN and infinite values are missing. |
+/// | `color` | `Int` | `0` | The colour as `0xRRGGBBAA`. `0` takes the palette colour for the series' position. |
+///
+/// ## Return value
+/// A new `ChartSeries`.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.ChartSeries`
+public function chartSeries(name : String, values : List[double], color : Int = 0) : ChartSeries =
+    ChartSeries(name, values, color)
+
+/// The shared look and behaviour of a chart: text size, colours, legend, value format, y limits, label and motion.
+///
+/// ## Discussion
+/// Every chart function takes one of these, so a dashboard sets the look once and passes the same `ChartStyle` to
+/// each chart. The default `textColor` of `0` keeps the engine's default ink, so labels follow the light or dark
+/// theme. Set `reduceMotion` from `reducedMotion(app)` in `onEvent` or `onStart`: the view cannot reach the app.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `fontSize` | `double` | `12.0` | Points for axis labels, legend and tooltip. Values below 4 points are raised to 4. |
+/// | `textColor` | `Int` | `0` | Colour of axis and legend text as `0xRRGGBBAA`; `0` keeps the theme's default ink. |
+/// | `gridColor` | `Int` | `CHART_GRID` | Colour of grid lines, the axis and the hover guide as `0xRRGGBBAA`. |
+/// | `palette` | `List[Int]` | `CHART_PALETTE` | Colours for series without their own colour. An empty list uses `CHART_PALETTE`. |
+/// | `legend` | `Bool` | `true` | Whether to show the legend. The legend appears only with two or more series. |
+/// | `valueFormat` | `(value : double) -> String` | `chartNumber` | Formats axis ticks, tooltip values and the summary. |
+/// | `yLimits` | `List[double]` | `[]` | Fixed `[low, high]` for the value axis. An empty list fits the data; other lengths are ignored. |
+/// | `label` | `String` | `""` | A name for the chart in the text summary, such as "Monthly sales". Empty uses the chart type. |
+/// | `reduceMotion` | `Bool` | `false` | `true` makes data changes jump to their new values. |
+/// | `motionMs` | `double` | `300.0` | Milliseconds a data change takes to arrive. Zero or less jumps. |
+/// | `ease` | `Ease` | `EASE` | The easing curve of a data change. |
+///
+/// ## Example
+/// [Dashboard](../../examples/ui/chart/dashboard.kes)
+///
+/// ## See also
+/// - `kui.chart.CHART_PALETTE`
+/// - `kui.chart.CHART_GRID`
+public record ChartStyle(
+    /// The text size in points for axis labels, the legend and the tooltip.
+    fontSize : double,
+    /// The colour of axis and legend text as `0xRRGGBBAA`; `0` keeps the theme's default ink.
+    textColor : Int,
+    /// The colour of grid lines, the axis and the hover guide as `0xRRGGBBAA`.
+    gridColor : Int,
+    /// The colours for series without their own colour, in order; an empty list uses `CHART_PALETTE`.
+    palette : List[Int],
+    /// Whether to show the legend; it appears only with two or more series.
+    legend : Bool,
+    /// Formats axis ticks, tooltip values and the text summary.
+    valueFormat : (value : double) -> String,
+    /// Fixed `[low, high]` for the value axis; an empty list fits the data, and other lengths are ignored.
+    yLimits : List[double],
+    /// A name for the chart in its text summary; empty uses the chart type.
+    label : String,
+    /// Whether data changes should jump straight to their new values, as the system's reduced motion asks.
+    reduceMotion : Bool,
+    /// The duration in milliseconds of a data change; zero or less jumps.
+    motionMs : double,
+    /// The easing curve of a data change.
+    ease : Ease
+)
+
+/// The default chart style: 12-point text, the theme's ink, the grid colour and palette, a legend, plain value
+/// formatting, axis limits that fit the data, no summary label, and data changes that take 300 ms.
+///
+/// ## Discussion
+/// Every chart uses this when the caller passes no style. To change one field, build a variant with `chartStyle`,
+/// which takes each field by name.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Dashboard](../../examples/ui/chart/dashboard.kes)
+///
+/// ## See also
+/// - `kui.chart.chartStyle`
+/// - `kui.chart.ChartStyle`
+public const CHART_STYLE : ChartStyle = ChartStyle(12.0, 0, CHART_GRID, CHART_PALETTE, true, chartNumber, [], "", false, 300.0, EASE)
+
+/// Creates a `ChartStyle` with a default for every field, so a caller names only the fields it changes.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `fontSize` | `double` | `12.0` | Points for axis labels, legend and tooltip. Values below 4 points are raised to 4. |
+/// | `textColor` | `Int` | `0` | Colour of axis and legend text as `0xRRGGBBAA`; `0` keeps the theme's default ink. |
+/// | `gridColor` | `Int` | `CHART_GRID` | Colour of grid lines, the axis and the hover guide as `0xRRGGBBAA`. |
+/// | `palette` | `List[Int]` | `CHART_PALETTE` | Colours for series without their own colour. An empty list uses `CHART_PALETTE`. |
+/// | `legend` | `Bool` | `true` | Whether to show the legend. It appears only with two or more series. |
+/// | `valueFormat` | `(value : double) -> String` | `chartNumber` | Formats axis ticks, tooltip values and the summary. |
+/// | `yLimits` | `List[double]` | `[]` | Fixed `[low, high]` for the value axis. An empty list fits the data; other lengths are ignored. |
+/// | `label` | `String` | `""` | A name for the chart in the text summary. Empty uses the chart type. |
+/// | `reduceMotion` | `Bool` | `false` | `true` makes data changes jump to their new values. |
+/// | `motionMs` | `double` | `300.0` | Milliseconds a data change takes to arrive. Zero or less jumps. |
+/// | `ease` | `Ease` | `EASE` | The easing curve of a data change. |
+///
+/// ## Return value
+/// A new `ChartStyle` with the given fields.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Dashboard](../../examples/ui/chart/dashboard.kes)
+///
+/// ## See also
+/// - `kui.chart.CHART_STYLE`
+public function chartStyle(fontSize : double = 12.0, textColor : Int = 0, gridColor : Int = CHART_GRID,
+                           palette : List[Int] = CHART_PALETTE, legend : Bool = true,
+                           move valueFormat : (value : double) -> String = chartNumber, yLimits : List[double] = [],
+                           label : String = "", reduceMotion : Bool = false, motionMs : double = 300.0,
+                           ease : Ease = EASE) : ChartStyle =
+    ChartStyle(fontSize, textColor, gridColor, palette, legend, valueFormat, yLimits, label, reduceMotion, motionMs, ease)
+
+// A value range for one axis, low to high.
+record Domain(low : double, high : double)
+
+// A point placed at x and y in points, from the chart's top left.
+record Placed(x : double, y : double)
+
+// One pointer target: the category, the series (or -1 for all series), and its horizontal extent.
+record Strip(index : Int, series : Int, left : double, right : double)
+
+// A run of consecutive present points, from startAt to endAt inclusive.
+record Run(startAt : Int, endAt : Int)
+
+// The value axis mapped onto the plot: values low to high run from the bottom row to the top row.
+record Axis(low : double, high : double, top : double, bottom : double, height : double)
+
+// The pixel row of value v on the axis, kept inside the chart's height.
+function axisY(ax : Axis, v : double) : double = clampInside(linearMap(v, ax.low, ax.high, ax.bottom, ax.top), 0.0, ax.height)
+
+// The index one step from `current` in a chart of `count` categories. With nothing hovered, the first step
+// lands on the first category and a backward step on the last.
+function steppedIndex(current : Int, count : Int, step : Int) : Int {
+    if count <= 0 {
+        return -1
+    }
+    if current < 0 {
+        if step > 0 {
+            return 0
+        }
+        return count - 1
+    }
+    max(0, min(count - 1, current + step))
+}
+
+// The sum of the first `count` series' present values at point i.
+function sumUpTo(anim : List[List[double]], present : List[List[Bool]], count : Int, i : Int) : double {
+    let mut total := 0.0
+    for (k in range(count)) {
+        if present.at(k).at(i) {
+            total = total + anim.at(k).at(i)
+        }
+    }
+    total
+}
+
+// The sum of the first `count` series' present values at point i that are positive, or negative when `positive`
+// is false. Stacked bars grow up from zero for positive values and down from zero for negative ones.
+function sumSigned(anim : List[List[double]], present : List[List[Bool]], count : Int, i : Int, positive : Bool) : double {
+    let mut total := 0.0
+    for (k in range(count)) {
+        if present.at(k).at(i) {
+            let v := anim.at(k).at(i)
+            if (v >= 0.0) == positive {
+                total = total + v
+            }
+        }
+    }
+    total
+}
+
+// The straight path back along the baseline from point b to point a, closing a filled area.
+function reverseRun(xs : List[double], ys : List[double], a : Int, b : Int) : String =
+    range(0, b - a + 1).map(k => f" L{xs.at(b - k):.2f} {ys.at(b - k):.2f}").toList().join("")
+
+// The dash attribute of series j, or nothing for a solid line.
+function dashAttr(j : Int) : String {
+    let pattern := dashOf(j)
+    if pattern == "" {
+        return ""
+    }
+    f"stroke-dasharray=\"{pattern}\""
+}
+
+// The number of points a chart draws: the longest of its categories, x values and series.
+function pointCount(categories : List[String], series : List[ChartSeries], xValues : List[double]) : Int {
+    let mut n := max(categories.length(), xValues.length())
+    for (s in series) {
+        n = max(n, s.values.length())
+    }
+    n
+}
+
+// Whether series point i is present and finite.
+function isPresent(values : List[double], i : Int) : Bool = match values.get(i) {
+    Some(v) => v.isFinite(),
+    None => false,
+}
+
+// The target value of series point i, or zero when it is missing.
+function targetAt(values : List[double], i : Int) : double = match values.get(i) {
+    Some(v) => if v.isFinite() then v else 0.0,
+    None => 0.0,
+}
+
+// The name of category i: its label, or its number when the chart has no label for it.
+function categoryName(categories : List[String], i : Int) : String = match categories.get(i) {
+    Some(c) => c,
+    None => f"{i + 1}",
+}
+
+// The value axis for the chart. Bars and areas include zero; lines fit their data. A stacked chart adds up
+// its positive and negative parts. Fixed limits override all of that.
+function valueDomain(kind : Int, stacked : Bool, series : List[ChartSeries], n : Int, style : ChartStyle) : Domain {
+    let includeZero := kind != KIND_LINES
+    let mut lo := 0.0
+    let mut hi := 0.0
+    let mut seen := false
+    if stacked {
+        for (i in range(n)) {
+            let mut pos := 0.0
+            let mut neg := 0.0
+            for (s in series) {
+                if isPresent(s.values, i) {
+                    let v := clampDomain(targetAt(s.values, i))
+                    if v >= 0.0 {
+                        pos = pos + v
+                    } else {
+                        neg = neg + v
+                    }
+                }
+            }
+            hi = max(hi, clampDomain(pos))
+            lo = min(lo, clampDomain(neg))
+        }
+    } else {
+        for (s in series) {
+            for (i in range(n)) {
+                if isPresent(s.values, i) {
+                    let v := clampDomain(targetAt(s.values, i))
+                    if !seen {
+                        lo = v
+                        hi = v
+                        seen = true
+                    }
+                    lo = min(lo, v)
+                    hi = max(hi, v)
+                }
+            }
+        }
+    }
+    if includeZero {
+        lo = min(lo, 0.0)
+        hi = max(hi, 0.0)
+    }
+    if style.yLimits.length() == 2 {
+        let fixedLo := clampDomain(style.yLimits.at(0))
+        let fixedHi := clampDomain(style.yLimits.at(1))
+        if fixedHi > fixedLo {
+            return Domain(fixedLo, fixedHi)
+        }
+    }
+    if !(hi > lo) {
+        let pad := max(abs(lo) * 0.1, 1.0)
+        lo = lo - pad
+        hi = hi + pad
+    }
+    Domain(lo, hi)
+}
+
+// The number of value-axis steps that fit a plot of plotH points: each step needs one label line and a 4-point
+// gap. A plot keeps at least one step and at most TICK_COUNT.
+function tickSteps(plotH : double, lineH : double) : Int {
+    let fit := wholeIndex(floor(plotH / (lineH + 4.0)))
+    if fit < 1 {
+        return 1
+    }
+    if fit > TICK_COUNT {
+        return TICK_COUNT
+    }
+    fit
+}
+
+// The tick values for the value axis. A fixed axis keeps only the ticks inside its limits.
+function axisTicks(dom : Domain, fixed : Bool, steps : Int) : List[double] {
+    let raw := niceTicks(dom.low, dom.high, steps)
+    if fixed {
+        let inside := raw.filter(t => t >= dom.low && t <= dom.high).toList()
+        if inside.length() == 0 {
+            return [dom.low, dom.high]
+        }
+        return inside
+    }
+    if raw.length() < 2 {
+        return [dom.low, dom.high]
+    }
+    raw
+}
+
+// The widest estimated label among the strings, at fontSize.
+function widestLabel(labels : List[String], fontSize : double) : double {
+    labels.map(s => estimateTextWidth(s, fontSize)).fold(0.0, (a, b) => max(a, b))
+}
+
+// Lays out the legend entries left to right, wrapping to a new row when one would overflow the width.
+function legendLayout(series : List[ChartSeries], width : double, fontSize : double) : List[Placed] {
+    let lineH := fontSize + 6.0
+    let mut out : List[Placed] = []
+    let mut x := 0.0
+    let mut y := 0.0
+    for (s in series) {
+        let itemW := 15.0 + estimateTextWidth(s.name, fontSize) + 12.0
+        if x > 0.0 && x + itemW > width {
+            x = 0.0
+            y = y + lineH
+        }
+        out = out + [Placed(x, y)]
+        x = x + itemW
+    }
+    out
+}
+
+// The colour of series j: its own colour, else the palette colour at its position.
+function seriesColor(series : ChartSeries, j : Int, palette : List[Int]) : Int {
+    if series.color != 0 {
+        return series.color
+    }
+    palette.at(j % palette.length())
+}
+
+// The opacity an alpha byte stands for, from 0 to 1.
+function alphaOf(color : Int) : double = (color % 256).toDouble() / 255.0
+
+// The SVG paint attributes for a fill of colour, at an extra opacity.
+function fillAttr(color : Int, opacity : double) : String =
+    f"fill=\"{cssColor(color)}\" fill-opacity=\"{alphaOf(color) * opacity:.3f}\""
+
+// The SVG paint attributes for a stroke of colour, with a width in points.
+function strokeAttr(color : Int, width : double) : String =
+    f"fill=\"none\" stroke=\"{cssColor(color)}\" stroke-opacity=\"{alphaOf(color):.3f}\" stroke-width=\"{width:.2f}\""
+
+// A bar from x0 to x1 that runs from the value's position at `base` to its position at `tip`. The end at `tip`
+// is rounded at radius r; the end at `base` stays square.
+function barPath(x0 : double, x1 : double, base : double, tip : double, r : double) : String {
+    let up := tip < base
+    let top := if up then tip else base
+    let bottom := if up then base else tip
+    let rr := max(0.0, min(r, min((x1 - x0) / 2.0, (bottom - top) / 2.0)))
+    if up {
+        return f"M{x0:.2f} {bottom:.2f} L{x0:.2f} {top + rr:.2f} Q{x0:.2f} {top:.2f} {x0 + rr:.2f} {top:.2f} L{x1 - rr:.2f} {top:.2f} Q{x1:.2f} {top:.2f} {x1:.2f} {top + rr:.2f} L{x1:.2f} {bottom:.2f} Z"
+    }
+    f"M{x0:.2f} {top:.2f} L{x1:.2f} {top:.2f} L{x1:.2f} {bottom - rr:.2f} Q{x1:.2f} {bottom:.2f} {x1 - rr:.2f} {bottom:.2f} L{x0 + rr:.2f} {bottom:.2f} Q{x0:.2f} {bottom:.2f} {x0:.2f} {bottom - rr:.2f} Z"
+}
+
+// The SVG path for a marker: a filled circle of radius r around (cx, cy).
+function dotPath(cx : double, cy : double, r : double) : String =
+    f"M{cx - r:.2f} {cy:.2f} A{r:.2f} {r:.2f} 0 1 0 {cx + r:.2f} {cy:.2f} A{r:.2f} {r:.2f} 0 1 0 {cx - r:.2f} {cy:.2f} Z"
+
+// The path of a run of points a..b, drawn straight or as a monotone smooth curve.
+function runPath(xs : List[double], ys : List[double], a : Int, b : Int, smooth : Bool) : String {
+    let px := range(a, b + 1).map(k => xs.at(k)).toList()
+    let py := range(a, b + 1).map(k => ys.at(k)).toList()
+    let head := f"M{px.at(0):.2f} {py.at(0):.2f}"
+    if !smooth || px.length() < 3 {
+        return head + range(1, px.length()).map(k => f" L{px.at(k):.2f} {py.at(k):.2f}").toList().join("")
+    }
+    let slopes := monotoneSlopes(px, py)
+    head + range(0, px.length() - 1).map(k => {
+        let dx := px.at(k + 1) - px.at(k)
+        f" C{px.at(k) + dx / 3.0:.2f} {py.at(k) + slopes.at(k) * dx / 3.0:.2f} {px.at(k + 1) - dx / 3.0:.2f} {py.at(k + 1) - slopes.at(k + 1) * dx / 3.0:.2f} {px.at(k + 1):.2f} {py.at(k + 1):.2f}"
+    }).toList().join("")
+}
+
+// The runs of consecutive present points, from startAt to endAt inclusive.
+function presentRuns(present : List[Bool]) : List[Run] {
+    let mut runs : List[Run] = []
+    let mut start := -1
+    for (i in range(present.length())) {
+        if present.at(i) {
+            if start < 0 {
+                start = i
+            }
+        } else if start >= 0 {
+            runs = runs + [Run(start, i - 1)]
+            start = -1
+        }
+    }
+    if start >= 0 {
+        runs = runs + [Run(start, present.length() - 1)]
+    }
+    runs
+}
+
+// The dash pattern of a line series, so series differ by shape as well as colour.
+function dashOf(j : Int) : String = match j % 3 {
+    0 => "",
+    1 => "7 4",
+    _ => "2 3",
+}
+
+// Builds the text summary that a screen reader announces for a chart.
+function chartSummary(kind : Int, categories : List[String], series : List[ChartSeries], n : Int, style : ChartStyle) : String {
+    let kindName := if kind == KIND_BARS then "Bar chart" else if kind == KIND_LINES then "Line chart" else "Area chart"
+    let head := if style.label == "" then kindName else style.label
+    let span := if n <= 0 then "no points" else if n == 1 then f"1 point, at {categoryName(categories, 0)}" else f"{n} points, from {categoryName(categories, 0)} to {categoryName(categories, n - 1)}"
+    let parts := series.map(s => seriesSummary(s, style)).toList()
+    let body := if parts.length() > 0 then ". " + parts.join("; ") else ""
+    head + ", " + span + body + "."
+}
+
+// The summary of one series: its range and its last value, or that it has no values.
+function seriesSummary(s : ChartSeries, style : ChartStyle) : String {
+    let present := s.values.filter(v => v.isFinite()).toList()
+    if present.length() == 0 {
+        return f"{s.name} has no values"
+    }
+    let low := present.fold(present.at(0), (a, b) => min(a, b))
+    let high := present.fold(present.at(0), (a, b) => max(a, b))
+    let last := present.at(present.length() - 1)
+    f"{s.name} from {style.valueFormat(low)} to {style.valueFormat(high)}, last {style.valueFormat(last)}"
+}
+
+// Draws any of the three chart kinds into one keyed box. Geometry is one SVG; labels, the legend, pointer
+// targets and the tooltip are positioned boxes and text nodes on top of it.
+function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : List[String], series : List[ChartSeries],
+                      xValues : List[double], stacked : Bool, smooth : Bool, width : double, height : double,
+                      style : ChartStyle) : Node or Error {
+    let w := if width.isFinite() then max(0.0, width) else 0.0
+    let h := if height.isFinite() then max(0.0, height) else 0.0
+    let m := series.length()
+    let n := pointCount(categories, series, xValues)
+    let fs := max(4.0, style.fontSize)
+    let lineH := fs + 6.0
+    let palette := if style.palette.length() == 0 then CHART_PALETTE else style.palette
+    let ms := if style.reduceMotion then 0.0 else style.motionMs
+    let hover := chartHover(ui, key)
+    let hovering := hover.index >= 0 && hover.index < n
+    let focusToken := ui.on((mut s : S) => {})?
+    let legend := if style.legend && m > 1 then legendLayout(series, w, fs) else []
+    let legendTop := 4.0
+    let legendH := if legend.length() > 0 then legendTop + legend.at(legend.length() - 1).y + lineH else 0.0
+
+    // The value axis: nice ticks that cover the data, or the fixed limits the style asks for.
+    let dom := valueDomain(kind, stacked, series, n, style)
+    let fixed := style.yLimits.length() == 2
+    // Each value label needs its own line, so the axis gets only as many steps as the plot height holds.
+    let steps := tickSteps(h - (legendH + 8.0) - (if n > 0 then fs + 10.0 else 4.0), lineH)
+    let ticks := axisTicks(dom, fixed, steps)
+    let yLo := if fixed then dom.low else ticks.at(0)
+    let yHi := if fixed then dom.high else ticks.at(ticks.length() - 1)
+    let baseValue := if yLo > 0.0 then yLo else if yHi < 0.0 then yHi else 0.0
+
+    // The plot sits inside margins that hold the tick labels, the category labels and the legend.
+    let tickLabels := ticks.map(t => style.valueFormat(t)).toList()
+    let yLabelW := widestLabel(tickLabels, fs)
+    let left := min(w * 0.5, yLabelW + 16.0)
+    let top := legendH + 8.0
+    let catH := if n > 0 then fs + 10.0 else 4.0
+    let right := w - 8.0
+    let plotW := right - left
+    let plotH := h - top - catH
+    let bottom := top + plotH
+    let ok := n > 0 && plotW > 2.0 && plotH >= lineH
+    let ax := Axis(yLo, yHi, top, bottom, h)
+    let slot := if n > 0 then plotW / n.toDouble() else 0.0
+    let gw := slot * 0.7
+    let bw := if stacked || m == 0 then gw else gw / m.toDouble()
+
+    // Horizontal positions: categories sit at the centre of their slot; a numeric x axis places points by value.
+    let xFinite := xValues.filter(v => v.isFinite()).toList()
+    let numericX := kind != KIND_BARS && xValues.length() == n && n >= 2 && xFinite.length() >= 2
+    let xLow := if numericX then xFinite.fold(xFinite.at(0), (a, b) => min(a, b)) else 0.0
+    let xHigh := if numericX then xFinite.fold(xFinite.at(0), (a, b) => max(a, b)) else 1.0
+    let numericOk := numericX && xHigh > xLow
+    let centers := range(n).map(i => if numericOk && xValues.at(i).isFinite() then linearMap(xValues.at(i), xLow, xHigh, left, right) else left + (i.toDouble() + 0.5) * slot).toList()
+
+    // Animated values: each present point eases from its last value to its new one. Missing points are zero and
+    // are never drawn.
+    let mut anim : List[List[double]] = []
+    let mut present : List[List[Bool]] = []
+    for (j in range(m)) {
+        let values := series.at(j).values
+        let mut row : List[double] = []
+        let mut pres : List[Bool] = []
+        for (i in range(n)) {
+            let here := isPresent(values, i)
+            pres = pres + [here]
+            row = row + [if here then ui.animate(f"{key}/v/{j}/{i}", targetAt(values, i), ms, style.ease) else 0.0]
+        }
+        anim = anim + [row]
+        present = present + [pres]
+    }
+
+    // The drawing: grid, baseline, hover guide, then bars or areas and lines, then markers.
+    let mut parts : List[String] = []
+    let grid := ticks.map(t => f"<path d=\"M{left:.2f} {axisY(ax, t):.2f} L{right:.2f} {axisY(ax, t):.2f}\" {strokeAttr(style.gridColor, 0.5)}/>").toList()
+    // An empty chart has no value scale to draw, so it shows only its message.
+    if n > 0 {
+        parts = parts + grid
+        parts = parts + [f"<path d=\"M{left:.2f} {axisY(ax, baseValue):.2f} L{right:.2f} {axisY(ax, baseValue):.2f}\" {strokeAttr(style.gridColor, 1.0)}/>"]
+    }
+    if ok && hovering && kind != KIND_BARS {
+        let gx := centers.at(hover.index)
+        parts = parts + [f"<path d=\"M{gx:.2f} {top:.2f} L{gx:.2f} {bottom:.2f}\" {strokeAttr(style.gridColor, 1.0)}/>"]
+    }
+    if ok && kind == KIND_BARS {
+        for (i in range(n)) {
+            for (j in range(m)) {
+                if present.at(j).at(i) {
+                    let c := seriesColor(series.at(j), j, palette)
+                    let opac := if hovering && hover.index != i then 0.45 else 1.0
+                    let v := anim.at(j).at(i)
+                    let gx := centers.at(i) - gw / 2.0
+                    if stacked {
+                        let posBelow := sumSigned(anim, present, j, i, true)
+                        let negBelow := sumSigned(anim, present, j, i, false)
+                        let lowV := if v >= 0.0 then posBelow else negBelow + v
+                        let highV := if v >= 0.0 then posBelow + v else negBelow
+                        let d := barPath(gx + gw * 0.1, gx + gw * 0.9, axisY(ax, lowV), axisY(ax, highV), 0.0)
+                        parts = parts + [f"<path d=\"{d}\" {fillAttr(c, opac)}/>"]
+                    } else {
+                        let x0 := gx + bw * j.toDouble() + bw * 0.08
+                        let d := barPath(x0, x0 + bw * 0.84, axisY(ax, baseValue), axisY(ax, v), min(4.0, bw * 0.3))
+                        parts = parts + [f"<path d=\"{d}\" {fillAttr(c, opac)}/>"]
+                    }
+                }
+            }
+        }
+    }
+    if ok && kind != KIND_BARS {
+        for (j in range(m)) {
+            let c := seriesColor(series.at(j), j, palette)
+            let topV := range(n).map(i => if stacked then baseValue + sumUpTo(anim, present, j + 1, i) else anim.at(j).at(i)).toList()
+            let baseV := range(n).map(i => if stacked then baseValue + sumUpTo(anim, present, j, i) else baseValue).toList()
+            let topY := range(n).map(i => axisY(ax, topV.at(i))).toList()
+            let baseY := range(n).map(i => axisY(ax, baseV.at(i))).toList()
+            let curved := smooth && !stacked
+            for (r in presentRuns(present.at(j))) {
+                if kind == KIND_AREAS {
+                    let fill := runPath(centers, topY, r.startAt, r.endAt, curved) + reverseRun(centers, baseY, r.startAt, r.endAt) + " Z"
+                    parts = parts + [f"<path d=\"{fill}\" {fillAttr(c, 0.22)}/>"]
+                }
+                let line := runPath(centers, topY, r.startAt, r.endAt, smooth)
+                parts = parts + [f"<path d=\"{line}\" {strokeAttr(c, 2.0)} stroke-linejoin=\"round\" stroke-linecap=\"round\" {dashAttr(j)}/>"]
+            }
+            if n <= MARKER_LIMIT {
+                for (i in range(n)) {
+                    if present.at(j).at(i) {
+                        let radius := if i == hover.index then 5.0 else 3.0
+                        parts = parts + [f"<path d=\"{dotPath(centers.at(i), topY.at(i), radius)}\" {fillAttr(c, 1.0)}/>"]
+                    }
+                }
+            }
+        }
+    }
+    let markup := f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.2f}\" height=\"{h:.2f}\" viewBox=\"0 0 {w:.2f} {h:.2f}\">" + parts.join("") + "</svg>"
+
+    let mut kids : List[Node] = [svg(markup, key = f"{key}/art", width = w, height = h, position = 1, left = 0.0, top = 0.0, pointerEvents = false)]
+    if n == 0 {
+        kids = kids + [text("No data", key = f"{key}/nodata", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = (h - lineH) / 2.0, width = w, height = lineH, textAlign = 1, pointerEvents = false)]
+    }
+
+    // Legend: a colour swatch and the series name for each series, shown with two or more series.
+    for (j in range(legend.length())) {
+        let p := legend.at(j)
+        let s := series.at(j)
+        let c := seriesColor(s, j, palette)
+        kids = kids + [box(key = f"{key}/sw/{j}", position = 1, left = p.x, top = legendTop + p.y + (lineH - 8.0) / 2.0, width = 8.0, height = 8.0, fillColor = c, radius = 2.0, pointerEvents = false)]
+        kids = kids + [text(s.name, key = f"{key}/lg/{j}", size = fs, textColor = style.textColor, position = 1, left = p.x + 12.0, top = legendTop + p.y, width = estimateTextWidth(s.name, fs) + 4.0, height = lineH, pointerEvents = false)]
+    }
+
+    if ok {
+        // Value-axis labels, right-aligned against the plot.
+        for (k in range(ticks.length())) {
+            let t := ticks.at(k)
+            kids = kids + [text(style.valueFormat(t), key = f"{key}/y/{k}", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = axisY(ax, t) - lineH / 2.0, width = max(0.0, left - 8.0), height = lineH, textAlign = 2, pointerEvents = false)]
+        }
+        // Category labels, thinned so that neighbours do not overlap; or numeric x labels.
+        if numericOk {
+            for (t in niceTicks(xLow, xHigh, 4).filter(t => t >= xLow && t <= xHigh).toList()) {
+                let lw := estimateTextWidth(style.valueFormat(t), fs) + 8.0
+                let lx := clampInside(linearMap(t, xLow, xHigh, left, right) - lw / 2.0, lw, w)
+                kids = kids + [text(style.valueFormat(t), key = f"{key}/x/{t}", size = fs, textColor = style.textColor, position = 1, left = lx, top = bottom + 6.0, width = lw, height = lineH, textAlign = 1, pointerEvents = false)]
+            }
+        } else {
+            let names := range(n).map(i => categoryName(categories, i)).toList()
+            // A 12-point gap keeps thinned labels apart when their digits are equally wide.
+            let stride := labelStride(n, slot, widestLabel(names, fs) + 12.0)
+            for (i in range(n)) {
+                if i % stride == 0 {
+                    let lw := max(slot * stride.toDouble(), estimateTextWidth(names.at(i), fs))
+                    let lx := clampInside(centers.at(i) - lw / 2.0, lw, w)
+                    kids = kids + [text(names.at(i), key = f"{key}/x/{i}", size = fs, textColor = style.textColor, position = 1, left = lx, top = bottom + 6.0, width = lw, height = lineH, textAlign = 1, pointerEvents = false)]
+                }
+            }
+        }
+
+        // Pointer targets: each strip sets the hover to its category and series when the pointer enters it or touches it.
+        let mut strips : List[Strip] = []
+        for (i in range(n)) {
+            if kind == KIND_BARS {
+                if stacked {
+                    strips = strips + [Strip(i, -1, centers.at(i) - slot / 2.0, centers.at(i) + slot / 2.0)]
+                } else {
+                    for (j in range(m)) {
+                        let x0 := centers.at(i) - gw / 2.0 + bw * j.toDouble()
+                        strips = strips + [Strip(i, j, x0, x0 + bw)]
+                    }
+                }
+            } else {
+                let l := if i == 0 then left else (centers.at(i - 1) + centers.at(i)) / 2.0
+                let r := if i == n - 1 then right else (centers.at(i) + centers.at(i + 1)) / 2.0
+                strips = strips + [Strip(i, -1, l, r)]
+            }
+        }
+        for (st in strips) {
+            let sk := f"{key}/hit/{st.index}/{st.series}"
+            let vE := f"{st.index}/{st.series}"
+            let vD := f"{st.index}/{st.series}"
+            let hE := key + "/hover"
+            let hD := key + "/hover"
+            let _ := ui.events.on(sk, Kind.PointerEnter, move (t, e) => { e.setState(hE, vE) })
+            let _ := ui.events.on(sk, Kind.PointerDown, move (t, e) => { e.setState(hD, vD) })
+            kids = kids + [box(key = sk, position = 1, left = st.left, top = top, width = max(0.0, st.right - st.left), height = plotH)]
+        }
+
+        // Tooltip: the category, then the hovered series or every series at that category. It sits above the
+        // point, or below when there is no room, and stays inside the chart.
+        if hovering {
+            let hi := hover.index
+            let mut rows : List[String] = [categoryName(categories, hi)]
+            for (j in range(m)) {
+                if hover.series < 0 || hover.series == j {
+                    let s := series.at(j)
+                    let shown := if isPresent(s.values, hi) then style.valueFormat(targetAt(s.values, hi)) else "-"
+                    rows = rows + [f"{s.name}: {shown}"]
+                }
+            }
+            let tw := widestLabel(rows, fs) + 12.0
+            let th := rows.length().toDouble() * lineH + 12.0
+            let anchorX := if kind == KIND_BARS && hover.series >= 0 && !stacked then centers.at(hi) - gw / 2.0 + bw * (hover.series.toDouble() + 0.5) else centers.at(hi)
+            let anchorY := range(m).map(j => if isPresent(series.at(j).values, hi) then axisY(ax, anim.at(j).at(hi)) else bottom).fold(bottom, (a, b) => min(a, b))
+            let above := anchorY - th - 10.0
+            let ty := clampInside(if above < 0.0 then anchorY + 10.0 else above, th, h)
+            let tx := clampInside(anchorX - tw / 2.0, tw, w)
+            let tipKids := range(rows.length()).map(k => text(rows.at(k), key = f"{key}/tip/{k}", size = fs, textColor = TIP_INK, position = 1, left = 6.0, top = 6.0 + k.toDouble() * lineH, width = max(0.0, tw - 12.0), height = lineH, pointerEvents = false)).toList()
+            kids = kids + [box(key = f"{key}/tip", position = 1, left = tx, top = ty, width = tw, height = th, fillColor = TIP_FILL, radius = 6.0, zIndex = 5, pointerEvents = false, children = tipKids)]
+        }
+
+        // Keyboard: arrows move the hover between categories, Escape clears it. Leaving the chart clears it too.
+        let hKey := key + "/hover"
+        let hLeave := key + "/hover"
+        let count := n
+        let _ := ui.events.on(key, Kind.KeyDown, move (t, e) => {
+            let cur := parseHover(e.state(hKey)).index
+            if e.code == Key.Left {
+                let _ := e.setState(hKey, f"{steppedIndex(cur, count, -1)}/-1")
+            }
+            if e.code == Key.Right {
+                let _ := e.setState(hKey, f"{steppedIndex(cur, count, 1)}/-1")
+            }
+            if e.code == Key.Escape {
+                let _ := e.setState(hKey, "-1/-1")
+            }
+        })
+        let _ := ui.events.on(key, Kind.PointerLeave, move (t, e) => {
+            if e.pointer == 0 {
+                let _ := e.setState(hLeave, "-1/-1")
+            }
+        })
+    }
+
+    let summary := chartSummary(kind, categories, series, n, style)
+    // Relative positioning makes this box the containing block for the labels, legend and hit strips, which
+    // use offsets in chart coordinates. The box still takes its place in the parent's flow.
+    box(key = key, position = 3, width = w, height = h, role = "image", label = summary, msg = focusToken, clip = true, children = kids)
+}
+
+/// Draws a bar chart of categories: one bar per series in each category, or one stacked column per category.
+///
+/// ## Discussion
+/// Bars grow from zero. Negative values hang below the zero line. Grouped series split each category's slot
+/// evenly, and stacked series add up from zero, with positive and negative parts kept apart. Bars round at their
+/// tips, and the bars of other categories dim while one is hovered. Hover follows the pointer and the keyboard;
+/// the tooltip names the category and the series, and the chart's label gives a text summary for screen readers.
+/// Data changes animate unless `style.reduceMotion` is set.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | A stable identity for the chart and its hover state. Use a different key for each chart. |
+/// | `categories` | `List[String]` | required | The category labels in order. Missing labels show their number. |
+/// | `series` | `List[ChartSeries]` | required | The series to draw. An empty list draws the axis and no bars. |
+/// | `width` | `double` | required | The chart width in points. Zero or less draws nothing. |
+/// | `height` | `double` | required | The chart height in points, including the legend and labels. Too small to hold a plot draws none. |
+/// | `stacked` | `Bool` | `false` | `true` stacks the series into one column per category. |
+/// | `style` | `ChartStyle` | `CHART_STYLE` | The shared look and behaviour. |
+///
+/// ## Return value
+/// The chart's root `Node`, to place in a view. An error from the scene builder is returned unchanged.
+///
+/// ## Errors
+/// Returns the scene builder's error when the chart cannot register its pointer or keyboard handlers.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Bar chart](../../examples/ui/chart/bar.kes)
+///
+/// ## See also
+/// - `kui.chart.lineChart`
+/// - `kui.chart.areaChart`
+/// - `kui.chart.ChartStyle`
+public function barChart[S](mut ui : Ui[S], key : String, categories : List[String], series : List[ChartSeries],
+                            width : double, height : double, stacked : Bool = false,
+                            style : ChartStyle = CHART_STYLE) : Node or Error =
+    chartNode(ui, key, KIND_BARS, categories, series, [], stacked, false, width, height, style)
+
+/// Draws a line chart of one or more series over categories or a numeric x axis.
+///
+/// ## Discussion
+/// Each series is a line with its own colour and dash pattern, so series differ by shape as well as colour. A
+/// missing value leaves a gap in the line. A smooth line uses monotone cubic curves, which never overshoot the
+/// data. Small charts mark each point; long ones (over 60 points) draw the line alone. Pass `xValues` to place the
+/// points by value on a numeric x axis; the categories then name the points in the tooltip.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | A stable identity for the chart and its hover state. |
+/// | `categories` | `List[String]` | required | The point labels in order. |
+/// | `series` | `List[ChartSeries]` | required | The lines to draw. |
+/// | `width` | `double` | required | The chart width in points. |
+/// | `height` | `double` | required | The chart height in points. |
+/// | `smooth` | `Bool` | `false` | `true` draws monotone cubic curves instead of straight segments. |
+/// | `xValues` | `List[double]` | `[]` | Numeric x positions, one per point. Empty, or a length other than the point count, uses even slots. |
+/// | `style` | `ChartStyle` | `CHART_STYLE` | The shared look and behaviour. |
+///
+/// ## Return value
+/// The chart's root `Node`, to place in a view.
+///
+/// ## Errors
+/// Returns the scene builder's error when the chart cannot register its pointer or keyboard handlers.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Line chart](../../examples/ui/chart/line.kes)
+///
+/// ## See also
+/// - `kui.chart.areaChart`
+/// - `kui.chart.barChart`
+public function lineChart[S](mut ui : Ui[S], key : String, categories : List[String], series : List[ChartSeries],
+                             width : double, height : double, smooth : Bool = false,
+                             xValues : List[double] = [], style : ChartStyle = CHART_STYLE) : Node or Error =
+    chartNode(ui, key, KIND_LINES, categories, series, xValues, false, smooth, width, height, style)
+
+/// Draws an area chart: a line over a filled area, one per series, optionally stacked.
+///
+/// ## Discussion
+/// Each series fills from the zero line to its line. A stacked chart fills each series from the one below it, so
+/// the top edge of the last series is the total. A stacked area is drawn with straight segments; a smooth unstacked
+/// area uses the monotone curves of `lineChart`. A missing value leaves a gap in both the fill and the line.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | A stable identity for the chart and its hover state. |
+/// | `categories` | `List[String]` | required | The point labels in order. |
+/// | `series` | `List[ChartSeries]` | required | The areas to draw. |
+/// | `width` | `double` | required | The chart width in points. |
+/// | `height` | `double` | required | The chart height in points. |
+/// | `stacked` | `Bool` | `false` | `true` stacks the series; positive and negative sums both count. |
+/// | `smooth` | `Bool` | `false` | `true` draws monotone curves for an unstacked area. Ignored when stacked. |
+/// | `style` | `ChartStyle` | `CHART_STYLE` | The shared look and behaviour. |
+///
+/// ## Return value
+/// The chart's root `Node`, to place in a view.
+///
+/// ## Errors
+/// Returns the scene builder's error when the chart cannot register its pointer or keyboard handlers.
+///
+/// ## Availability
+/// All supported platforms: macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Area chart](../../examples/ui/chart/area.kes)
+///
+/// ## See also
+/// - `kui.chart.lineChart`
+/// - `kui.chart.barChart`
+public function areaChart[S](mut ui : Ui[S], key : String, categories : List[String], series : List[ChartSeries],
+                             width : double, height : double, stacked : Bool = false, smooth : Bool = false,
+                             style : ChartStyle = CHART_STYLE) : Node or Error =
+    chartNode(ui, key, KIND_AREAS, categories, series, [], stacked, smooth, width, height, style)

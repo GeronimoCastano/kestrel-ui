@@ -60,7 +60,7 @@ static void check_far_images(void) {
     kui_frame_begin(app);
     kui_node(app, KUI_COLUMN, 0, "root");
     CHECK(kui_image_get(rec, NULL, KUI_SOURCE_DIR "/assets/icons/archive.svg",
-                        1600, 1600, true, &width, &height) != NULL);
+                        1600, 1600, true, false, &width, &height) != NULL);
     kui_frame_end(app);
     CHECK(rec->image_count == 1);
     CHECK(rec->image_budget_pending);

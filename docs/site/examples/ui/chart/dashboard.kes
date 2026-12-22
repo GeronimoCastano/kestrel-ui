@@ -1,0 +1,31 @@
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+import kui.chart.{barChart, lineChart, areaChart, chartSeries, chartStyle}
+import kui.session.{reducedMotion, AppRef}
+
+class Dashboard {
+    public var reduce : Bool
+    new() { this.reduce = false }
+}
+
+function view(s : Dashboard, mut ui : Ui[Dashboard]) : Node or Error {
+    let style := chartStyle(reduceMotion = s.reduce)
+    let weeks := ["W1", "W2", "W3", "W4", "W5", "W6"]
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 16.0, padding = 16.0, children = [
+        text("Dashboard", size = 20.0, fontWeight = 600.0),
+        barChart(ui, "revenue", weeks,
+            [chartSeries("New", [14.0, 18.0, 16.0, 21.0, 19.0, 24.0]),
+             chartSeries("Renewed", [9.0, 11.0, 13.0, 12.0, 15.0, 17.0])],
+            width = ui.safeWidth - 32.0, height = 200.0, style = style)?,
+        lineChart(ui, "latency", weeks,
+            [chartSeries("p50", [42.0, 40.0, 44.0, 39.0, 37.0, 35.0]),
+             chartSeries("p95", [118.0, 121.0, 109.0, 115.0, 104.0, 99.0])],
+            width = ui.safeWidth - 32.0, height = 200.0, smooth = true, style = style)?,
+        areaChart(ui, "storage", weeks,
+            [chartSeries("Used", [310.0, 322.0, 335.0, 348.0, 352.0, 367.0])],
+            width = ui.safeWidth - 32.0, height = 200.0, style = style)?,
+    ])
+}
+
+run("Dashboard", 480, 720, Dashboard(), view,
+    onStart = (mut s : Dashboard, a : AppRef) => { s.reduce = reducedMotion(a) })?

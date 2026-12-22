@@ -1,0 +1,60 @@
+// runMessages: a control sends the value it was given, whatever happened to the list since.
+import std.test.{assertEq}
+import kui.app.{runMessages, Ui}
+import kui.actions.{Actions}
+import kui.ui.{Node, column, button}
+
+enum Msg { Open(String), Move(String, Int), Reverse, Fail }
+
+class State {
+    public var names : List[String] = ["a", "b", "c"]
+    public var log : String = ""
+    public var seen : Int = 0
+    new() {}
+}
+
+function item(name : String, i : Int, mut send : (Msg) -> Int) : Node =
+    column(children = [
+        button(name, send(Open(name)), key = f"open-{name}", width = 80.0, height = 20.0),
+        button("move", send(Move(name, i)), key = f"move-{name}", width = 80.0, height = 20.0),
+    ])
+
+function view(s : State, mut ui : Ui[State], mut send : (Msg) -> Int) : Node or Error {
+    let plain := ui.on(t => { t.log = t.log + "|on" })?
+    // Equal messages share an id, and typed ids never meet the ids of ui.on.
+    assertEq(send(Reverse), send(Reverse))
+    assertEq(send(Reverse) != plain, true)
+    column(children = [
+        button("reverse", send(Reverse), key = "reverse", width = 80.0, height = 20.0),
+        button("plain", plain, key = "plain", width = 80.0, height = 20.0),
+        button("fail", send(Fail), key = "fail", width = 80.0, height = 20.0),
+        column(children = [item(s.names.at(i), i, send) for i in range(s.names.length())]),
+    ])
+}
+
+function update(mut s : State, message : Msg) : void or Error with Effects {
+    match message {
+        Open(name) => { s.log = s.log + f"|open {name}" },
+        Move(name, i) => { s.log = s.log + f"|move {name} {i}" },
+        Reverse => { s.names = s.names.reversed(); s.log = s.log + "|reverse" },
+        Fail => { return RuntimeError.Message("update failed") },
+    }
+}
+
+let mut state := State()
+let result := runMessages("Messages", 200, 300, state, view, update,
+    onEvent = (mut s, app) => { s.seen += 1; false })
+assertEq(match result { Error(e) => f"{e}", _ => "no error" }, "RuntimeError.Message(\"update failed\")")
+assertEq(state.log, "|open a|reverse|open a|move a 2|move c 0|on|reverse|move c 2")
+assertEq(state.seen > 8, true)
+
+// An app with its own event loop uses the registry directly.
+let mut actions := Actions[Msg]()
+actions.beginScene()
+let opened := actions.id(Open("a"))
+assertEq(actions.id(Open("b")) != opened, true)
+assertEq(actions.id(Open("a")), opened)
+actions.endScene()
+assertEq(actions.resolve(opened), Some(Open("a")))
+assertEq(actions.full(), false)
+print("messages passed")

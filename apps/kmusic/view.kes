@@ -34,25 +34,25 @@ const BETWEEN : Int = 4
 const QUICK_MS : double = 150.0
 
 // One column: the page over the mini player and the tabs, or the player or the words over everything.
-function phoneView(state : MusicState, winW : double, winH : double, nowMs : double, searchFocused : Bool, move content : Node) : Node {
+function phoneView(state : MusicState, mut send : Send, winW : double, winH : double, nowMs : double, searchFocused : Bool, move content : Node) : Node {
     let pad := gutter(winW)
     let words := lyricsShown(state)
-    let body := if words then [lyricsView(state, winW, winH - MINI_H), miniPlayer(state, winW, nowMs)]
+    let body := if words then [lyricsView(state, send, winW, winH - MINI_H), miniPlayer(state, send, winW, nowMs)]
         else if state.sheet then [
             column(key = "player-sheet", width = winW, height = winH, shrink = 0.0, startOpacity = 0.0, startOffsetY = 40.0, transitionMs = 300.0,
-                   transitionLayout = false, ease = cubicBezier(0.32, 0.72, 0.0, 1.0), children = [nowPlayingPanel(state, winW, winH, nowMs)])]
+                   transitionLayout = false, ease = cubicBezier(0.32, 0.72, 0.0, 1.0), children = [nowPlayingPanel(state, send, winW, winH, nowMs)])]
         else [
-            phoneTopBar(state, winW, searchFocused),
+            phoneTopBar(state, send, winW, searchFocused),
             scroll(key = "main-scroll", width = winW, height = mainHeight(state, winW, winH), scrollY = state.mainOffset, children = [
                 column(key = "main-content", width = winW, paddingLeft = pad, paddingRight = pad, paddingTop = 8.0, paddingBottom = 28.0, children = [
                     box(key = f"page-{state.page.kind}-{state.page.id}", startOpacity = 0.0, startOffsetY = 10.0, transitionMs = 220.0, ease = cubicBezier(0.32, 0.72, 0.0, 1.0),
                         children = [content])])]),
-            miniPlayer(state, winW, nowMs),
-            phoneTabs(state, winW)]
+            miniPlayer(state, send, winW, nowMs),
+            phoneTabs(state, send, winW)]
     column(key = "window", width = winW, height = winH, fillColor = if words then state.lyrics.tint else if state.sheet then PLAYER else BG, transitionMs = 220.0,
            transitionLayout = false, children = body +
-        (if state.devicesOpen then [devicesPopup(state, winW, winH)] else []) +
-        (if state.menuOpen then [contextMenu(state, winW, winH)] else []) + [toast(state, winW, nowMs)])
+        (if state.devicesOpen then [devicesPopup(state, send, winW, winH)] else []) +
+        (if state.menuOpen then [contextMenu(state, send, winW, winH)] else []) + [toast(state, send, winW, nowMs)])
 }
 
 public const SIDE_W : double = 236.0
@@ -65,94 +65,99 @@ public const BAR_H : double = 92.0
 
 // ---- messages ----
 
-public const MSG_HOME : Int = 100
-public const MSG_BROWSE : Int = 101
-public const MSG_SEARCH_FOCUS : Int = 102
-public const MSG_BACK : Int = 103
-public const MSG_FORWARD : Int = 104
-public const MSG_PLAY : Int = 105
-public const MSG_NEXT : Int = 106
-public const MSG_PREVIOUS : Int = 107
-public const MSG_SHUFFLE : Int = 108
-public const MSG_REPEAT : Int = 109
-public const MSG_LIKE_CURRENT : Int = 110
-public const MSG_DEVICES : Int = 111
-public const MSG_PANEL : Int = 112
-public const MSG_PAGE_PLAY : Int = 114
-public const MSG_PAGE_SAVE : Int = 115
-public const MSG_SEEK : Int = 116
-public const MSG_VOLUME : Int = 117
-public const MSG_MUTE : Int = 118
-public const MSG_PROFILE : Int = 119
-public const MSG_LIKED : Int = 120
-public const MSG_ALBUMS : Int = 121
-public const MSG_ARTISTS : Int = 122
-public const MSG_PLAYLISTS : Int = 123
-public const MSG_NEW_PLAYLIST : Int = 124
-public const MSG_CURRENT_ARTIST : Int = 125
-public const MSG_CURRENT_ALBUM : Int = 126
-public const MSG_PAGE_MORE : Int = 127
-public const MSG_PAGE_OWNER : Int = 128
-public const MSG_CLEAR_SEARCH : Int = 129
-public const MSG_DISMISS : Int = 130
-public const MSG_PAGE_RETRY : Int = 131
-public const MSG_CLOSE_POPUPS : Int = 132
-public const MSG_LYRICS : Int = 133
-public const MSG_LYRICS_RETRY : Int = 134
-// Setup.
-public const MSG_SETUP_START : Int = 140
-public const MSG_SETUP_DEMO : Int = 141
-public const MSG_SETUP_DASHBOARD : Int = 142
-public const MSG_SETUP_COPY_URI : Int = 143
-public const MSG_SETUP_NEXT : Int = 144
-public const MSG_SETUP_BACK : Int = 145
-public const MSG_SETUP_CONNECT : Int = 146
-public const MSG_SETUP_CANCEL : Int = 147
-public const MSG_SETUP_DONE : Int = 148
-public const MSG_SETUP_CHECK : Int = 149
-public const MSG_SETUP_COPY_INSTALL : Int = 150
-public const MSG_SETUP_COPY_KEY : Int = 151
-public const MSG_SETUP_KEY_PAGE : Int = 152
-public const MSG_SETUP_SPOTIFY : Int = 153
-public const MSG_SETUP_PLAYER : Int = 154
-public const MSG_SETUP_PASTE : Int = 155
-// The settings page.
-public const MSG_SETTINGS : Int = 170
-public const MSG_PANEL_SIDE : Int = 171
-public const MSG_PANEL_BOTTOM : Int = 172
-public const MSG_ACCOUNT_PAGE : Int = 173
-public const MSG_CHANGE_CLIENT : Int = 174
-public const MSG_LOG_OUT : Int = 175
-public const MSG_APPEARANCE : Int = 180   // + system, light or dark
+// Everything a press can ask for. A track is named by its list, a FROM_ value, and its place there,
+// because playing it plays on from that place. An album, artist or playlist is named by a GROUP_
+// value and its place in that group.
+public enum Msg {
+    // Pages
+    Home
+    Browse
+    FocusSearch
+    ClearSearch
+    SearchFor(String)
+    Back
+    Forward
+    Liked
+    Albums
+    Artists
+    Playlists
+    NewPlaylist
+    Profile
+    Settings
+    // The open page
+    PagePlay
+    PageSave
+    PageMore
+    PageOwner
+    PageRetry
+    PlayTrack(Int, Int)
+    LikeTrack(Int, Int)
+    TrackMore(Int, Int)
+    TrackArtist(Int, Int)
+    TrackAlbum(Int, Int)
+    OpenItem(Int, Int)
+    PlayItem(Int, Int)
+    // The player
+    PlayPause
+    Next
+    Previous
+    Shuffle
+    Repeat
+    LikeCurrent
+    CurrentArtist
+    CurrentAlbum
+    Seek
+    Volume
+    Mute
+    Panel
+    Devices
+    PlayOn(String, String)   // a device's id and name
+    ShowLyrics
+    SeekTo(Int)              // milliseconds
+    RetryLyrics
+    // Popups
+    Choose(Int)              // a MENU_ value
+    Dismiss
+    // The settings page
+    Appearance(Int)
+    PanelSide
+    PanelBottom
+    AccountPage
+    ChangeClient
+    LogOut
+    // Setup
+    SetupStart
+    SetupDemo
+    SetupDashboard
+    SetupCopyUri
+    SetupNext
+    SetupBack
+    SetupConnect
+    SetupCancel
+    SetupDone
+    SetupCheck
+    SetupCopyInstall
+    SetupCopyKey
+    SetupKeyPage
+    SetupSpotify
+    SetupPlayer
+    SetupPaste
+}
 
-public const MSG_MENU : Int = 900        // + menu row
-public const MSG_DEVICE : Int = 1000     // + device index
-public const MSG_GENRE : Int = 1100      // + genre
-public const MSG_LYRIC : Int = 2000      // + line
+// Turns a message into the number a node carries.
+public alias Send = (Msg) -> Int
 
-// A track in one of the lists: ROWS + source * 10000 + action * 1000 + index.
-public const ROWS : Int = 100000
+// Where a track is listed.
 public const FROM_PAGE : Int = 0
 public const FROM_SEARCH : Int = 1
 public const FROM_RECENT : Int = 2
 public const FROM_QUEUE : Int = 3
-public const ROW_PLAY : Int = 0
-public const ROW_LIKE : Int = 1
-public const ROW_MORE : Int = 2
-public const ROW_ARTIST : Int = 3
-public const ROW_ALBUM : Int = 4
-public function rowMsg(source : Int, action : Int, index : Int) : Int = ROWS + source * 10000 + action * 1000 + index
 
-// An album, artist or playlist: ITEMS + group * 10000 + action * 1000 + index.
-public const ITEMS : Int = 200000
+// Where an album, artist or playlist is listed.
 public const GROUP_LIBRARY : Int = 0
 public const GROUP_SEARCH : Int = 1
 public const GROUP_RELATED : Int = 2
 public const GROUP_SHELF : Int = 3       // + shelf
-public const ITEM_OPEN : Int = 0
-public const ITEM_PLAY : Int = 1
-public const ITEM_MORE : Int = 2
-public function itemMsg(group : Int, action : Int, index : Int) : Int = ITEMS + group * 10000 + action * 1000 + index
 
 // Context menu actions. 0 draws a divider.
 public const MENU_QUEUE : Int = 1
@@ -264,7 +269,7 @@ function navRow(key : String, label : String, iconName : String, active : Bool, 
         line(label, 14.0, if active then ON_INK else INK, if active then 650.0 else 500.0, 1.0),
     ] + (if count > 0 then [text(f"{count}", size = 11.0, fontWeight = 600.0, textColor = if active then ON_INK_MUTED else MUTED)] else []))
 
-function playlistRow(state : MusicState, index : Int) : Node {
+function playlistRow(state : MusicState, mut send : Send, index : Int) : Node {
     let item := state.library[index]
     let active := state.page.kind == PAGE_PLAYLIST && state.page.id == item.id
     let playing := state.playback.playing && state.playback.contextUri == item.uri
@@ -276,19 +281,19 @@ function playlistRow(state : MusicState, index : Int) : Node {
                  fillColor = if active then 0x2A2F3CFF else BONE, children = [svgIcon("list-music", f"side-list-{index}-icon", 14.0, if active then LIME else MUTED)])
     row(key = f"side-list-{index}", height = 34.0, gap = 10.0, paddingLeft = 12.0, paddingRight = 12.0, radius = 10.0, shrink = 0.0,
         fillColor = if active then PLAYER else 0, align = CENTER, role = "button", label = item.title, cursor = 1, selected = active,
-        msg = itemMsg(GROUP_LIBRARY, ITEM_OPEN, index), hoverFillColor = if active then PLAYER else HOVER, transitionMs = QUICK_MS, children = [
+        msg = send(OpenItem(GROUP_LIBRARY, index)), hoverFillColor = if active then PLAYER else HOVER, transitionMs = QUICK_MS, children = [
         face,
         line(item.title, 13.0, if active then ON_INK else INK, if active || playing then 650.0 else 500.0, 1.0),
     ] + (if playing then [svgIcon("volume-2", f"side-list-{index}-on", 13.0, if active then LIME else INK)] else []))
 }
 
-function sidebar(state : MusicState, height : double) : Node {
+function sidebar(state : MusicState, mut send : Send, height : double) : Node {
     let page := state.page
     let shelf := if page.kind == PAGE_LIBRARY then page.id else ""
     let lists := libraryOf(state, KIND_PLAYLIST)
     let rows := if !state.libraryLoaded then range(5).map(i => row(height = 34.0, paddingLeft = 12.0, align = CENTER, children = [bone(120.0, 10.0, 5.0)])).toList()
                 else if lists.length() == 0 then [text("Playlists you make or save appear here.", size = 12.0, textColor = MUTED, marginLeft = 12.0, marginRight = 8.0, marginTop = 6.0)]
-                else range(lists.length()).map(i => playlistRow(state, lists[i])).toList()
+                else [playlistRow(state, send, lists[i]) for i in range(lists.length())]
     column(key = "sidebar", width = SIDE_W, height = height, shrink = 0.0, paddingTop = 46.0, paddingLeft = 16.0, paddingRight = 16.0,
            paddingBottom = 16.0, children = [
         column(key = "brand", shrink = 0.0, marginLeft = 12.0, marginBottom = 22.0, children = [
@@ -296,23 +301,23 @@ function sidebar(state : MusicState, height : double) : Node {
             text("Music", size = 28.0, fontWeight = 800.0, textColor = INK, letterSpacing = -0.6),
         ]),
         column(key = "side-listen", shrink = 0.0, gap = 2.0, marginBottom = 18.0, children = [
-            navRow("nav-home", "Home", "home", page.kind == PAGE_HOME, MSG_HOME),
-            navRow("nav-browse", "Browse", "headphones", page.kind == PAGE_BROWSE, MSG_BROWSE),
-            navRow("nav-search", "Search", "search", page.kind == PAGE_SEARCH, MSG_SEARCH_FOCUS),
+            navRow("nav-home", "Home", "home", page.kind == PAGE_HOME, send(Home)),
+            navRow("nav-browse", "Browse", "headphones", page.kind == PAGE_BROWSE, send(Browse)),
+            navRow("nav-search", "Search", "search", page.kind == PAGE_SEARCH, send(FocusSearch)),
         ]),
         box(marginLeft = 12.0, marginBottom = 6.0, shrink = 0.0, children = [eyebrow("LIBRARY")]),
         column(key = "side-library", shrink = 0.0, gap = 2.0, marginBottom = 18.0, children = [
-            navRow("nav-liked", "Liked Songs", "heart", page.kind == PAGE_LIKED, MSG_LIKED, state.likedCount),
-            navRow("nav-albums", "Albums", "library", shelf == "albums", MSG_ALBUMS),
-            navRow("nav-artists", "Artists", "users", shelf == "artists", MSG_ARTISTS),
+            navRow("nav-liked", "Liked Songs", "heart", page.kind == PAGE_LIKED, send(Liked), state.likedCount),
+            navRow("nav-albums", "Albums", "library", shelf == "albums", send(Albums)),
+            navRow("nav-artists", "Artists", "users", shelf == "artists", send(Artists)),
         ]),
         row(key = "side-lists-head", shrink = 0.0, align = CENTER, marginLeft = 12.0, marginBottom = 2.0, children = [
-            box(key = "side-lists-title", msg = MSG_PLAYLISTS, role = "button", label = "All playlists", cursor = 1, grow = 1.0, children = [eyebrow("PLAYLISTS")]),
-            iconButton("new-playlist", "plus", "New playlist", MSG_NEW_PLAYLIST, 15.0, 28.0, INK),
+            box(key = "side-lists-title", msg = send(Playlists), role = "button", label = "All playlists", cursor = 1, grow = 1.0, children = [eyebrow("PLAYLISTS")]),
+            iconButton("new-playlist", "plus", "New playlist", send(NewPlaylist), 15.0, 28.0, INK),
         ]),
         scroll(key = "library-scroll", grow = 1.0, shrink = 1.0, scrollY = state.libraryOffset, children = [
             column(key = "library-content", gap = 1.0, paddingBottom = 8.0, children = rows)]),
-        row(key = "profile", msg = MSG_PROFILE, role = "button", label = "Account", shrink = 0.0, height = 52.0, gap = 10.0, align = CENTER, cursor = 1,
+        row(key = "profile", msg = send(Profile), role = "button", label = "Account", shrink = 0.0, height = 52.0, gap = 10.0, align = CENTER, cursor = 1,
             paddingLeft = 8.0, paddingRight = 8.0, marginTop = 8.0, radius = 14.0, hoverFillColor = HOVER, transitionMs = QUICK_MS, children = [
             avatar(state, 34.0),
             column(grow = 1.0, shrink = 1.0, gap = 1.0, children = [
@@ -333,8 +338,8 @@ function avatar(state : MusicState, size : double) : Node {
 
 // ---- top bar ----
 
-function searchPill(state : MusicState, width : double, searchFocused : Bool) : Node =
-    row(key = "search-pill", msg = MSG_SEARCH_FOCUS, grow = 1.0, shrink = 1.0, maxWidth = 460.0, height = 42.0, gap = 4.0, marginLeft = 8.0, radius = 21.0,
+function searchPill(state : MusicState, mut send : Send, width : double, searchFocused : Bool) : Node =
+    row(key = "search-pill", msg = send(FocusSearch), grow = 1.0, shrink = 1.0, maxWidth = 460.0, height = 42.0, gap = 4.0, marginLeft = 8.0, radius = 21.0,
         fillColor = SURFACE, borderWidth = 1.0, borderColor = if searchFocused then INK else LINE, align = CENTER, paddingLeft = 14.0,
         paddingRight = 5.0, cursor = 2, transitionMs = QUICK_MS, children = [
         svgIcon("search", "search-glyph", 16.0, if searchFocused then INK else MUTED),
@@ -343,47 +348,47 @@ function searchPill(state : MusicState, width : double, searchFocused : Bool) : 
                        paddingX = 0.0, width = width, height = 40.0, fillColor = 0,
                        textColor = INK, fontSize = 14.0, radius = 0.0, placeholderText = "Songs, artists, albums", placeholderColor = MUTED,
                        focusRing = false)]),
-    ] + (if state.search.value != "" then [iconButton("search-clear", "close", "Clear search", MSG_CLEAR_SEARCH, 15.0, 30.0)] else []))
+    ] + (if state.search.value != "" then [iconButton("search-clear", "close", "Clear search", send(ClearSearch), 15.0, 30.0)] else []))
 
-function demoPill() : Node =
-    row(key = "demo-pill", msg = MSG_SETUP_START, role = "button", label = "Connect Spotify", height = 32.0, gap = 8.0, align = CENTER,
+function demoPill(mut send : Send) : Node =
+    row(key = "demo-pill", msg = send(SetupStart), role = "button", label = "Connect Spotify", height = 32.0, gap = 8.0, align = CENTER,
         radius = 16.0, paddingLeft = 14.0, paddingRight = 14.0, fillColor = LIME, hoverFillColor = 0xC2F04CFF, cursor = 1, shrink = 0.0,
         transitionMs = QUICK_MS, children = [text("Connect Spotify", size = 12.0, fontWeight = 650.0, textColor = PLAYER, whiteSpace = 2)])
 
 // On a phone the bar holds the way back, the search field on its own page, and the account.
-function phoneTopBar(state : MusicState, width : double, searchFocused : Bool) : Node {
+function phoneTopBar(state : MusicState, mut send : Send, width : double, searchFocused : Bool) : Node {
     let back := state.historyKinds.length() > 0
     let searching := state.page.kind == PAGE_SEARCH
     row(key = "top-bar", width = width, height = topHeight(state), shrink = 0.0, align = CENTER, gap = 8.0,
         paddingLeft = if back then 10.0 else gutter(width), paddingRight = gutter(width) - 4.0, children =
-        (if back then [iconButton("nav-back", "chevron-left", "Back", MSG_BACK, 22.0, 44.0, INK)] else []) +
-        (if searching then [searchPill(state, width - (if back then 172.0 else 138.0), searchFocused)]
+        (if back then [iconButton("nav-back", "chevron-left", "Back", send(Back), 22.0, 44.0, INK)] else []) +
+        (if searching then [searchPill(state, send, width - (if back then 172.0 else 138.0), searchFocused)]
          else (if back then [] else [text("KESTREL", size = 11.0, fontWeight = 700.0, textColor = INK, letterSpacing = 2.4)]) + [box(grow = 1.0)] +
-              (if state.demo then [demoPill()] else [])) +
-        [box(key = "profile", msg = MSG_PROFILE, role = "button", label = "Account", width = 44.0, height = 44.0, radius = 22.0, align = CENTER, justify = CENTER, shrink = 0.0,
+              (if state.demo then [demoPill(send)] else [])) +
+        [box(key = "profile", msg = send(Profile), role = "button", label = "Account", width = 44.0, height = 44.0, radius = 22.0, align = CENTER, justify = CENTER, shrink = 0.0,
              cursor = 1, children = [avatar(state, 32.0)])])
 }
 
-function topBar(state : MusicState, width : double, searchFocused : Bool) : Node =
+function topBar(state : MusicState, mut send : Send, width : double, searchFocused : Bool) : Node =
     row(key = "top-bar", width = width, height = TOP_H, shrink = 0.0, align = CENTER, gap = 6.0, paddingLeft = gutter(width) - 8.0,
         paddingRight = gutter(width), children = [
-        iconButton("nav-back", "chevron-left", "Back", MSG_BACK, 20.0, 36.0, INK, enabled = state.historyKinds.length() > 0),
-        iconButton("nav-forward", "chevron-right", "Forward", MSG_FORWARD, 20.0, 36.0, INK, enabled = state.futureKinds.length() > 0),
-        searchPill(state, (width - gutter(width) * 2.0 - 160.0).max(120.0).min(390.0), searchFocused),
+        iconButton("nav-back", "chevron-left", "Back", send(Back), 20.0, 36.0, INK, enabled = state.historyKinds.length() > 0),
+        iconButton("nav-forward", "chevron-right", "Forward", send(Forward), 20.0, 36.0, INK, enabled = state.futureKinds.length() > 0),
+        searchPill(state, send, (width - gutter(width) * 2.0 - 160.0).max(120.0).min(390.0), searchFocused),
         box(grow = 1.0),
-    ] + (if state.demo then [demoPill()] else []))
+    ] + (if state.demo then [demoPill(send)] else []))
 
 // ---- tracks ----
 
 public const ROW_H : double = 54.0
 
-function trackRow(state : MusicState, t : Track, source : Int, i : Int, showCover : Bool, showAlbum : Bool) : Node {
+function trackRow(state : MusicState, mut send : Send, t : Track, source : Int, i : Int, showCover : Bool, showAlbum : Bool) : Node {
     let key := f"track-{source}-{i}"
     let current := t.id == state.playback.track.id && t.id != ""
     let playing := current && state.playback.playing
     let fg := if current then ON_INK else INK
     let sub := if current then ON_INK_MUTED else MUTED
-    row(key = key, msg = rowMsg(source, ROW_PLAY, i), role = "button", label = if playing then f"Pause {t.name}" else f"Play {t.name} by {t.artists}",
+    row(key = key, msg = send(PlayTrack(source, i)), role = "button", label = if playing then f"Pause {t.name}" else f"Play {t.name} by {t.artists}",
         height = ROW_H, shrink = 0.0, gap = 12.0, paddingLeft = 12.0, paddingRight = 8.0, radius = 12.0, cursor = 1, align = CENTER,
         fillColor = if current then PLAYER else 0, hoverFillColor = if current then PLAYER else HOVER, transitionMs = QUICK_MS, children = (if state.phone && showCover then [] else [
         box(width = 24.0, height = 20.0, shrink = 0.0, position = 3, children = [
@@ -396,20 +401,20 @@ function trackRow(state : MusicState, t : Track, source : Int, i : Int, showCove
     ]) + (if showCover then [cover(state, f"{key}-cover", t.imageSmall, 36.0, 8.0, false, current)] else []) + [
         column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 1.0, children = [
             line(t.name, 14.0, fg, 650.0),
-            row(children = [box(key = f"{key}-artist", msg = if t.artistId != "" then rowMsg(source, ROW_ARTIST, i) else 0, cursor = 1, shrink = 1.0, children = [
+            row(children = [box(key = f"{key}-artist", msg = if t.artistId != "" then send(TrackArtist(source, i)) else 0, cursor = 1, shrink = 1.0, children = [
                 line((if t.explicit then "Explicit · " else "") + t.artists, 12.0, sub, key = f"{key}-artist-text")])]),
         ]),
     ] + (if showAlbum then [
-        box(key = f"{key}-album", msg = if t.albumId != "" then rowMsg(source, ROW_ALBUM, i) else 0, grow = 0.6, shrink = 1.0, flexBasis = 0.0, cursor = 1, children = [
+        box(key = f"{key}-album", msg = if t.albumId != "" then send(TrackAlbum(source, i)) else 0, grow = 0.6, shrink = 1.0, flexBasis = 0.0, cursor = 1, children = [
             line(t.album, 12.0, sub)]),
     ] else []) + [
-        box(key = f"{key}-like", msg = rowMsg(source, ROW_LIKE, i), role = "button", label = if t.saved then f"Remove {t.name} from Liked Songs" else f"Save {t.name} to Liked Songs",
+        box(key = f"{key}-like", msg = send(LikeTrack(source, i)), role = "button", label = if t.saved then f"Remove {t.name} from Liked Songs" else f"Save {t.name} to Liked Songs",
             tooltip = if t.saved then "Remove from Liked Songs" else "Save to Liked Songs", width = 32.0, height = 32.0, radius = 16.0, shrink = 0.0, align = CENTER,
             justify = CENTER, cursor = 1, hoverFillColor = if current then 0xFFFFFF1F else HOVER, activeVisualScale = 0.86, transitionMs = QUICK_MS, children = [
             svgIcon(if t.saved then "heart-filled" else "heart", f"{key}-heart", 15.0, if current then LIME else if t.saved then INK else 0x6A6D6399)]),
     ] + (if state.phone then [] else [
         text(formatDuration(t.durationMs), size = 12.0, fontWeight = 500.0, textColor = if current then ON_INK else MUTED, width = 38.0, textAlign = 2, whiteSpace = 2)]) + [
-        iconButton(f"{key}-more", "more", f"More for {t.name}", rowMsg(source, ROW_MORE, i), 16.0, 30.0, if current then ON_INK_MUTED else MUTED,
+        iconButton(f"{key}-more", "more", f"More for {t.name}", send(TrackMore(source, i)), 16.0, 30.0, if current then ON_INK_MUTED else MUTED,
                    hover = if current then 0xFFFFFF1F else HOVER),
     ])
 }
@@ -427,13 +432,13 @@ function columnsFor(width : double) : Int {
     n.max(2).min(8)
 }
 
-function card(state : MusicState, key : String, item : Item, group : Int, index : Int, width : double) : Node {
+function card(state : MusicState, mut send : Send, key : String, item : Item, group : Int, index : Int, width : double) : Node {
     let round := item.kind == KIND_ARTIST
     let playing := state.playback.playing && state.playback.contextUri == item.uri && item.uri != ""
-    column(key = key, width = width, shrink = 0.0, gap = 10.0, role = "button", label = item.title, msg = itemMsg(group, ITEM_OPEN, index), cursor = 1, children = [
+    column(key = key, width = width, shrink = 0.0, gap = 10.0, role = "button", label = item.title, msg = send(OpenItem(group, index)), cursor = 1, children = [
         box(key = f"{key}-art", width = width, height = width, position = 3, shrink = 0.0, children = [
             cover(state, f"{key}-cover", artOf(state, item), width, 16.0, round),
-            box(key = f"{key}-play", msg = itemMsg(group, ITEM_PLAY, index), role = "button", label = if playing then f"Pause {item.title}" else f"Play {item.title}",
+            box(key = f"{key}-play", msg = send(PlayItem(group, index)), role = "button", label = if playing then f"Pause {item.title}" else f"Play {item.title}",
                 position = 1, right = 10.0, bottom = 10.0, width = 42.0, height = 42.0, radius = 21.0, fillColor = LIME, align = CENTER, justify = CENTER, cursor = 1,
                 opacity = if playing then 1.0 else 0.0, hoverOpacity = 1.0, hoverScope = key, hoverVisualScale = 1.06, activeVisualScale = 0.94, transitionMs = QUICK_MS,
                 children = [svgIcon(if playing then "pause" else "play", f"{key}-play-icon", 17.0, PLAYER)]),
@@ -445,12 +450,12 @@ function card(state : MusicState, key : String, item : Item, group : Int, index 
     ])
 }
 
-function shelfRow(state : MusicState, title : String, items : Array[Item], group : Int, width : double, key : String) : Node {
+function shelfRow(state : MusicState, mut send : Send, title : String, items : Array[Item], group : Int, width : double, key : String) : Node {
     let n := columnsFor(width)
     let w := (width - 20.0 * (n - 1).toDouble()) / n.toDouble()
     column(key = key, gap = 14.0, marginTop = 34.0, children = [
         text(title, size = 20.0, fontWeight = 700.0, textColor = INK, letterSpacing = -0.3),
-        row(gap = 20.0, children = range(items.length().min(n)).map(i => card(state, f"{key}-{i}", items[i], group, i, w)).toList()),
+        row(gap = 20.0, children = [card(state, send, f"{key}-{i}", items[i], group, i, w) for i in range(items.length().min(n))]),
     ])
 }
 
@@ -477,15 +482,15 @@ function grouped(n : Int) : String {
 
 // ---- home ----
 
-function homeView(state : MusicState, width : double) : Node {
+function homeView(state : MusicState, mut send : Send, width : double) : Node {
     if !state.libraryLoaded { return homeSkeleton(width) }
     let mut hero : List[Node] := []
-    if state.shelves.length() > 0 && state.shelves[0].cards.length() > 0 { hero = [heroView(state, state.shelves[0].cards[0], itemMsg(GROUP_SHELF, 0, 0), width)] }
-    else if state.library.length() > 0 { hero = [heroView(state, state.library[0], itemMsg(GROUP_LIBRARY, 0, 0), width)] }
+    if state.shelves.length() > 0 && state.shelves[0].cards.length() > 0 { hero = [heroView(state, state.shelves[0].cards[0], send(OpenItem(GROUP_SHELF, 0)), send(PlayItem(GROUP_SHELF, 0)), width)] }
+    else if state.library.length() > 0 { hero = [heroView(state, state.library[0], send(OpenItem(GROUP_LIBRARY, 0)), send(PlayItem(GROUP_LIBRARY, 0)), width)] }
     let mut shelves : List[Node] := []
     for (s in range(state.shelves.length())) {
         if state.shelves[s].cards.length() > 0 {
-            shelves = shelves + [shelfRow(state, state.shelves[s].title, state.shelves[s].cards, GROUP_SHELF + s, width, f"shelf-{s}")]
+            shelves = shelves + [shelfRow(state, send, state.shelves[s].title, state.shelves[s].cards, GROUP_SHELF + s, width, f"shelf-{s}")]
         }
     }
     let recent := state.recentTracks.length().min(6)
@@ -499,24 +504,24 @@ function homeView(state : MusicState, width : double) : Node {
     ] + hero + (if recent > 0 then [
         column(key = "recent", marginTop = 34.0, children = [
             text("Back on the turntable", size = 20.0, fontWeight = 700.0, textColor = INK, letterSpacing = -0.3, marginBottom = 8.0),
-        ] + range(recent).map(i => trackRow(state, state.recentTracks[i], FROM_RECENT, i, true, width > 620.0)).toList()),
+        ] + [trackRow(state, send, state.recentTracks[i], FROM_RECENT, i, true, width > 620.0) for i in range(recent)]),
     ] else []) + shelves + (if hero.length() == 0 && shelves.length() == 0 then [
         emptyNote("Your shelf is empty so far.", "Search for an album you like and save it, or start something from Browse.")] else []))
 }
 
-function heroView(state : MusicState, item : Item, msg : Int, width : double) : Node {
+function heroView(state : MusicState, item : Item, open : Int, play : Int, width : double) : Node {
     let art := if width < 480.0 then 120.0 else if width < 620.0 then 150.0 else 208.0
     let playing := state.playback.playing && state.playback.contextUri == item.uri
     row(key = "hero", gap = if width < 480.0 then 16.0 else 24.0, align = CENTER, children = [
-        box(key = "hero-art", msg = msg, role = "button", label = item.title, cursor = 1, shrink = 0.0, hoverVisualScale = 1.015, transitionMs = 200.0, children = [
+        box(key = "hero-art", msg = open, role = "button", label = item.title, cursor = 1, shrink = 0.0, hoverVisualScale = 1.015, transitionMs = 200.0, children = [
             cover(state, "hero-cover", artOf(state, item), art, 18.0, item.kind == KIND_ARTIST)]),
         column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 4.0, children = [
             eyebrow(if width < 480.0 then "JUMP BACK IN" else "PICK UP WHERE YOU LEFT OFF"),
             text(item.title, size = if item.title.length() > 22 || width < 620.0 then 28.0 else 40.0, fontWeight = 760.0, textColor = INK, letterSpacing = -1.0, lineHeight = 1.1),
             line(item.subtitle, 15.0, INK, 500.0),
             row(gap = 10.0, align = CENTER, paddingTop = 14.0, children = [
-                filledButton("hero-play", if playing then "Pause" else "Play", if playing then "pause" else "play", msg + 1000),
-                outlineButton("hero-open", "Open", "", msg)]),
+                filledButton("hero-play", if playing then "Pause" else "Play", if playing then "pause" else "play", play),
+                outlineButton("hero-open", "Open", "", open)]),
         ]),
     ])
 }
@@ -535,7 +540,7 @@ function emptyNote(title : String, body : String) : Node =
 
 // ---- library grids ----
 
-function libraryView(state : MusicState, width : double) : Node {
+function libraryView(state : MusicState, mut send : Send, width : double) : Node {
     let id := state.page.id
     let kind := libraryKind(id)
     let list := libraryOf(state, kind)
@@ -549,7 +554,7 @@ function libraryView(state : MusicState, width : double) : Node {
     for (r in range(shown.start, shown.end)) {
         let at := r * n
         grid = grid + [row(key = f"grid-{r}", height = rowH, gap = 20.0, shrink = 0.0, children =
-            range(n.min(list.length() - at)).map(c => card(state, f"lib-{list[at + c]}", state.library[list[at + c]], GROUP_LIBRARY, list[at + c], w)).toList())]
+            [card(state, send, f"lib-{list[at + c]}", state.library[list[at + c]], GROUP_LIBRARY, list[at + c], w) for c in range(n.min(list.length() - at))])]
     }
     let title := if id == "artists" then "Artists" else if id == "playlists" then "Playlists" else "Albums"
     let what := if id == "artists" then plural(list.length(), "artist you follow", "artists you follow")
@@ -557,12 +562,12 @@ function libraryView(state : MusicState, width : double) : Node {
     column(key = "library-page", children = [
         eyebrow("LIBRARY"),
         if state.phone && id == "playlists" then row(align = CENTER, justify = BETWEEN, children = [heading(title, width),
-            iconButton("new-playlist", "plus", "New playlist", MSG_NEW_PLAYLIST, 20.0, 44.0, INK)]) else heading(title, width),
+            iconButton("new-playlist", "plus", "New playlist", send(NewPlaylist), 20.0, 44.0, INK)]) else heading(title, width),
         text(if state.libraryLoaded then what + "." else "Loading…", size = 14.0, textColor = MUTED, marginTop = 4.0, marginBottom = 18.0),
         row(key = "library-tabs", gap = 8.0, marginBottom = 22.0, children = [
-            tab("tab-albums", "Albums", id == "albums", MSG_ALBUMS), tab("tab-artists", "Artists", id == "artists", MSG_ARTISTS),
-            tab("tab-playlists", "Playlists", id == "playlists", MSG_PLAYLISTS)] +
-            (if state.phone then [tab("tab-liked", "Liked", false, MSG_LIKED)] else [])),
+            tab("tab-albums", "Albums", id == "albums", send(Albums)), tab("tab-artists", "Artists", id == "artists", send(Artists)),
+            tab("tab-playlists", "Playlists", id == "playlists", send(Playlists))] +
+            (if state.phone then [tab("tab-liked", "Liked", false, send(Liked))] else [])),
     ] + (if state.libraryLoaded && list.length() == 0 then [
         if id == "artists" then emptyNote("You don't follow anyone yet.", "Open an artist and choose Follow to keep them here.")
         else if id == "playlists" then emptyNote("No playlists yet.", "Choose the plus beside Playlists to make one.")
@@ -595,14 +600,14 @@ function browseTile(key : String, title : String, note : String, index : Int, ms
     ])
 }
 
-function browseView(state : MusicState, width : double) : Node {
+function browseView(state : MusicState, mut send : Send, width : double) : Node {
     let n := if width > 900.0 then 4 else if width > 600.0 then 3 else 2
     // A hair under an exact share, so rounding never wraps the last tile.
     let w := (width - 16.0 * (n - 1).toDouble()) / n.toDouble() - 0.1
     let lists := libraryOf(state, KIND_PLAYLIST)
-    let tiles := if state.demo then range(lists.length()).map(i => browseTile(f"browse-{i}", state.library[lists[i]].title, "Playlist", i,
-                                        itemMsg(GROUP_LIBRARY, ITEM_OPEN, lists[i]), w, 150.0)).toList()
-                 else range(GENRES.length()).map(i => browseTile(f"browse-{i}", GENRES.at(i), "Search", i, MSG_GENRE + i, w, 132.0)).toList()
+    let tiles := if state.demo then [browseTile(f"browse-{i}", state.library[lists[i]].title, "Playlist", i,
+                                        send(OpenItem(GROUP_LIBRARY, lists[i])), w, 150.0) for i in range(lists.length())]
+                 else [browseTile(f"browse-{i}", GENRES.at(i), "Search", i, send(SearchFor(GENRES.at(i))), w, 132.0) for i in range(GENRES.length())]
     column(key = "browse", children = [
         eyebrow("BROWSE"),
         heading("Browse", width),
@@ -614,7 +619,7 @@ function browseView(state : MusicState, width : double) : Node {
 
 // ---- search ----
 
-function searchItems(state : MusicState, kind : Int, title : String, width : double) : List[Node] {
+function searchItems(state : MusicState, mut send : Send, kind : Int, title : String, width : double) : List[Node] {
     let picks : Array[Int] = Array.empty()
     for (i in range(state.searchItems.length())) { if state.searchItems[i].kind == kind { picks.append(i) } }
     if picks.length() == 0 { return [] }
@@ -622,11 +627,10 @@ function searchItems(state : MusicState, kind : Int, title : String, width : dou
     let w := (width - 20.0 * (n - 1).toDouble()) / n.toDouble()
     [column(key = f"search-{kind}", gap = 14.0, marginTop = 32.0, children = [
         text(title, size = 20.0, fontWeight = 700.0, textColor = INK, letterSpacing = -0.3),
-        row(gap = 20.0, children = range(picks.length().min(n)).map(c =>
-            card(state, f"search-{kind}-{c}", state.searchItems[picks[c]], GROUP_SEARCH, picks[c], w)).toList())])]
+        row(gap = 20.0, children = [card(state, send, f"search-{kind}-{c}", state.searchItems[picks[c]], GROUP_SEARCH, picks[c], w) for c in range(picks.length().min(n))])])]
 }
 
-function searchView(state : MusicState, width : double) : Node {
+function searchView(state : MusicState, mut send : Send, width : double) : Node {
     let query := state.search.value.trim()
     // Between a key and its answer the last results stay up.
     let waiting := state.searching || query != state.searchQuery.trim()
@@ -634,33 +638,33 @@ function searchView(state : MusicState, width : double) : Node {
     if query == "" {
         return column(key = "search-page", children = [eyebrow("SEARCH"), heading("What are you after?", width),
             text("Type a song, an artist or an album in the field above.", size = 14.0, textColor = MUTED, marginTop = 4.0),
-            box(marginTop = 28.0, children = [browseGenres(state, width)])])
+            box(marginTop = 28.0, children = [browseGenres(state, send, width)])])
     }
-    let tracks := range(state.searchTracks.length().min(6)).map(i => trackRow(state, state.searchTracks[i], FROM_SEARCH, i, true, width > 620.0)).toList()
+    let tracks := [trackRow(state, send, state.searchTracks[i], FROM_SEARCH, i, true, width > 620.0) for i in range(state.searchTracks.length().min(6))]
     column(key = "search-page", children = [eyebrow("SEARCH"), heading(f"“{query}”", width)] +
         (if waiting && found == 0 then [box(marginTop = 20.0, children = [trackSkeleton(5)])]
          else if found == 0 then [emptyNote("Nothing matches that.", "Check the spelling, or try fewer words.")]
          else (if tracks.length() > 0 then [
             text("Songs", size = 20.0, fontWeight = 700.0, textColor = INK, letterSpacing = -0.3, marginTop = 22.0, marginBottom = 8.0)] + tracks else []) +
-            searchItems(state, KIND_ARTIST, "Artists", width) + searchItems(state, KIND_ALBUM, "Albums", width) +
-            searchItems(state, KIND_PLAYLIST, "Playlists", width)))
+            searchItems(state, send, KIND_ARTIST, "Artists", width) + searchItems(state, send, KIND_ALBUM, "Albums", width) +
+            searchItems(state, send, KIND_PLAYLIST, "Playlists", width)))
 }
 
-function browseGenres(state : MusicState, width : double) : Node =
+function browseGenres(state : MusicState, mut send : Send, width : double) : Node =
     if state.demo then row(key = "search-ideas", flexWrap = 1, gap = 8.0, rowGap = 8.0, children =
-        ["Harbor", "Mara Vell", "Blue Hour", "Static"].map(q => suggestion(q)).toList())
-    else row(key = "search-ideas", flexWrap = 1, gap = 8.0, rowGap = 8.0, children = range(8).map(i => tab(f"idea-{i}", GENRES.at(i), false, MSG_GENRE + i)).toList())
+        [suggestion(send, q) for q in ["Harbor", "Mara Vell", "Blue Hour", "Static"]])
+    else row(key = "search-ideas", flexWrap = 1, gap = 8.0, rowGap = 8.0, children = [tab(f"idea-{i}", GENRES.at(i), false, send(SearchFor(GENRES.at(i)))) for i in range(8)])
 
 public const DEMO_IDEAS : List[String] = ["Harbor", "Mara Vell", "Blue Hour", "Static"]
-function suggestion(q : String) : Node {
+function suggestion(mut send : Send, q : String) : Node {
     let mut at := 0
     for (i in range(DEMO_IDEAS.length())) { if DEMO_IDEAS.at(i) == q { at = i } }
-    tab(f"idea-{at}", q, false, MSG_GENRE + at)
+    tab(f"idea-{at}", q, false, send(SearchFor(q)))
 }
 
 // ---- albums, playlists, artists and Liked Songs ----
 
-function pageView(state : MusicState, width : double) : Node {
+function pageView(state : MusicState, mut send : Send, width : double) : Node {
     let page := state.page
     let artist := page.kind == PAGE_ARTIST
     let liked := page.kind == PAGE_LIKED
@@ -682,22 +686,22 @@ function pageView(state : MusicState, width : double) : Node {
     let rowsShown := if artist then page.tracks.length().min(10) else page.tracks.length()
     // Only the rows near the view are built, so a long playlist costs no more than a short one.
     let shown := visibleRows(rowsShown, state.mainOffset - state.rowsTop, state.mainScroll.viewport.max(400.0), ROW_H, overscan = 8)
-    let rows := range(shown.start, shown.end).map(i => trackRow(state, page.tracks[i], FROM_PAGE, i, page.kind != PAGE_ALBUM,
-                                                     page.kind != PAGE_ALBUM && width > 620.0)).toList()
+    let rows := [trackRow(state, send, page.tracks[i], FROM_PAGE, i, page.kind != PAGE_ALBUM,
+                                                     page.kind != PAGE_ALBUM && width > 620.0) for i in range(shown.start, shown.end)]
     let about := [
                 eyebrow(page.kindLabel.toUpper() + (if page.kind == PAGE_ALBUM && page.description != "" then f" · {page.description}" else "")),
                 heading(page.title, width),
             ] + (if page.owner != "" then [row(children = [
-                box(key = "page-owner", msg = if page.ownerId != "" then MSG_PAGE_OWNER else 0, cursor = if page.ownerId != "" then 1 else 0, children = [
+                box(key = "page-owner", msg = if page.ownerId != "" then send(PageOwner) else 0, cursor = if page.ownerId != "" then 1 else 0, children = [
                     line(page.owner, 16.0, INK, 600.0)])])] else []) +
               (if page.kind == PAGE_PLAYLIST && page.description != "" then [note(page.description, 14.0, 520.0)] else []) +
               (if counts != "" then [line(counts, 12.0, MUTED, 500.0)] else []) + [
                 row(key = "page-actions", gap = 10.0, align = CENTER, paddingTop = 12.0, children = [
-                    filledButton("page-play", if playing then "Pause" else "Play", if playing then "pause" else "play", MSG_PAGE_PLAY, page.tracks.length() > 0)] +
+                    filledButton("page-play", if playing then "Pause" else "Play", if playing then "pause" else "play", send(PagePlay), page.tracks.length() > 0)] +
                     (if liked then [] else [
                         outlineButton("page-save", if artist then (if kept then "Following" else "Follow") else if kept then "Saved" else "Save",
-                                      if artist then (if kept then "check" else "plus") else if kept then "heart-filled" else "heart", MSG_PAGE_SAVE, kept)]) +
-                    [iconButton("page-more", "more", f"More for {page.title}", MSG_PAGE_MORE, 18.0, 42.0, INK)]),
+                                      if artist then (if kept then "check" else "plus") else if kept then "heart-filled" else "heart", send(PageSave), kept)]) +
+                    [iconButton("page-more", "more", f"More for {page.title}", send(PageMore), 18.0, 42.0, INK)]),
             ]
     column(key = "page", children = [
         if stacked then column(key = "page-header", gap = 18.0, children = [row(children = [coverNode]), column(gap = 4.0, children = about)])
@@ -706,22 +710,22 @@ function pageView(state : MusicState, width : double) : Node {
             text(if artist then "Popular" else "Songs", size = 20.0, fontWeight = 700.0, textColor = INK, letterSpacing = -0.3)]),
         column(key = "list-rows", children = if page.loading then [trackSkeleton(8)] else if page.failed then [
             emptyNote("This page didn't load.", "Check your connection and try again."),
-            row(marginTop = 14.0, children = [outlineButton("page-retry", "Try again", "", MSG_PAGE_RETRY)])]
+            row(marginTop = 14.0, children = [outlineButton("page-retry", "Try again", "", send(PageRetry))])]
             else if rowsShown == 0 then [if liked then emptyNote("No liked songs yet.", "The heart beside any song puts it here.")
                                          else if artist then emptyNote("No songs to show.", "Open one of the albums below.")
                                          else emptyNote("This playlist is empty.", "Find a song, open its menu and choose Add to playlist.")]
             else [box(height = shown.before, shrink = 0.0)] + rows + [box(height = shown.after, shrink = 0.0)]),
-    ] + (if page.related.length() > 0 then [relatedGrid(state, width)] else []) +
+    ] + (if page.related.length() > 0 then [relatedGrid(state, send, width)] else []) +
       (if page.kind == PAGE_ALBUM && page.detail != "" then [text(page.detail, size = 11.0, textColor = MUTED, marginTop = 20.0, marginLeft = 12.0)] else []))
 }
 
-function relatedGrid(state : MusicState, width : double) : Node {
+function relatedGrid(state : MusicState, mut send : Send, width : double) : Node {
     let n := columnsFor(width)
     let w := (width - 20.0 * (n - 1).toDouble()) / n.toDouble() - 0.1
     column(key = "related", gap = 14.0, marginTop = 32.0, children = [
         text("Albums and singles", size = 20.0, fontWeight = 700.0, textColor = INK, letterSpacing = -0.3),
         row(flexWrap = 1, gap = 20.0, rowGap = 22.0, children =
-            range(state.page.related.length()).map(i => card(state, f"related-{i}", state.page.related[i], GROUP_RELATED, i, w)).toList())])
+            [card(state, send, f"related-{i}", state.page.related[i], GROUP_RELATED, i, w) for i in range(state.page.related.length())])])
 }
 
 function pageSkeleton(width : double) : Node =
@@ -754,38 +758,38 @@ function railBar(key : String, label : String, msg : Int, fraction : double, wid
 function darkButton(key : String, name : String, label : String, msg : Int, size : double, on : Bool, enabled : Bool = true, side : double = 36.0, toggle : Bool = true) : Node =
     iconButton(key, name, label, msg, size, side, if on then LIME else ON_INK, hover = 0xFFFFFF1A, enabled = enabled, selected = on && toggle)
 
-function transport(state : MusicState, big : double) : Node {
+function transport(state : MusicState, mut send : Send, big : double) : Node {
     let pb := state.playback
     let playable := pb.track.id != ""
     row(key = "transport", gap = if big > 50.0 then 10.0 else 6.0, align = CENTER, justify = CENTER, children = [
-        darkButton("player-shuffle", "shuffle", if pb.shuffle then "Turn shuffle off" else "Shuffle", MSG_SHUFFLE, 17.0, pb.shuffle),
-        darkButton("player-previous", "skip-back", "Previous", MSG_PREVIOUS, 19.0, false, playable),
-        box(key = "player-play", msg = if playable then MSG_PLAY else 0, role = "button", label = if pb.playing then "Pause" else "Play",
+        darkButton("player-shuffle", "shuffle", if pb.shuffle then "Turn shuffle off" else "Shuffle", send(Shuffle), 17.0, pb.shuffle),
+        darkButton("player-previous", "skip-back", "Previous", send(Previous), 19.0, false, playable),
+        box(key = "player-play", msg = if playable then send(PlayPause) else 0, role = "button", label = if pb.playing then "Pause" else "Play",
             tooltip = if pb.playing then "Pause" else "Play", width = big, height = big, radius = big / 2.0, fillColor = LIME, align = CENTER, justify = CENTER,
             cursor = 1, shrink = 0.0, opacity = if playable then 1.0 else 0.4, hoverVisualScale = 1.05, activeVisualScale = 0.94, transitionMs = QUICK_MS,
             children = [svgIcon(if pb.playing then "pause" else "play", "player-play-icon", big * 0.4, PLAYER)]),
-        darkButton("player-next", "skip-forward", "Next", MSG_NEXT, 19.0, false, playable),
+        darkButton("player-next", "skip-forward", "Next", send(Next), 19.0, false, playable),
         darkButton("player-repeat", if pb.repeat == 2 then "repeat-one" else "repeat",
-                   if pb.repeat == 0 then "Repeat" else if pb.repeat == 1 then "Repeat one song" else "Turn repeat off", MSG_REPEAT, 17.0, pb.repeat > 0),
+                   if pb.repeat == 0 then "Repeat" else if pb.repeat == 1 then "Repeat one song" else "Turn repeat off", send(Repeat), 17.0, pb.repeat > 0),
     ])
 }
 
 function volumeIcon(volume : Int) : String = if volume == 0 then "volume-x" else if volume < 50 then "volume-1" else "volume-2"
 
-function progressRow(state : MusicState, width : double, nowMs : double) : Node {
+function progressRow(state : MusicState, mut send : Send, width : double, nowMs : double) : Node {
     let t := state.playback.track
     let progress := progressMs(state, nowMs)
     column(key = "progress", width = width, gap = 2.0, shrink = 0.0, children = [
-        railBar("seek-bar", "Position", MSG_SEEK, progress.toDouble() / t.durationMs.max(1).toDouble(), width, state.seeking),
+        railBar("seek-bar", "Position", send(Seek), progress.toDouble() / t.durationMs.max(1).toDouble(), width, state.seeking),
         row(justify = BETWEEN, children = [
             text(formatDuration(progress), size = 11.0, fontWeight = 500.0, textColor = NP_MUTED),
             text(formatDuration(t.durationMs), size = 11.0, fontWeight = 500.0, textColor = NP_MUTED)])])
 }
 
-function queueRow(state : MusicState, i : Int) : Node {
+function queueRow(state : MusicState, mut send : Send, i : Int) : Node {
     let t := state.queue[i]
     let key := f"queue-{i}"
-    row(key = key, msg = rowMsg(FROM_QUEUE, ROW_PLAY, i), role = "button", label = f"Play {t.name}", height = 48.0, gap = 10.0, align = CENTER, shrink = 0.0, radius = 10.0,
+    row(key = key, msg = send(PlayTrack(FROM_QUEUE, i)), role = "button", label = f"Play {t.name}", height = 48.0, gap = 10.0, align = CENTER, shrink = 0.0, radius = 10.0,
         paddingLeft = 6.0, paddingRight = 6.0, cursor = 1, hoverFillColor = 0xFFFFFF14, transitionMs = QUICK_MS, children = [
         cover(state, f"{key}-cover", t.imageSmall, 36.0, 8.0, false, true),
         column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 1.0, children = [line(t.name, 13.0, ON_INK, 600.0), line(t.artists, 11.0, NP_MUTED)]),
@@ -826,7 +830,7 @@ function upNextPositions(state : MusicState) : Array[Int] {
     out
 }
 
-function nowPlayingPanel(state : MusicState, width : double, height : double, nowMs : double) : Node {
+function nowPlayingPanel(state : MusicState, mut send : Send, width : double, height : double, nowMs : double) : Node {
     let t := state.playback.track
     let inner := width - 40.0
     let art := if state.phone then (height - 500.0).max(120.0).min(inner) else (height - 560.0).max(120.0).min(272.0)
@@ -835,97 +839,97 @@ function nowPlayingPanel(state : MusicState, width : double, height : double, no
         row(shrink = 0.0, align = CENTER, justify = BETWEEN, height = 24.0, marginBottom = 12.0, children = [
             eyebrow("NOW PLAYING", LIME),
             row(gap = 2.0, align = CENTER, children = [
-                darkButton("device-button", "devices", "Choose where to play", MSG_DEVICES, 17.0, state.playback.deviceName != "", side = 30.0, toggle = false),
-                if state.phone then darkButton("sheet-close", "chevron-down", "Close the player", MSG_PANEL, 20.0, false, side = 44.0)
-                else darkButton("panel-close", "panel-bottom", "Move the player to the bottom", MSG_PANEL, 17.0, false, side = 30.0)])]),
+                darkButton("device-button", "devices", "Choose where to play", send(Devices), 17.0, state.playback.deviceName != "", side = 30.0, toggle = false),
+                if state.phone then darkButton("sheet-close", "chevron-down", "Close the player", send(Panel), 20.0, false, side = 44.0)
+                else darkButton("panel-close", "panel-bottom", "Move the player to the bottom", send(Panel), 17.0, false, side = 30.0)])]),
         row(shrink = 0.0, justify = CENTER, marginBottom = 14.0, children = [
-            box(key = "now-cover-link", msg = if playable then MSG_CURRENT_ALBUM else 0, role = "button", label = "Open the album", cursor = 1, children = [
+            box(key = "now-cover-link", msg = if playable then send(CurrentAlbum) else 0, role = "button", label = "Open the album", cursor = 1, children = [
                 cover(state, "now-cover", t.image, art, 16.0, false, true)])]),
         row(shrink = 0.0, gap = 8.0, align = CENTER, children = [
             column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 2.0, children = [
                 line(if playable then t.name else "Nothing playing", if t.name.length() > 18 then 22.0 else 27.0, ON_INK, 760.0, spacing = -0.6),
-                row(children = [box(key = "now-artist", msg = if t.artistId != "" then MSG_CURRENT_ARTIST else 0, cursor = 1, shrink = 1.0, children = [
+                row(children = [box(key = "now-artist", msg = if t.artistId != "" then send(CurrentArtist) else 0, cursor = 1, shrink = 1.0, children = [
                     line(if playable then t.artists else "Pick something from your shelf", 13.0, 0xD5D9CCFF)])]),
             ]),
             darkButton("now-like", if t.saved then "heart-filled" else "heart", if t.saved then "Remove from Liked Songs" else "Save to Liked Songs",
-                       MSG_LIKE_CURRENT, 19.0, t.saved, playable, 40.0)]),
+                       send(LikeCurrent), 19.0, t.saved, playable, 40.0)]),
         box(shrink = 0.0, height = 10.0),
-        progressRow(state, inner, nowMs),
+        progressRow(state, send, inner, nowMs),
         box(shrink = 0.0, height = 6.0),
-        row(shrink = 0.0, justify = CENTER, children = [transport(state, 54.0)]),
+        row(shrink = 0.0, justify = CENTER, children = [transport(state, send, 54.0)]),
         row(key = "now-tools", shrink = 0.0, height = 36.0, marginTop = 12.0, align = CENTER, gap = 4.0, children = [
-            lyricsButton(state, 32.0),
+            lyricsButton(state, send, 32.0),
             box(grow = 1.0, shrink = 1.0, flexBasis = 0.0),
-            darkButton("player-mute", volumeIcon(state.playback.volume), if state.playback.volume == 0 then "Unmute" else "Mute", MSG_MUTE, 16.0, false, side = 32.0),
-            railBar("volume-bar", "Volume", MSG_VOLUME, state.playback.volume.toDouble() / 100.0, 92.0, state.volumeDragging)]),
+            darkButton("player-mute", volumeIcon(state.playback.volume), if state.playback.volume == 0 then "Unmute" else "Mute", send(Mute), 16.0, false, side = 32.0),
+            railBar("volume-bar", "Volume", send(Volume), state.playback.volume.toDouble() / 100.0, 92.0, state.volumeDragging)]),
     ] + (if state.queue.length() == 0 then [
         box(height = 1.0, shrink = 0.0, fillColor = 0xFFFFFF1F, marginTop = 14.0, marginBottom = 12.0),
         scroll(key = "now-scroll", grow = 1.0, shrink = 1.0, scrollY = state.panelOffset, children = [
-            column(key = "now-content", children = lyricsCard(state, inner) + [
+            column(key = "now-content", children = lyricsCard(state, send, inner) + [
                 box(shrink = 0.0, marginBottom = 6.0, children = [eyebrow("UP NEXT", NP_MUTED)]),
                 text("Nothing up next yet. Start a playlist or album and what follows will show here.", size = 12.0, textColor = NP_MUTED, lineHeight = 1.4)])])
     ] else [
         box(height = 1.0, shrink = 0.0, fillColor = 0xFFFFFF1F, marginTop = 14.0, marginBottom = 12.0),
         scroll(key = "now-scroll", grow = 1.0, shrink = 1.0, scrollY = state.panelOffset, children = [
-            column(key = "now-content", children = lyricsCard(state, inner) +
+            column(key = "now-content", children = lyricsCard(state, send, inner) +
                 (if queuedPositions(state).length() > 0 then
                     [box(shrink = 0.0, marginBottom = 6.0, children = [eyebrow("NEXT IN QUEUE", NP_MUTED)])] +
-                    queuedPositions(state).map(i => queueRow(state, i)).toList() else []) +
+                    [queueRow(state, send, i) for i in queuedPositions(state)] else []) +
                 (if upNextPositions(state).length() > 0 then
                     [box(shrink = 0.0, marginTop = (if queuedPositions(state).length() > 0 then 14.0 else 0.0), marginBottom = 6.0,
                           children = [eyebrow("UP NEXT", NP_MUTED)])] +
-                    upNextPositions(state).map(i => queueRow(state, i)).toList() else []))])]))
+                    [queueRow(state, send, i) for i in upNextPositions(state)] else []))])]))
 }
 
-function playerBar(state : MusicState, width : double, nowMs : double) : Node {
+function playerBar(state : MusicState, mut send : Send, width : double, nowMs : double) : Node {
     let t := state.playback.track
     let playable := t.id != ""
     let side := (width * 0.27).max(190.0).min(320.0)
     let rail := (width - 2.0 * side - 64.0).max(160.0).min(520.0)
     row(key = "player-bar", width = width, height = BAR_H, shrink = 0.0, fillColor = PLAYER, paddingLeft = 20.0, paddingRight = 20.0, align = CENTER, justify = BETWEEN, children = [
         row(width = side, gap = 12.0, align = CENTER, shrink = 0.0, children = [
-            box(key = "now-cover-link", msg = if playable then MSG_CURRENT_ALBUM else 0, role = "button", label = "Open the album", cursor = 1, children = [
+            box(key = "now-cover-link", msg = if playable then send(CurrentAlbum) else 0, role = "button", label = "Open the album", cursor = 1, children = [
                 cover(state, "now-cover", t.imageSmall, 54.0, 10.0, false, true)]),
             column(shrink = 1.0, gap = 1.0, children = [
                 line(if playable then t.name else "Nothing playing", 14.0, ON_INK, 650.0),
-                row(children = [box(key = "now-artist", msg = if t.artistId != "" then MSG_CURRENT_ARTIST else 0, cursor = 1, shrink = 1.0, children = [
+                row(children = [box(key = "now-artist", msg = if t.artistId != "" then send(CurrentArtist) else 0, cursor = 1, shrink = 1.0, children = [
                     line(if playable then t.artists else "Pick something from your shelf", 12.0, NP_MUTED)])])]),
             darkButton("now-like", if t.saved then "heart-filled" else "heart", if t.saved then "Remove from Liked Songs" else "Save to Liked Songs",
-                       MSG_LIKE_CURRENT, 17.0, t.saved, playable)]),
+                       send(LikeCurrent), 17.0, t.saved, playable)]),
         column(width = rail, align = CENTER, gap = 0.0, shrink = 0.0, children = [
-            transport(state, 38.0),
+            transport(state, send, 38.0),
             row(gap = 10.0, align = CENTER, children = [
                 text(formatDuration(progressMs(state, nowMs)), size = 11.0, fontWeight = 500.0, textColor = NP_MUTED, width = 32.0, textAlign = 2),
-                railBar("seek-bar", "Position", MSG_SEEK, progressMs(state, nowMs).toDouble() / t.durationMs.max(1).toDouble(), rail - 84.0, state.seeking),
+                railBar("seek-bar", "Position", send(Seek), progressMs(state, nowMs).toDouble() / t.durationMs.max(1).toDouble(), rail - 84.0, state.seeking),
                 text(formatDuration(t.durationMs), size = 11.0, fontWeight = 500.0, textColor = NP_MUTED, width = 32.0)])]),
         row(width = side, justify = 3, align = CENTER, gap = 2.0, shrink = 0.0, children = [
-            lyricsButton(state, 34.0),
-            darkButton("device-button", "devices", "Choose where to play", MSG_DEVICES, 17.0, state.playback.deviceName != "", side = 34.0, toggle = false),
-            darkButton("player-mute", volumeIcon(state.playback.volume), if state.playback.volume == 0 then "Unmute" else "Mute", MSG_MUTE, 16.0, false, side = 34.0),
-            railBar("volume-bar", "Volume", MSG_VOLUME, state.playback.volume.toDouble() / 100.0, (side - 160.0).max(48.0).min(100.0), state.volumeDragging),
+            lyricsButton(state, send, 34.0),
+            darkButton("device-button", "devices", "Choose where to play", send(Devices), 17.0, state.playback.deviceName != "", side = 34.0, toggle = false),
+            darkButton("player-mute", volumeIcon(state.playback.volume), if state.playback.volume == 0 then "Unmute" else "Mute", send(Mute), 16.0, false, side = 34.0),
+            railBar("volume-bar", "Volume", send(Volume), state.playback.volume.toDouble() / 100.0, (side - 160.0).max(48.0).min(100.0), state.volumeDragging),
             // The column needs a wide window. In a narrow one the button stays, and says so.
             darkButton("panel-open", "panel-right", if width >= PANEL_MIN then "Move the player to the side" else "Widen the window to move the player to the side",
-                       MSG_PANEL, 17.0, false, width >= PANEL_MIN, 34.0)]),
+                       send(Panel), 17.0, false, width >= PANEL_MIN, 34.0)]),
     ])
 }
 
 // ---- on a phone ----
 
 // What is playing, above the tabs. A press opens the player.
-function miniPlayer(state : MusicState, width : double, nowMs : double) : Node {
+function miniPlayer(state : MusicState, mut send : Send, width : double, nowMs : double) : Node {
     let t := state.playback.track
     let playable := t.id != ""
     let done := progressMs(state, nowMs).toDouble() / t.durationMs.max(1).toDouble()
     let rail := width - 40.0
     box(key = "mini", width = width, height = MINI_H, shrink = 0.0, paddingLeft = 8.0, paddingRight = 8.0, children = [
-        row(key = "mini-player", msg = MSG_PANEL, role = "button", label = "Open the player", height = MINI_H - 8.0, radius = 14.0, fillColor = PLAYER, gap = 12.0, align = CENTER,
+        row(key = "mini-player", msg = send(Panel), role = "button", label = "Open the player", height = MINI_H - 8.0, radius = 14.0, fillColor = PLAYER, gap = 12.0, align = CENTER,
             paddingLeft = 8.0, paddingRight = 8.0, position = 3, cursor = 1, children = [
             cover(state, "mini-cover", t.imageSmall, 40.0, 8.0, false, true),
             column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 1.0, children = [
                 line(if playable then t.name else "Nothing playing", 14.0, ON_INK, 650.0),
                 line(if playable then t.artists else "Pick something from your shelf", 12.0, NP_MUTED)]),
-            darkButton("mini-play", if state.playback.playing then "pause" else "play", if state.playback.playing then "Pause" else "Play", MSG_PLAY, 20.0, true, playable, 44.0, toggle = false),
-            darkButton("mini-next", "skip-forward", "Next", MSG_NEXT, 19.0, false, playable, 44.0),
+            darkButton("mini-play", if state.playback.playing then "pause" else "play", if state.playback.playing then "Pause" else "Play", send(PlayPause), 20.0, true, playable, 44.0, toggle = false),
+            darkButton("mini-next", "skip-forward", "Next", send(Next), 19.0, false, playable, 44.0),
             box(position = 1, left = 12.0, bottom = 0.0, width = rail, height = 2.0, fillColor = 0xFFFFFF1F, children = [
                 box(width = (rail * done.max(0.0).min(1.0)).max(0.01), height = 2.0, fillColor = LIME)])])])
 }
@@ -936,15 +940,15 @@ function phoneTab(key : String, label : String, iconName : String, active : Bool
         svgIcon(iconName, f"{key}-icon", 21.0, if active then INK else MUTED),
         text(label, size = 11.0, fontWeight = if active then 700.0 else 500.0, textColor = if active then INK else MUTED, whiteSpace = 2)])
 
-function phoneTabs(state : MusicState, width : double) : Node {
+function phoneTabs(state : MusicState, mut send : Send, width : double) : Node {
     let kind := state.page.kind
     let home := kind == PAGE_HOME
     let browse := kind == PAGE_BROWSE
     let find := kind == PAGE_SEARCH
     let library := !home && !browse && !find && kind != PAGE_SETTINGS
     row(key = "phone-tabs", width = width, height = TABS_H, shrink = 0.0, children = [
-        phoneTab("nav-home", "Home", "home", home, MSG_HOME), phoneTab("nav-browse", "Browse", "headphones", browse, MSG_BROWSE),
-        phoneTab("nav-search", "Search", "search", find, MSG_SEARCH_FOCUS), phoneTab("nav-library", "Library", "library", library, MSG_ALBUMS)])
+        phoneTab("nav-home", "Home", "home", home, send(Home)), phoneTab("nav-browse", "Browse", "headphones", browse, send(Browse)),
+        phoneTab("nav-search", "Search", "search", find, send(FocusSearch)), phoneTab("nav-library", "Library", "library", library, send(Albums))])
 }
 
 // ---- lyrics ----
@@ -954,8 +958,8 @@ const CARD_LINES : Int = 10              // lines in the card: the last two sung
 const SUNG : double = 0.42               // a line already sung
 const COMING : double = 0.68             // a line still to come
 
-function lyricsButton(state : MusicState, side : double) : Node =
-    darkButton("lyrics-button", "mic-vocal", if state.lyrics.open then "Close lyrics" else "Lyrics", MSG_LYRICS, 16.0, state.lyrics.open,
+function lyricsButton(state : MusicState, mut send : Send, side : double) : Node =
+    darkButton("lyrics-button", "mic-vocal", if state.lyrics.open then "Close lyrics" else "Lyrics", send(ShowLyrics), 16.0, state.lyrics.open,
                state.playback.track.id != "", side)
 
 // A fade into the surface at the top or bottom of the words, so no line is cut in half.
@@ -965,11 +969,11 @@ function lyricFade(key : String, tint : Int, width : double, height : double, bo
     else box(key = key, position = 1, left = 0.0, top = 0.0, width = width, height = height, pointerEvents = false,
              gradientMode = 1, gradientAngle = 180.0, gradientA = tint, gradientB = tint - 255)
 
-function lyricLine(state : MusicState, i : Int, size : double, gap : double, full : Bool) : Node {
+function lyricLine(state : MusicState, mut send : Send, i : Int, size : double, gap : double, full : Bool) : Node {
     let words := state.lyrics.lines[i].text
     let timed := state.lyrics.status == LYRIC_SYNCED
     let shade := if !timed || i == state.lyrics.line then 1.0 else if i < state.lyrics.line then SUNG else COMING
-    box(key = if full then f"lyric-{i}" else f"card-lyric-{i}", msg = if full && timed then MSG_LYRIC + i else 0,
+    box(key = if full then f"lyric-{i}" else f"card-lyric-{i}", msg = if full && timed then send(SeekTo(state.lyrics.lines[i].timeMs)) else 0,
         role = if full && timed then "button" else "", label = if full && timed then f"Play from: {words}" else "", cursor = if full && timed then 1 else 0,
         shrink = 0.0, paddingTop = gap / 2.0, paddingBottom = gap / 2.0,
         transitionLayout = false, children = [
@@ -979,7 +983,7 @@ function lyricLine(state : MusicState, i : Int, size : double, gap : double, ful
 }
 
 // The words in the player, moving on by themselves. A press opens the full view.
-function lyricsCard(state : MusicState, width : double) : List[Node] {
+function lyricsCard(state : MusicState, mut send : Send, width : double) : List[Node] {
     let status := state.lyrics.status
     if status == LYRIC_NONE || state.lyrics.open { return [] }
     let words := status == LYRIC_SYNCED || status == LYRIC_PLAIN
@@ -990,11 +994,11 @@ function lyricsCard(state : MusicState, width : double) : List[Node] {
             svgIcon("mic-vocal", "lyrics-none-icon", 15.0, NP_MUTED),
             line(if status == LYRIC_INSTRUMENTAL then "An instrumental: no words" else if status == LYRIC_FAILED then "Lyrics didn't load" else "No lyrics for this song",
                  12.0, NP_MUTED, 500.0, 1.0)] +
-            (if status == LYRIC_FAILED then [box(key = "lyrics-retry", msg = MSG_LYRICS_RETRY, role = "button", label = "Try loading the lyrics again", cursor = 1,
+            (if status == LYRIC_FAILED then [box(key = "lyrics-retry", msg = send(RetryLyrics), role = "button", label = "Try loading the lyrics again", cursor = 1,
                 padding = 8.0, children = [text("Try again", size = 12.0, fontWeight = 650.0, textColor = LIME)])] else []))]
     }
     [column(key = "lyrics-card", startScale = 0.92, startOffsetY = -14.0, startOpacity = 0.2, width = width, shrink = 0.0, radius = 16.0, fillColor = tint, clip = true, marginBottom = 18.0, transitionMs = 260.0, transitionLayout = false,
-        msg = if words then MSG_LYRICS else 0, role = "button", label = "Open lyrics", cursor = if words then 1 else 0, children = [
+        msg = if words then send(ShowLyrics) else 0, role = "button", label = "Open lyrics", cursor = if words then 1 else 0, children = [
         row(shrink = 0.0, height = 42.0, paddingLeft = 16.0, paddingRight = 14.0, align = CENTER, justify = BETWEEN, children = [
             text("Lyrics", size = 13.0, fontWeight = 700.0, textColor = WHITE),
             svgIcon("maximize", "lyrics-card-expand", 14.0, WHITE)]),
@@ -1002,23 +1006,23 @@ function lyricsCard(state : MusicState, width : double) : List[Node] {
             if words then column(key = "lyrics-card-lines", position = 1, left = 16.0, top = 0.0, width = textW, translateY = -state.lyrics.cardShift, transitionMs = 420.0,
                                  transitionLayout = false, ease = cubicBezier(0.3, 0.0, 0.1, 1.0), children =
                 [box(key = "lyrics-card-skipped", height = state.lyrics.cardSkipped, shrink = 0.0)] +
-                range((state.lyrics.lines.length() - state.lyrics.cardFrom).max(0).min(CARD_LINES)).map(i => lyricLine(state, state.lyrics.cardFrom + i, 17.0, 8.0, false)).toList())
+                [lyricLine(state, send, state.lyrics.cardFrom + i, 17.0, 8.0, false) for i in range((state.lyrics.lines.length() - state.lyrics.cardFrom).max(0).min(CARD_LINES))])
             else column(position = 1, left = 16.0, top = 8.0, gap = 14.0, children =
                 [210.0, 160.0, 230.0, 130.0].map(w => box(width = w, height = 14.0, radius = 7.0, fillColor = 0xFFFFFF26)).toList()),
             lyricFade("lyrics-card-top", tint, width, 14.0, false), lyricFade("lyrics-card-bottom", tint, width, 44.0, true)])])]
 }
 
-function lyricsNote(title : String, detail : String, retry : Bool) : Node =
+function lyricsNote(mut send : Send, title : String, detail : String, retry : Bool) : Node =
     column(key = "lyrics-note", grow = 1.0, align = CENTER, justify = CENTER, gap = 10.0, paddingBottom = 80.0, children = [
         svgIcon("mic-vocal", "lyrics-note-icon", 34.0, WHITE),
         text(title, size = 28.0, fontWeight = 760.0, textColor = WHITE, letterSpacing = -0.6, marginTop = 6.0),
         box(maxWidth = 380.0, opacity = 0.75, children = [text(detail, size = 14.0, textColor = WHITE, lineHeight = 1.5, textAlign = 1)])] +
-        (if retry then [box(key = "lyrics-retry", msg = MSG_LYRICS_RETRY, role = "button", label = "Try again", cursor = 1, height = 42.0, radius = 21.0, marginTop = 10.0,
+        (if retry then [box(key = "lyrics-retry", msg = send(RetryLyrics), role = "button", label = "Try again", cursor = 1, height = 42.0, radius = 21.0, marginTop = 10.0,
             paddingLeft = 20.0, paddingRight = 20.0, align = CENTER, justify = CENTER, fillColor = WHITE, activeVisualScale = 0.97, transitionMs = QUICK_MS, children = [
             text("Try again", size = 13.0, fontWeight = 650.0, textColor = INK)])] else []))
 
 // The whole view: large words on the cover's colour.
-function lyricsView(state : MusicState, width : double, height : double) : Node {
+function lyricsView(state : MusicState, mut send : Send, width : double, height : double) : Node {
     let closing := state.lyrics.closeAt > 0.0
     let status := state.lyrics.status
     let tint := state.lyrics.tint
@@ -1033,21 +1037,21 @@ function lyricsView(state : MusicState, width : double, height : double) : Node 
         row(key = "lyrics-head", shrink = 0.0, height = TOP_H, paddingLeft = left, paddingRight = 24.0, align = CENTER, children = [
             box(grow = 1.0, shrink = 1.0, flexBasis = 0.0, children = [
                 line(if state.playback.track.id == "" then "Lyrics" else f"{state.playback.track.name} by {state.playback.track.artists}", 13.0, WHITE, 600.0)]),
-            iconButton("lyrics-close", "minimize", "Close lyrics", MSG_LYRICS, 17.0, 36.0, WHITE, hover = 0xFFFFFF1F)]),
+            iconButton("lyrics-close", "minimize", "Close lyrics", send(ShowLyrics), 17.0, 36.0, WHITE, hover = 0xFFFFFF1F)]),
         if words then box(key = "lyrics-body", width = width, height = height - TOP_H, shrink = 0.0, position = 3, children = [
             scroll(key = "lyrics-scroll", width = width, height = height - TOP_H, scrollY = state.lyrics.offset, children = [
                 column(key = "lyrics-content", width = width, paddingLeft = left, paddingTop = 36.0, paddingBottom = (height - TOP_H) * 0.5, children = [
-                    column(width = wordsW, children = range(state.lyrics.lines.length()).map(i => lyricLine(state, i, size, 22.0, true)).toList()),
+                    column(width = wordsW, children = [lyricLine(state, send, i, size, 22.0, true) for i in range(state.lyrics.lines.length())]),
                     box(opacity = 0.6, marginTop = 30.0, children = [
                         text(if state.demo then "Words written for the demo" else if status == LYRIC_PLAIN then "Lyrics from LRCLIB, without timings" else "Lyrics from LRCLIB",
                              size = 12.0, fontWeight = 500.0, textColor = WHITE)])])]),
             lyricFade("lyrics-top", tint, width, 44.0, false), lyricFade("lyrics-bottom", tint, width, 110.0, true)])
         else if status == LYRIC_LOADING then column(key = "lyrics-loading", paddingLeft = left, paddingTop = 48.0, gap = 30.0, children =
             [460.0, 380.0, 520.0, 300.0, 440.0].map(w => box(width = w.min(wordsW), height = 26.0, radius = 13.0, fillColor = 0xFFFFFF1F)).toList())
-        else if status == LYRIC_INSTRUMENTAL then lyricsNote("An instrumental", "This one has no words. Sit back and listen.", false)
-        else if status == LYRIC_FAILED then lyricsNote("The lyrics didn't load", "Check your connection and try again.", true)
-        else if status == LYRIC_NONE then lyricsNote("Nothing playing", "Play a song and its words will show here.", false)
-        else lyricsNote("No lyrics for this song", "LRCLIB, the open lyrics library these words come from, doesn't have it yet.", false)])
+        else if status == LYRIC_INSTRUMENTAL then lyricsNote(send, "An instrumental", "This one has no words. Sit back and listen.", false)
+        else if status == LYRIC_FAILED then lyricsNote(send, "The lyrics didn't load", "Check your connection and try again.", true)
+        else if status == LYRIC_NONE then lyricsNote(send, "Nothing playing", "Play a song and its words will show here.", false)
+        else lyricsNote(send, "No lyrics for this song", "LRCLIB, the open lyrics library these words come from, doesn't have it yet.", false)])
 }
 
 // ---- popups ----
@@ -1084,7 +1088,7 @@ function menuIcon(action : Int) : String =
 
 const MENU_W : double = 248.0
 
-function contextMenu(state : MusicState, winW : double, winH : double) : Node {
+function contextMenu(state : MusicState, mut send : Send, winW : double, winH : double) : Node {
     let mut h := 14.0 + (if state.menuTitle != "" then 30.0 else 0.0)
     for (a in state.menuActions) { h += if a == 0 then 11.0 else 38.0 }
     let x := state.menuX.min(winW - MENU_W - 10.0).max(10.0)
@@ -1093,19 +1097,19 @@ function contextMenu(state : MusicState, winW : double, winH : double) : Node {
            borderColor = LINE, shadowColor = 0x14161B33, shadowY = 14.0, shadowBlur = 36.0, startOpacity = 0.0, startOffsetY = -4.0, transitionMs = 140.0,
            role = "menu", label = "Menu", children = (if state.menuTitle != "" then [
                box(height = 30.0, paddingLeft = 12.0, justify = CENTER, children = [line(state.menuTitle, 11.0, MUTED, 650.0)])] else []) +
-               range(state.menuActions.length()).map(i => menuRow(state, state.menuActions[i], i)).toList())
+               [menuRow(state, send, state.menuActions[i], i) for i in range(state.menuActions.length())])
 }
 
-function menuRow(state : MusicState, action : Int, index : Int) : Node {
+function menuRow(state : MusicState, mut send : Send, action : Int, index : Int) : Node {
     if action == 0 { return box(height = 1.0, marginTop = 5.0, marginBottom = 5.0, marginLeft = 8.0, marginRight = 8.0, fillColor = LINE) }
     let name := menuLabel(state, action)
     let chosen := action == MENU_APPEARANCE + state.appearance
-    row(key = f"menu-{index}", selected = chosen, msg = MSG_MENU + index, role = "menuitem", label = name, height = 38.0, paddingLeft = 12.0, paddingRight = 10.0, gap = 12.0, align = CENTER,
+    row(key = f"menu-{index}", selected = chosen, msg = send(Choose(action)), role = "menuitem", label = name, height = 38.0, paddingLeft = 12.0, paddingRight = 10.0, gap = 12.0, align = CENTER,
         radius = 9.0, cursor = 1, hoverFillColor = HOVER, children = [svgIcon(if chosen then "check" else if action >= MENU_APPEARANCE && action < MENU_APPEARANCE + 3 then "settings" else menuIcon(action), f"menu-{index}-icon", 15.0, INK), line(name, 13.0, INK, 500.0, 1.0)])
 }
 
-function devicesPopup(state : MusicState, winW : double, winH : double) : Node {
-    let rows := range(state.devices.length()).map(i => deviceRow(state, i)).toList()
+function devicesPopup(state : MusicState, mut send : Send, winW : double, winH : double) : Node {
+    let rows := [deviceRow(state, send, i) for i in range(state.devices.length())]
     column(key = "devices-popup", position = 4, right = if panelShown(state, winW) then 40.0 else 20.0,
            bottom = if state.phone then (if state.sheet then 20.0 else MINI_H + TABS_H + 10.0) else if panelShown(state, winW) then (winH - 40.0 - 560.0 - 20.0).max(0.0).min(150.0) + 60.0 else BAR_H + 10.0, width = 320.0, padding = 8.0, radius = 16.0, fillColor = SURFACE,
            zIndex = 70, borderWidth = 1.0, borderColor = LINE, shadowColor = 0x14161B4D, shadowY = 16.0, shadowBlur = 40.0, startOpacity = 0.0, startOffsetY = 8.0,
@@ -1114,33 +1118,33 @@ function devicesPopup(state : MusicState, winW : double, winH : double) : Node {
         (if state.devices.length() == 0 then [text("No devices yet. Open Spotify on a phone, computer or speaker and it will show up here.",
             size = 12.0, textColor = MUTED, lineHeight = 1.4, marginLeft = 12.0, marginRight = 12.0, marginBottom = 8.0)] else []) +
         (if state.demo || state.playerState == PLAYER_READY then [] else [
-            row(key = "device-setup", msg = MSG_SETUP_PLAYER, role = "button", label = "Play on this computer", height = 52.0, gap = 12.0, paddingLeft = 12.0, paddingRight = 12.0,
+            row(key = "device-setup", msg = send(SetupPlayer), role = "button", label = "Play on this computer", height = 52.0, gap = 12.0, paddingLeft = 12.0, paddingRight = 12.0,
                 align = CENTER, radius = 10.0, cursor = 1, hoverFillColor = HOVER, children = [svgIcon("laptop", "device-setup-icon", 18.0, INK),
                 column(grow = 1.0, shrink = 1.0, gap = 1.0, children = [line("Play on this computer", 13.0, INK, 600.0),
                     line(if state.playerState == PLAYER_EXPIRED then "Spotify Soloist needs an update" else "Needs a one-time setup", 11.0, MUTED)]),
                 svgIcon("chevron-right", "device-setup-go", 16.0, MUTED)])]))
 }
 
-function deviceRow(state : MusicState, i : Int) : Node {
+function deviceRow(state : MusicState, mut send : Send, i : Int) : Node {
     let d := state.devices[i]
     let on := d.id == state.playback.deviceId
     // The app's own player reports itself as a speaker under the app's name.
     let here := state.ownDeviceId != "" && d.id == state.ownDeviceId
     let name := if here then "This computer" else d.name
     let kind := if here then "Plays through Kestrel Music" else d.kind
-    row(key = f"device-{i}", msg = MSG_DEVICE + i, role = "menuitem", label = name, height = 52.0, gap = 12.0, paddingLeft = 12.0, paddingRight = 12.0, align = CENTER, radius = 10.0,
+    row(key = f"device-{i}", msg = send(PlayOn(d.id, d.name)), role = "menuitem", label = name, height = 52.0, gap = 12.0, paddingLeft = 12.0, paddingRight = 12.0, align = CENTER, radius = 10.0,
         cursor = 1, fillColor = if on then 0xD0FF5A66 else 0, hoverFillColor = if on then 0xD0FF5A66 else HOVER, selected = on, children = [
         svgIcon(if here || d.kind == "Computer" then "laptop" else if d.kind == "Smartphone" then "smartphone" else "speaker", f"device-{i}-icon", 18.0, INK),
         column(grow = 1.0, shrink = 1.0, gap = 1.0, children = [line(name, 13.0, INK, 600.0), line(if on then "Playing here" else kind, 11.0, MUTED)])] +
         (if on then [svgIcon("check", f"device-{i}-on", 16.0, INK)] else []))
 }
 
-function toast(state : MusicState, winW : double, nowMs : double) : Node {
+function toast(state : MusicState, mut send : Send, winW : double, nowMs : double) : Node {
     let shown := state.notice != "" && nowMs - state.noticeAt < 5000.0
     box(key = "toast", position = 4, left = if state.phone then 0.0 else SIDE_W,
         bottom = if state.phone then MINI_H + TABS_H + 12.0 else if barShown(state, winW) then BAR_H + 20.0 else 24.0, width = mainWidth(state, winW), align = CENTER, zIndex = 60,
         hidden = !shown, children = [
-        box(key = "toast-body", msg = MSG_DISMISS, role = "status", label = state.notice, paddingLeft = 18.0, paddingRight = 18.0, paddingTop = 12.0, paddingBottom = 12.0, radius = 14.0,
+        box(key = "toast-body", msg = send(Dismiss), role = "status", label = state.notice, paddingLeft = 18.0, paddingRight = 18.0, paddingTop = 12.0, paddingBottom = 12.0, radius = 14.0,
             fillColor = INK_HI, maxWidth = (winW - 32.0).min(480.0), startOpacity = 0.0, startOffsetY = 10.0, transitionMs = 200.0, shadowColor = 0x14161B4D, shadowY = 8.0, shadowBlur = 24.0, children = [
             text(state.notice, size = 13.0, fontWeight = 550.0, textColor = ON_INK, lineHeight = 1.35)])])
 }
@@ -1178,17 +1182,17 @@ function setupTitle(value : String, body : String, width : double) : List[Node] 
 
 const UNOFFICIAL : String = "Kestrel Music is an independent, open-source app. It is not made, endorsed or supported by Spotify. Spotify is a trademark of Spotify AB."
 
-function setupBody(state : MusicState, clientFocused : Bool, width : double) : List[Node] {
+function setupBody(state : MusicState, mut send : Send, clientFocused : Bool, width : double) : List[Node] {
     if state.setup == SETUP_CREATE {
         return setupTitle("Create your Spotify app", "Spotify asks everyone who uses an independent player to register it under their own account. It is free with Premium and takes a few minutes.", width) + [
             column(gap = 20.0, children = [
                 instruction(1, "Open Spotify's developer dashboard and log in with the account you listen with.", [
-                    row(children = [outlineButton("setup-dashboard", "Open the dashboard", "external", MSG_SETUP_DASHBOARD)])]),
+                    row(children = [outlineButton("setup-dashboard", "Open the dashboard", "external", send(SetupDashboard))])]),
                 instruction(2, "Choose Create app. Give it any name and description, such as “My music player”.", []),
-                instruction(3, "Paste this under Redirect URIs and add it. It has to match exactly.", [copyLine("setup-uri", REDIRECT_URI, MSG_SETUP_COPY_URI)]),
+                instruction(3, "Paste this under Redirect URIs and add it. It has to match exactly.", [copyLine("setup-uri", REDIRECT_URI, send(SetupCopyUri))]),
                 instruction(4, "If the form asks which APIs you will use, pick Web API. Read Spotify's terms, then save.", []),
             ]),
-            row(gap = 10.0, marginTop = 30.0, children = [filledButton("setup-next", "I've saved my app", "", MSG_SETUP_NEXT), outlineButton("setup-back", "Back", "", MSG_SETUP_BACK)])]
+            row(gap = 10.0, marginTop = 30.0, children = [filledButton("setup-next", "I've saved my app", "", send(SetupNext)), outlineButton("setup-back", "Back", "", send(SetupBack))])]
     }
     if state.setup == SETUP_CONNECT {
         let value := state.clientField.value.trim()
@@ -1201,11 +1205,11 @@ function setupBody(state : MusicState, clientFocused : Bool, width : double) : L
                     textEditor(state.clientField, "client-input", "Client ID", focused = clientFocused, paddingX = 0.0, width = (width - 130.0).max(200.0), height = 48.0, fillColor = 0, textColor = INK,
                                fontSize = 15.0, radius = 0.0, placeholderText = "32-character Client ID", placeholderColor = MUTED, focusRing = false, fontFamily = 1)] +
                     (if valid then [svgIcon("check", "client-ok", 18.0, 0x3E7A1BFF)] else [])),
-                outlineButton("client-paste", "Paste", "", MSG_SETUP_PASTE)]),
+                outlineButton("client-paste", "Paste", "", send(SetupPaste))]),
             text(note, key = "client-note", size = 13.0, textColor = DANGER, marginTop = 10.0, minHeight = 20.0),
             row(gap = 10.0, marginTop = 10.0, align = CENTER, children = if state.signingIn then [
-                filledButton("setup-waiting", "Waiting for your browser…", "", 0, false), outlineButton("setup-cancel", "Cancel", "", MSG_SETUP_CANCEL)]
-                else [filledButton("setup-connect", "Connect in your browser", "external", MSG_SETUP_CONNECT, valid), outlineButton("setup-back", "Back", "", MSG_SETUP_BACK)]),
+                filledButton("setup-waiting", "Waiting for your browser…", "", 0, false), outlineButton("setup-cancel", "Cancel", "", send(SetupCancel))]
+                else [filledButton("setup-connect", "Connect in your browser", "external", send(SetupConnect), valid), outlineButton("setup-back", "Back", "", send(SetupBack))]),
             text("You log in on Spotify's own page. Kestrel Music receives a token that it keeps on this computer, and you can withdraw it at spotify.com at any time.",
                  size = 13.0, textColor = MUTED, lineHeight = 1.5, marginTop = 26.0)]
     }
@@ -1216,23 +1220,23 @@ function setupBody(state : MusicState, clientFocused : Bool, width : double) : L
                 row(gap = 12.0, align = CENTER, height = 60.0, radius = 14.0, fillColor = LIME, paddingLeft = 18.0, paddingRight = 18.0, children = [
                     svgIcon("check", "player-ready", 18.0, PLAYER), text("This computer is ready. It appears as “Kestrel Music” in your devices.", size = 14.0, fontWeight = 600.0, textColor = PLAYER, shrink = 1.0)])]
             else if ps == PLAYER_EXPIRED then [instruction(1, "Your copy of Spotify Soloist has expired. Spotify's builds last 90 days. Update it, then check again.", [
-                    copyLine("setup-install", UPDATE_COMMAND, MSG_SETUP_COPY_INSTALL)])]
+                    copyLine("setup-install", UPDATE_COMMAND, send(SetupCopyInstall))])]
             else [
-                playerStep(1, ps != PLAYER_MISSING, "Install Spotify Soloist, Spotify's own player without a window. In Terminal:", [copyLine("setup-install", INSTALL_COMMAND, MSG_SETUP_COPY_INSTALL)]),
+                playerStep(1, ps != PLAYER_MISSING, "Install Spotify Soloist, Spotify's own player without a window. In Terminal:", [copyLine("setup-install", INSTALL_COMMAND, send(SetupCopyInstall))]),
                 playerStep(2, ps == PLAYER_NEEDS_LINK, "Make a Soloist API key on Spotify's page. Run this in Terminal, then paste the key there and press Return.", [
-                    row(children = [outlineButton("setup-key-page", "Open the key page", "external", MSG_SETUP_KEY_PAGE)]), copyLine("setup-key", KEY_COMMAND, MSG_SETUP_COPY_KEY)]),
+                    row(children = [outlineButton("setup-key-page", "Open the key page", "external", send(SetupKeyPage))]), copyLine("setup-key", KEY_COMMAND, send(SetupCopyKey))]),
                 playerStep(3, false, "Open a Spotify app on the same Wi-Fi and pick “Kestrel Music” in its device list. You only do this once.", [
-                    row(children = [outlineButton("setup-spotify", "Open Spotify", "external", MSG_SETUP_SPOTIFY)])]),
+                    row(children = [outlineButton("setup-spotify", "Open Spotify", "external", send(SetupSpotify))])]),
             ]
         return setupTitle("Choose where music plays", "Any phone, computer or speaker with Spotify open works already: pick it under “Choose a device”. To play on this computer without the Spotify app, add Spotify's player.", width) +
             [column(gap = 20.0, children = steps),
-             row(gap = 10.0, marginTop = 28.0, children = [filledButton("setup-done", if ready then "Start listening" else "Use my other devices", "", MSG_SETUP_DONE)] +
-                 (if ready then [] else [outlineButton("setup-check", "Check again", "", MSG_SETUP_CHECK)]))]
+             row(gap = 10.0, marginTop = 28.0, children = [filledButton("setup-done", if ready then "Start listening" else "Use my other devices", "", send(SetupDone))] +
+                 (if ready then [] else [outlineButton("setup-check", "Check again", "", send(SetupCheck))]))]
     }
     setupTitle("Your music, on your terms", "Connect your Spotify Premium account to play your own library here, or look around first with records made up for this app.", width) + [
-        choice("setup-start", "Connect Spotify", "Needs Premium and about five minutes. You register a free app with Spotify, and this guide walks you through it.", "external", true, MSG_SETUP_START),
+        choice("setup-start", "Connect Spotify", "Needs Premium and about five minutes. You register a free app with Spotify, and this guide walks you through it.", "external", true, send(SetupStart)),
         box(height = 12.0),
-        choice("setup-demo", "Try the demo library", "Twelve invented albums with short previews. No account and no internet.", "disc", false, MSG_SETUP_DEMO)]
+        choice("setup-demo", "Try the demo library", "Twelve invented albums with short previews. No account and no internet.", "disc", false, send(SetupDemo))]
 }
 
 function playerStep(number : Int, done : Bool, body : String, children : List[Node]) : Node =
@@ -1250,7 +1254,7 @@ function choice(key : String, title : String, body : String, iconName : String, 
         svgIcon("arrow-right", f"{key}-go", 18.0, if strong then LIME else INK)])
 
 // On a phone the steps shrink to one line above the page.
-function phoneSetup(state : MusicState, winW : double, winH : double, clientFocused : Bool) : Node {
+function phoneSetup(state : MusicState, mut send : Send, winW : double, winH : double, clientFocused : Bool) : Node {
     let bodyW := (winW - 40.0).min(600.0)
     let step := state.setup - 1
     box(key = "setup", width = winW, height = winH, fillColor = BG, children = [
@@ -1262,14 +1266,14 @@ function phoneSetup(state : MusicState, winW : double, winH : double, clientFocu
                 ] + (if step >= 1 then [box(marginTop = 18.0, children = [eyebrow(f"STEP {step} OF 3")])] else [])),
                 box(grow = 1.0, minHeight = 24.0),
                 column(key = f"setup-{state.setup}", width = bodyW, shrink = 0.0, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 260.0, ease = cubicBezier(0.32, 0.72, 0.0, 1.0),
-                       children = setupBody(state, clientFocused, bodyW)),
+                       children = setupBody(state, send, clientFocused, bodyW)),
                 box(grow = 1.0, minHeight = 32.0),
                 box(width = bodyW, shrink = 0.0, children = [text(UNOFFICIAL, size = 11.0, textColor = MUTED, lineHeight = 1.5)])])]),
-        toastFor(state)])
+        toastFor(state, send)])
 }
 
-function setupView(state : MusicState, winW : double, winH : double, clientFocused : Bool) : Node {
-    if state.phone { return phoneSetup(state, winW, winH, clientFocused) }
+function setupView(state : MusicState, mut send : Send, winW : double, winH : double, clientFocused : Bool) : Node {
+    if state.phone { return phoneSetup(state, send, winW, winH, clientFocused) }
     let left := if winW < 980.0 then 270.0 else 360.0
     let bodyW := (winW - left - 80.0).min(600.0)
     row(key = "setup", width = winW, height = winH, fillColor = BG, children = [
@@ -1285,13 +1289,13 @@ function setupView(state : MusicState, winW : double, winH : double, clientFocus
         scroll(key = "setup-scroll", grow = 1.0, shrink = 1.0, height = winH, scrollY = state.mainOffset, children = [
             row(key = "setup-content", justify = CENTER, minHeight = winH, align = CENTER, paddingTop = 48.0, paddingBottom = 40.0, children = [
                 column(key = f"setup-{state.setup}", width = bodyW, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 260.0, ease = cubicBezier(0.32, 0.72, 0.0, 1.0),
-                       children = setupBody(state, clientFocused, bodyW))])]),
-    ] + [toastFor(state)])
+                       children = setupBody(state, send, clientFocused, bodyW))])]),
+    ] + [toastFor(state, send)])
 }
 
-function toastFor(state : MusicState) : Node =
+function toastFor(state : MusicState, mut send : Send) : Node =
     box(key = "setup-toast", position = 4, right = 24.0, bottom = 24.0, hidden = state.notice == "", zIndex = 60, children = [
-        box(msg = MSG_DISMISS, role = "status", label = state.notice, paddingLeft = 18.0, paddingRight = 18.0, paddingTop = 12.0, paddingBottom = 12.0, radius = 14.0, fillColor = INK_HI, maxWidth = 420.0,
+        box(msg = send(Dismiss), role = "status", label = state.notice, paddingLeft = 18.0, paddingRight = 18.0, paddingTop = 12.0, paddingBottom = 12.0, radius = 14.0, fillColor = INK_HI, maxWidth = 420.0,
             children = [text(state.notice, size = 13.0, fontWeight = 550.0, textColor = ON_INK)])])
 
 // ---- settings ----
@@ -1308,55 +1312,54 @@ function setting(title : String, body : String, controls : List[Node], width : d
 function settingGroup(title : String, children : List[Node]) : Node =
     column(shrink = 0.0, marginBottom = 14.0, children = [eyebrow(title)] + children)
 
-function settingsView(state : MusicState, width : double) : Node {
+function settingsView(state : MusicState, mut send : Send, width : double) : Node {
     let w := width.min(720.0)
     let modes := ["System", "Light", "Dark"]
     let ps := state.playerState
-    let look := [setting("Appearance", "System follows this device. The player stays dark.", range(3).map(i =>
-        tab(f"appearance-{i}", modes.at(i), state.appearance == i, MSG_APPEARANCE + i)).toList(), w)]
+    let look := [setting("Appearance", "System follows this device. The player stays dark.", [tab(f"appearance-{i}", modes.at(i), state.appearance == i, send(Appearance(i))) for i in range(3)], w)]
     let panel := if state.phone then [] else [setting("Player", "The side panel needs a window at least 1,120 points wide. A narrower one shows the bar.", [
-        tab("panel-side", "Side panel", state.nowPlayingOpen, MSG_PANEL_SIDE), tab("panel-bottom", "Bottom bar", !state.nowPlayingOpen, MSG_PANEL_BOTTOM)], w)]
+        tab("panel-side", "Side panel", state.nowPlayingOpen, send(PanelSide)), tab("panel-bottom", "Bottom bar", !state.nowPlayingOpen, send(PanelBottom))], w)]
     let sound := if state.demo || ps == PLAYER_UNKNOWN then [] else [settingGroup("PLAYBACK", [
         if ps == PLAYER_READY then setting("This computer", "Ready. It is in your devices as “Kestrel Music”.", [], w)
         else setting("This computer", if ps == PLAYER_EXPIRED then "Spotify Soloist has expired. Update it to play here." else "Needs a one-time setup to play without the Spotify app.",
-                     [outlineButton("settings-player", if ps == PLAYER_EXPIRED then "Update" else "Set up", "laptop", MSG_SETUP_PLAYER)], w)])]
+                     [outlineButton("settings-player", if ps == PLAYER_EXPIRED then "Update" else "Set up", "laptop", send(SetupPlayer))], w)])]
     let account := if state.demo then [
-            setting("Demo library", "Made-up music, played without an account.", [filledButton("settings-connect", "Connect Spotify", "external", MSG_SETUP_START),
-                outlineButton("settings-log-out", "Leave the demo", "", MSG_LOG_OUT)], w)]
+            setting("Demo library", "Made-up music, played without an account.", [filledButton("settings-connect", "Connect Spotify", "external", send(SetupStart)),
+                outlineButton("settings-log-out", "Leave the demo", "", send(LogOut))], w)]
         else [
-            setting(if state.userName == "" then "Spotify" else state.userName, "Your plan and profile are on spotify.com.", [outlineButton("settings-account", "Open account", "external", MSG_ACCOUNT_PAGE)], w),
-            setting("Client ID", "The Spotify app this player signs in with.", [outlineButton("settings-client", "Change", "", MSG_CHANGE_CLIENT)], w),
-            setting("Log out", "Removes your sign-in from this computer.", [outlineButton("settings-log-out", "Log out", "log-out", MSG_LOG_OUT)], w)]
+            setting(if state.userName == "" then "Spotify" else state.userName, "Your plan and profile are on spotify.com.", [outlineButton("settings-account", "Open account", "external", send(AccountPage))], w),
+            setting("Client ID", "The Spotify app this player signs in with.", [outlineButton("settings-client", "Change", "", send(ChangeClient))], w),
+            setting("Log out", "Removes your sign-in from this computer.", [outlineButton("settings-log-out", "Log out", "log-out", send(LogOut))], w)]
     column(key = "settings-page", width = w, children = [heading("Settings", width), box(height = 26.0, shrink = 0.0), settingGroup("WINDOW", look + panel)] + sound +
         [settingGroup("ACCOUNT", account), text(UNOFFICIAL, size = 12.0, textColor = MUTED, lineHeight = 1.5)])
 }
 
 // ---- the window ----
 
-public function musicView(state : MusicState, winW : double, winH : double, nowMs : double, searchFocused : Bool, clientFocused : Bool) : Node {
-    if state.setup != SETUP_OFF { return setupView(state, winW, winH, clientFocused) }
+public function musicView(state : MusicState, mut send : Send, winW : double, winH : double, nowMs : double, searchFocused : Bool, clientFocused : Bool) : Node {
+    if state.setup != SETUP_OFF { return setupView(state, send, winW, winH, clientFocused) }
     let width := mainWidth(state, winW)
     let pad := gutter(width)
     let inner := width - pad * 2.0
     let kind := state.page.kind
-    let content := if kind == PAGE_HOME then homeView(state, inner) else if kind == PAGE_SEARCH then searchView(state, inner)
-                   else if kind == PAGE_BROWSE then browseView(state, inner) else if kind == PAGE_LIBRARY then libraryView(state, inner)
-                   else if kind == PAGE_SETTINGS then settingsView(state, inner) else pageView(state, inner)
-    if state.phone { return phoneView(state, winW, winH, nowMs, searchFocused, content) }
+    let content := if kind == PAGE_HOME then homeView(state, send, inner) else if kind == PAGE_SEARCH then searchView(state, send, inner)
+                   else if kind == PAGE_BROWSE then browseView(state, send, inner) else if kind == PAGE_LIBRARY then libraryView(state, send, inner)
+                   else if kind == PAGE_SETTINGS then settingsView(state, send, inner) else pageView(state, send, inner)
+    if state.phone { return phoneView(state, send, winW, winH, nowMs, searchFocused, content) }
     let bar := barShown(state, winW)
     let bodyH := winH - (if bar then BAR_H else 0.0)
     column(key = "window", width = winW, height = winH, fillColor = if lyricsShown(state) then state.lyrics.tint else BG, transitionMs = 260.0, transitionLayout = false, children = [
-        row(key = "panels", height = bodyH, shrink = 0.0, children = (if lyricsShown(state) then [lyricsView(state, SIDE_W + width, bodyH)] else [
-            sidebar(state, bodyH),
+        row(key = "panels", height = bodyH, shrink = 0.0, children = (if lyricsShown(state) then [lyricsView(state, send, SIDE_W + width, bodyH)] else [
+            sidebar(state, send, bodyH),
             column(key = "main", startOffsetY = -18.0, startOpacity = 0.2, transitionMs = 270.0, transitionLayout = false, width = width, height = bodyH, shrink = 0.0, children = [
-                topBar(state, width, searchFocused),
+                topBar(state, send, width, searchFocused),
                 scroll(key = "main-scroll", width = width, height = bodyH - TOP_H, scrollY = state.mainOffset, children = [
                     column(key = "main-content", width = width, paddingLeft = pad, paddingRight = pad, paddingTop = 8.0, paddingBottom = 40.0, children = [
                         box(key = f"page-{kind}-{state.page.id}", startOpacity = 0.0, startOffsetY = 10.0, transitionMs = 220.0, ease = cubicBezier(0.32, 0.72, 0.0, 1.0), children = [content])])])]),
-        ]) + (if bar then [] else [box(paddingTop = 20.0, paddingRight = 20.0, shrink = 0.0, children = [nowPlayingPanel(state, PANEL_W, bodyH - 40.0, nowMs)])])),
-    ] + (if bar then [playerBar(state, winW, nowMs)] else []) +
-      (if state.devicesOpen then [devicesPopup(state, winW, winH)] else []) +
-      (if state.menuOpen then [contextMenu(state, winW, winH)] else []) + [toast(state, winW, nowMs)])
+        ]) + (if bar then [] else [box(paddingTop = 20.0, paddingRight = 20.0, shrink = 0.0, children = [nowPlayingPanel(state, send, PANEL_W, bodyH - 40.0, nowMs)])])),
+    ] + (if bar then [playerBar(state, send, winW, nowMs)] else []) +
+      (if state.devicesOpen then [devicesPopup(state, send, winW, winH)] else []) +
+      (if state.menuOpen then [contextMenu(state, send, winW, winH)] else []) + [toast(state, send, winW, nowMs)])
 }
 
 // The light palette is authored directly in the view. Leave artwork and unknown colours alone.

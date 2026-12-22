@@ -8,6 +8,7 @@ import kui.session.{AppRef, beginSession, placeWindowButtons, setLineHeightRound
 import kui.scroll.{Scroller, scrollAdopt, scrollBounds, scrollPosition, scrollBy, scrollStep, scrollNative, scrollGlideTo}
 import kui.textedit.buffer.{TextBuffer, insert, select}
 import kui.ui.{replaceAll}
+import kui.actions.{Actions}
 import std.encoding.{percentEncode}
 import std.fs.{exists}
 import apps.chat.state.{ChatState, Message, Chat, Person, Pending, copyOf, show, isGroup, messageAt, within, summary, PAGE_INBOX, PAGE_STARRED, PAGE_ARCHIVE, PAGE_SENT, PAGE_SETTINGS, FILTER_ALL,
@@ -17,18 +18,12 @@ import apps.chat.store.{openStore, setting, keep, sql, q, count, loadChats, load
 import apps.chat.link.{MSG_HTTP, startHelper, findHelper, onAnswer, reachable, unixNow, newId, changed, revoke, markRead, askLink, askCancel, askUnlink, askPicture, askGroup, askFind,
     askFlag, askHere, askWatch, askTyping, askOlder, askReact, askRevoke, askEdit, askStar, askFile, askSend}
 import apps.chat.demo.{seed, demoSent, demoTick, demoGroup, demoPresence}
-import apps.chat.view.{darkColor, MSG_APPEARANCE, chatView, Focus, threadView, narrow, linkOf, looksLikePhone, fileName, WHITE, INK, NAV_H, QUICK, GLYPHS, MSG_PAGE, MSG_FILTER, MSG_NEW, MSG_CLEAR_SEARCH, MSG_CONNECT, MSG_DISMISS,
-    MSG_INFO, MSG_CHAT_MORE, MSG_BACK, MSG_SEND, MSG_ATTACH, MSG_EMOJI, MSG_CANCEL_REPLY, MSG_CANCEL_FILE, MSG_BOTTOM, MSG_CLOSE, MSG_FIND, MSG_YES, MSG_OPEN_PHOTO, MSG_OLDER, MSG_SEARCH,
-    MSG_SETUP_START, MSG_SETUP_DEMO, MSG_SETUP_AGREE, MSG_SETUP_CONTINUE, MSG_SETUP_BACK, MSG_SETUP_QR, MSG_SETUP_PHONE, MSG_SETUP_CODE, MSG_SETUP_RETRY, MSG_SETUP_DONE, MSG_SETUP_TERMS,
-    MSG_NOTIFY, MSG_NOTIFY_TEXT, MSG_RECEIPTS, MSG_RETURN, MSG_SIZE, MSG_UNLINK, MSG_PIN, MSG_MUTE, MSG_ARCHIVE, MSG_UNREAD, MSG_ACTION, MSG_QUICK, MSG_GLYPH, MSG_CHAT, MSG_HIT, MSG_PERSON,
-    MSG_MEMBER, THREAD, PART_BUBBLE, PART_MORE, PART_REPLY, PART_MEDIA, PART_QUOTE, PART_LINK, PART_RETRY, PART_REACTION, DO_REPLY, DO_COPY, DO_FORWARD, DO_STAR, DO_UNSTAR, DO_EDIT,
-    DO_REVOKE, DO_OPEN, DO_READ, DO_UNREAD, DO_PIN, DO_UNPIN, DO_MUTE, DO_UNMUTE, DO_ARCHIVE, DO_UNARCHIVE, DO_INFO}
+import apps.chat.view.{Msg, darkColor, chatView, Focus, threadView, narrow, linkOf, looksLikePhone, fileName, WHITE, INK, NAV_H, QUICK, GLYPHS, DO_REPLY, DO_COPY, DO_FORWARD, DO_STAR,
+    DO_UNSTAR, DO_EDIT, DO_REVOKE, DO_OPEN, DO_READ, DO_UNREAD, DO_PIN, DO_UNPIN, DO_MUTE, DO_UNMUTE, DO_ARCHIVE, DO_UNARCHIVE, DO_INFO}
 
 const KEY_RETURN : Int = 13
 const KEY_ESCAPE : Int = 27
 const KEY_ENTER : Int = 1073741912
-const MSG_NEXT : Int = 90100
-const MSG_PREVIOUS : Int = 90101
 const TERMS : String = "https://www.whatsapp.com/legal/terms-of-service"
 // WhatsApp takes edits for fifteen minutes and "delete for everyone" for about two days.
 const EDIT_SECONDS : Int = 900
@@ -346,6 +341,12 @@ function fetchNearby(app : AppRef, mut state : ChatState) : void or Error with E
     }
 }
 
+// The message in the thread that a press is about, or "".
+function subject(message : Msg) : String = match message {
+    Bubble(id) | MoreOf(id) | ReplyTo(id) | OpenMedia(id) | GoToQuote(id) | Retry(id) | Reactions(id) => id,
+    _ => "",
+}
+
 // ---- menus ----
 
 function openMessageMenu(mut state : ChatState, i : Int, x : Int, y : Int) : void with Effects {
@@ -463,12 +464,12 @@ function forwardTo(app : AppRef, mut state : ChatState, chat : String, nowMs : d
 
 // ---- the window ----
 
-function registerCommands(app : AppRef) : void or Error with Effects {
-    command(app, "File", "New Chat", 110, MOD_PRIMARY, MSG_NEW)?
-    command(app, "Edit", "Search", 102, MOD_PRIMARY, MSG_SEARCH)?
-    command(app, "Chat", "Next Chat", 1073741905, MOD_PRIMARY | MOD_ALT, MSG_NEXT)?
-    command(app, "Chat", "Previous Chat", 1073741906, MOD_PRIMARY | MOD_ALT, MSG_PREVIOUS)?
-    settingsCommand(app, MSG_PAGE + PAGE_SETTINGS)?
+function registerCommands(app : AppRef, mut messages : Actions[Msg]) : void or Error with Effects {
+    command(app, "File", "New Chat", 110, MOD_PRIMARY, messages.keep(NewChat))?
+    command(app, "Edit", "Search", 102, MOD_PRIMARY, messages.keep(Search))?
+    command(app, "Chat", "Next Chat", 1073741905, MOD_PRIMARY | MOD_ALT, messages.keep(NextChat))?
+    command(app, "Chat", "Previous Chat", 1073741906, MOD_PRIMARY | MOD_ALT, messages.keep(PreviousChat))?
+    settingsCommand(app, messages.keep(Page(PAGE_SETTINGS)))?
 }
 
 function openPage(mut state : ChatState, page : Int) : void with Effects {
@@ -487,7 +488,8 @@ function run() : void or Error with Effects {
     let app := beginSession("Kestrel Chat", 1440, 900, barColor = WHITE, textColor = INK, mode = 2)?
     placeWindowButtons(app, 34.0, NAV_H / 2.0, 20.0)
     setLineHeightRounding(app, true)
-    registerCommands(app)?
+    let messages := Actions[Msg]()
+    registerCommands(app, messages)?
     let online := !headless(app)
     let mut state := openAccount(app)?
     let mut lastTime := time(app)
@@ -585,12 +587,14 @@ function run() : void or Error with Effects {
         if chatsShown && state.chats.length() >= state.chatLimit && state.listOffset > state.listScroll.limit - 600.0 { state.chatLimit += 80; state.chatsDue = true }
         if state.active != "" && !state.threadWhole && state.thread.length() > 0 && state.threadBack > state.threadScroll.limit - 500.0 && state.threadScroll.limit > 0.0 { state.threadLimit += 60; state.threadDue = true }
 
+        messages.beginScene()
         beginFrame(app)
-        match renderWithPalette(app, chatView(state, winW, winH, Focus(focused(app, "search-input"), pendingFocus == "draft-input" || focused(app, "draft-input"), focused(app, "finder-input"), focused(app, "phone-input"))), color => if dark then darkColor(color) else color) {
+        match renderWithPalette(app, chatView(state, m => messages.id(m), winW, winH, Focus(focused(app, "search-input"), pendingFocus == "draft-input" || focused(app, "draft-input"), focused(app, "finder-input"), focused(app, "phone-input"))), color => if dark then darkColor(color) else color) {
             RuntimeError.Io(message) => print(message),
             _ => {},
         }
         endFrame(app)
+        messages.endScene()
         // Focus moved now shows in the next frame, so that frame is drawn at once.
         let refocused := pendingFocus != ""
         if refocused { let _moved := focusKey(app, pendingFocus); pendingFocus = "" }
@@ -625,11 +629,11 @@ function run() : void or Error with Effects {
         let mut wait := if moving then 0.0 else if state.chatsDue then 60.0 else if state.later.length() > 0 || state.flash != "" || state.typing.length() > 0 || state.playing != "" || state.link == "starting" then 150.0 else 1000.0
         while poll(app, wait) {
             wait = 0.0
-            let message := eventMsg(app)
+            let posted := eventMsg(app)
             let x := eventX(app)
             let y := eventY(app)
             let at := time(app)
-            if eventIs(app, 20) && message == MSG_HTTP { onAnswer(app, state, eventHttp(app), at)?; continue }
+            if eventIs(app, 20) && posted == MSG_HTTP { onAnswer(app, state, eventHttp(app), at)?; continue }
             // There is no "window is back" event, so the first input says it.
             if eventIs(app, 10) && state.windowActive { state.windowActive = false; askHere(app, state, false)? }
             else if !state.windowActive && (eventIs(app, 1) || eventIs(app, 2) || eventIs(app, 4) || eventIs(app, 7)) {
@@ -666,8 +670,14 @@ function run() : void or Error with Effects {
             }
             if eventIs(app, 22) || eventIs(app, 15) {
                 if chatsShown && state.overlay == OVERLAY_NONE {
-                    if message >= THREAD && message < THREAD + 80000 && (message - THREAD) % 10000 < state.thread.length() { openMessageMenu(state, (message - THREAD) % 10000, x, y) }
-                    if message >= MSG_CHAT && message < MSG_HIT && message - MSG_CHAT < state.chats.length() { let id := copyOf(state.chats[message - MSG_CHAT].id); openChatMenu(state, id, x, y) }
+                    match messages.resolve(posted) {
+                        Some(OpenChat(id)) => { openChatMenu(state, id, x, y) },
+                        Some(message) => {
+                            let index := messageAt(state, subject(message))
+                            if index >= 0 { openMessageMenu(state, index, x, y) }
+                        },
+                        None => {},
+                    }
                 }
                 continue
             }
@@ -722,15 +732,16 @@ function run() : void or Error with Effects {
 
             // Buttons act on release. A press from assistive technology arrives as a posted message,
             // a menu bar command as a shortcut.
-            let pressed := message != 0 && (eventIs(app, 3) && eventActivated(app) || eventIs(app, 20) || eventIs(app, 21))
+            let pressed := posted != 0 && (eventIs(app, 3) && eventActivated(app) || eventIs(app, 20) || eventIs(app, 21))
             if !pressed { continue }
             if swallow { swallow = false; continue }
-            // A posted press has no pointer position: its menu hangs from the pressed control.
-            let posted := !eventIs(app, 3)
-            if message == MSG_DISMISS { state.notice = ""; continue }
+            // A press without a pointer has no position: its menu hangs from the pressed control.
+            let pointed := eventIs(app, 3)
+            let Some(message) := messages.resolve(posted) otherwise { continue }
+            if message == Dismiss { state.notice = ""; continue }
             if state.setup != SETUP_OFF {
                 let next := pressSetup(app, state, message)?
-                if message == MSG_SETUP_DEMO {
+                if message == SetupDemo {
                     rememberDemo(true)
                     stopChild(app)
                     state = openDemo(app)?
@@ -741,204 +752,194 @@ function run() : void or Error with Effects {
             }
 
             // ---- menus and sheets ----
-            if message >= MSG_ACTION && message < MSG_ACTION + 30 {
-                let index := message - MSG_ACTION
-                if state.pop != POP_NONE && index < state.actions.length() && state.actions[index] != 0 { pendingFocus = runAction(app, state, state.actions[index], at)? }
-                continue
-            }
-            if message >= MSG_QUICK && message < MSG_QUICK + 6 {
-                let id := copyOf(state.popId)
-                state.pop = POP_NONE
-                setReaction(app, state, id, QUICK.at(message - MSG_QUICK), at)?
-                continue
-            }
-            if message >= MSG_GLYPH && message < MSG_GLYPH + GLYPHS.length() {
-                let _changed := insert(state.draft, GLYPHS.at(message - MSG_GLYPH))
-                pendingFocus = "draft-input"
-                continue
+            match message {
+                Act(action) => {
+                    if state.pop != POP_NONE && action != 0 { pendingFocus = runAction(app, state, action, at)? }
+                    continue
+                },
+                React(emoji) => {
+                    let id := copyOf(state.popId)
+                    state.pop = POP_NONE
+                    setReaction(app, state, id, emoji, at)?
+                    continue
+                },
+                InsertEmoji(emoji) => {
+                    let _changed := insert(state.draft, emoji)
+                    pendingFocus = "draft-input"
+                    continue
+                },
+                _ => {},
             }
             state.pop = POP_NONE
-            if message == MSG_CLOSE { state.overlay = OVERLAY_NONE; state.photo = ""; state.forwarding = ""; continue }
-            if message == MSG_OPEN_PHOTO {
-                let index := messageAt(state, state.photo)
-                if index >= 0 && state.thread[index].path != "" { openFile(app, state.thread[index].path) }
-                continue
-            }
-            if message == MSG_YES {
-                state.overlay = OVERLAY_NONE
-                if state.confirm == CONFIRM_REVOKE {
-                    let m := loadMessage(state.db, state.active, state.popId)
-                    if m.id != "" {
-                        if state.demo || reachable(state) { askRevoke(app, state, m)?; revoke(state.db, m.chat, m.id); changed(state, m.chat) }
-                        else { show(state, "You are offline. Delete it when you are back.", at) }
-                    }
-                }
-                if state.confirm == CONFIRM_UNLINK {
-                    // The helper has to reach WhatsApp to sign out, so it keeps running until it has.
-                    askUnlink(app, state)?
-                    eraseAll(state.db)
-                    let port := state.port
-                    let token := copyOf(state.token)
-                    let cursor := state.cursor
-                    let mut fresh := ChatState(state.db)
-                    fresh.dir = copyOf(state.dir)
-                    fresh.port = port
-                    fresh.token = token
-                    fresh.cursor = cursor
-                    for (p in state.pending) { fresh.pending.append(Pending(p.request, p.purpose, copyOf(p.key))) }
-                    fresh.setup = SETUP_WELCOME
-                    fresh.zone = state.zone
-                    fresh.nowSeconds = state.nowSeconds
-                    state = fresh
-                }
-                continue
-            }
-            if message == MSG_FIND { findNumber(app, state, at)?; continue }
-            if message >= MSG_PERSON && message < MSG_MEMBER {
-                let index := message - MSG_PERSON
-                if index < state.found.length() {
-                    let id := copyOf(state.found[index].id)
+            match message {
+                CloseSheet => { state.overlay = OVERLAY_NONE; state.photo = ""; state.forwarding = ""; continue },
+                OpenPhoto => {
+                    let index := messageAt(state, state.photo)
+                                    if index >= 0 && state.thread[index].path != "" { openFile(app, state.thread[index].path) }
+                                        continue
+                },
+                Confirm => {
+                    state.overlay = OVERLAY_NONE
+                                    if state.confirm == CONFIRM_REVOKE {
+                                        let m := loadMessage(state.db, state.active, state.popId)
+                                        if m.id != "" {
+                                            if state.demo || reachable(state) { askRevoke(app, state, m)?; revoke(state.db, m.chat, m.id); changed(state, m.chat) }
+                                            else { show(state, "You are offline. Delete it when you are back.", at) }
+                                        }
+                                    }
+                                    if state.confirm == CONFIRM_UNLINK {
+                                        // The helper has to reach WhatsApp to sign out, so it keeps running until it has.
+                                        askUnlink(app, state)?
+                                        eraseAll(state.db)
+                                        let port := state.port
+                                        let token := copyOf(state.token)
+                                        let cursor := state.cursor
+                                        let mut fresh := ChatState(state.db)
+                                        fresh.dir = copyOf(state.dir)
+                                        fresh.port = port
+                                        fresh.token = token
+                                        fresh.cursor = cursor
+                                        for (p in state.pending) { fresh.pending.append(Pending(p.request, p.purpose, copyOf(p.key))) }
+                                        fresh.setup = SETUP_WELCOME
+                                        fresh.zone = state.zone
+                                        fresh.nowSeconds = state.nowSeconds
+                                        state = fresh
+                                    }
+                                        continue
+                },
+                FindNumber => { findNumber(app, state, at)?; continue },
+                OpenPerson(id) => {
                     if state.overlay == OVERLAY_FORWARD { forwardTo(app, state, id, at)? } else { startChat(app, state, id)? }
                     pendingFocus = "draft-input"
-                }
-                continue
+                    continue
+                },
+                _ => {},
             }
             if state.overlay != OVERLAY_NONE { continue }
 
-            // ---- pages and the list ----
-            if message >= MSG_PAGE && message <= MSG_PAGE + PAGE_SETTINGS { openPage(state, message - MSG_PAGE); continue }
-            if message >= MSG_FILTER && message < MSG_FILTER + 3 { state.filter = message - MSG_FILTER; state.listOffset = 0.0; state.chatsDue = true; continue }
-            if message == MSG_SEARCH {
-                if !lists { openPage(state, PAGE_INBOX) }
-                if narrow(winW) && state.active != "" { closeChat(state) }
-                pendingFocus = "search-input"
-                continue
-            }
-            if message == MSG_CLEAR_SEARCH { state.search = TextBuffer(""); state.hits = Array.empty(); state.listOffset = 0.0; state.chatsDue = true; pendingFocus = "search-input"; continue }
-            if message == MSG_NEW {
-                state.overlay = OVERLAY_NEW
-                state.finder = TextBuffer("")
-                state.finding = false
-                state.found = findPeople(state.db, "", false, state.meId)
-                state.sideOffset = 0.0
-                pendingFocus = "finder-input"
-                continue
-            }
-            if message == MSG_CONNECT {
-                if state.demo { rememberDemo(false); audioStop(); state = openAccount(app)?; pageStamp = -1 }
-                if !state.linked { state.setup = SETUP_CONSENT; state.agreed = false; state.listOffset = 0.0 }
-                continue
-            }
-            if message >= MSG_CHAT && message < MSG_HIT {
-                let index := message - MSG_CHAT
-                if index < state.chats.length() {
-                    let id := copyOf(state.chats[index].id)
-                    openChat(app, state, id)?
-                    pendingFocus = "draft-input"
-                }
-                continue
-            }
-            if message >= MSG_HIT && message < MSG_PERSON {
-                let index := message - MSG_HIT
-                if index < state.hits.length() {
-                    let chat := copyOf(state.hits[index].chat)
-                    let id := copyOf(state.hits[index].id)
+            match message {
+                // ---- pages and the list ----
+                Page(page) => { openPage(state, page) },
+                Filter(filter) => { state.filter = filter; state.listOffset = 0.0; state.chatsDue = true },
+                Search => {
                     if !lists { openPage(state, PAGE_INBOX) }
-                    goTo(app, state, chat, id)?
-                }
-                continue
-            }
-            if message == MSG_NEXT || message == MSG_PREVIOUS {
-                if !lists { openPage(state, PAGE_INBOX) }
-                let id := neighbour(state, if message == MSG_NEXT then 1 else -1)
-                if id != "" { openChat(app, state, id)?; pendingFocus = "draft-input" }
-                continue
-            }
+                    if narrow(winW) && state.active != "" { closeChat(state) }
+                    pendingFocus = "search-input"
+                },
+                ClearSearch => { state.search = TextBuffer(""); state.hits = Array.empty(); state.listOffset = 0.0; state.chatsDue = true; pendingFocus = "search-input" },
+                NewChat => {
+                    state.overlay = OVERLAY_NEW
+                    state.finder = TextBuffer("")
+                    state.finding = false
+                    state.found = findPeople(state.db, "", false, state.meId)
+                    state.sideOffset = 0.0
+                    pendingFocus = "finder-input"
+                },
+                Connect => {
+                    if state.demo { rememberDemo(false); audioStop(); state = openAccount(app)?; pageStamp = -1 }
+                    if !state.linked { state.setup = SETUP_CONSENT; state.agreed = false; state.listOffset = 0.0 }
+                },
+                OpenChat(id) => { openChat(app, state, id)?; pendingFocus = "draft-input" },
+                OpenHit(chat, id) => {
+                    if !lists { openPage(state, PAGE_INBOX) }
+                                        goTo(app, state, chat, id)?
+                },
+                NextChat | PreviousChat => {
+                    if !lists { openPage(state, PAGE_INBOX) }
+                                        let id := neighbour(state, if message == NextChat then 1 else -1)
+                                        if id != "" { openChat(app, state, id)?; pendingFocus = "draft-input" }
+                },
 
-            // ---- the open chat ----
-            if message == MSG_BACK { closeChat(state); continue }
-            if message == MSG_INFO && state.active != "" { state.details = !state.details; state.sideOffset = 0.0; continue }
-            if message == MSG_CHAT_MORE && state.active != "" {
-                let node := nodeFind(app, "thread-more")
-                let left := whole(nodeX(app, node) + nodeWidth(app, node)) - 244
-                let under := whole(nodeViewportY(app, node) + nodeHeight(app, node)) + 6
-                let id := copyOf(state.active)
-                openChatMenu(state, id, left, under)
-                continue
-            }
-            if message == MSG_PIN { let id := copyOf(state.active); let on := !state.chat.pinned; setFlag(app, state, id, "pinned", "pin", on)?; continue }
-            if message == MSG_MUTE { let id := copyOf(state.active); let on := !state.chat.muted; setFlag(app, state, id, "muted", "mute", on)?; continue }
-            if message == MSG_ARCHIVE { let id := copyOf(state.active); let on := !state.chat.archived; setFlag(app, state, id, "archived", "archive", on)?; continue }
-            if message >= MSG_MEMBER && message < MSG_MEMBER + 5000 {
-                let index := message - MSG_MEMBER
-                if index < state.people.length() { let id := copyOf(state.people[index].id); startChat(app, state, id)?; state.details = false }
-                continue
-            }
-            if message == MSG_SEND { let _sent := sendDraft(app, state, at)?; pendingFocus = "draft-input"; continue }
-            if message == MSG_EMOJI {
-                let node := nodeFind(app, "emoji")
-                state.pop = POP_EMOJI
-                state.popId = ""
-                state.popX = whole(nodeX(app, node) + nodeWidth(app, node)) - 320
-                state.popY = whole(nodeViewportY(app, node))
-                continue
-            }
-            if message == MSG_CANCEL_REPLY { if state.editing != "" { stopWriting(state) } else { state.replyTo = "" }; continue }
-            if message == MSG_CANCEL_FILE { state.attachment = ""; continue }
-            if message == MSG_BOTTOM { if reducedMotion(app) { state.threadBack = 0.0 } else { scrollGlideTo(state.threadScroll, 0.0) }; continue }
-            if message == MSG_OLDER {
-                if state.thread.length() > 0 && reachable(state) && !state.olderAsked {
-                    state.olderAsked = true
-                    let m := copyMessage(state, 0)
-                    askOlder(app, state, m)?
-                }
-                continue
-            }
-            if message >= THREAD && message < THREAD + 80000 {
-                let part := (message - THREAD) / 10000
-                let index := (message - THREAD) % 10000
-                if index >= state.thread.length() { continue }
-                let id := copyOf(state.thread[index].id)
-                if part == PART_MORE || part == PART_BUBBLE && posted {
-                    let node := nodeFind(app, if part == PART_MORE then f"more-{id}" else f"bubble-{id}")
-                    openMessageMenu(state, index, if posted then whole(nodeX(app, node)) else x, if posted then whole(nodeViewportY(app, node) + nodeHeight(app, node)) else y + 12)
-                }
-                if part == PART_REPLY { startReply(state, id); pendingFocus = "draft-input" }
-                if part == PART_MEDIA { openMedia(app, state, index, at)? }
-                if part == PART_QUOTE {
-                    let original := copyOf(state.thread[index].quoteId)
-                    let chat := copyOf(state.active)
-                    if count(state.db, f"SELECT COUNT(*) FROM messages WHERE chat={q(chat)} AND id={q(original)}") > 0 { goTo(app, state, chat, original)? }
-                    else { show(state, "That message is not stored on this computer.", at) }
-                }
-                if part == PART_LINK { let link := linkOf(state.thread[index]); if link != "" { let _ok := openUrl(app, link) } }
-                if part == PART_RETRY {
+                // ---- the open chat ----
+                Back => { closeChat(state) },
+                Info => { if state.active != "" { state.details = !state.details; state.sideOffset = 0.0 } },
+                ChatMore => {
+                    if state.active != "" {
+                                            let node := nodeFind(app, "thread-more")
+                                            let left := whole(nodeX(app, node) + nodeWidth(app, node)) - 244
+                                            let under := whole(nodeViewportY(app, node) + nodeHeight(app, node)) + 6
+                                            let id := copyOf(state.active)
+                                            openChatMenu(state, id, left, under)
+                                        }
+                },
+                Pin => { let id := copyOf(state.active); let on := !state.chat.pinned; setFlag(app, state, id, "pinned", "pin", on)? },
+                Mute => { let id := copyOf(state.active); let on := !state.chat.muted; setFlag(app, state, id, "muted", "mute", on)? },
+                Archive => { let id := copyOf(state.active); let on := !state.chat.archived; setFlag(app, state, id, "archived", "archive", on)? },
+                OpenMember(id) => { startChat(app, state, id)?; state.details = false },
+                SendDraft => { let _sent := sendDraft(app, state, at)?; pendingFocus = "draft-input" },
+                Attach => {  },
+                PickEmoji => {
+                    let node := nodeFind(app, "emoji")
+                    state.pop = POP_EMOJI
+                    state.popId = ""
+                    state.popX = whole(nodeX(app, node) + nodeWidth(app, node)) - 320
+                    state.popY = whole(nodeViewportY(app, node))
+                },
+                CancelReply => { if state.editing != "" { stopWriting(state) } else { state.replyTo = "" } },
+                CancelFile => { state.attachment = "" },
+                Bottom => { if reducedMotion(app) { state.threadBack = 0.0 } else { scrollGlideTo(state.threadScroll, 0.0) } },
+                Older => {
+                    if state.thread.length() > 0 && reachable(state) && !state.olderAsked {
+                        state.olderAsked = true
+                        let m := copyMessage(state, 0)
+                        askOlder(app, state, m)?
+                    }
+                },
+
+                // ---- one message ----
+                Bubble(id) | MoreOf(id) => {
+                    let more := message == MoreOf(id)
+                    let index := messageAt(state, id)
+                    if index >= 0 && (more || !pointed) {
+                        let node := nodeFind(app, if more then f"more-{id}" else f"bubble-{id}")
+                        openMessageMenu(state, index, if pointed then x else whole(nodeX(app, node)), if pointed then y + 12 else whole(nodeViewportY(app, node) + nodeHeight(app, node)))
+                    }
+                },
+                ReplyTo(id) => { startReply(state, id); pendingFocus = "draft-input" },
+                OpenMedia(id) => {
+                    let index := messageAt(state, id)
+                    if index >= 0 { openMedia(app, state, index, at)? }
+                },
+                GoToQuote(id) => {
+                    let index := messageAt(state, id)
+                    if index >= 0 {
+                        let original := copyOf(state.thread[index].quoteId)
+                        let chat := copyOf(state.active)
+                        if count(state.db, f"SELECT COUNT(*) FROM messages WHERE chat={q(chat)} AND id={q(original)}") > 0 { goTo(app, state, chat, original)? }
+                        else { show(state, "That message is not stored on this computer.", at) }
+                    }
+                },
+                OpenLink(link) => { let _ok := openUrl(app, link) },
+                Retry(id) => {
                     let _ok := sql(state.db, f"UPDATE messages SET state=0, error='' WHERE chat={q(state.active)} AND id={q(id)}")
                     let m := loadMessage(state.db, state.active, id)
                     askSend(app, state, m)?
                     state.threadDue = true
-                }
-                if part == PART_REACTION {
-                    let names : Array[String] := Array.empty()
-                    for (r in state.thread[index].reactions) { names.append(r.emoji + " " + (if r.me then "You" else loadChat(state.db, r.sender).title)) }
-                    show(state, names.join("   "), at)
-                }
-                continue
-            }
+                },
+                Reactions(id) => {
+                    let index := messageAt(state, id)
+                    if index >= 0 {
+                        let names : Array[String] := Array.empty()
+                        for (r in state.thread[index].reactions) { names.append(r.emoji + " " + (if r.me then "You" else loadChat(state.db, r.sender).title)) }
+                        show(state, names.join("   "), at)
+                    }
+                },
 
-            // ---- settings ----
-            if message == MSG_NOTIFY { state.notify = !state.notify; keep(state.db, "notify", f"{bit(state.notify)}") }
-            if message == MSG_NOTIFY_TEXT { state.notifyText = !state.notifyText; keep(state.db, "notify_text", f"{bit(state.notifyText)}") }
-            if message == MSG_RECEIPTS { state.receipts = !state.receipts; keep(state.db, "receipts", f"{bit(state.receipts)}") }
-            if message == MSG_RETURN { state.returnSends = !state.returnSends; keep(state.db, "return_sends", f"{bit(state.returnSends)}") }
-            if message >= MSG_APPEARANCE && message < MSG_APPEARANCE + 3 {
-                state.appearance = message - MSG_APPEARANCE
-                keep(state.db, "appearance", f"{state.appearance}")
-            }
-            if message >= MSG_SIZE && message < MSG_SIZE + 3 { state.textSize = message - MSG_SIZE; keep(state.db, "text_size", f"{state.textSize}") }
-            if message == MSG_UNLINK {
-                if state.demo { rememberDemo(false); audioStop(); state = openAccount(app)?; if !state.linked { state.setup = SETUP_WELCOME } }
-                else { state.confirm = CONFIRM_UNLINK; state.overlay = OVERLAY_CONFIRM }
+                // ---- settings ----
+                Notify => { state.notify = !state.notify; keep(state.db, "notify", f"{bit(state.notify)}") },
+                NotifyText => { state.notifyText = !state.notifyText; keep(state.db, "notify_text", f"{bit(state.notifyText)}") },
+                Receipts => { state.receipts = !state.receipts; keep(state.db, "receipts", f"{bit(state.receipts)}") },
+                ReturnSends => { state.returnSends = !state.returnSends; keep(state.db, "return_sends", f"{bit(state.returnSends)}") },
+                Appearance(mode) => { state.appearance = mode; keep(state.db, "appearance", f"{mode}") },
+                TextSize(size) => { state.textSize = size; keep(state.db, "text_size", f"{size}") },
+                Unlink => {
+                    if state.demo { rememberDemo(false); audioStop(); state = openAccount(app)?; if !state.linked { state.setup = SETUP_WELCOME } }
+                    else { state.confirm = CONFIRM_UNLINK; state.overlay = OVERLAY_CONFIRM }
+                },
+
+                // Handled above, or without meaning once an account is open.
+                Dismiss | Act(_) | React(_) | InsertEmoji(_) | CloseSheet | OpenPhoto | Confirm | FindNumber | OpenPerson(_) |
+                SetupStart | SetupDemo | SetupAgree | SetupContinue | SetupBack | SetupQr | SetupPhone | SetupCode | SetupRetry | SetupDone | SetupTerms => {},
             }
         }
         waitFrame(app)
@@ -964,28 +965,28 @@ function findNumber(app : AppRef, mut state : ChatState, nowMs : double) : void 
 }
 
 // The steps before the first chat. Returns the field to move to, or "".
-function pressSetup(app : AppRef, mut state : ChatState, message : Int) : String or Error with Effects {
-    if message == MSG_SETUP_TERMS { let _ok := openUrl(app, TERMS) }
-    if message == MSG_SETUP_START { state.setup = SETUP_CONSENT; state.agreed = false; state.listOffset = 0.0 }
-    if message == MSG_SETUP_AGREE { state.agreed = !state.agreed }
-    if message == MSG_SETUP_CONTINUE && state.agreed {
+function pressSetup(app : AppRef, mut state : ChatState, message : Msg) : String or Error with Effects {
+    if message == SetupTerms { let _ok := openUrl(app, TERMS) }
+    if message == SetupStart { state.setup = SETUP_CONSENT; state.agreed = false; state.listOffset = 0.0 }
+    if message == SetupAgree { state.agreed = !state.agreed }
+    if message == SetupContinue && state.agreed {
         state.setup = SETUP_LINK
         state.byPhone = false
         state.listOffset = 0.0
         if headless(app) { return "" }
         if state.port == 0 { startHelper(app, state) } else { askLink(app, state, "")? }
     }
-    if message == MSG_SETUP_PHONE && state.setup == SETUP_LINK {
+    if message == SetupPhone && state.setup == SETUP_LINK {
         state.byPhone = true
         state.qr = ""
         state.link = "unlinked"
         askCancel(app, state)?
         return "phone-input"
     }
-    if message == MSG_SETUP_QR || message == MSG_SETUP_RETRY { state.byPhone = false; askLink(app, state, "")? }
-    if message == MSG_SETUP_CODE && looksLikePhone(state.phone.value.trim()) && state.link != "connecting" { let phone := copyOf(state.phone.value.trim()); askLink(app, state, phone)? }
-    if message == MSG_SETUP_DONE { state.setup = SETUP_OFF; state.chatsDue = true }
-    if message == MSG_SETUP_BACK {
+    if message == SetupQr || message == SetupRetry { state.byPhone = false; askLink(app, state, "")? }
+    if message == SetupCode && looksLikePhone(state.phone.value.trim()) && state.link != "connecting" { let phone := copyOf(state.phone.value.trim()); askLink(app, state, phone)? }
+    if message == SetupDone { state.setup = SETUP_OFF; state.chatsDue = true }
+    if message == SetupBack {
         if state.setup == SETUP_LINK {
             askCancel(app, state)?
             state.setup = SETUP_CONSENT

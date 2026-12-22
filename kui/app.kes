@@ -21,6 +21,7 @@ import kui.session.{AppRef, renderAllocations, layoutMillis, inspectTree, profil
 import kui.look.{look}
 import kui.list.{visibleRows}
 import kui.bindings.{TextBinding}
+import kui.actions.{Actions}
 import kui.ui.{Node, Ease, EASE, KIND_SCROLL, column, spacer}
 
 // Names for the layout codes nodes take, grouped so each group holds only values that are valid
@@ -658,6 +659,75 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                        fontSmoothing : Bool = true,
                        onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
                            (mut s : S, a : AppRef) => {}) : void or Error with Effects {
+    let messages := Actions[Int]()
+    openAndLoop(title, width, height, state, (s, mut ui, mut _m) => view(s, ui), messages,
+        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart)
+}
+
+/// Opens a window and runs an app whose controls send values of an enum you write.
+///
+/// ## Discussion
+/// `send(message)` gives a control its message id; the id has no meaning of its own. Activating the control
+/// calls `update` with that same value, even when a list changed order in between. `update`
+/// matches on the enum, so the compiler reports a message that you forgot to handle. Equal
+/// messages share one id. `ui.on` still works beside `send`, for a handler that belongs to one
+/// control.
+///
+/// Build rows with a list comprehension: `[person(name, send) for name in s.names]`. The App
+/// structure guide shows a complete app, `docs/site/examples/ui/messages/inbox.kes`. `list.map` refuses a function that
+/// changes what it captured, and `send` records each message.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `title` | `String` | Required | Window title shown in the title bar. |
+/// | `width` | `Int` | Required | Initial window width in logical points; must fit a signed 32-bit Int. |
+/// | `height` | `Int` | Required | Initial window height in logical points; must fit a signed 32-bit Int. |
+/// | `state` | `S` | Required | Mutable application state passed to the view, `update` and handlers. |
+/// | `view` | `(state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error` | Required | Builds the scene for the current state; an `Error` ends the loop. |
+/// | `update` | `(mut state : S, message : M) -> void or Error with Effects` | Required | Changes the state for one message; an `Error` ends the loop. |
+/// | `barColor` | `Int` | `0` | System bar colour in `0xRRGGBBAA`; `0` leaves the platform chrome unchanged. |
+/// | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
+/// | `mode` | `Int` | `0` | Window mode flags, as in `run`. |
+/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event before `update`, as in `run`. |
+/// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS. |
+/// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`. |
+///
+/// ## Return value
+/// `void` when the window closes, or the first `Error`.
+///
+/// ## Errors
+/// The errors of `run`, those of `update`, and `RuntimeError.Arithmetic` when an app has sent more
+/// than a billion different messages.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.run`
+/// - `kui.actions.Actions`
+public function runMessages[S, M : Equals + Copy](title : String, width : Int, height : Int, mut state : S,
+        view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error,
+        update : (mut state : S, message : M) -> void or Error with Effects,
+        barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0,
+        onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
+            (mut s : S, a : AppRef) => false,
+        fontSmoothing : Bool = true,
+        onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
+            (mut s : S, a : AppRef) => {}) : void or Error with Effects {
+    let messages := Actions[M]()
+    openAndLoop(title, width, height, state,
+        (s, mut ui, mut m) => view(s, ui, message => m.id(message)), messages, update,
+        barColor, textColor, mode, onEvent, fontSmoothing, onStart)
+}
+
+// What run and runMessages share: the window, the loop and the cleanup.
+function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height : Int, mut state : S,
+        view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+        mut messages : Actions[M], update : (mut state : S, message : M) -> void or Error with Effects,
+        barColor : Int, textColor : Int, mode : Int,
+        onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects, fontSmoothing : Bool,
+        onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : void or Error with Effects {
     let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
     if !fontSmoothing { setFontSmoothing(app, false) }
     if barColor != 0 { setChrome(app, barColor, textColor)? }
@@ -670,32 +740,36 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
     ui.components.enabled = !process.env("KUI_NO_MEMO").isSome()
     ui.components.profile = process.env("KUI_PROFILE").isSome()
     ui.events.trace = process.env("KUI_TRACE_EVENTS").isSome()
-    let result := startThenLoop(app, state, view, ui, onEvent, onStart)
+    let result := startThenLoop(app, state, view, ui, messages, update, onEvent, onStart)
     ui.components.dispose(true)
     destroy(app)
     result
 }
 
-// onStart runs before the first frame; its error skips the loop, and run still destroys the window.
-function startThenLoop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
-                          mut ui : Ui[S],
+// onStart runs before the first frame; its error skips the loop, and openAndLoop still destroys the window.
+function startThenLoop[S, M : Equals + Copy](app : AppRef, mut state : S,
+                          view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+                          mut ui : Ui[S], mut messages : Actions[M],
+                          update : (mut state : S, message : M) -> void or Error with Effects,
                           onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
                           onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : void or Error with Effects {
     onStart(state, app)?
-    loop(app, state, view, ui, onEvent)
+    loop(app, state, view, ui, messages, update, onEvent)
 }
 
 // The message of the Settings command. Handler ids are even, so no handler has it.
 const SETTINGS : Int = 2147483645
 
-function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
-                 mut ui : Ui[S],
+function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
+                 view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+                 mut ui : Ui[S], mut messages : Actions[M],
+                 update : (mut state : S, message : M) -> void or Error with Effects,
                  onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects) : void or Error with Effects {
     let clock := FrameClock()
     clock.last=time(app)
     clock.tree=process.env("KUI_INSPECT_TREE") ?? ""
     while running(app) {
-        pump(app,state,view,ui,onEvent,clock,false)?
+        pump(app,state,view,ui,messages,update,onEvent,clock,false)?
         if !running(app) || clock.redraw || !ui.jobs.pending() { continue }
         let i := ui.jobs.ready(profileClock())
         if i<0 { continue }
@@ -706,12 +780,12 @@ function loop[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S])
         scope {
             let task := async execute(job[0],job[1])
             while !taskReady task {
-                pump(app,state,view,ui,onEvent,clock,true)?
+                pump(app,state,view,ui,messages,update,onEvent,clock,true)?
                 if !running(app) || !ui.jobs.current(key,revision) { cancel task; break }
             }
             let result := await task
             if ui.components.profile { io.eprint(f"finish {key} {revision} {result[1]} redraw={clock.redraw}") }
-            if running(app) && clock.redraw { draw(app,state,view,ui,clock)? }
+            if running(app) && clock.redraw { draw(app,state,view,ui,messages,clock)? }
             if running(app) { ui.jobs.finish(state,key,revision,result) }
             clock.redraw=true
         }
@@ -725,8 +799,11 @@ class FrameClock {
     public var settingsAdded : Bool = false
 }
 
-function pump[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
-                 mut ui : Ui[S],onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
+                 view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+                 mut ui : Ui[S], mut messages : Actions[M],
+                 update : (mut state : S, message : M) -> void or Error with Effects,
+                 onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
                  mut clock : FrameClock,busy : Bool) : void or Error with Effects {
     // The engine's clock steps with tick, so engine transitions and ui.animate read the same
     // time (a fixed step in headless runs, which keeps them deterministic). A headless run ticks
@@ -738,7 +815,7 @@ function pump[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S])
     }
     clock.last = time(app)
     if clock.redraw || ui.moving() || headless(app) {
-        draw(app,state,view,ui,clock)?
+        draw(app,state,view,ui,messages,clock)?
     }
     if !running(app) { return }
     if !busy && ui.jobs.pending() && ui.jobs.ready(profileClock())>=0 { return }
@@ -760,22 +837,31 @@ function pump[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S])
         }
         let _edited := ui.editText(app)?
         let _handled := onEvent(state, app)?
-        if eventActivated(app) { let _ := ui.dispatch(eventMsg(app), state)? }
+        if eventActivated(app) {
+            match messages.resolve(eventMsg(app)) {
+                Some(message) => { update(state, message)? },
+                None => { let _ := ui.dispatch(eventMsg(app), state)? },
+            }
+        }
         else if eventMsg(app) == SETTINGS { let _ := ui.dispatch(ui.settingsId(), state)? }
     }
     if ui.moving() || animating(app) { waitFrame(app) }
     return
 }
 
-function draw[S](app : AppRef,state : S,view : (state : S,mut ui : Ui[S]) -> Node or Error,
-                 mut ui : Ui[S],mut clock : FrameClock) : void or Error with Effects {
+function draw[S, M : Equals + Copy](app : AppRef,state : S,
+                 view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+                 mut ui : Ui[S], mut messages : Actions[M], mut clock : FrameClock) : void or Error with Effects {
     let start := profileClock()
     ui.beginScene(app)
-    let scene := view(state, ui)?
+    messages.beginScene()
+    let scene := view(state, ui, messages)?
+    if messages.full() { return RuntimeError.Arithmetic("UI message ID space exhausted") }
     let built := profileClock()
     beginFrame(app)
     let drawn := render(app, scene)
     endFrame(app)
+    messages.endScene()
     ui.components.dispose(false)
     if !drawn? { return RuntimeError.Io("UI render failed") }
     if ui.settingsId() != 0 && !clock.settingsAdded { settingsCommand(app, SETTINGS)?; clock.settingsAdded = true }

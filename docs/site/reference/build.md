@@ -41,6 +41,7 @@ explains the source. If the compiler lives elsewhere, use
 | `make counter` | Build the counter example |
 | `make app` | Build Tempo |
 | `make run` | Build Tempo and open it |
+| `make dev` | Rebuild the app named by `APP=path/to/app.kes` on each save and keep its state and window. Development only; see [Hot reload in development](../guides/hot-reload.md) |
 | `make app.chat`, `make app.kmusic` | Build Kestrel Chat or Kestrel Music |
 | `make app.chat.bridge` | Build the Rust helper that links Chat to WhatsApp |
 | `make apps.mac` | Build the Kestrel Chat and Kestrel Music bundles in `build/apps`, replacing the ones there |

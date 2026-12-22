@@ -14,7 +14,7 @@ KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME)
 KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
 KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
 
-.PHONY: all engine test test.kui test.tools test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run verify clean docs.build docs.check docs.coverage docs.reference docs.examples
+.PHONY: all engine test test.kui test.tools test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run dev verify clean docs.build docs.check docs.coverage docs.reference docs.examples
 
 all: engine
 
@@ -55,6 +55,13 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/settings.script ./$(BUILD)/test-settings
 	$(KESTREL_APP) tests/kui/interaction.kes -o $(BUILD)/test-interaction
 	KUI_HEADLESS=1 KUI_FRAMES=30 KUI_SCRIPT=tests/kui/interaction.script ./$(BUILD)/test-interaction
+	$(KESTREL_APP) tests/kui/messages.kes -o $(BUILD)/test-messages
+	KUI_HEADLESS=1 KUI_FRAMES=80 KUI_SCRIPT=tests/kui/messages.script ./$(BUILD)/test-messages
+	$(KESTREL_APP) tests/kui/chart.kes -o $(BUILD)/test-chart
+	KUI_HEADLESS=1 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/chart.script ./$(BUILD)/test-chart
+	$(KESTREL_APP) tests/kui/chart_layout.kes -o $(BUILD)/test-chart-layout
+	KUI_HEADLESS=1 KUI_FRAMES=3 KUI_TREE=$(BUILD)/chart-layout-tree.json ./$(BUILD)/test-chart-layout
+	$(PYTHON) tests/tools/check_chart_layout.py $(BUILD)/chart-layout-tree.json
 	$(KESTREL_APP) tests/kui/routing.kes -o $(BUILD)/test-routing
 	KUI_HEADLESS=1 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/routing.script ./$(BUILD)/test-routing
 	$(KESTREL_APP) tests/kui/startup.kes -o $(BUILD)/test-startup
@@ -64,6 +71,7 @@ test.kui: engine
 	$(LONGLIST) KUI_SNAPSHOT_DIR=$(BUILD)/longlist/list ./$(BUILD)/test-longlist
 	ALL_ROWS=1 $(LONGLIST) KUI_SNAPSHOT_DIR=$(BUILD)/longlist/all ./$(BUILD)/test-longlist
 	diff -rq $(BUILD)/longlist/list $(BUILD)/longlist/all
+	KESTREL_BIN="$(KESTREL_BIN)" $(PYTHON) -m unittest discover -s tests/tools -p test_hot_state.py -q
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q
@@ -94,6 +102,11 @@ apps.mac: app.chat app.kmusic
 
 run: counter
 	./$(BUILD)/counter
+
+# Development only: rebuilds APP on each save and keeps its state and window (docs/site/guides/hot-reload.md).
+dev: engine
+	@test -n "$(APP)" || { echo 'usage: make dev APP=path/to/app.kes' >&2; exit 2; }
+	$(PYTHON) tools/dev.py --compiler "$(KESTREL_BIN)" --build-dir $(BUILD) "$(APP)"
 
 verify: test test.kui
 
