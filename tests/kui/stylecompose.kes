@@ -56,8 +56,8 @@ assertEq(kept.shadow.blur, 4.0)
 // Composed styles and overrides pass through the primitive button API unchanged.
 let button := styledButton("Save", 5, placed, hover = hover)
 assertEq(button.hoverFillColor, 0x4338CAFF)
-assertEq(button.hoverRadius, 12.0)
-assertEq(button.hoverVisualScale, 1.05)
+assertEq(match button.states { Some(set) => set.hoverRadius, None => 0.0 }, 12.0)
+assertEq(match button.states { Some(set) => set.hoverVisualScale, None => 0.0 }, 1.05)
 assertEq(button.transitionMs, 50.0)
 assertEq(button.width, 120.0)
 
@@ -65,6 +65,6 @@ assertEq(button.width, 120.0)
 let panel := div(placed, hover = hover)
 assertEq(panel.hoverFillColor, 0x4338CAFF)
 let card := styledBox(placed, hover = hover)
-assertEq(card.hoverVisualScale, 1.05)
+assertEq(match card.states { Some(set) => set.hoverVisualScale, None => 0.0 }, 1.05)
 
 print("style composition and state overrides passed")

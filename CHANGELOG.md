@@ -56,6 +56,13 @@
   that changed, so `undoText` and `redoText` no longer hold whole texts.
 - Headless runs work on a machine without a display. An unknown event in a
   `KUI_SCRIPT` file and a `KUI_FRAMES` value that is not a number are reported.
+- Elements take less work to build. An element stores its rare settings only when
+  it uses one. A view of 1,500 elements runs 12% fewer instructions per frame,
+  and Chat and Music run 7% fewer, with the same pixels.
+- **Breaking:** rare `Node` settings are read from the part that holds them, such
+  as `node.painting` or `node.states`. The `Node` reference lists all six. Views
+  that only build elements need no change.
+- `text` applies `textEndReserve`. It accepted the setting and ignored it.
 
 ## 1.3.0 - 2026-12-21
 

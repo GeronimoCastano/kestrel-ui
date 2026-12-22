@@ -422,10 +422,11 @@ class FieldValue {
 
 function inputFields(tree : Node, previous : List[FieldValue]) : List[FieldValue] {
     if tree.kind == 8 && tree.key != "" {
+        let secure := match tree.input { Some(set) => set.secure, None => false }
         for (f in previous) {
-            if f.key == tree.key && f.secure == tree.secure { return [FieldValue(f.key, f.value, f.secure)] }
+            if f.key == tree.key && f.secure == secure { return [FieldValue(f.key, f.value, f.secure)] }
         }
-        return [FieldValue(tree.key, tree.text, tree.secure)]
+        return [FieldValue(tree.key, tree.text, secure)]
     }
     let mut result : List[FieldValue] = []
     for (let child : Node in tree.children) { result = result + inputFields(child, previous) }

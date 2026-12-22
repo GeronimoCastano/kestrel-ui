@@ -1,23 +1,29 @@
 import std.test.{assertEq}
-import kui.ui.{box, column, row}
+import kui.ui.{Node, box, column, row}
 
 let layer := box(filterBlur = 6.0, filterShadowX = 2.0, filterShadowY = 4.0, filterShadowBlur = 8.0,
     filterShadowColor = 0x00000080)
-assertEq(layer.filterBlur, 6.0)
-assertEq(layer.filterShadowX, 2.0)
-assertEq(layer.filterShadowY, 4.0)
-assertEq(layer.filterShadowBlur, 8.0)
-assertEq(layer.filterShadowColor, 0x00000080)
+if let Some(set) := layer.painting {
+    assertEq(set.filterBlur, 6.0)
+    assertEq(set.filterShadowX, 2.0)
+    assertEq(set.filterShadowY, 4.0)
+    assertEq(set.filterShadowBlur, 8.0)
+    assertEq(set.filterShadowColor, 0x00000080)
+} else { assertEq("no painting", "a filter") }
+
+// Blur and shadow colour, with their defaults for a node that holds no painting settings.
+function blur(node : Node) : double = match node.painting { Some(set) => set.filterBlur, None => 0.0 }
+function shadow(node : Node) : Int = match node.painting { Some(set) => set.filterShadowColor, None => 0 }
+function painted(node : Node) : Bool = match node.painting { Some(_) => true, None => false }
 
 let plain := box()
-assertEq(plain.filterBlur, 0.0)
-assertEq(plain.filterShadowColor, 0)
+assertEq(painted(plain), false)
 
 let grouped := column([], filterBlur = 3.0)
-assertEq(grouped.filterBlur, 3.0)
-assertEq(grouped.filterShadowColor, 0)
+assertEq(blur(grouped), 3.0)
+assertEq(shadow(grouped), 0)
 
 let rowed := row([], filterShadowX = 1.0, filterShadowColor = 0x7F000080)
-assertEq(rowed.filterShadowX, 1.0)
-assertEq(rowed.filterShadowColor, 0x7F000080)
+assertEq(match rowed.painting { Some(set) => set.filterShadowX, None => 0.0 }, 1.0)
+assertEq(shadow(rowed), 0x7F000080)
 print("filter layers passed")

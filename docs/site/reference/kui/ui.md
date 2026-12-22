@@ -897,107 +897,10 @@ public const LINEAR : Ease := Ease(0.0, 0.0, 1.0, 1.0)
 
 The CSS `linear` timing function, cubic-bezier(0.0, 0.0, 1.0, 1.0).
 
-## `Node`
+## `NodeStates`
 
 ```kestrel
-public class Node {
-    public final kind : Int
-    public final key : String
-    public final text : String
-    public final iconColor : Int
-    public final children : List[Node]
-    public final width : double
-    public final height : double
-    public final widthPercent : double
-    public final heightPercent : double
-    public final minWidthPercent : double
-    public final minHeightPercent : double
-    public final maxWidthPercent : double
-    public final maxHeightPercent : double
-    public final aspectRatio : double
-    public final minHeight : double
-    public final minWidth : double
-    public final maxWidth : double
-    public final maxHeight : double
-    public final imageFit : Int
-    public final imagePositionX : double
-    public final imagePositionY : double
-    public final imageRepeat : Int
-    public final imageTileWidth : double
-    public final imageTileHeight : double
-    public final imageOffsetX : double
-    public final imageOffsetY : double
-    public final padding : double
-    public final paddingTop : double
-    public final paddingRight : double
-    public final paddingBottom : double
-    public final paddingLeft : double
-    public final marginTop : double
-    public final marginRight : double
-    public final marginBottom : double
-    public final marginLeft : double
-    public final gap : double
-    public final rowGap : double
-    public final columnGap : double
-    public final fill : String
-    public final msg : Int
-    public final align : Int
-    public final alignSelf : Int
-    public final alignContent : Int
-    public final boxSizing : Int
-    public final scrollX : double
-    public final scrollY : double
-    public final fillColor : Int
-    public final textColor : Int
-    public final borderColor : Int
-    public final borderWidth : double
-    public final borderTopWidth : double
-    public final borderSideLeft : double
-    public final borderSideTop : double
-    public final borderSideRight : double
-    public final borderSideBottom : double
-    public final borderLeftColor : Int
-    public final borderTopColor : Int
-    public final borderRightColor : Int
-    public final borderBottomColor : Int
-    public final radius : double
-    public final radiusPercentX : double
-    public final radiusPercentY : double
-    public final radiusTL : double
-    public final radiusTR : double
-    public final radiusBL : double
-    public final radiusBR : double
-    public final fontSize : double
-    public final role : String
-    public final label : String
-    public final hint : String
-    public final disabled : Bool
-    public final selected : Bool
-    public final clip : Bool
-    public final gradientA : Int
-    public final gradientC : Int
-    public final gradientD : Int
-    public final gradientCPos : double
-    public final gradientDPos : double
-    public final gradientCenterX : double
-    public final gradientCenterY : double
-    public final gradientRepeat : double
-    public final maskMode : Int
-    public final maskAngle : double
-    public final maskStart : double
-    public final maskPeak : double
-    public final maskEnd : double
-    public final gradientB : Int
-    public final gradientMode : Int
-    public final mixBlendMode : Int
-    public final svgFilter : String
-    public final gradientRadialEllipse : Int
-    public final gradientRadialSize : Int
-    public final gradientAngle : double
-    public final shadowColor : Int
-    public final shadowY : double
-    public final shadowBlur : double
-    public final opacity : double
+public class NodeStates {
     public final hoverOpacity : double
     public final activeOpacity : double
     public final hoverRadius : double
@@ -1011,15 +914,6 @@ public class Node {
     public final activePadding : double
     public final hoverMargin : double
     public final activeMargin : double
-    public final translateX : double
-    public final translateY : double
-    public final translateXPercent : double
-    public final translateYPercent : double
-    public final leftPercent : double
-    public final topPercent : double
-    public final blockFlow : Bool
-    public final strutSize : double
-    public final strutLineHeight : double
     public final hoverTranslateX : double
     public final activeTranslateX : double
     public final hoverTranslateY : double
@@ -1064,149 +958,20 @@ public class Node {
     public final activeShadowBlur : double
     public final hoverShadowSpread : double
     public final activeShadowSpread : double
-    public final fontWeight : double
-    public final italic : Bool
-    public final fontFamily : Int
-    public final textSpans : List[TextSpan]
-    public final justify : Int
-    public final lineHeight : double
-    public final tabularNums : Bool
-    public final letterSpacing : double
     public final hoverLetterSpacing : double
-    public final wordSpacing : double
-    public final textIndent : double
-    public final textEndReserve : double
-    public final position : Int
-    public final left : double
-    public final top : double
-    public final right : double
-    public final bottom : double
-    public final shrink : double
-    public final grow : double
-    public final textAlign : Int
-    public final secure : Bool
-    public final multiline : Bool
-    public final placeholder : Bool
-    public final hoverFillColor : Int
     public final hoverSelfFillColor : Int
     public final hoverSelfBorderColor : Int
     public final hoverBorderColor : Int
     public final hoverTextColor : Int
     public final activeFillColor : Int
-    public final placeholderColor : Int
-    public final gutterWidth : double
-    public final gutterFillColor : Int
-    public final gutterTextColor : Int
     public final focusFillColor : Int
     public final focusBorderColor : Int
     public final focusRadius : double
     public final focusVisibleFillColor : Int
     public final focusVisibleBorderColor : Int
     public final focusVisibleRadius : double
-    public final autofocus : Bool
-    public final noFocusRing : Bool
-    public final transitionMs : double
-    public final transitionFillMs : double
-    public final transitionFillEase : Ease
     public final hoverTransitionDelayMs : double
-    public final transitionDelayMs : double
-    public final transitionBezierX1 : double
-    public final transitionBezierY1 : double
-    public final transitionBezierX2 : double
-    public final transitionBezierY2 : double
-    public final transitionSteps : Int
-    public final transitionStepsJump : Int
-    public final transitionEasing : Int
-    public final transitionFill : Bool
-    public final transitionOpacity : Bool
-    public final transitionRadius : Bool
-    public final transitionLayout : Bool
-    public final transitionShadow : Bool
-    public final transitionTransform : Bool
-    public final transitionFilter : Bool
-    public final transitionBasis : Bool
-    public final transformOriginX : double
-    public final transformOriginY : double
-    public final transformOriginXPx : double
-    public final transformOriginYPx : double
-    public final cursorImage : String
-    public final cursorHotspotX : double
-    public final cursorHotspotY : double
-    public final zIndex : Int
-    public final flexBasis : double
-    public final overflowWrap : Int
-    public final wordBreak : Int
-    public final scrollbar : Int
-    public final scrollbarColor : Int
-    public final shadow2Color : Int
-    public final shadow2X : double
-    public final shadow2Y : double
-    public final shadow2Blur : double
-    public final shadow2Spread : double
-    public final shadowInset : Bool
-    public final shadow2Inset : Bool
-    public final shadow3Color : Int
-    public final shadow3X : double
-    public final shadow3Y : double
-    public final shadow3Blur : double
-    public final shadow3Spread : double
-    public final shadow3Inset : Bool
-    public final flexWrap : Int
-    public final flexDirection : Int
-    public final textDecoration : Int
-    public final textShadowColor : Int
-    public final textShadowX : double
-    public final textShadowY : double
-    public final textShadowBlur : double
-    public final textShadow2Color : Int
-    public final textShadow2X : double
-    public final textShadow2Y : double
-    public final textShadow2Blur : double
-    public final borderStyle : Int
-    public final borderLeftStyle : Int
-    public final borderTopStyle : Int
-    public final borderRightStyle : Int
-    public final borderBottomStyle : Int
-    public final outlineWidth : double
-    public final outlineColor : Int
-    public final outlineOffset : double
-    public final outlineStyle : Int
-    public final decorationColor : Int
-    public final decorationThickness : double
-    public final decorationOffset : double
-    public final decorationStyle : Int
-    public final path : List[double]
-    public final strokeWidth : double
-    public final focusRing : Bool
-    public final selectionStart : Int
-    public final selectionEnd : Int
-    public final caretIndex : Int
-    public final caretVisible : Bool
-    public final preedit : String
-    public final preeditCaret : Int
-    public final whiteSpace : Int
-    public final textOverflow : Int
-    public final clipInset : List[double]
-    public final wrapFloats : List[double]
-    public final backdropBlur : double
-    public final filterBlur : double
-    public final filterShadowX : double
-    public final filterShadowY : double
-    public final filterShadowBlur : double
-    public final filterShadowColor : Int
-    public final filterShadow2X : double
-    public final filterShadow2Y : double
-    public final filterShadow2Blur : double
-    public final filterShadow2Color : Int
-    public final backdropSaturate : double
-    public final backdropMatrix : List[double]
-    public final clipCircle : List[double]
-    public final clipPathClip : Bool
-    public final cursor : Int
     public final activeCursor : Int
-    public final dragCursor : Int
-    public final tooltip : String
-    public final hoverScope : String
     public final labelFor : String
     public final focusScope : String
     public final focusRotate : double
@@ -1225,51 +990,23 @@ public class Node {
     public final activeScope : String
     public final hoverBorderSideColors : List[Int]
     public final activeBorderSideColors : List[Int]
-    public final shadowX : double
-    public final shadowSpread : double
-    public final offsetX : double
-    public final offsetY : double
-    public final visualScale : double
     public final focusOrFilled : Bool
     public final focusTextColor : Int
     public final focusPlaceholderColor : Int
     public final hoverTextDecoration : Int
-    public final textTransform : Int
-    public final rotateY : double
     public final hoverRotateY : double
-    public final shadowOutside : Bool
-    public final backfaceHidden : Bool
-    public final verticalLR : Bool
-    public final textStrokeWidth : double
-    public final grayscale : double
-    public final transitionOnHover : Bool
-    public final transitionOnPress : Bool
-    public final animationReplacesTransform : Bool
-    public final filePicker : Bool
     public final focusVisibleOutlineColor : Int
     public final activeOutlineColor : Int
-    public final accent : Int
     public final hoverExcept : String
-    public final perspective : double
-    public final space3d : List[double]
-    public final svgDash : List[double]
-    public final skewX : double
     public final hoverSkewX : double
-    public final transitionLinear : List[double]
-    public final scaleX : double
-    public final scaleY : double
     public final hoverScaleX : double
     public final hoverScaleY : double
     public final activeScaleX : double
     public final activeScaleY : double
-    public final pointerEvents : Bool
     public final hoverPointerEvents : Bool
-    public final svgCssTransform : Bool
     public final hoverFilterShadowX : double
     public final hoverFilterShadowY : double
-    public final visibilityHidden : Bool
     public final hoverVisible : Bool
-    public final pointerEventsAuto : Bool
     public final hoverZIndex : Int
     public final focusBorderWidth : double
     public final focusWidth : double
@@ -1279,814 +1016,14 @@ public class Node {
     public final hoverElsewhereScale : double
     public final hoverBrightness : double
     public final activeBrightness : double
-    public final localTranslateX : Bool
-    public final scaledTranslation : Bool
     public final hoverFilterBlur : double
     public final hoverElsewhereBlur : double
-    public final paint : String
-    public final inputKind : Int
-    public final inputCapitalization : Int
-    public final inputAutocorrect : Bool
-    public final inputAndroidType : Int
-    public final hidden : Bool
-    public final allowDiscrete : Bool
-    public final selectable : Bool
-    public final startOpacity : double
-    public final startScale : double
-    public final startOffsetX : double
-    public final startOffsetY : double
-    public final rotate : double
-    public final transformMatrix : Matrix2D
-    public final extraShadows : List[ShadowLayer]
-    new(kind : Int, key : String = "", text : String = "", children : List[Node] = [], focusOrFilled : Bool = false, width : double = 0.0, height : double = 0.0, aspectRatio : double = 0.0, minWidth : double = -1.0, maxWidth : double = 0.0, maxHeight : double = 0.0, padding : double = 0.0, paddingTop : double = -1.0, paddingRight : double = -1.0, paddingBottom : double = -1.0, paddingLeft : double = -1.0, marginTop : double = 0.0, marginRight : double = 0.0, marginBottom : double = 0.0, marginLeft : double = 0.0, gap : double = 0.0, rowGap : double = 0.0, columnGap : double = 0.0, fill : String = "", msg : Int = 0, align : Int = 0, alignSelf : Int = 0, alignContent : Int = 0, boxSizing : Int = 0, flexWrap : Int = 0, scrollX : double = 0.0, scrollY : double = 0.0, fillColor : Int = 0, textColor : Int = 0, borderColor : Int = 0, borderWidth : double = 0.0, borderStyle : Int = 0, borderLeftStyle : Int = -1, borderTopStyle : Int = -1, borderRightStyle : Int = -1, borderBottomStyle : Int = -1, outlineWidth : double = 0.0, outlineColor : Int = 0, outlineOffset : double = 0.0, outlineStyle : Int = 0, borderTopWidth : double = 0.0, borderSideLeft : double = 0.0, borderSideTop : double = 0.0, borderSideRight : double = 0.0, borderSideBottom : double = 0.0, borderLeftColor : Int = 0, borderTopColor : Int = 0, borderRightColor : Int = 0, borderBottomColor : Int = 0, radius : double = 0.0, radiusPercentX : double = 0.0, radiusPercentY : double = 0.0, radiusTL : double = -1.0, radiusTR : double = -1.0, radiusBL : double = -1.0, radiusBR : double = -1.0, fontSize : double = 0.0, role : String = "", label : String = "", hint : String = "", disabled : Bool = false, selected : Bool = false, clip : Bool = false, gradientA : Int = 0, gradientB : Int = 0, gradientC : Int = 0, gradientD : Int = 0, gradientMode : Int = 0, mixBlendMode : Int = 0, svgFilter : String = "", gradientRadialEllipse : Int = 0, gradientRadialSize : Int = 0, gradientCPos : double = 0.0, gradientDPos : double = 0.0, gradientCenterX : double = 0.5, gradientCenterY : double = 0.5, gradientRepeat : double = 0.0, maskMode : Int = 0, maskAngle : double = 90.0, maskStart : double = 0.0, maskPeak : double = 0.0, maskEnd : double = 0.0, gradientAngle : double = 0.0, shadowColor : Int = 0, shadowY : double = 0.0, shadowBlur : double = 0.0, shadowX : double = 0.0, shadowSpread : double = 0.0, shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0, shadow2X : double = 0.0, shadow2Spread : double = 0.0, shadowInset : Bool = false, shadow2Inset : Bool = false, shadow3Color : Int = 0, shadow3Y : double = 0.0, shadow3Blur : double = 0.0, shadow3X : double = 0.0, shadow3Spread : double = 0.0, shadow3Inset : Bool = false, opacity : double = 1.0, hoverOpacity : double = -1.0, activeOpacity : double = -1.0, hoverRadius : double = -1.0, activeRadius : double = -1.0, hoverWidth : double = -1.0, hoverWidthPercent : double = -1.0, activeWidth : double = -1.0, hoverHeight : double = -1.0, activeHeight : double = -1.0, hoverPadding : double = -1.0, activePadding : double = -1.0, hoverMargin : double = -1.0, activeMargin : double = -1.0, translateX : double = 0.0, translateY : double = 0.0, translateXPercent : double = 0.0, translateYPercent : double = 0.0, leftPercent : double = INSET_UNSET, topPercent : double = INSET_UNSET, blockFlow : Bool = false, strutSize : double = 0.0, strutLineHeight : double = 0.0, hoverTranslateX : double = INSET_UNSET, activeTranslateX : double = INSET_UNSET, hoverTranslateY : double = INSET_UNSET, activeTranslateY : double = 0.0, hoverRotate : double = 0.0, activeRotate : double = 0.0, hoverVisualScale : double = -1.0, activeVisualScale : double = -1.0, hoverFlexBasis : double = -1.0, activeFlexBasis : double = -1.0, hoverPaddingLeft : double = -1.0, hoverPaddingTop : double = -1.0, hoverPaddingRight : double = -1.0, hoverPaddingBottom : double = -1.0, activePaddingLeft : double = -1.0, activePaddingTop : double = -1.0, activePaddingRight : double = -1.0, activePaddingBottom : double = -1.0, hoverMarginLeft : double = -1.0, hoverMarginTop : double = -1.0, hoverMarginRight : double = -1.0, hoverMarginBottom : double = -1.0, activeMarginLeft : double = -1.0, activeMarginTop : double = -1.0, activeMarginRight : double = -1.0, activeMarginBottom : double = -1.0, hoverMinWidth : double = -1.0, activeMinWidth : double = -1.0, hoverMinHeight : double = -1.0, activeMinHeight : double = -1.0, hoverMaxWidth : double = -1.0, activeMaxWidth : double = -1.0, hoverMaxHeight : double = -1.0, activeMaxHeight : double = -1.0, hoverShadowColor : Int = 0, activeShadowColor : Int = 0, hoverShadowX : double = 0.0, activeShadowX : double = 0.0, hoverShadowY : double = 0.0, activeShadowY : double = 0.0, hoverShadowBlur : double = 0.0, activeShadowBlur : double = 0.0, hoverShadowSpread : double = 0.0, activeShadowSpread : double = 0.0, fontWeight : double = 0.0, italic : Bool = false, flexDirection : Int = 0, fontFamily : Int = 0, textSpans : List[TextSpan] = [], justify : Int = 0, lineHeight : double = 0.0, letterSpacing : double = 0.0, tabularNums : Bool = false, hoverLetterSpacing : double = INSET_UNSET, wordSpacing : double = 0.0, textIndent : double = 0.0, position : Int = 0, left : double = INSET_UNSET, top : double = INSET_UNSET, right : double = INSET_UNSET, bottom : double = INSET_UNSET, grow : double = 0.0, textAlign : Int = 0, secure : Bool = false, selectionStart : Int = 0, selectionEnd : Int = 0, caretIndex : Int = 0, caretVisible : Bool = false, preedit : String = "", preeditCaret : Int = 0, whiteSpace : Int = 0, textOverflow : Int = 0, clipInset : List[double] = [], wrapFloats : List[double] = [], backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, filterShadow2X : double = 0.0, filterShadow2Y : double = 0.0, filterShadow2Blur : double = 0.0, filterShadow2Color : Int = 0, clipCircle : List[double] = [], clipPathClip : Bool = false, overflowWrap : Int = 0, wordBreak : Int = 0, scrollbar : Int = 0, scrollbarColor : Int = 0, textDecoration : Int = 0, decorationColor : Int = 0, decorationThickness : double = 0.0, decorationOffset : double = 0.0, decorationStyle : Int = 0, textShadowColor : Int = 0, textShadowX : double = 0.0, textShadowY : double = 0.0, textShadowBlur : double = 0.0, textShadow2Color : Int = 0, textShadow2X : double = 0.0, textShadow2Y : double = 0.0, textShadow2Blur : double = 0.0, shrink : double = 0.0, minHeight : double = 0.0, multiline : Bool = false, placeholder : Bool = false, hoverFillColor : Int = 0, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0, hoverBorderColor : Int = 0, hoverTextColor : Int = 0, activeFillColor : Int = 0, activeTextColor : Int = 0, activeBorderColor : Int = 0, placeholderColor : Int = 0, gutterWidth : double = 0.0, gutterFillColor : Int = 0, gutterTextColor : Int = 0, focusFillColor : Int = 0, focusBorderColor : Int = 0, focusRadius : double = -1.0, focusVisibleFillColor : Int = 0, focusVisibleBorderColor : Int = 0, focusVisibleRadius : double = -1.0, autofocus : Bool = false, noFocusRing : Bool = false, transitionMs : double = 0.0, transitionDelayMs : double = 0.0, hoverTransitionDelayMs : double = -1.0, transitionFillMs : double = -1.0, ease : Ease = NO_EASE, transitionBezierX1 : double = 0.0, transitionBezierY1 : double = 0.0, transitionBezierX2 : double = 0.0, transitionBezierY2 : double = 0.0, transitionSteps : Int = 0, transitionStepsJump : Int = 0, transitionEasing : Int = -1, transitionFill : Bool = true, transitionOpacity : Bool = true, transitionRadius : Bool = true, transitionLayout : Bool = true, transitionShadow : Bool = true, transitionTransform : Bool = true, transitionFilter : Bool = false, transitionBasis : Bool = true, transformOriginX : double = 0.5, transformOriginY : double = 0.5, transformOriginXPx : double = INSET_UNSET, transformOriginYPx : double = INSET_UNSET, cursorImage : String = "", cursorHotspotX : double = 0.0, cursorHotspotY : double = 0.0, zIndex : Int = 0, flexBasis : double = -1.0, path : List[double] = [], strokeWidth : double = 1.8, focusRing : Bool = true, cursor : Int = 0, activeCursor : Int = 0, dragCursor : Int = 0, tooltip : String = "", hoverScope : String = "", labelFor : String = "", activeScope : String = "", focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, focusScale : double = 0.0, focusOpacity : double = -1.0, hasFocusScale : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0, hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [], focusTextColor : Int = 0, focusPlaceholderColor : Int = -1, hoverTextDecoration : Int = 0, textTransform : Int = 0, rotateY : double = 0.0, hoverRotateY : double = 999.0, hoverBrightness : double = -1.0, activeBrightness : double = -1.0, localTranslateX : Bool = false, scaledTranslation : Bool = false, hoverFilterBlur : double = -1.0, shadowOutside : Bool = false, backfaceHidden : Bool = false, verticalLR : Bool = false, textStrokeWidth : double = 0.0, grayscale : double = 0.0, transitionOnHover : Bool = false, accent : Int = 0, hoverExcept : String = "", perspective : double = 0.0, space3d : List[double] = [], svgDash : List[double] = [], skewX : double = 0.0, hoverSkewX : double = 999.0, transitionLinear : List[double] = [], offsetX : double = 0.0, offsetY : double = 0.0, visualScale : double = 1.0, scaleX : double = 1.0, scaleY : double = 1.0, hoverScaleX : double = 0.0, hoverScaleY : double = 0.0, activeScaleX : double = 0.0, activeScaleY : double = 0.0, rotate : double = 0.0, transformMatrix : Matrix2D = noMatrix(), extraShadows : List[ShadowLayer] = [], imageFit : Int = 0, imagePositionX : double = 0.5, imagePositionY : double = 0.5, imageRepeat : Int = 0, imageTileWidth : double = 0.0, imageTileHeight : double = 0.0, imageOffsetX : double = 0.0, imageOffsetY : double = 0.0, widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, allowDiscrete : Bool = false, hidden : Bool = false, selectable : Bool = false, startOffsetX : double = 0.0, startOffsetY : double = 0.0, startOpacity : double = -1.0, startScale : double = -1.0, textEndReserve : double = 0.0, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, hoverVisible : Bool = false, svgCssTransform : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", inputKind : Int = 0, inputCapitalization : Int = 0, inputAutocorrect : Bool = true, inputAndroidType : Int = 0, iconColor : Int = -1, transitionFillEase : Ease = NO_EASE)
+    package new(hoverOpacity : double, activeOpacity : double, hoverRadius : double, activeRadius : double, hoverWidthPercent : double, hoverWidth : double, activeWidth : double, hoverHeight : double, activeHeight : double, hoverPadding : double, activePadding : double, hoverMargin : double, activeMargin : double, hoverTranslateX : double, activeTranslateX : double, hoverTranslateY : double, activeTranslateY : double, hoverRotate : double, activeRotate : double, hoverVisualScale : double, activeVisualScale : double, hoverFlexBasis : double, activeFlexBasis : double, hoverPaddingLeft : double, hoverPaddingTop : double, hoverPaddingRight : double, hoverPaddingBottom : double, activePaddingLeft : double, activePaddingTop : double, activePaddingRight : double, activePaddingBottom : double, hoverMarginLeft : double, hoverMarginTop : double, hoverMarginRight : double, hoverMarginBottom : double, activeMarginLeft : double, activeMarginTop : double, activeMarginRight : double, activeMarginBottom : double, hoverMinWidth : double, activeMinWidth : double, hoverMinHeight : double, activeMinHeight : double, hoverMaxWidth : double, activeMaxWidth : double, hoverMaxHeight : double, activeMaxHeight : double, hoverShadowColor : Int, activeShadowColor : Int, hoverShadowX : double, activeShadowX : double, hoverShadowY : double, activeShadowY : double, hoverShadowBlur : double, activeShadowBlur : double, hoverShadowSpread : double, activeShadowSpread : double, hoverLetterSpacing : double, hoverSelfFillColor : Int, hoverSelfBorderColor : Int, hoverBorderColor : Int, hoverTextColor : Int, activeFillColor : Int, focusFillColor : Int, focusBorderColor : Int, focusRadius : double, focusVisibleFillColor : Int, focusVisibleBorderColor : Int, focusVisibleRadius : double, hoverTransitionDelayMs : double, activeCursor : Int, labelFor : String, focusScope : String, focusRotate : double, focusTranslateX : double, focusTranslateY : double, hasFocusTranslateX : Bool, hasFocusTranslateY : Bool, focusOpacity : double, focusScale : double, hasFocusScale : Bool, hasFocusRotate : Bool, focusMs : double, focusEasing : Int, activeTextColor : Int, activeBorderColor : Int, activeScope : String, hoverBorderSideColors : List[Int], activeBorderSideColors : List[Int], focusOrFilled : Bool, focusTextColor : Int, focusPlaceholderColor : Int, hoverTextDecoration : Int, hoverRotateY : double, focusVisibleOutlineColor : Int, activeOutlineColor : Int, hoverExcept : String, hoverSkewX : double, hoverScaleX : double, hoverScaleY : double, activeScaleX : double, activeScaleY : double, hoverPointerEvents : Bool, hoverFilterShadowX : double, hoverFilterShadowY : double, hoverVisible : Bool, hoverZIndex : Int, focusBorderWidth : double, focusWidth : double, focusPaddingX : double, focusTranslateYPercent : double, hoverElsewhere : Bool, hoverElsewhereScale : double, hoverBrightness : double, activeBrightness : double, hoverFilterBlur : double, hoverElsewhereBlur : double)
 }
 ```
 
-The scene node type: a view-model record of one box, text, image or input and its style.
-
-## Discussion
-Build nodes with the builder functions in this module, which are thin wrappers over
-`Node.new(kind, ...)`; every argument maps to the like-named field. The raw constructors take
-plain numbers and perform no validation; `kui.stylevalues` wraps them in typed, checked
-values. Field colours are `0xRRGGBBAA`; an optional state colour of `0` keeps the base colour,
-so use `TRANSPARENT` to clear it. Negative lengths usually mean unset and `INSET_UNSET` marks
-an unset inset.
-
-### `kind`
-
-```kestrel
-public final kind : Int
-```
-
-The node kind code from the `KIND_*` constants; the builders set it and the engine picks layout and paint from it.
-
-### `key`
-
-```kestrel
-public final key : String
-```
-
-The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity.
-
-### `text`
-
-```kestrel
-public final text : String
-```
-
-The text content of a text, button or input node, or the path of an image node and the markup of an SVG node.
-
-### `iconColor`
-
-```kestrel
-public final iconColor : Int
-```
-
-The colour an inline SVG tints `currentColor` with; `-1` when the markup carries its own colour.
-
-### `children`
-
-```kestrel
-public final children : List[Node]
-```
-
-The child nodes this node lays out, in order.
-
-### `width`
-
-```kestrel
-public final width : double
-```
-
-The width in points; `0.0` lets the layout decide the width.
-
-### `height`
-
-```kestrel
-public final height : double
-```
-
-The height in points; `0.0` lets the layout decide the height.
-
-### `widthPercent`
-
-```kestrel
-public final widthPercent : double
-```
-
-The width as a percentage of the containing block; a negative value leaves the percentage unset.
-
-### `heightPercent`
-
-```kestrel
-public final heightPercent : double
-```
-
-The height as a percentage of the containing block; a negative value leaves the percentage unset.
-
-### `minWidthPercent`
-
-```kestrel
-public final minWidthPercent : double
-```
-
-The minimum width as a percentage of the containing block; a negative value leaves it unset.
-
-### `minHeightPercent`
-
-```kestrel
-public final minHeightPercent : double
-```
-
-The minimum height as a percentage of the containing block; a negative value leaves it unset.
-
-### `maxWidthPercent`
-
-```kestrel
-public final maxWidthPercent : double
-```
-
-The maximum width as a percentage of the containing block; a negative value leaves it unset.
-
-### `maxHeightPercent`
-
-```kestrel
-public final maxHeightPercent : double
-```
-
-The maximum height as a percentage of the containing block; a negative value leaves it unset.
-
-### `aspectRatio`
-
-```kestrel
-public final aspectRatio : double
-```
-
-The width divided by the height; `0.0` leaves the ratio unset.
-
-### `minHeight`
-
-```kestrel
-public final minHeight : double
-```
-
-The minimum height in points; `0.0` leaves it unset and `-1.0` selects the content-based automatic minimum.
-
-### `minWidth`
-
-```kestrel
-public final minWidth : double
-```
-
-The minimum width in points; a non-positive value leaves it unset.
-
-### `maxWidth`
-
-```kestrel
-public final maxWidth : double
-```
-
-The maximum width in points; a non-positive value leaves it unset.
-
-### `maxHeight`
-
-```kestrel
-public final maxHeight : double
-```
-
-The maximum height in points; a non-positive value leaves it unset.
-
-### `imageFit`
-
-```kestrel
-public final imageFit : Int
-```
-
-The image fit code: 0 contain, 1 cover, 2 fill, 3 none and 4 scale-down.
-
-### `imagePositionX`
-
-```kestrel
-public final imagePositionX : double
-```
-
-The horizontal object-position as a fraction of the box from 0 to 1; `0.5` centres it.
-
-### `imagePositionY`
-
-```kestrel
-public final imagePositionY : double
-```
-
-The vertical object-position as a fraction of the box from 0 to 1; `0.5` centres it.
-
-### `imageRepeat`
-
-```kestrel
-public final imageRepeat : Int
-```
-
-The background tiling code: 0 no-repeat, 1 repeat, 2 repeat-x, 3 repeat-y, 4 space, 5 round and 6 to 15 for mixed per-axis space or round pairs.
-
-### `imageTileWidth`
-
-```kestrel
-public final imageTileWidth : double
-```
-
-The background tile width in points; `0.0` uses the intrinsic tile size.
-
-### `imageTileHeight`
-
-```kestrel
-public final imageTileHeight : double
-```
-
-The background tile height in points; `0.0` uses the intrinsic tile size.
-
-### `imageOffsetX`
-
-```kestrel
-public final imageOffsetX : double
-```
-
-The horizontal background tiling offset in points.
-
-### `imageOffsetY`
-
-```kestrel
-public final imageOffsetY : double
-```
-
-The vertical background tiling offset in points.
-
-### `padding`
-
-```kestrel
-public final padding : double
-```
-
-Padding on all four sides in points; a negative per-side padding falls back to this value.
-
-### `paddingTop`
-
-```kestrel
-public final paddingTop : double
-```
-
-Padding above the content in points; a negative value uses `padding` instead.
-
-### `paddingRight`
-
-```kestrel
-public final paddingRight : double
-```
-
-Padding to the right of the content in points; a negative value uses `padding` instead.
-
-### `paddingBottom`
-
-```kestrel
-public final paddingBottom : double
-```
-
-Padding below the content in points; a negative value uses `padding` instead.
-
-### `paddingLeft`
-
-```kestrel
-public final paddingLeft : double
-```
-
-Padding to the left of the content in points; a negative value uses `padding` instead.
-
-### `marginTop`
-
-```kestrel
-public final marginTop : double
-```
-
-The top margin in points.
-
-### `marginRight`
-
-```kestrel
-public final marginRight : double
-```
-
-The right margin in points.
-
-### `marginBottom`
-
-```kestrel
-public final marginBottom : double
-```
-
-The bottom margin in points.
-
-### `marginLeft`
-
-```kestrel
-public final marginLeft : double
-```
-
-The left margin in points.
-
-### `gap`
-
-```kestrel
-public final gap : double
-```
-
-The gap between children in points on both axes; `rowGap` and `columnGap` can override the axes.
-
-### `rowGap`
-
-```kestrel
-public final rowGap : double
-```
-
-The gap between rows in points; `0.0` applies none beyond `gap`.
-
-### `columnGap`
-
-```kestrel
-public final columnGap : double
-```
-
-The gap between columns in points; `0.0` applies none beyond `gap`.
-
-### `fill`
-
-```kestrel
-public final fill : String
-```
-
-A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set.
-
-### `msg`
-
-```kestrel
-public final msg : Int
-```
-
-The message the node posts when activated; `0` posts nothing.
-
-### `align`
-
-```kestrel
-public final align : Int
-```
-
-The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
-
-### `alignSelf`
-
-```kestrel
-public final alignSelf : Int
-```
-
-The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
-
-### `alignContent`
-
-```kestrel
-public final alignContent : Int
-```
-
-The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
-
-### `boxSizing`
-
-```kestrel
-public final boxSizing : Int
-```
-
-The box-sizing code: `0` is border-box and `1` is content-box.
-
-### `scrollX`
-
-```kestrel
-public final scrollX : double
-```
-
-The horizontal scroll offset in points.
-
-### `scrollY`
-
-```kestrel
-public final scrollY : double
-```
-
-The vertical scroll offset in points.
-
-### `fillColor`
-
-```kestrel
-public final fillColor : Int
-```
-
-The background fill colour as `0xRRGGBBAA`; `0` keeps the token fill.
-
-### `textColor`
-
-```kestrel
-public final textColor : Int
-```
-
-The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink.
-
-### `borderColor`
-
-```kestrel
-public final borderColor : Int
-```
-
-The border colour as `0xRRGGBBAA`; `0` means no border colour.
-
-### `borderWidth`
-
-```kestrel
-public final borderWidth : double
-```
-
-The border width on all four sides in points; `0.0` draws no border.
-
-### `borderTopWidth`
-
-```kestrel
-public final borderTopWidth : double
-```
-
-The top border width in points, overriding `borderWidth` for that side; `0.0` leaves the side to `borderWidth`.
-
-### `borderSideLeft`
-
-```kestrel
-public final borderSideLeft : double
-```
-
-The left border width in points when per-side widths are used.
-
-### `borderSideTop`
-
-```kestrel
-public final borderSideTop : double
-```
-
-The top border width in points when per-side widths are used.
-
-### `borderSideRight`
-
-```kestrel
-public final borderSideRight : double
-```
-
-The right border width in points when per-side widths are used.
-
-### `borderSideBottom`
-
-```kestrel
-public final borderSideBottom : double
-```
-
-The bottom border width in points when per-side widths are used.
-
-### `borderLeftColor`
-
-```kestrel
-public final borderLeftColor : Int
-```
-
-The left border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-
-### `borderTopColor`
-
-```kestrel
-public final borderTopColor : Int
-```
-
-The top border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-
-### `borderRightColor`
-
-```kestrel
-public final borderRightColor : Int
-```
-
-The right border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-
-### `borderBottomColor`
-
-```kestrel
-public final borderBottomColor : Int
-```
-
-The bottom border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-
-### `radius`
-
-```kestrel
-public final radius : double
-```
-
-The corner radius in points; `0.0` leaves square corners.
-
-### `radiusPercentX`
-
-```kestrel
-public final radiusPercentX : double
-```
-
-The horizontal corner radius as a percentage of the box; `0.0` leaves it unset.
-
-### `radiusPercentY`
-
-```kestrel
-public final radiusPercentY : double
-```
-
-The vertical corner radius as a percentage of the box; `0.0` leaves it unset.
-
-### `radiusTL`
-
-```kestrel
-public final radiusTL : double
-```
-
-The top-left corner radius in points; a negative value falls back to `radius`.
-
-### `radiusTR`
-
-```kestrel
-public final radiusTR : double
-```
-
-The top-right corner radius in points; a negative value falls back to `radius`.
-
-### `radiusBL`
-
-```kestrel
-public final radiusBL : double
-```
-
-The bottom-left corner radius in points; a negative value falls back to `radius`.
-
-### `radiusBR`
-
-```kestrel
-public final radiusBR : double
-```
-
-The bottom-right corner radius in points; a negative value falls back to `radius`.
-
-### `fontSize`
-
-```kestrel
-public final fontSize : double
-```
-
-The font size in points; `0.0` uses the engine default of 16 points.
-
-### `role`
-
-```kestrel
-public final role : String
-```
-
-The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes.
-
-### `label`
-
-```kestrel
-public final label : String
-```
-
-The accessible name; empty falls back to the node text for text, button and input nodes.
-
-### `hint`
-
-```kestrel
-public final hint : String
-```
-
-The input's hint or placeholder text shown when it is empty; empty shows no hint.
-
-### `disabled`
-
-```kestrel
-public final disabled : Bool
-```
-
-Whether the node is disabled and ignores activation; false leaves it enabled.
-
-### `selected`
-
-```kestrel
-public final selected : Bool
-```
-
-Whether the node is marked selected for accessibility; false leaves it unselected.
-
-### `clip`
-
-```kestrel
-public final clip : Bool
-```
-
-Whether the node clips its children to its bounds; false paints them unclipped.
-
-### `gradientA`
-
-```kestrel
-public final gradientA : Int
-```
-
-The first gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
-
-### `gradientC`
-
-```kestrel
-public final gradientC : Int
-```
-
-The third gradient colour as `0xRRGGBBAA`; `0` leaves a two-stop gradient.
-
-### `gradientD`
-
-```kestrel
-public final gradientD : Int
-```
-
-The fourth gradient colour as `0xRRGGBBAA`; used when `gradientC` is set.
-
-### `gradientCPos`
-
-```kestrel
-public final gradientCPos : double
-```
-
-The position of `gradientC` along the gradient from 0 to 1.
-
-### `gradientDPos`
-
-```kestrel
-public final gradientDPos : double
-```
-
-The position of `gradientD` along the gradient from 0 to 1; values at or below 0 become 1.0.
-
-### `gradientCenterX`
-
-```kestrel
-public final gradientCenterX : double
-```
-
-The horizontal centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
-
-### `gradientCenterY`
-
-```kestrel
-public final gradientCenterY : double
-```
-
-The vertical centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
-
-### `gradientRepeat`
-
-```kestrel
-public final gradientRepeat : double
-```
-
-The repeating period in points (degrees for a conic gradient); `0.0` paints a single gradient.
-
-### `maskMode`
-
-```kestrel
-public final maskMode : Int
-```
-
-The mask mode: `1` applies the alpha ramp to the box's own paint and `0` disables the mask.
-
-### `maskAngle`
-
-```kestrel
-public final maskAngle : double
-```
-
-The mask ramp's direction in CSS degrees; `90.0` points right.
-
-### `maskStart`
-
-```kestrel
-public final maskStart : double
-```
-
-The ramp position where the alpha starts at 0, as a fraction of the mask line from 0 to 1.
-
-### `maskPeak`
-
-```kestrel
-public final maskPeak : double
-```
-
-The ramp position where the alpha reaches 1, as a fraction of the mask line from 0 to 1.
-
-### `maskEnd`
-
-```kestrel
-public final maskEnd : double
-```
-
-The ramp position where the alpha returns to 0, as a fraction of the mask line from 0 to 1.
-
-### `gradientB`
-
-```kestrel
-public final gradientB : Int
-```
-
-The second gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
-
-### `gradientMode`
-
-```kestrel
-public final gradientMode : Int
-```
-
-The gradient kind: 1 linear, 2 radial, 3 conic; `0` disables the gradient.
-
-### `mixBlendMode`
-
-```kestrel
-public final mixBlendMode : Int
-```
-
-The CSS mix-blend-mode code from the `MIX_BLEND_*` constants; `0` is normal.
-
-### `svgFilter`
-
-```kestrel
-public final svgFilter : String
-```
-
-An SVG filter reference or filter string applied to the node; empty applies none.
-
-### `gradientRadialEllipse`
-
-```kestrel
-public final gradientRadialEllipse : Int
-```
-
-Whether a radial gradient is elliptical rather than circular; `0` is circular.
-
-### `gradientRadialSize`
-
-```kestrel
-public final gradientRadialSize : Int
-```
-
-The radial gradient size keyword code: 0 farthest-corner, 1 closest-side, 2 closest-corner, 3 farthest-side.
-
-### `gradientAngle`
-
-```kestrel
-public final gradientAngle : double
-```
-
-The gradient angle in CSS degrees: 0 points up and 90 points right.
-
-### `shadowColor`
-
-```kestrel
-public final shadowColor : Int
-```
-
-The primary box-shadow colour as `0xRRGGBBAA`; `0` means no shadow.
-
-### `shadowY`
-
-```kestrel
-public final shadowY : double
-```
-
-The primary shadow's vertical offset in points.
-
-### `shadowBlur`
-
-```kestrel
-public final shadowBlur : double
-```
-
-The primary shadow's blur radius in points.
-
-### `opacity`
-
-```kestrel
-public final opacity : double
-```
-
-The node opacity from 0 to 1; `1.0` is fully opaque.
+What a node looks like while it is hovered, pressed or focused.
+A node that sets none of these holds no `NodeStates`.
 
 ### `hoverOpacity`
 
@@ -2191,78 +1128,6 @@ public final activeMargin : double
 ```
 
 Margin on all sides in points while pressed; a negative value leaves it unset.
-
-### `translateX`
-
-```kestrel
-public final translateX : double
-```
-
-The horizontal translation in points.
-
-### `translateY`
-
-```kestrel
-public final translateY : double
-```
-
-The vertical translation in points.
-
-### `translateXPercent`
-
-```kestrel
-public final translateXPercent : double
-```
-
-The horizontal translation as a percentage of the node's own width.
-
-### `translateYPercent`
-
-```kestrel
-public final translateYPercent : double
-```
-
-The vertical translation as a percentage of the node's own height.
-
-### `leftPercent`
-
-```kestrel
-public final leftPercent : double
-```
-
-The left offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
-
-### `topPercent`
-
-```kestrel
-public final topPercent : double
-```
-
-The top offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
-
-### `blockFlow`
-
-```kestrel
-public final blockFlow : Bool
-```
-
-Whether the node establishes a block formatting context so its children's vertical margins collapse; false uses flex layout.
-
-### `strutSize`
-
-```kestrel
-public final strutSize : double
-```
-
-The font size of the block's text strut in points; `0.0` has no strut.
-
-### `strutLineHeight`
-
-```kestrel
-public final strutLineHeight : double
-```
-
-The line height of the block's text strut as a multiple of `strutSize`; `0.0` has no strut.
 
 ### `hoverTranslateX`
 
@@ -2616,70 +1481,6 @@ public final activeShadowSpread : double
 
 The box-shadow spread in points while pressed; `0.0` leaves the resting spread.
 
-### `fontWeight`
-
-```kestrel
-public final fontWeight : double
-```
-
-The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight.
-
-### `italic`
-
-```kestrel
-public final italic : Bool
-```
-
-Whether the text uses the italic face; false uses the upright face.
-
-### `fontFamily`
-
-```kestrel
-public final fontFamily : Int
-```
-
-The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font.
-
-### `textSpans`
-
-```kestrel
-public final textSpans : List[TextSpan]
-```
-
-The inline styling spans applied to the node's text, in UTF-8 byte ranges.
-
-### `justify`
-
-```kestrel
-public final justify : Int
-```
-
-The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default.
-
-### `lineHeight`
-
-```kestrel
-public final lineHeight : double
-```
-
-The line height as a multiple of the font size; `0.0` uses the font's natural line height.
-
-### `tabularNums`
-
-```kestrel
-public final tabularNums : Bool
-```
-
-Whether digits use tabular fixed-width figures; false uses proportional digits.
-
-### `letterSpacing`
-
-```kestrel
-public final letterSpacing : double
-```
-
-The extra letter spacing in points; `0.0` uses the font's natural spacing.
-
 ### `hoverLetterSpacing`
 
 ```kestrel
@@ -2687,126 +1488,6 @@ public final hoverLetterSpacing : double
 ```
 
 The letter spacing in points while hovered; `INSET_UNSET` leaves it unset.
-
-### `wordSpacing`
-
-```kestrel
-public final wordSpacing : double
-```
-
-The extra word spacing in points; `0.0` leaves the font's natural spacing.
-
-### `textIndent`
-
-```kestrel
-public final textIndent : double
-```
-
-The first-line indent in points; `0.0` adds none.
-
-### `textEndReserve`
-
-```kestrel
-public final textEndReserve : double
-```
-
-Reserved space in points at the end of each line that text layout and paint leave empty.
-
-### `position`
-
-```kestrel
-public final position : Int
-```
-
-The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed.
-
-### `left`
-
-```kestrel
-public final left : double
-```
-
-The left offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-
-### `top`
-
-```kestrel
-public final top : double
-```
-
-The top offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-
-### `right`
-
-```kestrel
-public final right : double
-```
-
-The right offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-
-### `bottom`
-
-```kestrel
-public final bottom : double
-```
-
-The bottom offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-
-### `shrink`
-
-```kestrel
-public final shrink : double
-```
-
-The flex shrink factor; `0.0` does not shrink.
-
-### `grow`
-
-```kestrel
-public final grow : double
-```
-
-The flex grow factor; `0.0` does not grow.
-
-### `textAlign`
-
-```kestrel
-public final textAlign : Int
-```
-
-The text alignment code: 0 start, 1 centre, 2 end.
-
-### `secure`
-
-```kestrel
-public final secure : Bool
-```
-
-Whether an input masks its characters like a password field; false shows them.
-
-### `multiline`
-
-```kestrel
-public final multiline : Bool
-```
-
-Whether an input accepts and wraps multiple lines; false is single-line.
-
-### `placeholder`
-
-```kestrel
-public final placeholder : Bool
-```
-
-Whether the text node paints as a placeholder; false paints it as ordinary text.
-
-### `hoverFillColor`
-
-```kestrel
-public final hoverFillColor : Int
-```
-
-The background fill colour as `0xRRGGBBAA` while the hover scope is hovered; `0` keeps the base fill.
 
 ### `hoverSelfFillColor`
 
@@ -2847,38 +1528,6 @@ public final activeFillColor : Int
 ```
 
 The background fill colour as `0xRRGGBBAA` while the active scope is pressed; `0` keeps the base fill.
-
-### `placeholderColor`
-
-```kestrel
-public final placeholderColor : Int
-```
-
-The input placeholder text colour as `0xRRGGBBAA`; `0` keeps the default placeholder colour.
-
-### `gutterWidth`
-
-```kestrel
-public final gutterWidth : double
-```
-
-The line-number gutter width in points for a multiline input; `0.0` draws no gutter.
-
-### `gutterFillColor`
-
-```kestrel
-public final gutterFillColor : Int
-```
-
-The gutter background colour as `0xRRGGBBAA`; `0` keeps the default.
-
-### `gutterTextColor`
-
-```kestrel
-public final gutterTextColor : Int
-```
-
-The gutter line-number colour as `0xRRGGBBAA`; `0` keeps the default.
 
 ### `focusFillColor`
 
@@ -2928,46 +1577,6 @@ public final focusVisibleRadius : double
 
 The corner radius in points while keyboard focus is visible; a negative value leaves it unset.
 
-### `autofocus`
-
-```kestrel
-public final autofocus : Bool
-```
-
-Whether the node takes focus when it first appears; false leaves focus unchanged.
-
-### `noFocusRing`
-
-```kestrel
-public final noFocusRing : Bool
-```
-
-Whether the engine's default focus ring is suppressed; false draws it.
-
-### `transitionMs`
-
-```kestrel
-public final transitionMs : double
-```
-
-The transition duration in milliseconds; `0.0` disables transitions.
-
-### `transitionFillMs`
-
-```kestrel
-public final transitionFillMs : double
-```
-
-The duration in milliseconds of fill colour transitions; a negative value uses `transitionMs`.
-
-### `transitionFillEase`
-
-```kestrel
-public final transitionFillEase : Ease
-```
-
-The cubic-bezier easing of fill colour transitions; `NO_EASE` uses the easing of the other properties.
-
 ### `hoverTransitionDelayMs`
 
 ```kestrel
@@ -2976,758 +1585,6 @@ public final hoverTransitionDelayMs : double
 
 The transition delay in milliseconds applied while the hover scope is hovered; a negative value leaves it unset.
 
-### `transitionDelayMs`
-
-```kestrel
-public final transitionDelayMs : double
-```
-
-The transition delay in milliseconds; `0.0` starts immediately.
-
-### `transitionBezierX1`
-
-```kestrel
-public final transitionBezierX1 : double
-```
-
-The first cubic-bezier control point's x coordinate, which must lie from 0 to 1.
-
-### `transitionBezierY1`
-
-```kestrel
-public final transitionBezierY1 : double
-```
-
-The first cubic-bezier control point's y coordinate.
-
-### `transitionBezierX2`
-
-```kestrel
-public final transitionBezierX2 : double
-```
-
-The second cubic-bezier control point's x coordinate, which must lie from 0 to 1.
-
-### `transitionBezierY2`
-
-```kestrel
-public final transitionBezierY2 : double
-```
-
-The second cubic-bezier control point's y coordinate.
-
-### `transitionSteps`
-
-```kestrel
-public final transitionSteps : Int
-```
-
-The number of steps when `transitionEasing` selects the steps easing (9); otherwise ignored.
-
-### `transitionStepsJump`
-
-```kestrel
-public final transitionStepsJump : Int
-```
-
-The step-jump position code when `transitionEasing` selects the steps easing; otherwise ignored.
-
-### `transitionEasing`
-
-```kestrel
-public final transitionEasing : Int
-```
-
-The easing code: 0 linear, 1 out, 2 in, 3 in-out, 4 ease, 5 ease-in, 6 ease-out, 7 ease-in-out, 8 cubic-bezier, 9 steps; a negative value inherits the scene default.
-
-### `transitionFill`
-
-```kestrel
-public final transitionFill : Bool
-```
-
-Whether background fill changes transition over `transitionMs`; true enables them.
-
-### `transitionOpacity`
-
-```kestrel
-public final transitionOpacity : Bool
-```
-
-Whether opacity changes transition over `transitionMs`; true enables them.
-
-### `transitionRadius`
-
-```kestrel
-public final transitionRadius : Bool
-```
-
-Whether corner radius changes transition over `transitionMs`; true enables them.
-
-### `transitionLayout`
-
-```kestrel
-public final transitionLayout : Bool
-```
-
-Whether width, height, padding and margin changes transition over `transitionMs`; true enables them.
-
-### `transitionShadow`
-
-```kestrel
-public final transitionShadow : Bool
-```
-
-Whether box-shadow changes transition over `transitionMs`; true enables them.
-
-### `transitionTransform`
-
-```kestrel
-public final transitionTransform : Bool
-```
-
-Whether transform changes transition over `transitionMs`; true enables them.
-
-### `transitionFilter`
-
-```kestrel
-public final transitionFilter : Bool
-```
-
-Whether filter changes transition over `transitionMs`; false applies them at once.
-
-### `transitionBasis`
-
-```kestrel
-public final transitionBasis : Bool
-```
-
-Whether flex-basis changes transition over `transitionMs`; true enables them.
-
-### `transformOriginX`
-
-```kestrel
-public final transformOriginX : double
-```
-
-The transform origin's horizontal position as a fraction of the box width; `0.5` is the centre.
-
-### `transformOriginY`
-
-```kestrel
-public final transformOriginY : double
-```
-
-The transform origin's vertical position as a fraction of the box height; `0.5` is the centre.
-
-### `transformOriginXPx`
-
-```kestrel
-public final transformOriginXPx : double
-```
-
-The transform origin's horizontal position in points; `INSET_UNSET` uses the fractional origin.
-
-### `transformOriginYPx`
-
-```kestrel
-public final transformOriginYPx : double
-```
-
-The transform origin's vertical position in points; `INSET_UNSET` uses the fractional origin.
-
-### `cursorImage`
-
-```kestrel
-public final cursorImage : String
-```
-
-The path to a custom cursor image; empty uses the built-in cursor code.
-
-### `cursorHotspotX`
-
-```kestrel
-public final cursorHotspotX : double
-```
-
-The custom cursor's hotspot x coordinate in points.
-
-### `cursorHotspotY`
-
-```kestrel
-public final cursorHotspotY : double
-```
-
-The custom cursor's hotspot y coordinate in points.
-
-### `zIndex`
-
-```kestrel
-public final zIndex : Int
-```
-
-The stacking order; `0` leaves the default order.
-
-### `flexBasis`
-
-```kestrel
-public final flexBasis : double
-```
-
-The flex basis in points; `-1.0` leaves it auto.
-
-### `overflowWrap`
-
-```kestrel
-public final overflowWrap : Int
-```
-
-The overflow-wrap code: 1 breaks long words, 2 breaks anywhere; 0 leaves the default.
-
-### `wordBreak`
-
-```kestrel
-public final wordBreak : Int
-```
-
-The word-break code: 1 break-all, 2 keep-all; 0 leaves the default.
-
-### `scrollbar`
-
-```kestrel
-public final scrollbar : Int
-```
-
-The scrollbar style: 0 none, 1 quiet.
-
-### `scrollbarColor`
-
-```kestrel
-public final scrollbarColor : Int
-```
-
-The scrollbar thumb colour as `0xRRGGBBAA`; `0` keeps the system colour.
-
-### `shadow2Color`
-
-```kestrel
-public final shadow2Color : Int
-```
-
-The second box-shadow colour as `0xRRGGBBAA`; `0` means no second shadow.
-
-### `shadow2X`
-
-```kestrel
-public final shadow2X : double
-```
-
-The second shadow's horizontal offset in points.
-
-### `shadow2Y`
-
-```kestrel
-public final shadow2Y : double
-```
-
-The second shadow's vertical offset in points.
-
-### `shadow2Blur`
-
-```kestrel
-public final shadow2Blur : double
-```
-
-The second shadow's blur radius in points.
-
-### `shadow2Spread`
-
-```kestrel
-public final shadow2Spread : double
-```
-
-The second shadow's spread in points.
-
-### `shadowInset`
-
-```kestrel
-public final shadowInset : Bool
-```
-
-Whether the primary shadow is inset.
-
-### `shadow2Inset`
-
-```kestrel
-public final shadow2Inset : Bool
-```
-
-Whether the second shadow is inset.
-
-### `shadow3Color`
-
-```kestrel
-public final shadow3Color : Int
-```
-
-The third box-shadow colour as `0xRRGGBBAA`; `0` means no third shadow.
-
-### `shadow3X`
-
-```kestrel
-public final shadow3X : double
-```
-
-The third shadow's horizontal offset in points.
-
-### `shadow3Y`
-
-```kestrel
-public final shadow3Y : double
-```
-
-The third shadow's vertical offset in points.
-
-### `shadow3Blur`
-
-```kestrel
-public final shadow3Blur : double
-```
-
-The third shadow's blur radius in points.
-
-### `shadow3Spread`
-
-```kestrel
-public final shadow3Spread : double
-```
-
-The third shadow's spread in points.
-
-### `shadow3Inset`
-
-```kestrel
-public final shadow3Inset : Bool
-```
-
-Whether the third shadow is inset.
-
-### `flexWrap`
-
-```kestrel
-public final flexWrap : Int
-```
-
-The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse.
-
-### `flexDirection`
-
-```kestrel
-public final flexDirection : Int
-```
-
-The flex-direction code: 1 row, 2 column, 3 row-reverse, 4 column-reverse; `0` uses the direction of the node kind.
-
-### `textDecoration`
-
-```kestrel
-public final textDecoration : Int
-```
-
-The text-decoration line bitmask: 1 underline, 2 line-through, 4 overline.
-
-### `textShadowColor`
-
-```kestrel
-public final textShadowColor : Int
-```
-
-The primary text shadow colour as `0xRRGGBBAA`; `0` means no text shadow.
-
-### `textShadowX`
-
-```kestrel
-public final textShadowX : double
-```
-
-The primary text shadow's horizontal offset in points.
-
-### `textShadowY`
-
-```kestrel
-public final textShadowY : double
-```
-
-The primary text shadow's vertical offset in points.
-
-### `textShadowBlur`
-
-```kestrel
-public final textShadowBlur : double
-```
-
-The primary text shadow's blur radius in points.
-
-### `textShadow2Color`
-
-```kestrel
-public final textShadow2Color : Int
-```
-
-The second text shadow colour as `0xRRGGBBAA`, painted behind the first; `0` means no second shadow.
-
-### `textShadow2X`
-
-```kestrel
-public final textShadow2X : double
-```
-
-The second text shadow's horizontal offset in points.
-
-### `textShadow2Y`
-
-```kestrel
-public final textShadow2Y : double
-```
-
-The second text shadow's vertical offset in points.
-
-### `textShadow2Blur`
-
-```kestrel
-public final textShadow2Blur : double
-```
-
-The second text shadow's blur radius in points.
-
-### `borderStyle`
-
-```kestrel
-public final borderStyle : Int
-```
-
-The border style code: 0 solid, 1 dotted, 2 dashed, 3 double.
-
-### `borderLeftStyle`
-
-```kestrel
-public final borderLeftStyle : Int
-```
-
-The left border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-
-### `borderTopStyle`
-
-```kestrel
-public final borderTopStyle : Int
-```
-
-The top border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-
-### `borderRightStyle`
-
-```kestrel
-public final borderRightStyle : Int
-```
-
-The right border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-
-### `borderBottomStyle`
-
-```kestrel
-public final borderBottomStyle : Int
-```
-
-The bottom border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-
-### `outlineWidth`
-
-```kestrel
-public final outlineWidth : double
-```
-
-The outline width in points; `0.0` draws no outline.
-
-### `outlineColor`
-
-```kestrel
-public final outlineColor : Int
-```
-
-The outline colour as `0xRRGGBBAA`; `0` means no outline colour.
-
-### `outlineOffset`
-
-```kestrel
-public final outlineOffset : double
-```
-
-The outline offset in points from the border edge.
-
-### `outlineStyle`
-
-```kestrel
-public final outlineStyle : Int
-```
-
-The outline style code: 0 solid, 1 dotted, 2 dashed, 3 double.
-
-### `decorationColor`
-
-```kestrel
-public final decorationColor : Int
-```
-
-The text decoration colour as `0xRRGGBBAA`; `0` follows the text colour.
-
-### `decorationThickness`
-
-```kestrel
-public final decorationThickness : double
-```
-
-The text decoration stroke thickness in points; `0.0` uses the font's natural thickness.
-
-### `decorationOffset`
-
-```kestrel
-public final decorationOffset : double
-```
-
-The text decoration offset in points from the text baseline.
-
-### `decorationStyle`
-
-```kestrel
-public final decorationStyle : Int
-```
-
-The text decoration style code: 0 solid, 1 dotted, 2 dashed, 3 double, 4 wavy.
-
-### `path`
-
-```kestrel
-public final path : List[double]
-```
-
-Straight path segments as `[x1, y1, x2, y2]` point quadruples for a path node; empty draws no path.
-
-### `strokeWidth`
-
-```kestrel
-public final strokeWidth : double
-```
-
-The path stroke width in points; `1.8` by default.
-
-### `focusRing`
-
-```kestrel
-public final focusRing : Bool
-```
-
-Whether the default focus ring is drawn; false suppresses it.
-
-### `selectionStart`
-
-```kestrel
-public final selectionStart : Int
-```
-
-The start UTF-8 byte offset of the input's text selection; equal to `selectionEnd` means a caret.
-
-### `selectionEnd`
-
-```kestrel
-public final selectionEnd : Int
-```
-
-The exclusive end UTF-8 byte offset of the input's text selection.
-
-### `caretIndex`
-
-```kestrel
-public final caretIndex : Int
-```
-
-The input caret's UTF-8 byte index.
-
-### `caretVisible`
-
-```kestrel
-public final caretVisible : Bool
-```
-
-Whether the input caret is currently shown; false hides it.
-
-### `preedit`
-
-```kestrel
-public final preedit : String
-```
-
-The IME composition text shown inside the input; empty means no composition.
-
-### `preeditCaret`
-
-```kestrel
-public final preeditCaret : Int
-```
-
-The caret position inside `preedit` in UTF-8 bytes.
-
-### `whiteSpace`
-
-```kestrel
-public final whiteSpace : Int
-```
-
-The white-space code: 0 native, 1 normal, 2 nowrap, 3 pre, 4 pre-wrap, 5 pre-line, 6 break-spaces.
-
-### `textOverflow`
-
-```kestrel
-public final textOverflow : Int
-```
-
-The text-overflow code: 1 draws an ellipsis when single-line nowrap text overflows; 0 clips it.
-
-### `clipInset`
-
-```kestrel
-public final clipInset : List[double]
-```
-
-The clip-path inset edges `[top, right, bottom, left]` in points; empty leaves no inset clip.
-
-### `wrapFloats`
-
-```kestrel
-public final wrapFloats : List[double]
-```
-
-A float exclusion rectangle `[left, top, right, bottom]` in points that narrows this text run's lines; empty applies none.
-
-### `backdropBlur`
-
-```kestrel
-public final backdropBlur : double
-```
-
-The backdrop blur radius in points; `0.0` applies none.
-
-### `filterBlur`
-
-```kestrel
-public final filterBlur : double
-```
-
-The filter blur radius in points; `0.0` applies none.
-
-### `filterShadowX`
-
-```kestrel
-public final filterShadowX : double
-```
-
-The drop-shadow filter's horizontal offset in points.
-
-### `filterShadowY`
-
-```kestrel
-public final filterShadowY : double
-```
-
-The drop-shadow filter's vertical offset in points.
-
-### `filterShadowBlur`
-
-```kestrel
-public final filterShadowBlur : double
-```
-
-The drop-shadow filter's blur radius in points.
-
-### `filterShadowColor`
-
-```kestrel
-public final filterShadowColor : Int
-```
-
-The drop-shadow filter's colour as `0xRRGGBBAA`; `0` disables the drop shadow.
-
-### `filterShadow2X`
-
-```kestrel
-public final filterShadow2X : double
-```
-
-The second drop-shadow filter's horizontal offset in points.
-
-### `filterShadow2Y`
-
-```kestrel
-public final filterShadow2Y : double
-```
-
-The second drop-shadow filter's vertical offset in points.
-
-### `filterShadow2Blur`
-
-```kestrel
-public final filterShadow2Blur : double
-```
-
-The second drop-shadow filter's blur radius in points.
-
-### `filterShadow2Color`
-
-```kestrel
-public final filterShadow2Color : Int
-```
-
-The second drop-shadow filter's colour as `0xRRGGBBAA`, painted under the first; `0` disables it.
-
-### `backdropSaturate`
-
-```kestrel
-public final backdropSaturate : double
-```
-
-The backdrop-filter saturation factor; a negative value leaves saturation unchanged.
-
-### `backdropMatrix`
-
-```kestrel
-public final backdropMatrix : List[double]
-```
-
-The backdrop-filter colour matrix as a row-major 3x3 matrix followed by its offset (12 numbers); empty leaves no matrix.
-
-### `clipCircle`
-
-```kestrel
-public final clipCircle : List[double]
-```
-
-The clip-path circle as `[centre X, centre Y, radius]` in points; empty leaves no circle clip.
-
-### `clipPathClip`
-
-```kestrel
-public final clipPathClip : Bool
-```
-
-Whether the clip path is a circle mapped onto the scalar clip radius.
-
-### `cursor`
-
-```kestrel
-public final cursor : Int
-```
-
-The pointer cursor code: 0 auto, 1 pointer, 2 text, 3 crosshair, 4 move, 5 ns-resize, 6 ew-resize, 7 not-allowed, 8 grab, 9 default.
-
 ### `activeCursor`
 
 ```kestrel
@@ -3735,30 +1592,6 @@ public final activeCursor : Int
 ```
 
 The cursor code while the active scope is pressed; `0` leaves the resting cursor.
-
-### `dragCursor`
-
-```kestrel
-public final dragCursor : Int
-```
-
-The cursor code while dragging; `0` leaves the resting cursor.
-
-### `tooltip`
-
-```kestrel
-public final tooltip : String
-```
-
-The tooltip text shown on hover; empty shows none.
-
-### `hoverScope`
-
-```kestrel
-public final hoverScope : String
-```
-
-The key of the node whose hover state drives this node's hover values; empty follows the node itself.
 
 ### `labelFor`
 
@@ -3904,46 +1737,6 @@ public final activeBorderSideColors : List[Int]
 
 Per-side pressed border colours in order left, top, right, bottom as `0xRRGGBBAA`; `0` leaves a side unnamed and the list must hold four entries.
 
-### `shadowX`
-
-```kestrel
-public final shadowX : double
-```
-
-The primary shadow's horizontal offset in points.
-
-### `shadowSpread`
-
-```kestrel
-public final shadowSpread : double
-```
-
-The primary shadow's spread in points.
-
-### `offsetX`
-
-```kestrel
-public final offsetX : double
-```
-
-An additional horizontal translation in points, applied after `translateX`.
-
-### `offsetY`
-
-```kestrel
-public final offsetY : double
-```
-
-An additional vertical translation in points, applied after `translateY`.
-
-### `visualScale`
-
-```kestrel
-public final visualScale : double
-```
-
-The visual scale factor; `1.0` is unscaled.
-
 ### `focusOrFilled`
 
 ```kestrel
@@ -3976,22 +1769,6 @@ public final hoverTextDecoration : Int
 
 The text-decoration bitmask while hovered: 1 underline, 2 line-through, 4 overline; `0` leaves the resting decoration.
 
-### `textTransform`
-
-```kestrel
-public final textTransform : Int
-```
-
-The text-transform code: 0 none, 1 uppercase, 2 lowercase, 3 capitalize.
-
-### `rotateY`
-
-```kestrel
-public final rotateY : double
-```
-
-The rotation about the Y axis in degrees about the transform origin; `0.0` is no rotation.
-
 ### `hoverRotateY`
 
 ```kestrel
@@ -3999,78 +1776,6 @@ public final hoverRotateY : double
 ```
 
 The rotation about the Y axis in degrees while hovered; `999.0` leaves it unset.
-
-### `shadowOutside`
-
-```kestrel
-public final shadowOutside : Bool
-```
-
-Whether a box shadow escapes a clipping ancestor; false lets the ancestor's clip cut it.
-
-### `backfaceHidden`
-
-```kestrel
-public final backfaceHidden : Bool
-```
-
-Whether the back face of a rotated node is culled; false paints it.
-
-### `verticalLR`
-
-```kestrel
-public final verticalLR : Bool
-```
-
-Whether the node draws its text vertically from top to bottom; false draws horizontal text.
-
-### `textStrokeWidth`
-
-```kestrel
-public final textStrokeWidth : double
-```
-
-The text outline stroke width in points; `0.0` draws no outline.
-
-### `grayscale`
-
-```kestrel
-public final grayscale : double
-```
-
-The grayscale filter amount from 0 to 1; `0.0` leaves colours unchanged.
-
-### `transitionOnHover`
-
-```kestrel
-public final transitionOnHover : Bool
-```
-
-Whether transitions run only while the hover scope is hovered, as a hover-only transition.
-
-### `transitionOnPress`
-
-```kestrel
-public final transitionOnPress : Bool
-```
-
-Whether transitions run only while the active scope is pressed.
-
-### `animationReplacesTransform`
-
-```kestrel
-public final animationReplacesTransform : Bool
-```
-
-Whether an active animation replaces the node's transform rather than composing with it.
-
-### `filePicker`
-
-```kestrel
-public final filePicker : Bool
-```
-
-Whether activating the node opens a native file picker.
 
 ### `focusVisibleOutlineColor`
 
@@ -4088,14 +1793,6 @@ public final activeOutlineColor : Int
 
 The outline colour as `0xRRGGBBAA` while the active scope is pressed; `0` leaves the base outline colour.
 
-### `accent`
-
-```kestrel
-public final accent : Int
-```
-
-The system accent paint target: 1 fills with the accent, 2 draws the border with it; `0` uses explicit colours.
-
 ### `hoverExcept`
 
 ```kestrel
@@ -4104,38 +1801,6 @@ public final hoverExcept : String
 
 The key of a node that, while hovered, suppresses this node's hover state; empty names none.
 
-### `perspective`
-
-```kestrel
-public final perspective : double
-```
-
-The CSS perspective distance in points for 3D children; `0.0` disables perspective.
-
-### `space3d`
-
-```kestrel
-public final space3d : List[double]
-```
-
-The CSS 3D transform list as built by `transform3d`: rotateX in degrees, translateZ in points, preserve-3d and the hover/active overrides; empty applies none.
-
-### `svgDash`
-
-```kestrel
-public final svgDash : List[double]
-```
-
-An inline SVG's stroke dasharray lengths followed by the dash offset in SVG user units; empty keeps the markup's dashes.
-
-### `skewX`
-
-```kestrel
-public final skewX : double
-```
-
-The skew about the X axis in degrees; `0.0` is no skew.
-
 ### `hoverSkewX`
 
 ```kestrel
@@ -4143,30 +1808,6 @@ public final hoverSkewX : double
 ```
 
 The skew about the X axis in degrees while hovered; `999.0` leaves it unset.
-
-### `transitionLinear`
-
-```kestrel
-public final transitionLinear : List[double]
-```
-
-A `linear()` easing function as flat offset/value pairs (at most 48 numbers); empty falls back to `transitionEasing`.
-
-### `scaleX`
-
-```kestrel
-public final scaleX : double
-```
-
-The horizontal scale factor; `1.0` is unscaled and a negative value mirrors.
-
-### `scaleY`
-
-```kestrel
-public final scaleY : double
-```
-
-The vertical scale factor; `1.0` is unscaled and a negative value mirrors.
 
 ### `hoverScaleX`
 
@@ -4200,14 +1841,6 @@ public final activeScaleY : double
 
 The vertical scale while pressed; `0.0` leaves it unset.
 
-### `pointerEvents`
-
-```kestrel
-public final pointerEvents : Bool
-```
-
-Whether this node takes pointer events; false lets the pointer pass through to its children.
-
 ### `hoverPointerEvents`
 
 ```kestrel
@@ -4215,14 +1848,6 @@ public final hoverPointerEvents : Bool
 ```
 
 Whether the node takes pointer events while hovered; false leaves the resting value.
-
-### `svgCssTransform`
-
-```kestrel
-public final svgCssTransform : Bool
-```
-
-Whether an SVG part's CSS rule sets `transform`, replacing the element's transform attribute.
 
 ### `hoverFilterShadowX`
 
@@ -4240,14 +1865,6 @@ public final hoverFilterShadowY : double
 
 The drop-shadow filter's vertical offset in points while the hover scope is hovered; `INSET_UNSET` leaves it unset.
 
-### `visibilityHidden`
-
-```kestrel
-public final visibilityHidden : Bool
-```
-
-Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible.
-
 ### `hoverVisible`
 
 ```kestrel
@@ -4255,14 +1872,6 @@ public final hoverVisible : Bool
 ```
 
 Whether the node becomes visible while the hover scope is hovered; false leaves the resting value.
-
-### `pointerEventsAuto`
-
-```kestrel
-public final pointerEventsAuto : Bool
-```
-
-Whether the node explicitly restores pointer events under an ancestor with `pointerEvents = false`.
 
 ### `hoverZIndex`
 
@@ -4336,22 +1945,6 @@ public final activeBrightness : double
 
 The brightness multiplier while the active scope is pressed (1.0 leaves colours unchanged); a negative value leaves it unset.
 
-### `localTranslateX`
-
-```kestrel
-public final localTranslateX : Bool
-```
-
-Whether the horizontal translation is in the node's own rotated frame.
-
-### `scaledTranslation`
-
-```kestrel
-public final scaledTranslation : Bool
-```
-
-Whether the node's translation is multiplied by its scale.
-
 ### `hoverFilterBlur`
 
 ```kestrel
@@ -4368,53 +1961,129 @@ public final hoverElsewhereBlur : double
 
 The blur radius in points applied when the hover scope is hovered but this node is not; `0.0` leaves it unset.
 
-### `paint`
+## `NodeMotion`
 
 ```kestrel
-public final paint : String
+public class NodeMotion {
+    public final transitionFillMs : double
+    public final transitionFillEase : Ease
+    public final transitionDelayMs : double
+    public final transitionSteps : Int
+    public final transitionStepsJump : Int
+    public final transitionRadius : Bool
+    public final transitionShadow : Bool
+    public final transitionBasis : Bool
+    public final transitionOnHover : Bool
+    public final transitionOnPress : Bool
+    public final animationReplacesTransform : Bool
+    public final transitionLinear : List[double]
+    public final allowDiscrete : Bool
+    public final startOpacity : double
+    public final startScale : double
+    public final startOffsetX : double
+    public final startOffsetY : double
+    package new(transitionFillMs : double, transitionFillEase : Ease, transitionDelayMs : double, transitionSteps : Int, transitionStepsJump : Int, transitionRadius : Bool, transitionShadow : Bool, transitionBasis : Bool, transitionOnHover : Bool, transitionOnPress : Bool, animationReplacesTransform : Bool, transitionLinear : List[double], allowDiscrete : Bool, startOpacity : double, startScale : double, startOffsetX : double, startOffsetY : double)
+}
 ```
 
-A background paint string whose gradient layers are rasterised under the border and children; empty paints nothing. Build one with `background`.
+How a node's values change over time, past the common transitions.
+A node that sets none of these holds no `NodeMotion`.
 
-### `inputKind`
+### `transitionFillMs`
 
 ```kestrel
-public final inputKind : Int
+public final transitionFillMs : double
 ```
 
-The input kind code from `inputKindCode`, selecting the platform keyboard, autofill and screen-reader behaviour.
+The duration in milliseconds of fill colour transitions; a negative value uses `transitionMs`.
 
-### `inputCapitalization`
+### `transitionFillEase`
 
 ```kestrel
-public final inputCapitalization : Int
+public final transitionFillEase : Ease
 ```
 
-The input autocapitalisation mode code; `0` leaves the platform default.
+The cubic-bezier easing of fill colour transitions; `NO_EASE` uses the easing of the other properties.
 
-### `inputAutocorrect`
+### `transitionDelayMs`
 
 ```kestrel
-public final inputAutocorrect : Bool
+public final transitionDelayMs : double
 ```
 
-Whether the input enables autocorrection; true leaves the platform behaviour on.
+The transition delay in milliseconds; `0.0` starts immediately.
 
-### `inputAndroidType`
+### `transitionSteps`
 
 ```kestrel
-public final inputAndroidType : Int
+public final transitionSteps : Int
 ```
 
-An explicit Android `InputType` code; `0` derives the type from `inputKind`.
+The number of steps when `transitionEasing` selects the steps easing (9); otherwise ignored.
 
-### `hidden`
+### `transitionStepsJump`
 
 ```kestrel
-public final hidden : Bool
+public final transitionStepsJump : Int
 ```
 
-Whether the node is hidden from layout and paint; false shows it.
+The step-jump position code when `transitionEasing` selects the steps easing; otherwise ignored.
+
+### `transitionRadius`
+
+```kestrel
+public final transitionRadius : Bool
+```
+
+Whether corner radius changes transition over `transitionMs`; true enables them.
+
+### `transitionShadow`
+
+```kestrel
+public final transitionShadow : Bool
+```
+
+Whether box-shadow changes transition over `transitionMs`; true enables them.
+
+### `transitionBasis`
+
+```kestrel
+public final transitionBasis : Bool
+```
+
+Whether flex-basis changes transition over `transitionMs`; true enables them.
+
+### `transitionOnHover`
+
+```kestrel
+public final transitionOnHover : Bool
+```
+
+Whether transitions run only while the hover scope is hovered, as a hover-only transition.
+
+### `transitionOnPress`
+
+```kestrel
+public final transitionOnPress : Bool
+```
+
+Whether transitions run only while the active scope is pressed.
+
+### `animationReplacesTransform`
+
+```kestrel
+public final animationReplacesTransform : Bool
+```
+
+Whether an active animation replaces the node's transform rather than composing with it.
+
+### `transitionLinear`
+
+```kestrel
+public final transitionLinear : List[double]
+```
+
+A `linear()` easing function as flat offset/value pairs (at most 48 numbers); empty falls back to `transitionEasing`.
 
 ### `allowDiscrete`
 
@@ -4423,14 +2092,6 @@ public final allowDiscrete : Bool
 ```
 
 Whether hiding the node lets its running transitions finish before it is removed, as CSS `transition-behavior: allow-discrete`.
-
-### `selectable`
-
-```kestrel
-public final selectable : Bool
-```
-
-Whether the node's text is selectable with the pointer; false leaves text selection off.
 
 ### `startOpacity`
 
@@ -4464,6 +2125,824 @@ public final startOffsetY : double
 
 The vertical offset in points from which a newly added node's transition starts.
 
+## `NodeInput`
+
+```kestrel
+public class NodeInput {
+    public final hint : String
+    public final secure : Bool
+    public final multiline : Bool
+    public final placeholder : Bool
+    public final placeholderColor : Int
+    public final gutterWidth : double
+    public final gutterFillColor : Int
+    public final gutterTextColor : Int
+    public final selectionStart : Int
+    public final selectionEnd : Int
+    public final caretIndex : Int
+    public final caretVisible : Bool
+    public final preedit : String
+    public final preeditCaret : Int
+    public final dragCursor : Int
+    public final filePicker : Bool
+    public final inputKind : Int
+    public final inputCapitalization : Int
+    public final inputAutocorrect : Bool
+    public final inputAndroidType : Int
+    package new(hint : String, secure : Bool, multiline : Bool, placeholder : Bool, placeholderColor : Int, gutterWidth : double, gutterFillColor : Int, gutterTextColor : Int, selectionStart : Int, selectionEnd : Int, caretIndex : Int, caretVisible : Bool, preedit : String, preeditCaret : Int, dragCursor : Int, filePicker : Bool, inputKind : Int, inputCapitalization : Int, inputAutocorrect : Bool, inputAndroidType : Int)
+}
+```
+
+What a text field holds past its text.
+A node that sets none of these holds no `NodeInput`.
+
+### `hint`
+
+```kestrel
+public final hint : String
+```
+
+The input's hint or placeholder text shown when it is empty; empty shows no hint.
+
+### `secure`
+
+```kestrel
+public final secure : Bool
+```
+
+Whether an input masks its characters like a password field; false shows them.
+
+### `multiline`
+
+```kestrel
+public final multiline : Bool
+```
+
+Whether an input accepts and wraps multiple lines; false is single-line.
+
+### `placeholder`
+
+```kestrel
+public final placeholder : Bool
+```
+
+Whether the text node paints as a placeholder; false paints it as ordinary text.
+
+### `placeholderColor`
+
+```kestrel
+public final placeholderColor : Int
+```
+
+The input placeholder text colour as `0xRRGGBBAA`; `0` keeps the default placeholder colour.
+
+### `gutterWidth`
+
+```kestrel
+public final gutterWidth : double
+```
+
+The line-number gutter width in points for a multiline input; `0.0` draws no gutter.
+
+### `gutterFillColor`
+
+```kestrel
+public final gutterFillColor : Int
+```
+
+The gutter background colour as `0xRRGGBBAA`; `0` keeps the default.
+
+### `gutterTextColor`
+
+```kestrel
+public final gutterTextColor : Int
+```
+
+The gutter line-number colour as `0xRRGGBBAA`; `0` keeps the default.
+
+### `selectionStart`
+
+```kestrel
+public final selectionStart : Int
+```
+
+The start UTF-8 byte offset of the input's text selection; equal to `selectionEnd` means a caret.
+
+### `selectionEnd`
+
+```kestrel
+public final selectionEnd : Int
+```
+
+The exclusive end UTF-8 byte offset of the input's text selection.
+
+### `caretIndex`
+
+```kestrel
+public final caretIndex : Int
+```
+
+The input caret's UTF-8 byte index.
+
+### `caretVisible`
+
+```kestrel
+public final caretVisible : Bool
+```
+
+Whether the input caret is currently shown; false hides it.
+
+### `preedit`
+
+```kestrel
+public final preedit : String
+```
+
+The IME composition text shown inside the input; empty means no composition.
+
+### `preeditCaret`
+
+```kestrel
+public final preeditCaret : Int
+```
+
+The caret position inside `preedit` in UTF-8 bytes.
+
+### `dragCursor`
+
+```kestrel
+public final dragCursor : Int
+```
+
+The cursor code while dragging; `0` leaves the resting cursor.
+
+### `filePicker`
+
+```kestrel
+public final filePicker : Bool
+```
+
+Whether activating the node opens a native file picker.
+
+### `inputKind`
+
+```kestrel
+public final inputKind : Int
+```
+
+The input kind code from `inputKindCode`, selecting the platform keyboard, autofill and screen-reader behaviour.
+
+### `inputCapitalization`
+
+```kestrel
+public final inputCapitalization : Int
+```
+
+The input autocapitalisation mode code; `0` leaves the platform default.
+
+### `inputAutocorrect`
+
+```kestrel
+public final inputAutocorrect : Bool
+```
+
+Whether the input enables autocorrection; true leaves the platform behaviour on.
+
+### `inputAndroidType`
+
+```kestrel
+public final inputAndroidType : Int
+```
+
+An explicit Android `InputType` code; `0` derives the type from `inputKind`.
+
+## `NodeLetters`
+
+```kestrel
+public class NodeLetters {
+    public final strutSize : double
+    public final strutLineHeight : double
+    public final italic : Bool
+    public final textSpans : List[TextSpan]
+    public final tabularNums : Bool
+    public final wordSpacing : double
+    public final textIndent : double
+    public final textEndReserve : double
+    public final autofocus : Bool
+    public final noFocusRing : Bool
+    public final overflowWrap : Int
+    public final wordBreak : Int
+    public final textDecoration : Int
+    public final textShadowColor : Int
+    public final textShadowX : double
+    public final textShadowY : double
+    public final textShadowBlur : double
+    public final textShadow2Color : Int
+    public final textShadow2X : double
+    public final textShadow2Y : double
+    public final textShadow2Blur : double
+    public final decorationColor : Int
+    public final decorationThickness : double
+    public final decorationOffset : double
+    public final decorationStyle : Int
+    public final wrapFloats : List[double]
+    public final verticalLR : Bool
+    public final textStrokeWidth : double
+    package new(strutSize : double, strutLineHeight : double, italic : Bool, textSpans : List[TextSpan], tabularNums : Bool, wordSpacing : double, textIndent : double, textEndReserve : double, autofocus : Bool, noFocusRing : Bool, overflowWrap : Int, wordBreak : Int, textDecoration : Int, textShadowColor : Int, textShadowX : double, textShadowY : double, textShadowBlur : double, textShadow2Color : Int, textShadow2X : double, textShadow2Y : double, textShadow2Blur : double, decorationColor : Int, decorationThickness : double, decorationOffset : double, decorationStyle : Int, wrapFloats : List[double], verticalLR : Bool, textStrokeWidth : double)
+}
+```
+
+Text settings past size, weight, colour and spacing.
+A node that sets none of these holds no `NodeLetters`.
+
+### `strutSize`
+
+```kestrel
+public final strutSize : double
+```
+
+The font size of the block's text strut in points; `0.0` has no strut.
+
+### `strutLineHeight`
+
+```kestrel
+public final strutLineHeight : double
+```
+
+The line height of the block's text strut as a multiple of `strutSize`; `0.0` has no strut.
+
+### `italic`
+
+```kestrel
+public final italic : Bool
+```
+
+Whether the text uses the italic face; false uses the upright face.
+
+### `textSpans`
+
+```kestrel
+public final textSpans : List[TextSpan]
+```
+
+The inline styling spans applied to the node's text, in UTF-8 byte ranges.
+
+### `tabularNums`
+
+```kestrel
+public final tabularNums : Bool
+```
+
+Whether digits use tabular fixed-width figures; false uses proportional digits.
+
+### `wordSpacing`
+
+```kestrel
+public final wordSpacing : double
+```
+
+The extra word spacing in points; `0.0` leaves the font's natural spacing.
+
+### `textIndent`
+
+```kestrel
+public final textIndent : double
+```
+
+The first-line indent in points; `0.0` adds none.
+
+### `textEndReserve`
+
+```kestrel
+public final textEndReserve : double
+```
+
+Reserved space in points at the end of each line that text layout and paint leave empty.
+
+### `autofocus`
+
+```kestrel
+public final autofocus : Bool
+```
+
+Whether the node takes focus when it first appears; false leaves focus unchanged.
+
+### `noFocusRing`
+
+```kestrel
+public final noFocusRing : Bool
+```
+
+Whether the engine's default focus ring is suppressed; false draws it.
+
+### `overflowWrap`
+
+```kestrel
+public final overflowWrap : Int
+```
+
+The overflow-wrap code: 1 breaks long words, 2 breaks anywhere; 0 leaves the default.
+
+### `wordBreak`
+
+```kestrel
+public final wordBreak : Int
+```
+
+The word-break code: 1 break-all, 2 keep-all; 0 leaves the default.
+
+### `textDecoration`
+
+```kestrel
+public final textDecoration : Int
+```
+
+The text-decoration line bitmask: 1 underline, 2 line-through, 4 overline.
+
+### `textShadowColor`
+
+```kestrel
+public final textShadowColor : Int
+```
+
+The primary text shadow colour as `0xRRGGBBAA`; `0` means no text shadow.
+
+### `textShadowX`
+
+```kestrel
+public final textShadowX : double
+```
+
+The primary text shadow's horizontal offset in points.
+
+### `textShadowY`
+
+```kestrel
+public final textShadowY : double
+```
+
+The primary text shadow's vertical offset in points.
+
+### `textShadowBlur`
+
+```kestrel
+public final textShadowBlur : double
+```
+
+The primary text shadow's blur radius in points.
+
+### `textShadow2Color`
+
+```kestrel
+public final textShadow2Color : Int
+```
+
+The second text shadow colour as `0xRRGGBBAA`, painted behind the first; `0` means no second shadow.
+
+### `textShadow2X`
+
+```kestrel
+public final textShadow2X : double
+```
+
+The second text shadow's horizontal offset in points.
+
+### `textShadow2Y`
+
+```kestrel
+public final textShadow2Y : double
+```
+
+The second text shadow's vertical offset in points.
+
+### `textShadow2Blur`
+
+```kestrel
+public final textShadow2Blur : double
+```
+
+The second text shadow's blur radius in points.
+
+### `decorationColor`
+
+```kestrel
+public final decorationColor : Int
+```
+
+The text decoration colour as `0xRRGGBBAA`; `0` follows the text colour.
+
+### `decorationThickness`
+
+```kestrel
+public final decorationThickness : double
+```
+
+The text decoration stroke thickness in points; `0.0` uses the font's natural thickness.
+
+### `decorationOffset`
+
+```kestrel
+public final decorationOffset : double
+```
+
+The text decoration offset in points from the text baseline.
+
+### `decorationStyle`
+
+```kestrel
+public final decorationStyle : Int
+```
+
+The text decoration style code: 0 solid, 1 dotted, 2 dashed, 3 double, 4 wavy.
+
+### `wrapFloats`
+
+```kestrel
+public final wrapFloats : List[double]
+```
+
+A float exclusion rectangle `[left, top, right, bottom]` in points that narrows this text run's lines; empty applies none.
+
+### `verticalLR`
+
+```kestrel
+public final verticalLR : Bool
+```
+
+Whether the node draws its text vertically from top to bottom; false draws horizontal text.
+
+### `textStrokeWidth`
+
+```kestrel
+public final textStrokeWidth : double
+```
+
+The text outline stroke width in points; `0.0` draws no outline.
+
+## `NodePlacing`
+
+```kestrel
+public class NodePlacing {
+    public final minWidthPercent : double
+    public final minHeightPercent : double
+    public final maxWidthPercent : double
+    public final maxHeightPercent : double
+    public final rowGap : double
+    public final columnGap : double
+    public final alignSelf : Int
+    public final alignContent : Int
+    public final boxSizing : Int
+    public final scrollX : double
+    public final scrollY : double
+    public final translateXPercent : double
+    public final translateYPercent : double
+    public final blockFlow : Bool
+    public final transformOriginX : double
+    public final transformOriginY : double
+    public final transformOriginXPx : double
+    public final transformOriginYPx : double
+    public final cursorImage : String
+    public final cursorHotspotX : double
+    public final cursorHotspotY : double
+    public final scrollbar : Int
+    public final scrollbarColor : Int
+    public final flexWrap : Int
+    public final flexDirection : Int
+    public final offsetX : double
+    public final offsetY : double
+    public final rotateY : double
+    public final backfaceHidden : Bool
+    public final perspective : double
+    public final space3d : List[double]
+    public final skewX : double
+    public final scaleX : double
+    public final scaleY : double
+    public final pointerEvents : Bool
+    public final visibilityHidden : Bool
+    public final pointerEventsAuto : Bool
+    public final localTranslateX : Bool
+    public final scaledTranslation : Bool
+    public final rotate : double
+    public final transformMatrix : Matrix2D
+    package new(minWidthPercent : double, minHeightPercent : double, maxWidthPercent : double, maxHeightPercent : double, rowGap : double, columnGap : double, alignSelf : Int, alignContent : Int, boxSizing : Int, scrollX : double, scrollY : double, translateXPercent : double, translateYPercent : double, blockFlow : Bool, transformOriginX : double, transformOriginY : double, transformOriginXPx : double, transformOriginYPx : double, cursorImage : String, cursorHotspotX : double, cursorHotspotY : double, scrollbar : Int, scrollbarColor : Int, flexWrap : Int, flexDirection : Int, offsetX : double, offsetY : double, rotateY : double, backfaceHidden : Bool, perspective : double, space3d : List[double], skewX : double, scaleX : double, scaleY : double, pointerEvents : Bool, visibilityHidden : Bool, pointerEventsAuto : Bool, localTranslateX : Bool, scaledTranslation : Bool, rotate : double, transformMatrix : Matrix2D)
+}
+```
+
+Layout and transform settings past the common ones.
+A node that sets none of these holds no `NodePlacing`.
+
+### `minWidthPercent`
+
+```kestrel
+public final minWidthPercent : double
+```
+
+The minimum width as a percentage of the containing block; a negative value leaves it unset.
+
+### `minHeightPercent`
+
+```kestrel
+public final minHeightPercent : double
+```
+
+The minimum height as a percentage of the containing block; a negative value leaves it unset.
+
+### `maxWidthPercent`
+
+```kestrel
+public final maxWidthPercent : double
+```
+
+The maximum width as a percentage of the containing block; a negative value leaves it unset.
+
+### `maxHeightPercent`
+
+```kestrel
+public final maxHeightPercent : double
+```
+
+The maximum height as a percentage of the containing block; a negative value leaves it unset.
+
+### `rowGap`
+
+```kestrel
+public final rowGap : double
+```
+
+The gap between rows in points; `0.0` applies none beyond `gap`.
+
+### `columnGap`
+
+```kestrel
+public final columnGap : double
+```
+
+The gap between columns in points; `0.0` applies none beyond `gap`.
+
+### `alignSelf`
+
+```kestrel
+public final alignSelf : Int
+```
+
+The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+
+### `alignContent`
+
+```kestrel
+public final alignContent : Int
+```
+
+The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+
+### `boxSizing`
+
+```kestrel
+public final boxSizing : Int
+```
+
+The box-sizing code: `0` is border-box and `1` is content-box.
+
+### `scrollX`
+
+```kestrel
+public final scrollX : double
+```
+
+The horizontal scroll offset in points.
+
+### `scrollY`
+
+```kestrel
+public final scrollY : double
+```
+
+The vertical scroll offset in points.
+
+### `translateXPercent`
+
+```kestrel
+public final translateXPercent : double
+```
+
+The horizontal translation as a percentage of the node's own width.
+
+### `translateYPercent`
+
+```kestrel
+public final translateYPercent : double
+```
+
+The vertical translation as a percentage of the node's own height.
+
+### `blockFlow`
+
+```kestrel
+public final blockFlow : Bool
+```
+
+Whether the node establishes a block formatting context so its children's vertical margins collapse; false uses flex layout.
+
+### `transformOriginX`
+
+```kestrel
+public final transformOriginX : double
+```
+
+The transform origin's horizontal position as a fraction of the box width; `0.5` is the centre.
+
+### `transformOriginY`
+
+```kestrel
+public final transformOriginY : double
+```
+
+The transform origin's vertical position as a fraction of the box height; `0.5` is the centre.
+
+### `transformOriginXPx`
+
+```kestrel
+public final transformOriginXPx : double
+```
+
+The transform origin's horizontal position in points; `INSET_UNSET` uses the fractional origin.
+
+### `transformOriginYPx`
+
+```kestrel
+public final transformOriginYPx : double
+```
+
+The transform origin's vertical position in points; `INSET_UNSET` uses the fractional origin.
+
+### `cursorImage`
+
+```kestrel
+public final cursorImage : String
+```
+
+The path to a custom cursor image; empty uses the built-in cursor code.
+
+### `cursorHotspotX`
+
+```kestrel
+public final cursorHotspotX : double
+```
+
+The custom cursor's hotspot x coordinate in points.
+
+### `cursorHotspotY`
+
+```kestrel
+public final cursorHotspotY : double
+```
+
+The custom cursor's hotspot y coordinate in points.
+
+### `scrollbar`
+
+```kestrel
+public final scrollbar : Int
+```
+
+The scrollbar style: 0 none, 1 quiet.
+
+### `scrollbarColor`
+
+```kestrel
+public final scrollbarColor : Int
+```
+
+The scrollbar thumb colour as `0xRRGGBBAA`; `0` keeps the system colour.
+
+### `flexWrap`
+
+```kestrel
+public final flexWrap : Int
+```
+
+The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse.
+
+### `flexDirection`
+
+```kestrel
+public final flexDirection : Int
+```
+
+The flex-direction code: 1 row, 2 column, 3 row-reverse, 4 column-reverse; `0` uses the direction of the node kind.
+
+### `offsetX`
+
+```kestrel
+public final offsetX : double
+```
+
+An additional horizontal translation in points, applied after `translateX`.
+
+### `offsetY`
+
+```kestrel
+public final offsetY : double
+```
+
+An additional vertical translation in points, applied after `translateY`.
+
+### `rotateY`
+
+```kestrel
+public final rotateY : double
+```
+
+The rotation about the Y axis in degrees about the transform origin; `0.0` is no rotation.
+
+### `backfaceHidden`
+
+```kestrel
+public final backfaceHidden : Bool
+```
+
+Whether the back face of a rotated node is culled; false paints it.
+
+### `perspective`
+
+```kestrel
+public final perspective : double
+```
+
+The CSS perspective distance in points for 3D children; `0.0` disables perspective.
+
+### `space3d`
+
+```kestrel
+public final space3d : List[double]
+```
+
+The CSS 3D transform list as built by `transform3d`: rotateX in degrees, translateZ in points, preserve-3d and the hover/active overrides; empty applies none.
+
+### `skewX`
+
+```kestrel
+public final skewX : double
+```
+
+The skew about the X axis in degrees; `0.0` is no skew.
+
+### `scaleX`
+
+```kestrel
+public final scaleX : double
+```
+
+The horizontal scale factor; `1.0` is unscaled and a negative value mirrors.
+
+### `scaleY`
+
+```kestrel
+public final scaleY : double
+```
+
+The vertical scale factor; `1.0` is unscaled and a negative value mirrors.
+
+### `pointerEvents`
+
+```kestrel
+public final pointerEvents : Bool
+```
+
+Whether this node takes pointer events; false lets the pointer pass through to its children.
+
+### `visibilityHidden`
+
+```kestrel
+public final visibilityHidden : Bool
+```
+
+Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible.
+
+### `pointerEventsAuto`
+
+```kestrel
+public final pointerEventsAuto : Bool
+```
+
+Whether the node explicitly restores pointer events under an ancestor with `pointerEvents = false`.
+
+### `localTranslateX`
+
+```kestrel
+public final localTranslateX : Bool
+```
+
+Whether the horizontal translation is in the node's own rotated frame.
+
+### `scaledTranslation`
+
+```kestrel
+public final scaledTranslation : Bool
+```
+
+Whether the node's translation is multiplied by its scale.
+
 ### `rotate`
 
 ```kestrel
@@ -4480,6 +2959,855 @@ public final transformMatrix : Matrix2D
 
 The 2D projective matrix applied about the transform origin; `noMatrix()` leaves the similarity fields to apply.
 
+## `NodePaint`
+
+```kestrel
+public class NodePaint {
+    public final imagePositionX : double
+    public final imagePositionY : double
+    public final imageRepeat : Int
+    public final imageTileWidth : double
+    public final imageTileHeight : double
+    public final imageOffsetX : double
+    public final imageOffsetY : double
+    public final borderTopWidth : double
+    public final borderSideLeft : double
+    public final borderSideTop : double
+    public final borderSideRight : double
+    public final borderSideBottom : double
+    public final borderLeftColor : Int
+    public final borderTopColor : Int
+    public final borderRightColor : Int
+    public final borderBottomColor : Int
+    public final radiusPercentX : double
+    public final radiusPercentY : double
+    public final radiusTL : double
+    public final radiusTR : double
+    public final radiusBL : double
+    public final radiusBR : double
+    public final gradientA : Int
+    public final gradientC : Int
+    public final gradientD : Int
+    public final gradientCPos : double
+    public final gradientDPos : double
+    public final gradientCenterX : double
+    public final gradientCenterY : double
+    public final gradientRepeat : double
+    public final maskMode : Int
+    public final maskAngle : double
+    public final maskStart : double
+    public final maskPeak : double
+    public final maskEnd : double
+    public final gradientB : Int
+    public final gradientMode : Int
+    public final mixBlendMode : Int
+    public final svgFilter : String
+    public final gradientRadialEllipse : Int
+    public final gradientRadialSize : Int
+    public final gradientAngle : double
+    public final shadowColor : Int
+    public final shadowY : double
+    public final shadowBlur : double
+    public final transitionFilter : Bool
+    public final shadow2Color : Int
+    public final shadow2X : double
+    public final shadow2Y : double
+    public final shadow2Blur : double
+    public final shadow2Spread : double
+    public final shadowInset : Bool
+    public final shadow2Inset : Bool
+    public final shadow3Color : Int
+    public final shadow3X : double
+    public final shadow3Y : double
+    public final shadow3Blur : double
+    public final shadow3Spread : double
+    public final shadow3Inset : Bool
+    public final borderStyle : Int
+    public final borderLeftStyle : Int
+    public final borderTopStyle : Int
+    public final borderRightStyle : Int
+    public final borderBottomStyle : Int
+    public final outlineWidth : double
+    public final outlineColor : Int
+    public final outlineOffset : double
+    public final outlineStyle : Int
+    public final path : List[double]
+    public final strokeWidth : double
+    public final clipInset : List[double]
+    public final backdropBlur : double
+    public final filterBlur : double
+    public final filterShadowX : double
+    public final filterShadowY : double
+    public final filterShadowBlur : double
+    public final filterShadowColor : Int
+    public final filterShadow2X : double
+    public final filterShadow2Y : double
+    public final filterShadow2Blur : double
+    public final filterShadow2Color : Int
+    public final backdropSaturate : double
+    public final backdropMatrix : List[double]
+    public final clipCircle : List[double]
+    public final clipPathClip : Bool
+    public final shadowX : double
+    public final shadowSpread : double
+    public final shadowOutside : Bool
+    public final grayscale : double
+    public final accent : Int
+    public final svgDash : List[double]
+    public final svgCssTransform : Bool
+    public final paint : String
+    public final extraShadows : List[ShadowLayer]
+    package new(imagePositionX : double, imagePositionY : double, imageRepeat : Int, imageTileWidth : double, imageTileHeight : double, imageOffsetX : double, imageOffsetY : double, borderTopWidth : double, borderSideLeft : double, borderSideTop : double, borderSideRight : double, borderSideBottom : double, borderLeftColor : Int, borderTopColor : Int, borderRightColor : Int, borderBottomColor : Int, radiusPercentX : double, radiusPercentY : double, radiusTL : double, radiusTR : double, radiusBL : double, radiusBR : double, gradientA : Int, gradientC : Int, gradientD : Int, gradientCPos : double, gradientDPos : double, gradientCenterX : double, gradientCenterY : double, gradientRepeat : double, maskMode : Int, maskAngle : double, maskStart : double, maskPeak : double, maskEnd : double, gradientB : Int, gradientMode : Int, mixBlendMode : Int, svgFilter : String, gradientRadialEllipse : Int, gradientRadialSize : Int, gradientAngle : double, shadowColor : Int, shadowY : double, shadowBlur : double, transitionFilter : Bool, shadow2Color : Int, shadow2X : double, shadow2Y : double, shadow2Blur : double, shadow2Spread : double, shadowInset : Bool, shadow2Inset : Bool, shadow3Color : Int, shadow3X : double, shadow3Y : double, shadow3Blur : double, shadow3Spread : double, shadow3Inset : Bool, borderStyle : Int, borderLeftStyle : Int, borderTopStyle : Int, borderRightStyle : Int, borderBottomStyle : Int, outlineWidth : double, outlineColor : Int, outlineOffset : double, outlineStyle : Int, path : List[double], strokeWidth : double, clipInset : List[double], backdropBlur : double, filterBlur : double, filterShadowX : double, filterShadowY : double, filterShadowBlur : double, filterShadowColor : Int, filterShadow2X : double, filterShadow2Y : double, filterShadow2Blur : double, filterShadow2Color : Int, backdropSaturate : double, backdropMatrix : List[double], clipCircle : List[double], clipPathClip : Bool, shadowX : double, shadowSpread : double, shadowOutside : Bool, grayscale : double, accent : Int, svgDash : List[double], svgCssTransform : Bool, paint : String, extraShadows : List[ShadowLayer])
+}
+```
+
+Borders by side, shadows, gradients, filters and other paint past a fill.
+A node that sets none of these holds no `NodePaint`.
+
+### `imagePositionX`
+
+```kestrel
+public final imagePositionX : double
+```
+
+The horizontal object-position as a fraction of the box from 0 to 1; `0.5` centres it.
+
+### `imagePositionY`
+
+```kestrel
+public final imagePositionY : double
+```
+
+The vertical object-position as a fraction of the box from 0 to 1; `0.5` centres it.
+
+### `imageRepeat`
+
+```kestrel
+public final imageRepeat : Int
+```
+
+The background tiling code: 0 no-repeat, 1 repeat, 2 repeat-x, 3 repeat-y, 4 space, 5 round and 6 to 15 for mixed per-axis space or round pairs.
+
+### `imageTileWidth`
+
+```kestrel
+public final imageTileWidth : double
+```
+
+The background tile width in points; `0.0` uses the intrinsic tile size.
+
+### `imageTileHeight`
+
+```kestrel
+public final imageTileHeight : double
+```
+
+The background tile height in points; `0.0` uses the intrinsic tile size.
+
+### `imageOffsetX`
+
+```kestrel
+public final imageOffsetX : double
+```
+
+The horizontal background tiling offset in points.
+
+### `imageOffsetY`
+
+```kestrel
+public final imageOffsetY : double
+```
+
+The vertical background tiling offset in points.
+
+### `borderTopWidth`
+
+```kestrel
+public final borderTopWidth : double
+```
+
+The top border width in points, overriding `borderWidth` for that side; `0.0` leaves the side to `borderWidth`.
+
+### `borderSideLeft`
+
+```kestrel
+public final borderSideLeft : double
+```
+
+The left border width in points when per-side widths are used.
+
+### `borderSideTop`
+
+```kestrel
+public final borderSideTop : double
+```
+
+The top border width in points when per-side widths are used.
+
+### `borderSideRight`
+
+```kestrel
+public final borderSideRight : double
+```
+
+The right border width in points when per-side widths are used.
+
+### `borderSideBottom`
+
+```kestrel
+public final borderSideBottom : double
+```
+
+The bottom border width in points when per-side widths are used.
+
+### `borderLeftColor`
+
+```kestrel
+public final borderLeftColor : Int
+```
+
+The left border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+
+### `borderTopColor`
+
+```kestrel
+public final borderTopColor : Int
+```
+
+The top border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+
+### `borderRightColor`
+
+```kestrel
+public final borderRightColor : Int
+```
+
+The right border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+
+### `borderBottomColor`
+
+```kestrel
+public final borderBottomColor : Int
+```
+
+The bottom border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+
+### `radiusPercentX`
+
+```kestrel
+public final radiusPercentX : double
+```
+
+The horizontal corner radius as a percentage of the box; `0.0` leaves it unset.
+
+### `radiusPercentY`
+
+```kestrel
+public final radiusPercentY : double
+```
+
+The vertical corner radius as a percentage of the box; `0.0` leaves it unset.
+
+### `radiusTL`
+
+```kestrel
+public final radiusTL : double
+```
+
+The top-left corner radius in points; a negative value falls back to `radius`.
+
+### `radiusTR`
+
+```kestrel
+public final radiusTR : double
+```
+
+The top-right corner radius in points; a negative value falls back to `radius`.
+
+### `radiusBL`
+
+```kestrel
+public final radiusBL : double
+```
+
+The bottom-left corner radius in points; a negative value falls back to `radius`.
+
+### `radiusBR`
+
+```kestrel
+public final radiusBR : double
+```
+
+The bottom-right corner radius in points; a negative value falls back to `radius`.
+
+### `gradientA`
+
+```kestrel
+public final gradientA : Int
+```
+
+The first gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
+
+### `gradientC`
+
+```kestrel
+public final gradientC : Int
+```
+
+The third gradient colour as `0xRRGGBBAA`; `0` leaves a two-stop gradient.
+
+### `gradientD`
+
+```kestrel
+public final gradientD : Int
+```
+
+The fourth gradient colour as `0xRRGGBBAA`; used when `gradientC` is set.
+
+### `gradientCPos`
+
+```kestrel
+public final gradientCPos : double
+```
+
+The position of `gradientC` along the gradient from 0 to 1.
+
+### `gradientDPos`
+
+```kestrel
+public final gradientDPos : double
+```
+
+The position of `gradientD` along the gradient from 0 to 1; values at or below 0 become 1.0.
+
+### `gradientCenterX`
+
+```kestrel
+public final gradientCenterX : double
+```
+
+The horizontal centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
+
+### `gradientCenterY`
+
+```kestrel
+public final gradientCenterY : double
+```
+
+The vertical centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
+
+### `gradientRepeat`
+
+```kestrel
+public final gradientRepeat : double
+```
+
+The repeating period in points (degrees for a conic gradient); `0.0` paints a single gradient.
+
+### `maskMode`
+
+```kestrel
+public final maskMode : Int
+```
+
+The mask mode: `1` applies the alpha ramp to the box's own paint and `0` disables the mask.
+
+### `maskAngle`
+
+```kestrel
+public final maskAngle : double
+```
+
+The mask ramp's direction in CSS degrees; `90.0` points right.
+
+### `maskStart`
+
+```kestrel
+public final maskStart : double
+```
+
+The ramp position where the alpha starts at 0, as a fraction of the mask line from 0 to 1.
+
+### `maskPeak`
+
+```kestrel
+public final maskPeak : double
+```
+
+The ramp position where the alpha reaches 1, as a fraction of the mask line from 0 to 1.
+
+### `maskEnd`
+
+```kestrel
+public final maskEnd : double
+```
+
+The ramp position where the alpha returns to 0, as a fraction of the mask line from 0 to 1.
+
+### `gradientB`
+
+```kestrel
+public final gradientB : Int
+```
+
+The second gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
+
+### `gradientMode`
+
+```kestrel
+public final gradientMode : Int
+```
+
+The gradient kind: 1 linear, 2 radial, 3 conic; `0` disables the gradient.
+
+### `mixBlendMode`
+
+```kestrel
+public final mixBlendMode : Int
+```
+
+The CSS mix-blend-mode code from the `MIX_BLEND_*` constants; `0` is normal.
+
+### `svgFilter`
+
+```kestrel
+public final svgFilter : String
+```
+
+An SVG filter reference or filter string applied to the node; empty applies none.
+
+### `gradientRadialEllipse`
+
+```kestrel
+public final gradientRadialEllipse : Int
+```
+
+Whether a radial gradient is elliptical rather than circular; `0` is circular.
+
+### `gradientRadialSize`
+
+```kestrel
+public final gradientRadialSize : Int
+```
+
+The radial gradient size keyword code: 0 farthest-corner, 1 closest-side, 2 closest-corner, 3 farthest-side.
+
+### `gradientAngle`
+
+```kestrel
+public final gradientAngle : double
+```
+
+The gradient angle in CSS degrees: 0 points up and 90 points right.
+
+### `shadowColor`
+
+```kestrel
+public final shadowColor : Int
+```
+
+The primary box-shadow colour as `0xRRGGBBAA`; `0` means no shadow.
+
+### `shadowY`
+
+```kestrel
+public final shadowY : double
+```
+
+The primary shadow's vertical offset in points.
+
+### `shadowBlur`
+
+```kestrel
+public final shadowBlur : double
+```
+
+The primary shadow's blur radius in points.
+
+### `transitionFilter`
+
+```kestrel
+public final transitionFilter : Bool
+```
+
+Whether filter changes transition over `transitionMs`; false applies them at once.
+
+### `shadow2Color`
+
+```kestrel
+public final shadow2Color : Int
+```
+
+The second box-shadow colour as `0xRRGGBBAA`; `0` means no second shadow.
+
+### `shadow2X`
+
+```kestrel
+public final shadow2X : double
+```
+
+The second shadow's horizontal offset in points.
+
+### `shadow2Y`
+
+```kestrel
+public final shadow2Y : double
+```
+
+The second shadow's vertical offset in points.
+
+### `shadow2Blur`
+
+```kestrel
+public final shadow2Blur : double
+```
+
+The second shadow's blur radius in points.
+
+### `shadow2Spread`
+
+```kestrel
+public final shadow2Spread : double
+```
+
+The second shadow's spread in points.
+
+### `shadowInset`
+
+```kestrel
+public final shadowInset : Bool
+```
+
+Whether the primary shadow is inset.
+
+### `shadow2Inset`
+
+```kestrel
+public final shadow2Inset : Bool
+```
+
+Whether the second shadow is inset.
+
+### `shadow3Color`
+
+```kestrel
+public final shadow3Color : Int
+```
+
+The third box-shadow colour as `0xRRGGBBAA`; `0` means no third shadow.
+
+### `shadow3X`
+
+```kestrel
+public final shadow3X : double
+```
+
+The third shadow's horizontal offset in points.
+
+### `shadow3Y`
+
+```kestrel
+public final shadow3Y : double
+```
+
+The third shadow's vertical offset in points.
+
+### `shadow3Blur`
+
+```kestrel
+public final shadow3Blur : double
+```
+
+The third shadow's blur radius in points.
+
+### `shadow3Spread`
+
+```kestrel
+public final shadow3Spread : double
+```
+
+The third shadow's spread in points.
+
+### `shadow3Inset`
+
+```kestrel
+public final shadow3Inset : Bool
+```
+
+Whether the third shadow is inset.
+
+### `borderStyle`
+
+```kestrel
+public final borderStyle : Int
+```
+
+The border style code: 0 solid, 1 dotted, 2 dashed, 3 double.
+
+### `borderLeftStyle`
+
+```kestrel
+public final borderLeftStyle : Int
+```
+
+The left border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+
+### `borderTopStyle`
+
+```kestrel
+public final borderTopStyle : Int
+```
+
+The top border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+
+### `borderRightStyle`
+
+```kestrel
+public final borderRightStyle : Int
+```
+
+The right border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+
+### `borderBottomStyle`
+
+```kestrel
+public final borderBottomStyle : Int
+```
+
+The bottom border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+
+### `outlineWidth`
+
+```kestrel
+public final outlineWidth : double
+```
+
+The outline width in points; `0.0` draws no outline.
+
+### `outlineColor`
+
+```kestrel
+public final outlineColor : Int
+```
+
+The outline colour as `0xRRGGBBAA`; `0` means no outline colour.
+
+### `outlineOffset`
+
+```kestrel
+public final outlineOffset : double
+```
+
+The outline offset in points from the border edge.
+
+### `outlineStyle`
+
+```kestrel
+public final outlineStyle : Int
+```
+
+The outline style code: 0 solid, 1 dotted, 2 dashed, 3 double.
+
+### `path`
+
+```kestrel
+public final path : List[double]
+```
+
+Straight path segments as `[x1, y1, x2, y2]` point quadruples for a path node; empty draws no path.
+
+### `strokeWidth`
+
+```kestrel
+public final strokeWidth : double
+```
+
+The path stroke width in points; `1.8` by default.
+
+### `clipInset`
+
+```kestrel
+public final clipInset : List[double]
+```
+
+The clip-path inset edges `[top, right, bottom, left]` in points; empty leaves no inset clip.
+
+### `backdropBlur`
+
+```kestrel
+public final backdropBlur : double
+```
+
+The backdrop blur radius in points; `0.0` applies none.
+
+### `filterBlur`
+
+```kestrel
+public final filterBlur : double
+```
+
+The filter blur radius in points; `0.0` applies none.
+
+### `filterShadowX`
+
+```kestrel
+public final filterShadowX : double
+```
+
+The drop-shadow filter's horizontal offset in points.
+
+### `filterShadowY`
+
+```kestrel
+public final filterShadowY : double
+```
+
+The drop-shadow filter's vertical offset in points.
+
+### `filterShadowBlur`
+
+```kestrel
+public final filterShadowBlur : double
+```
+
+The drop-shadow filter's blur radius in points.
+
+### `filterShadowColor`
+
+```kestrel
+public final filterShadowColor : Int
+```
+
+The drop-shadow filter's colour as `0xRRGGBBAA`; `0` disables the drop shadow.
+
+### `filterShadow2X`
+
+```kestrel
+public final filterShadow2X : double
+```
+
+The second drop-shadow filter's horizontal offset in points.
+
+### `filterShadow2Y`
+
+```kestrel
+public final filterShadow2Y : double
+```
+
+The second drop-shadow filter's vertical offset in points.
+
+### `filterShadow2Blur`
+
+```kestrel
+public final filterShadow2Blur : double
+```
+
+The second drop-shadow filter's blur radius in points.
+
+### `filterShadow2Color`
+
+```kestrel
+public final filterShadow2Color : Int
+```
+
+The second drop-shadow filter's colour as `0xRRGGBBAA`, painted under the first; `0` disables it.
+
+### `backdropSaturate`
+
+```kestrel
+public final backdropSaturate : double
+```
+
+The backdrop-filter saturation factor; a negative value leaves saturation unchanged.
+
+### `backdropMatrix`
+
+```kestrel
+public final backdropMatrix : List[double]
+```
+
+The backdrop-filter colour matrix as a row-major 3x3 matrix followed by its offset (12 numbers); empty leaves no matrix.
+
+### `clipCircle`
+
+```kestrel
+public final clipCircle : List[double]
+```
+
+The clip-path circle as `[centre X, centre Y, radius]` in points; empty leaves no circle clip.
+
+### `clipPathClip`
+
+```kestrel
+public final clipPathClip : Bool
+```
+
+Whether the clip path is a circle mapped onto the scalar clip radius.
+
+### `shadowX`
+
+```kestrel
+public final shadowX : double
+```
+
+The primary shadow's horizontal offset in points.
+
+### `shadowSpread`
+
+```kestrel
+public final shadowSpread : double
+```
+
+The primary shadow's spread in points.
+
+### `shadowOutside`
+
+```kestrel
+public final shadowOutside : Bool
+```
+
+Whether a box shadow escapes a clipping ancestor; false lets the ancestor's clip cut it.
+
+### `grayscale`
+
+```kestrel
+public final grayscale : double
+```
+
+The grayscale filter amount from 0 to 1; `0.0` leaves colours unchanged.
+
+### `accent`
+
+```kestrel
+public final accent : Int
+```
+
+The system accent paint target: 1 fills with the accent, 2 draws the border with it; `0` uses explicit colours.
+
+### `svgDash`
+
+```kestrel
+public final svgDash : List[double]
+```
+
+An inline SVG's stroke dasharray lengths followed by the dash offset in SVG user units; empty keeps the markup's dashes.
+
+### `svgCssTransform`
+
+```kestrel
+public final svgCssTransform : Bool
+```
+
+Whether an SVG part's CSS rule sets `transform`, replacing the element's transform attribute.
+
+### `paint`
+
+```kestrel
+public final paint : String
+```
+
+A background paint string whose gradient layers are rasterised under the border and children; empty paints nothing. Build one with `background`.
+
 ### `extraShadows`
 
 ```kestrel
@@ -4487,6 +3815,802 @@ public final extraShadows : List[ShadowLayer]
 ```
 
 Box-shadow layers added after the three built-in shadow slots, each gated by its own `when`.
+
+## `Node`
+
+```kestrel
+public class Node {
+    public final kind : Int
+    public final key : String
+    public final text : String
+    public final iconColor : Int
+    public final children : List[Node]
+    public final width : double
+    public final height : double
+    public final widthPercent : double
+    public final heightPercent : double
+    public final aspectRatio : double
+    public final minHeight : double
+    public final minWidth : double
+    public final maxWidth : double
+    public final maxHeight : double
+    public final imageFit : Int
+    public final padding : double
+    public final paddingTop : double
+    public final paddingRight : double
+    public final paddingBottom : double
+    public final paddingLeft : double
+    public final marginTop : double
+    public final marginRight : double
+    public final marginBottom : double
+    public final marginLeft : double
+    public final gap : double
+    public final fill : String
+    public final msg : Int
+    public final align : Int
+    public final fillColor : Int
+    public final textColor : Int
+    public final borderColor : Int
+    public final borderWidth : double
+    public final radius : double
+    public final fontSize : double
+    public final role : String
+    public final label : String
+    public final disabled : Bool
+    public final selected : Bool
+    public final clip : Bool
+    public final opacity : double
+    public final translateX : double
+    public final translateY : double
+    public final leftPercent : double
+    public final topPercent : double
+    public final fontWeight : double
+    public final fontFamily : Int
+    public final justify : Int
+    public final lineHeight : double
+    public final letterSpacing : double
+    public final position : Int
+    public final left : double
+    public final top : double
+    public final right : double
+    public final bottom : double
+    public final shrink : double
+    public final grow : double
+    public final textAlign : Int
+    public final hoverFillColor : Int
+    public final transitionMs : double
+    public final transitionBezierX1 : double
+    public final transitionBezierY1 : double
+    public final transitionBezierX2 : double
+    public final transitionBezierY2 : double
+    public final transitionEasing : Int
+    public final transitionFill : Bool
+    public final transitionOpacity : Bool
+    public final transitionLayout : Bool
+    public final transitionTransform : Bool
+    public final zIndex : Int
+    public final flexBasis : double
+    public final focusRing : Bool
+    public final whiteSpace : Int
+    public final textOverflow : Int
+    public final cursor : Int
+    public final tooltip : String
+    public final hoverScope : String
+    public final visualScale : double
+    public final textTransform : Int
+    public final hidden : Bool
+    public final selectable : Bool
+    public final states : Option[Box[NodeStates]]
+    public final motion : Option[Box[NodeMotion]]
+    public final input : Option[Box[NodeInput]]
+    public final letters : Option[Box[NodeLetters]]
+    public final placing : Option[Box[NodePlacing]]
+    public final painting : Option[Box[NodePaint]]
+    new(kind : Int, key : String = "", text : String = "", children : List[Node] = [], focusOrFilled : Bool = false, width : double = 0.0, height : double = 0.0, aspectRatio : double = 0.0, minWidth : double = -1.0, maxWidth : double = 0.0, maxHeight : double = 0.0, padding : double = 0.0, paddingTop : double = -1.0, paddingRight : double = -1.0, paddingBottom : double = -1.0, paddingLeft : double = -1.0, marginTop : double = 0.0, marginRight : double = 0.0, marginBottom : double = 0.0, marginLeft : double = 0.0, gap : double = 0.0, rowGap : double = 0.0, columnGap : double = 0.0, fill : String = "", msg : Int = 0, align : Int = 0, alignSelf : Int = 0, alignContent : Int = 0, boxSizing : Int = 0, flexWrap : Int = 0, scrollX : double = 0.0, scrollY : double = 0.0, fillColor : Int = 0, textColor : Int = 0, borderColor : Int = 0, borderWidth : double = 0.0, borderStyle : Int = 0, borderLeftStyle : Int = -1, borderTopStyle : Int = -1, borderRightStyle : Int = -1, borderBottomStyle : Int = -1, outlineWidth : double = 0.0, outlineColor : Int = 0, outlineOffset : double = 0.0, outlineStyle : Int = 0, borderTopWidth : double = 0.0, borderSideLeft : double = 0.0, borderSideTop : double = 0.0, borderSideRight : double = 0.0, borderSideBottom : double = 0.0, borderLeftColor : Int = 0, borderTopColor : Int = 0, borderRightColor : Int = 0, borderBottomColor : Int = 0, radius : double = 0.0, radiusPercentX : double = 0.0, radiusPercentY : double = 0.0, radiusTL : double = -1.0, radiusTR : double = -1.0, radiusBL : double = -1.0, radiusBR : double = -1.0, fontSize : double = 0.0, role : String = "", label : String = "", hint : String = "", disabled : Bool = false, selected : Bool = false, clip : Bool = false, gradientA : Int = 0, gradientB : Int = 0, gradientC : Int = 0, gradientD : Int = 0, gradientMode : Int = 0, mixBlendMode : Int = 0, svgFilter : String = "", gradientRadialEllipse : Int = 0, gradientRadialSize : Int = 0, gradientCPos : double = 0.0, gradientDPos : double = 0.0, gradientCenterX : double = 0.5, gradientCenterY : double = 0.5, gradientRepeat : double = 0.0, maskMode : Int = 0, maskAngle : double = 90.0, maskStart : double = 0.0, maskPeak : double = 0.0, maskEnd : double = 0.0, gradientAngle : double = 0.0, shadowColor : Int = 0, shadowY : double = 0.0, shadowBlur : double = 0.0, shadowX : double = 0.0, shadowSpread : double = 0.0, shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0, shadow2X : double = 0.0, shadow2Spread : double = 0.0, shadowInset : Bool = false, shadow2Inset : Bool = false, shadow3Color : Int = 0, shadow3Y : double = 0.0, shadow3Blur : double = 0.0, shadow3X : double = 0.0, shadow3Spread : double = 0.0, shadow3Inset : Bool = false, opacity : double = 1.0, hoverOpacity : double = -1.0, activeOpacity : double = -1.0, hoverRadius : double = -1.0, activeRadius : double = -1.0, hoverWidth : double = -1.0, hoverWidthPercent : double = -1.0, activeWidth : double = -1.0, hoverHeight : double = -1.0, activeHeight : double = -1.0, hoverPadding : double = -1.0, activePadding : double = -1.0, hoverMargin : double = -1.0, activeMargin : double = -1.0, translateX : double = 0.0, translateY : double = 0.0, translateXPercent : double = 0.0, translateYPercent : double = 0.0, leftPercent : double = INSET_UNSET, topPercent : double = INSET_UNSET, blockFlow : Bool = false, strutSize : double = 0.0, strutLineHeight : double = 0.0, hoverTranslateX : double = INSET_UNSET, activeTranslateX : double = INSET_UNSET, hoverTranslateY : double = INSET_UNSET, activeTranslateY : double = 0.0, hoverRotate : double = 0.0, activeRotate : double = 0.0, hoverVisualScale : double = -1.0, activeVisualScale : double = -1.0, hoverFlexBasis : double = -1.0, activeFlexBasis : double = -1.0, hoverPaddingLeft : double = -1.0, hoverPaddingTop : double = -1.0, hoverPaddingRight : double = -1.0, hoverPaddingBottom : double = -1.0, activePaddingLeft : double = -1.0, activePaddingTop : double = -1.0, activePaddingRight : double = -1.0, activePaddingBottom : double = -1.0, hoverMarginLeft : double = -1.0, hoverMarginTop : double = -1.0, hoverMarginRight : double = -1.0, hoverMarginBottom : double = -1.0, activeMarginLeft : double = -1.0, activeMarginTop : double = -1.0, activeMarginRight : double = -1.0, activeMarginBottom : double = -1.0, hoverMinWidth : double = -1.0, activeMinWidth : double = -1.0, hoverMinHeight : double = -1.0, activeMinHeight : double = -1.0, hoverMaxWidth : double = -1.0, activeMaxWidth : double = -1.0, hoverMaxHeight : double = -1.0, activeMaxHeight : double = -1.0, hoverShadowColor : Int = 0, activeShadowColor : Int = 0, hoverShadowX : double = 0.0, activeShadowX : double = 0.0, hoverShadowY : double = 0.0, activeShadowY : double = 0.0, hoverShadowBlur : double = 0.0, activeShadowBlur : double = 0.0, hoverShadowSpread : double = 0.0, activeShadowSpread : double = 0.0, fontWeight : double = 0.0, italic : Bool = false, flexDirection : Int = 0, fontFamily : Int = 0, textSpans : List[TextSpan] = [], justify : Int = 0, lineHeight : double = 0.0, letterSpacing : double = 0.0, tabularNums : Bool = false, hoverLetterSpacing : double = INSET_UNSET, wordSpacing : double = 0.0, textIndent : double = 0.0, position : Int = 0, left : double = INSET_UNSET, top : double = INSET_UNSET, right : double = INSET_UNSET, bottom : double = INSET_UNSET, grow : double = 0.0, textAlign : Int = 0, secure : Bool = false, selectionStart : Int = 0, selectionEnd : Int = 0, caretIndex : Int = 0, caretVisible : Bool = false, preedit : String = "", preeditCaret : Int = 0, whiteSpace : Int = 0, textOverflow : Int = 0, clipInset : List[double] = [], wrapFloats : List[double] = [], backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, filterShadow2X : double = 0.0, filterShadow2Y : double = 0.0, filterShadow2Blur : double = 0.0, filterShadow2Color : Int = 0, clipCircle : List[double] = [], clipPathClip : Bool = false, overflowWrap : Int = 0, wordBreak : Int = 0, scrollbar : Int = 0, scrollbarColor : Int = 0, textDecoration : Int = 0, decorationColor : Int = 0, decorationThickness : double = 0.0, decorationOffset : double = 0.0, decorationStyle : Int = 0, textShadowColor : Int = 0, textShadowX : double = 0.0, textShadowY : double = 0.0, textShadowBlur : double = 0.0, textShadow2Color : Int = 0, textShadow2X : double = 0.0, textShadow2Y : double = 0.0, textShadow2Blur : double = 0.0, shrink : double = 0.0, minHeight : double = 0.0, multiline : Bool = false, placeholder : Bool = false, hoverFillColor : Int = 0, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0, hoverBorderColor : Int = 0, hoverTextColor : Int = 0, activeFillColor : Int = 0, activeTextColor : Int = 0, activeBorderColor : Int = 0, placeholderColor : Int = 0, gutterWidth : double = 0.0, gutterFillColor : Int = 0, gutterTextColor : Int = 0, focusFillColor : Int = 0, focusBorderColor : Int = 0, focusRadius : double = -1.0, focusVisibleFillColor : Int = 0, focusVisibleBorderColor : Int = 0, focusVisibleRadius : double = -1.0, autofocus : Bool = false, noFocusRing : Bool = false, transitionMs : double = 0.0, transitionDelayMs : double = 0.0, hoverTransitionDelayMs : double = -1.0, transitionFillMs : double = -1.0, ease : Ease = NO_EASE, transitionBezierX1 : double = 0.0, transitionBezierY1 : double = 0.0, transitionBezierX2 : double = 0.0, transitionBezierY2 : double = 0.0, transitionSteps : Int = 0, transitionStepsJump : Int = 0, transitionEasing : Int = -1, transitionFill : Bool = true, transitionOpacity : Bool = true, transitionRadius : Bool = true, transitionLayout : Bool = true, transitionShadow : Bool = true, transitionTransform : Bool = true, transitionFilter : Bool = false, transitionBasis : Bool = true, transformOriginX : double = 0.5, transformOriginY : double = 0.5, transformOriginXPx : double = INSET_UNSET, transformOriginYPx : double = INSET_UNSET, cursorImage : String = "", cursorHotspotX : double = 0.0, cursorHotspotY : double = 0.0, zIndex : Int = 0, flexBasis : double = -1.0, path : List[double] = [], strokeWidth : double = 1.8, focusRing : Bool = true, cursor : Int = 0, activeCursor : Int = 0, dragCursor : Int = 0, tooltip : String = "", hoverScope : String = "", labelFor : String = "", activeScope : String = "", focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, focusScale : double = 0.0, focusOpacity : double = -1.0, hasFocusScale : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0, hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [], focusTextColor : Int = 0, focusPlaceholderColor : Int = -1, hoverTextDecoration : Int = 0, textTransform : Int = 0, rotateY : double = 0.0, hoverRotateY : double = 999.0, hoverBrightness : double = -1.0, activeBrightness : double = -1.0, localTranslateX : Bool = false, scaledTranslation : Bool = false, hoverFilterBlur : double = -1.0, shadowOutside : Bool = false, backfaceHidden : Bool = false, verticalLR : Bool = false, textStrokeWidth : double = 0.0, grayscale : double = 0.0, transitionOnHover : Bool = false, accent : Int = 0, hoverExcept : String = "", perspective : double = 0.0, space3d : List[double] = [], svgDash : List[double] = [], skewX : double = 0.0, hoverSkewX : double = 999.0, transitionLinear : List[double] = [], offsetX : double = 0.0, offsetY : double = 0.0, visualScale : double = 1.0, scaleX : double = 1.0, scaleY : double = 1.0, hoverScaleX : double = 0.0, hoverScaleY : double = 0.0, activeScaleX : double = 0.0, activeScaleY : double = 0.0, rotate : double = 0.0, transformMatrix : Matrix2D = noMatrix(), extraShadows : List[ShadowLayer] = [], imageFit : Int = 0, imagePositionX : double = 0.5, imagePositionY : double = 0.5, imageRepeat : Int = 0, imageTileWidth : double = 0.0, imageTileHeight : double = 0.0, imageOffsetX : double = 0.0, imageOffsetY : double = 0.0, widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, allowDiscrete : Bool = false, hidden : Bool = false, selectable : Bool = false, startOffsetX : double = 0.0, startOffsetY : double = 0.0, startOpacity : double = -1.0, startScale : double = -1.0, textEndReserve : double = 0.0, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, hoverVisible : Bool = false, svgCssTransform : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", inputKind : Int = 0, inputCapitalization : Int = 0, inputAutocorrect : Bool = true, inputAndroidType : Int = 0, iconColor : Int = -1, transitionFillEase : Ease = NO_EASE)
+}
+```
+
+The scene node type: a view-model record of one box, text, image or input and its style.
+
+## Discussion
+Build nodes with the builder functions in this module, which are thin wrappers over
+`Node.new(kind, ...)`; every argument maps to the like-named field. The raw constructors take
+plain numbers and perform no validation; `kui.stylevalues` wraps them in typed, checked
+values. Field colours are `0xRRGGBBAA`; an optional state colour of `0` keeps the base colour,
+so use `TRANSPARENT` to clear it. Negative lengths usually mean unset and `INSET_UNSET` marks
+an unset inset.
+
+A node holds the common settings itself. Six parts hold the rest: `states`, `motion`, `input`,
+`letters`, `placing` and `painting`. Each part exists only when the node sets one of its settings, so
+read one with a match: `match node.painting { Some(set) => set.filterBlur, None => 0.0 }`.
+
+### `kind`
+
+```kestrel
+public final kind : Int
+```
+
+The node kind code from the `KIND_*` constants; the builders set it and the engine picks layout and paint from it.
+
+### `key`
+
+```kestrel
+public final key : String
+```
+
+The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity.
+
+### `text`
+
+```kestrel
+public final text : String
+```
+
+The text content of a text, button or input node, or the path of an image node and the markup of an SVG node.
+
+### `iconColor`
+
+```kestrel
+public final iconColor : Int
+```
+
+The colour an inline SVG tints `currentColor` with; `-1` when the markup carries its own colour.
+
+### `children`
+
+```kestrel
+public final children : List[Node]
+```
+
+The child nodes this node lays out, in order.
+
+### `width`
+
+```kestrel
+public final width : double
+```
+
+The width in points; `0.0` lets the layout decide the width.
+
+### `height`
+
+```kestrel
+public final height : double
+```
+
+The height in points; `0.0` lets the layout decide the height.
+
+### `widthPercent`
+
+```kestrel
+public final widthPercent : double
+```
+
+The width as a percentage of the containing block; a negative value leaves the percentage unset.
+
+### `heightPercent`
+
+```kestrel
+public final heightPercent : double
+```
+
+The height as a percentage of the containing block; a negative value leaves the percentage unset.
+
+### `aspectRatio`
+
+```kestrel
+public final aspectRatio : double
+```
+
+The width divided by the height; `0.0` leaves the ratio unset.
+
+### `minHeight`
+
+```kestrel
+public final minHeight : double
+```
+
+The minimum height in points; `0.0` leaves it unset and `-1.0` selects the content-based automatic minimum.
+
+### `minWidth`
+
+```kestrel
+public final minWidth : double
+```
+
+The minimum width in points; a non-positive value leaves it unset.
+
+### `maxWidth`
+
+```kestrel
+public final maxWidth : double
+```
+
+The maximum width in points; a non-positive value leaves it unset.
+
+### `maxHeight`
+
+```kestrel
+public final maxHeight : double
+```
+
+The maximum height in points; a non-positive value leaves it unset.
+
+### `imageFit`
+
+```kestrel
+public final imageFit : Int
+```
+
+The image fit code: 0 contain, 1 cover, 2 fill, 3 none and 4 scale-down.
+
+### `padding`
+
+```kestrel
+public final padding : double
+```
+
+Padding on all four sides in points; a negative per-side padding falls back to this value.
+
+### `paddingTop`
+
+```kestrel
+public final paddingTop : double
+```
+
+Padding above the content in points; a negative value uses `padding` instead.
+
+### `paddingRight`
+
+```kestrel
+public final paddingRight : double
+```
+
+Padding to the right of the content in points; a negative value uses `padding` instead.
+
+### `paddingBottom`
+
+```kestrel
+public final paddingBottom : double
+```
+
+Padding below the content in points; a negative value uses `padding` instead.
+
+### `paddingLeft`
+
+```kestrel
+public final paddingLeft : double
+```
+
+Padding to the left of the content in points; a negative value uses `padding` instead.
+
+### `marginTop`
+
+```kestrel
+public final marginTop : double
+```
+
+The top margin in points.
+
+### `marginRight`
+
+```kestrel
+public final marginRight : double
+```
+
+The right margin in points.
+
+### `marginBottom`
+
+```kestrel
+public final marginBottom : double
+```
+
+The bottom margin in points.
+
+### `marginLeft`
+
+```kestrel
+public final marginLeft : double
+```
+
+The left margin in points.
+
+### `gap`
+
+```kestrel
+public final gap : double
+```
+
+The gap between children in points on both axes; `rowGap` and `columnGap` can override the axes.
+
+### `fill`
+
+```kestrel
+public final fill : String
+```
+
+A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set.
+
+### `msg`
+
+```kestrel
+public final msg : Int
+```
+
+The message the node posts when activated; `0` posts nothing.
+
+### `align`
+
+```kestrel
+public final align : Int
+```
+
+The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+
+### `fillColor`
+
+```kestrel
+public final fillColor : Int
+```
+
+The background fill colour as `0xRRGGBBAA`; `0` keeps the token fill.
+
+### `textColor`
+
+```kestrel
+public final textColor : Int
+```
+
+The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink.
+
+### `borderColor`
+
+```kestrel
+public final borderColor : Int
+```
+
+The border colour as `0xRRGGBBAA`; `0` means no border colour.
+
+### `borderWidth`
+
+```kestrel
+public final borderWidth : double
+```
+
+The border width on all four sides in points; `0.0` draws no border.
+
+### `radius`
+
+```kestrel
+public final radius : double
+```
+
+The corner radius in points; `0.0` leaves square corners.
+
+### `fontSize`
+
+```kestrel
+public final fontSize : double
+```
+
+The font size in points; `0.0` uses the engine default of 16 points.
+
+### `role`
+
+```kestrel
+public final role : String
+```
+
+The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes.
+
+### `label`
+
+```kestrel
+public final label : String
+```
+
+The accessible name; empty falls back to the node text for text, button and input nodes.
+
+### `disabled`
+
+```kestrel
+public final disabled : Bool
+```
+
+Whether the node is disabled and ignores activation; false leaves it enabled.
+
+### `selected`
+
+```kestrel
+public final selected : Bool
+```
+
+Whether the node is marked selected for accessibility; false leaves it unselected.
+
+### `clip`
+
+```kestrel
+public final clip : Bool
+```
+
+Whether the node clips its children to its bounds; false paints them unclipped.
+
+### `opacity`
+
+```kestrel
+public final opacity : double
+```
+
+The node opacity from 0 to 1; `1.0` is fully opaque.
+
+### `translateX`
+
+```kestrel
+public final translateX : double
+```
+
+The horizontal translation in points.
+
+### `translateY`
+
+```kestrel
+public final translateY : double
+```
+
+The vertical translation in points.
+
+### `leftPercent`
+
+```kestrel
+public final leftPercent : double
+```
+
+The left offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
+
+### `topPercent`
+
+```kestrel
+public final topPercent : double
+```
+
+The top offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
+
+### `fontWeight`
+
+```kestrel
+public final fontWeight : double
+```
+
+The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight.
+
+### `fontFamily`
+
+```kestrel
+public final fontFamily : Int
+```
+
+The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font.
+
+### `justify`
+
+```kestrel
+public final justify : Int
+```
+
+The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default.
+
+### `lineHeight`
+
+```kestrel
+public final lineHeight : double
+```
+
+The line height as a multiple of the font size; `0.0` uses the font's natural line height.
+
+### `letterSpacing`
+
+```kestrel
+public final letterSpacing : double
+```
+
+The extra letter spacing in points; `0.0` uses the font's natural spacing.
+
+### `position`
+
+```kestrel
+public final position : Int
+```
+
+The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed.
+
+### `left`
+
+```kestrel
+public final left : double
+```
+
+The left offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+
+### `top`
+
+```kestrel
+public final top : double
+```
+
+The top offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+
+### `right`
+
+```kestrel
+public final right : double
+```
+
+The right offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+
+### `bottom`
+
+```kestrel
+public final bottom : double
+```
+
+The bottom offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+
+### `shrink`
+
+```kestrel
+public final shrink : double
+```
+
+The flex shrink factor; `0.0` does not shrink.
+
+### `grow`
+
+```kestrel
+public final grow : double
+```
+
+The flex grow factor; `0.0` does not grow.
+
+### `textAlign`
+
+```kestrel
+public final textAlign : Int
+```
+
+The text alignment code: 0 start, 1 centre, 2 end.
+
+### `hoverFillColor`
+
+```kestrel
+public final hoverFillColor : Int
+```
+
+The background fill colour as `0xRRGGBBAA` while the hover scope is hovered; `0` keeps the base fill.
+
+### `transitionMs`
+
+```kestrel
+public final transitionMs : double
+```
+
+The transition duration in milliseconds; `0.0` disables transitions.
+
+### `transitionBezierX1`
+
+```kestrel
+public final transitionBezierX1 : double
+```
+
+The first cubic-bezier control point's x coordinate, which must lie from 0 to 1.
+
+### `transitionBezierY1`
+
+```kestrel
+public final transitionBezierY1 : double
+```
+
+The first cubic-bezier control point's y coordinate.
+
+### `transitionBezierX2`
+
+```kestrel
+public final transitionBezierX2 : double
+```
+
+The second cubic-bezier control point's x coordinate, which must lie from 0 to 1.
+
+### `transitionBezierY2`
+
+```kestrel
+public final transitionBezierY2 : double
+```
+
+The second cubic-bezier control point's y coordinate.
+
+### `transitionEasing`
+
+```kestrel
+public final transitionEasing : Int
+```
+
+The easing code: 0 linear, 1 out, 2 in, 3 in-out, 4 ease, 5 ease-in, 6 ease-out, 7 ease-in-out, 8 cubic-bezier, 9 steps; a negative value inherits the scene default.
+
+### `transitionFill`
+
+```kestrel
+public final transitionFill : Bool
+```
+
+Whether background fill changes transition over `transitionMs`; true enables them.
+
+### `transitionOpacity`
+
+```kestrel
+public final transitionOpacity : Bool
+```
+
+Whether opacity changes transition over `transitionMs`; true enables them.
+
+### `transitionLayout`
+
+```kestrel
+public final transitionLayout : Bool
+```
+
+Whether width, height, padding and margin changes transition over `transitionMs`; true enables them.
+
+### `transitionTransform`
+
+```kestrel
+public final transitionTransform : Bool
+```
+
+Whether transform changes transition over `transitionMs`; true enables them.
+
+### `zIndex`
+
+```kestrel
+public final zIndex : Int
+```
+
+The stacking order; `0` leaves the default order.
+
+### `flexBasis`
+
+```kestrel
+public final flexBasis : double
+```
+
+The flex basis in points; `-1.0` leaves it auto.
+
+### `focusRing`
+
+```kestrel
+public final focusRing : Bool
+```
+
+Whether the default focus ring is drawn; false suppresses it.
+
+### `whiteSpace`
+
+```kestrel
+public final whiteSpace : Int
+```
+
+The white-space code: 0 native, 1 normal, 2 nowrap, 3 pre, 4 pre-wrap, 5 pre-line, 6 break-spaces.
+
+### `textOverflow`
+
+```kestrel
+public final textOverflow : Int
+```
+
+The text-overflow code: 1 draws an ellipsis when single-line nowrap text overflows; 0 clips it.
+
+### `cursor`
+
+```kestrel
+public final cursor : Int
+```
+
+The pointer cursor code: 0 auto, 1 pointer, 2 text, 3 crosshair, 4 move, 5 ns-resize, 6 ew-resize, 7 not-allowed, 8 grab, 9 default.
+
+### `tooltip`
+
+```kestrel
+public final tooltip : String
+```
+
+The tooltip text shown on hover; empty shows none.
+
+### `hoverScope`
+
+```kestrel
+public final hoverScope : String
+```
+
+The key of the node whose hover state drives this node's hover values; empty follows the node itself.
+
+### `visualScale`
+
+```kestrel
+public final visualScale : double
+```
+
+The visual scale factor; `1.0` is unscaled.
+
+### `textTransform`
+
+```kestrel
+public final textTransform : Int
+```
+
+The text-transform code: 0 none, 1 uppercase, 2 lowercase, 3 capitalize.
+
+### `hidden`
+
+```kestrel
+public final hidden : Bool
+```
+
+Whether the node is hidden from layout and paint; false shows it.
+
+### `selectable`
+
+```kestrel
+public final selectable : Bool
+```
+
+Whether the node's text is selectable with the pointer; false leaves text selection off.
+
+### `states`
+
+```kestrel
+public final states : Option[Box[NodeStates]]
+```
+
+What a node looks like while it is hovered, pressed or focused.
+
+### `motion`
+
+```kestrel
+public final motion : Option[Box[NodeMotion]]
+```
+
+How a node's values change over time, past the common transitions.
+
+### `input`
+
+```kestrel
+public final input : Option[Box[NodeInput]]
+```
+
+What a text field holds past its text.
+
+### `letters`
+
+```kestrel
+public final letters : Option[Box[NodeLetters]]
+```
+
+Text settings past size, weight, colour and spacing.
+
+### `placing`
+
+```kestrel
+public final placing : Option[Box[NodePlacing]]
+```
+
+Layout and transform settings past the common ones.
+
+### `painting`
+
+```kestrel
+public final painting : Option[Box[NodePaint]]
+```
+
+Borders by side, shadows, gradients, filters and other paint past a fill.
 
 ### `new`
 

@@ -1,7 +1,7 @@
 boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
 import std.math.{PI}
-import kui.ui.{Node, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT}
+import kui.ui.{Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT}
 
 import kui.textedit.input.{handleKey, handlePointer}
 import kui.textedit.buffer.{TextBuffer, insert, select, setPreedit, commitPreedit, copySelection,
@@ -3797,6 +3797,553 @@ public function renderWithPalette(app : AppRef, scene : Node, palette : (Int) ->
     true
 }
 
+// What a node looks like while it is hovered, pressed or focused.
+function emitStates(app : double, handle : double, node : Node, states : NodeStates, palette : (Int) -> Int) : void or Error with Effects {
+    if states.hoverSelfFillColor != 0 {  kk_node_color(app, handle, 510, nativeUInt(palette(states.hoverSelfFillColor))?)  }
+    if states.hoverSelfBorderColor != 0 {  kk_node_color(app, handle, 511, nativeUInt(palette(states.hoverSelfBorderColor))?)  }
+    if states.hoverBorderColor != 0 {  kk_node_color(app, handle, 212, nativeUInt(palette(states.hoverBorderColor))?)  }
+    if states.hoverTextColor != 0 {  kk_node_color(app, handle, 213, nativeUInt(palette(states.hoverTextColor))?)  }
+    if states.activeBorderColor != 0 {  kk_node_color(app, handle, 222, nativeUInt(palette(states.activeBorderColor))?)  }
+    if states.activeTextColor != 0 {  kk_node_color(app, handle, 223, nativeUInt(palette(states.activeTextColor))?)  }
+    if states.activeFillColor != 0 {  kk_node_color(app, handle, 73, nativeUInt(palette(states.activeFillColor))?)  }
+    if states.activeCursor != 0 {  kk_node_f32(app, handle, 632, states.activeCursor.toDouble())  }
+    if states.hoverLetterSpacing > -1000000.0 { kk_node_f32(app, handle, 605, states.hoverLetterSpacing) }
+    if states.hoverTransitionDelayMs >= 0.0 { kk_node_f32(app, handle, 603, states.hoverTransitionDelayMs) }
+    if states.hoverPointerEvents {  kk_node_f32(app, handle, 503, 1.0)  }
+    if states.hoverVisible {  kk_node_f32(app, handle, 607, 1.0)  }
+    if states.hoverFilterShadowX != INSET_UNSET {  kk_node_f32(app, handle, 611, states.hoverFilterShadowX)  }
+    if states.hoverFilterShadowY != INSET_UNSET {  kk_node_f32(app, handle, 612, states.hoverFilterShadowY)  }
+    if states.hoverZIndex != NO_HOVER_Z {  kk_node_i32(app, handle, 573, nativeInt(states.hoverZIndex)?)  }
+    if states.hoverElsewhere {  kk_node_f32(app, handle, 504, 1.0)  }
+    if states.hoverElsewhereScale > 0.0 {  kk_node_f32(app, handle, 505, states.hoverElsewhereScale)  }
+    if states.hoverElsewhereBlur > 0.0 {  kk_node_f32(app, handle, 506, states.hoverElsewhereBlur)  }
+    if states.focusOrFilled { kk_node_f32(app, handle, 569, 1.0) }
+    if states.focusTextColor != 0 { kk_node_color(app, handle, 512, nativeUInt(palette(states.focusTextColor))?) }
+    if states.focusPlaceholderColor >= 0 { kk_node_color(app, handle, 596, nativeUInt(palette(states.focusPlaceholderColor))?) }
+    if states.hoverTextDecoration != 0 { kk_node_f32(app, handle, 513, states.hoverTextDecoration.toDouble()) }
+    if states.hoverRotateY != 999.0 { kk_node_f32(app, handle, 516, states.hoverRotateY * PI / 180.0) }
+    if states.hoverBrightness >= 0.0 { kk_node_f32(app, handle, 624, states.hoverBrightness) }
+    if states.activeBrightness >= 0.0 { kk_node_f32(app, handle, 630, states.activeBrightness) }
+    if states.hoverFilterBlur >= 0.0 { kk_node_f32(app, handle, 571, states.hoverFilterBlur) }
+    if states.focusVisibleOutlineColor != 0 { kk_node_color(app, handle, 627, nativeUInt(palette(states.focusVisibleOutlineColor))?) }
+    if states.activeOutlineColor != 0 {  kk_node_color(app, handle, 615, nativeUInt(palette(states.activeOutlineColor))?)  }
+    if states.hoverSkewX != 999.0 { kk_node_f32(app, handle, 519, states.hoverSkewX * PI / 180.0) }
+    if states.hoverOpacity >= 0.0 {  kk_node_f32(app, handle, 86, states.hoverOpacity)  }
+    if states.activeOpacity >= 0.0 {  kk_node_f32(app, handle, 87, states.activeOpacity)  }
+    if states.hoverRadius >= 0.0 {  kk_node_f32(app, handle, 88, states.hoverRadius)  }
+    if states.activeRadius >= 0.0 {  kk_node_f32(app, handle, 89, states.activeRadius)  }
+    if states.hoverWidthPercent >= 0.0 { kk_node_f32(app, handle, 602, states.hoverWidthPercent) }
+    if states.hoverWidth >= 0.0 {  kk_node_f32(app, handle, 90, states.hoverWidth)  }
+    if states.activeWidth >= 0.0 {  kk_node_f32(app, handle, 91, states.activeWidth)  }
+    if states.hoverHeight >= 0.0 {  kk_node_f32(app, handle, 92, states.hoverHeight)  }
+    if states.activeHeight >= 0.0 {  kk_node_f32(app, handle, 93, states.activeHeight)  }
+    if states.hoverPadding >= 0.0 {  kk_node_f32(app, handle, 94, states.hoverPadding)  }
+    if states.activePadding >= 0.0 {  kk_node_f32(app, handle, 95, states.activePadding)  }
+    if states.hoverMargin >= 0.0 {  kk_node_f32(app, handle, 96, states.hoverMargin)  }
+    if states.activeMargin >= 0.0 {  kk_node_f32(app, handle, 97, states.activeMargin)  }
+    if states.hoverTranslateX != INSET_UNSET {  kk_node_f32(app, handle, 98, states.hoverTranslateX)  }
+    if states.activeTranslateX != INSET_UNSET {  kk_node_f32(app, handle, 99, states.activeTranslateX)  }
+    if states.hoverTranslateY != INSET_UNSET {  kk_node_f32(app, handle, 100, states.hoverTranslateY)  }
+    if states.activeTranslateY != 0.0 {  kk_node_f32(app, handle, 101, states.activeTranslateY)  }
+    // Hover and press rotations are CSS degrees; the engine takes radians.
+    if states.hoverRotate != 0.0 {  kk_node_f32(app, handle, 238, states.hoverRotate * PI / 180.0)  }
+    if states.activeRotate != 0.0 {  kk_node_f32(app, handle, 239, states.activeRotate * PI / 180.0)  }
+    if states.hoverVisualScale >= 0.0 {  kk_node_f32(app, handle, 240, states.hoverVisualScale)  }
+    if states.activeVisualScale >= 0.0 {  kk_node_f32(app, handle, 241, states.activeVisualScale)  }
+    if states.hoverFlexBasis != -1.0 {  kk_node_f32(app, handle, 242, states.hoverFlexBasis)  }
+    if states.activeFlexBasis != -1.0 {  kk_node_f32(app, handle, 243, states.activeFlexBasis)  }
+    if states.hoverPaddingLeft >= 0.0 {  kk_node_f32(app, handle, 102, states.hoverPaddingLeft)  }
+    if states.hoverPaddingTop >= 0.0 {  kk_node_f32(app, handle, 103, states.hoverPaddingTop)  }
+    if states.hoverPaddingRight >= 0.0 {  kk_node_f32(app, handle, 104, states.hoverPaddingRight)  }
+    if states.hoverPaddingBottom >= 0.0 {  kk_node_f32(app, handle, 105, states.hoverPaddingBottom)  }
+    if states.activePaddingLeft >= 0.0 {  kk_node_f32(app, handle, 106, states.activePaddingLeft)  }
+    if states.activePaddingTop >= 0.0 {  kk_node_f32(app, handle, 107, states.activePaddingTop)  }
+    if states.activePaddingRight >= 0.0 {  kk_node_f32(app, handle, 108, states.activePaddingRight)  }
+    if states.activePaddingBottom >= 0.0 {  kk_node_f32(app, handle, 109, states.activePaddingBottom)  }
+    if states.hoverMarginLeft >= 0.0 {  kk_node_f32(app, handle, 110, states.hoverMarginLeft)  }
+    if states.hoverMarginTop >= 0.0 {  kk_node_f32(app, handle, 111, states.hoverMarginTop)  }
+    if states.hoverMarginRight >= 0.0 {  kk_node_f32(app, handle, 112, states.hoverMarginRight)  }
+    if states.hoverMarginBottom >= 0.0 {  kk_node_f32(app, handle, 113, states.hoverMarginBottom)  }
+    if states.activeMarginLeft >= 0.0 {  kk_node_f32(app, handle, 114, states.activeMarginLeft)  }
+    if states.activeMarginTop >= 0.0 {  kk_node_f32(app, handle, 115, states.activeMarginTop)  }
+    if states.activeMarginRight >= 0.0 {  kk_node_f32(app, handle, 116, states.activeMarginRight)  }
+    if states.activeMarginBottom >= 0.0 {  kk_node_f32(app, handle, 117, states.activeMarginBottom)  }
+    if states.hoverMinWidth >= 0.0 {  kk_node_f32(app, handle, 118, states.hoverMinWidth)  }
+    if states.activeMinWidth >= 0.0 {  kk_node_f32(app, handle, 119, states.activeMinWidth)  }
+    if states.hoverMinHeight >= 0.0 {  kk_node_f32(app, handle, 120, states.hoverMinHeight)  }
+    if states.activeMinHeight >= 0.0 {  kk_node_f32(app, handle, 121, states.activeMinHeight)  }
+    if states.hoverMaxWidth >= 0.0 {  kk_node_f32(app, handle, 122, states.hoverMaxWidth)  }
+    if states.activeMaxWidth >= 0.0 {  kk_node_f32(app, handle, 123, states.activeMaxWidth)  }
+    if states.hoverMaxHeight >= 0.0 {  kk_node_f32(app, handle, 124, states.hoverMaxHeight)  }
+    if states.activeMaxHeight >= 0.0 {  kk_node_f32(app, handle, 125, states.activeMaxHeight)  }
+    if states.hoverShadowColor != 0 {  kk_node_color(app, handle, 126, nativeUInt(palette(states.hoverShadowColor))?)  }
+    if states.activeShadowColor != 0 {  kk_node_color(app, handle, 127, nativeUInt(palette(states.activeShadowColor))?)  }
+    if states.hoverShadowX != 0.0 {  kk_node_f32(app, handle, 128, states.hoverShadowX)  }
+    if states.activeShadowX != 0.0 {  kk_node_f32(app, handle, 129, states.activeShadowX)  }
+    if states.hoverShadowY != 0.0 {  kk_node_f32(app, handle, 130, states.hoverShadowY)  }
+    if states.activeShadowY != 0.0 {  kk_node_f32(app, handle, 131, states.activeShadowY)  }
+    if states.hoverShadowBlur != 0.0 {  kk_node_f32(app, handle, 132, states.hoverShadowBlur)  }
+    if states.activeShadowBlur != 0.0 {  kk_node_f32(app, handle, 133, states.activeShadowBlur)  }
+    if states.hoverShadowSpread != 0.0 {  kk_node_f32(app, handle, 134, states.hoverShadowSpread)  }
+    if states.activeShadowSpread != 0.0 {  kk_node_f32(app, handle, 135, states.activeShadowSpread)  }
+    if states.labelFor != "" { kk_node_label_for(app, handle, states.labelFor) }
+    if states.hoverExcept != "" {  kk_node_hover_except(app, handle, states.hoverExcept)  }
+    if states.focusScope != "" {  kk_node_focus_scope(app, handle, states.focusScope)  }
+    if states.hasFocusRotate {  kk_node_f32(app, handle, 394, states.focusRotate * PI / 180.0)  }
+    // kui.h numbers FOCUS_TRANSLATE_Y 507 and FOCUS_TRANSLATE_X 508; sending them the other way round
+    // turned every vertical focus lift into a horizontal slide.
+    if states.hasFocusTranslateX {  kk_node_f32(app, handle, 508, states.focusTranslateX)  }
+    if states.hasFocusTranslateY {  kk_node_f32(app, handle, 507, states.focusTranslateY)  }
+    if states.focusTranslateYPercent != INSET_UNSET {  kk_node_f32(app, handle, 578, states.focusTranslateYPercent)  }
+    if states.focusBorderWidth >= 0.0 { kk_node_f32(app, handle, 621, states.focusBorderWidth) }
+    if states.focusWidth >= 0.0 { kk_node_f32(app, handle, 622, states.focusWidth) }
+    if states.focusPaddingX >= 0.0 {
+        kk_node_f32(app, handle, 574, states.focusPaddingX)
+        kk_node_f32(app, handle, 576, states.focusPaddingX)
+    }
+    if states.focusOpacity >= 0.0 { kk_node_f32(app, handle, 593, states.focusOpacity) }
+    if states.hasFocusScale {  kk_node_f32(app, handle, 509, states.focusScale)  }
+    if states.focusMs > 0.0 {  kk_node_f32(app, handle, 395, states.focusMs)  }
+    if states.focusEasing > 0 {  kk_node_f32(app, handle, 396, states.focusEasing.toDouble())  }
+    if states.activeScope != "" {  kk_node_active_scope(app, handle, states.activeScope)  }
+    if states.hoverBorderSideColors.length() == 4 {
+        if states.hoverBorderSideColors.at(0) != 0 {  kk_node_color(app, handle, 224, nativeUInt(palette(states.hoverBorderSideColors.at(0)))?)  }
+        if states.hoverBorderSideColors.at(1) != 0 {  kk_node_color(app, handle, 225, nativeUInt(palette(states.hoverBorderSideColors.at(1)))?)  }
+        if states.hoverBorderSideColors.at(2) != 0 {  kk_node_color(app, handle, 226, nativeUInt(palette(states.hoverBorderSideColors.at(2)))?)  }
+        if states.hoverBorderSideColors.at(3) != 0 {  kk_node_color(app, handle, 227, nativeUInt(palette(states.hoverBorderSideColors.at(3)))?)  }
+    }
+    if states.activeBorderSideColors.length() == 4 {
+        if states.activeBorderSideColors.at(0) != 0 {  kk_node_color(app, handle, 228, nativeUInt(palette(states.activeBorderSideColors.at(0)))?)  }
+        if states.activeBorderSideColors.at(1) != 0 {  kk_node_color(app, handle, 229, nativeUInt(palette(states.activeBorderSideColors.at(1)))?)  }
+        if states.activeBorderSideColors.at(2) != 0 {  kk_node_color(app, handle, 230, nativeUInt(palette(states.activeBorderSideColors.at(2)))?)  }
+        if states.activeBorderSideColors.at(3) != 0 {  kk_node_color(app, handle, 231, nativeUInt(palette(states.activeBorderSideColors.at(3)))?)  }
+    }
+    if states.focusFillColor != 0 {
+         kk_node_color(app, handle, 143, nativeUInt(palette(states.focusFillColor))?)
+    }
+    if states.focusBorderColor != 0 {
+         kk_node_color(app, handle, 144, nativeUInt(palette(states.focusBorderColor))?)
+    }
+    if states.focusRadius >= 0.0 {
+         kk_node_f32(app, handle, 145, states.focusRadius) 
+    }
+    if states.focusVisibleFillColor != 0 {
+         kk_node_color(app, handle, 321, nativeUInt(palette(states.focusVisibleFillColor))?)
+    }
+    if states.focusVisibleBorderColor != 0 {
+         kk_node_color(app, handle, 322, nativeUInt(palette(states.focusVisibleBorderColor))?)
+    }
+    if states.focusVisibleRadius >= 0.0 {
+         kk_node_f32(app, handle, 323, states.focusVisibleRadius)
+    }
+    if states.hoverScaleX != 0.0 {  kk_node_f32(app, handle, 499, states.hoverScaleX)  }
+    if states.hoverScaleY != 0.0 {  kk_node_f32(app, handle, 500, states.hoverScaleY)  }
+    if states.activeScaleX != 0.0 {  kk_node_f32(app, handle, 501, states.activeScaleX)  }
+    if states.activeScaleY != 0.0 {  kk_node_f32(app, handle, 502, states.activeScaleY)  }
+    return
+}
+
+// How a node's values change over time, past the common transitions.
+function emitMotion(app : double, handle : double, node : Node, motion : NodeMotion, palette : (Int) -> Int) : void or Error with Effects {
+    if motion.transitionFillMs >= 0.0 { kk_node_f32(app, handle, 604, motion.transitionFillMs) }
+    if motion.transitionFillEase.x1 >= 0.0 {
+        kk_node_f32(app, handle, 635, motion.transitionFillEase.x1)
+        kk_node_f32(app, handle, 636, motion.transitionFillEase.y1)
+        kk_node_f32(app, handle, 637, motion.transitionFillEase.x2)
+        kk_node_f32(app, handle, 638, motion.transitionFillEase.y2)
+    }
+    if motion.transitionDelayMs != 0.0 {  kk_node_f32(app, handle, 80, motion.transitionDelayMs)  }
+    // Starting values, as CSS @starting-style: a node new this frame transitions from these.
+    if motion.startOpacity >= 0.0 { kk_node_f32(app, handle, 335, motion.startOpacity) }
+    if motion.startScale > 0.0 { kk_node_f32(app, handle, 336, motion.startScale) }
+    if motion.startOffsetX != 0.0 { kk_node_f32(app, handle, 337, motion.startOffsetX) }
+    if motion.startOffsetY != 0.0 { kk_node_f32(app, handle, 338, motion.startOffsetY) }
+    if !motion.transitionRadius {  kk_node_f32(app, handle, 149, 0.0)  }
+    if !motion.transitionShadow {  kk_node_f32(app, handle, 151, 0.0)  }
+    if !motion.transitionBasis {  kk_node_f32(app, handle, 245, 0.0)  }
+    if motion.transitionOnHover { kk_node_f32(app, handle, 594, 1.0) }
+    if motion.transitionOnPress { kk_node_f32(app, handle, 613, 1.0) }
+    if motion.animationReplacesTransform { kk_node_f32(app, handle, 629, 1.0) }
+    if motion.transitionLinear.length() <= 48 && motion.transitionLinear.length() % 2 == 0 {
+        for (i in range(motion.transitionLinear.length())) {
+            kk_node_f32(app, handle, 520.0 + i.toDouble(), motion.transitionLinear.at(i))
+        }
+    }
+    if motion.allowDiscrete {
+         kk_node_flag(app, handle, 9, true) 
+    }
+    return
+}
+
+// What a text field holds past its text.
+function emitInput(app : double, handle : double, node : Node, input : NodeInput, palette : (Int) -> Int) : void or Error with Effects {
+    if input.dragCursor != 0 { kk_node_f32(app, handle, 634, input.dragCursor.toDouble()) }
+    if input.filePicker { kk_node_f32(app, handle, 628, 1.0) }
+    if input.gutterWidth > 0.0 {
+         kk_node_f32(app, handle, 329, input.gutterWidth)
+    }
+    if input.gutterFillColor != 0 {
+         kk_node_color(app, handle, 330, nativeUInt(palette(input.gutterFillColor))?)
+    }
+    if input.gutterTextColor != 0 {
+         kk_node_color(app, handle, 331, nativeUInt(palette(input.gutterTextColor))?)
+    }
+    if input.placeholderColor != 0 {
+         kk_node_color(app, handle, 146, nativeUInt(palette(input.placeholderColor))?)
+    }
+    if node.kind == 4 || node.kind == 5 || node.kind == 8 {
+        if input.placeholder {  kk_node_flag(app, handle, 7, true)  }
+        if node.kind == 8 && input.hint != "" {  kk_node_hint(app, handle, input.hint)  }
+        if input.secure {
+             kk_node_secure(app, handle, true) 
+        }
+        if input.multiline {
+             kk_node_flag(app, handle, 6, true) 
+        }
+        if input.selectionStart != input.selectionEnd {
+             kk_node_selection(app, handle, nativeInt(input.selectionStart)?, nativeInt(input.selectionEnd)?) 
+        }
+        if input.caretVisible {
+             kk_node_caret(app, handle, nativeInt(input.caretIndex)?, true) 
+        }
+        if input.preedit != "" {
+             kk_node_preedit(app, handle, input.preedit, nativeInt(input.preeditCaret)?) 
+        }
+    }
+    return
+}
+
+// Text settings past size, weight, colour and spacing.
+function emitLetters(app : double, handle : double, node : Node, letters : NodeLetters, palette : (Int) -> Int) : void or Error with Effects {
+    if letters.overflowWrap != 0 {  kk_node_i32(app, handle, 158, nativeInt(letters.overflowWrap)?)  }
+    if letters.wordBreak != 0 {  kk_node_i32(app, handle, 159, nativeInt(letters.wordBreak)?)  }
+    if letters.textIndent != 0.0 {  kk_node_f32(app, handle, 175, letters.textIndent)  }
+    if letters.textEndReserve > 0.0 {  kk_node_f32(app, handle, 334, letters.textEndReserve)  }
+    if letters.italic {  kk_node_i32(app, handle, 190, 1)  }
+    if letters.wordSpacing != 0.0 {  kk_node_f32(app, handle, 173, letters.wordSpacing)  }
+    if letters.verticalLR { kk_node_f32(app, handle, 623, 1.0) }
+    if letters.textStrokeWidth > 0.0 { kk_node_f32(app, handle, 592, letters.textStrokeWidth) }
+    if letters.textDecoration != 0 {  kk_node_i32(app, handle, 167, nativeInt(letters.textDecoration)?)  }
+    if letters.textShadowColor != 0 {  kk_node_color(app, handle, 197, nativeUInt(palette(letters.textShadowColor))?)  }
+    if letters.textShadowX != 0.0 {  kk_node_f32(app, handle, 198, letters.textShadowX)  }
+    if letters.textShadowY != 0.0 {  kk_node_f32(app, handle, 199, letters.textShadowY)  }
+    if letters.textShadowBlur != 0.0 {  kk_node_f32(app, handle, 200, letters.textShadowBlur)  }
+    if letters.textShadow2Color != 0 {  kk_node_color(app, handle, 597, nativeUInt(palette(letters.textShadow2Color))?)  }
+    if letters.textShadow2X != 0.0 {  kk_node_f32(app, handle, 598, letters.textShadow2X)  }
+    if letters.textShadow2Y != 0.0 {  kk_node_f32(app, handle, 599, letters.textShadow2Y)  }
+    if letters.textShadow2Blur != 0.0 {  kk_node_f32(app, handle, 600, letters.textShadow2Blur)  }
+    if letters.decorationColor != 0 {  kk_node_color(app, handle, 168, nativeUInt(palette(letters.decorationColor))?)  }
+    if letters.decorationThickness > 0.0 {  kk_node_f32(app, handle, 169, letters.decorationThickness)  }
+    if letters.decorationOffset != 0.0 {  kk_node_f32(app, handle, 170, letters.decorationOffset)  }
+    if letters.decorationStyle != 0 {  kk_node_i32(app, handle, 171, nativeInt(letters.decorationStyle)?)  }
+    if letters.autofocus {
+         kk_node_flag(app, handle, 3, true) 
+    }
+    if letters.noFocusRing {
+         kk_node_flag(app, handle, 8, true) 
+    }
+    if letters.wrapFloats.length() == 4 {
+         kk_node_f32(app, handle, 265, letters.wrapFloats.at(0))
+         kk_node_f32(app, handle, 266, letters.wrapFloats.at(1))
+         kk_node_f32(app, handle, 267, letters.wrapFloats.at(2))
+         kk_node_f32(app, handle, 268, letters.wrapFloats.at(3))
+    }
+    if node.kind == 4 || node.kind == 5 || node.kind == 8 {
+        for (let part : TextSpan in letters.textSpans) {
+            kk_node_text_span(app, handle, part.startAt.toDouble(), part.endAt.toDouble(),
+                              part.family.toDouble(), part.fontSize, part.color.toDouble(), part.background.toDouble(),
+                              part.borderColor.toDouble(), part.radius, part.padX, part.padY, part.border,
+                              part.weight.toDouble(), part.flags.toDouble(), part.shift, part.message.toDouble(),
+                              part.hoverColor.toDouble(), part.activeColor.toDouble(),
+                              part.marginLeft, part.marginRight)
+        }
+        if letters.strutSize > 0.0 {
+             kk_node_f32(app, handle, 252, letters.strutSize)
+        }
+        if letters.strutLineHeight > 0.0 {
+             kk_node_f32(app, handle, 253, letters.strutLineHeight)
+        }
+        if letters.tabularNums { kk_node_f32(app, handle, 633, 1.0) }
+    }
+    return
+}
+
+// Layout and transform settings past the common ones.
+function emitPlacing(app : double, handle : double, node : Node, placing : NodePlacing, palette : (Int) -> Int) : void or Error with Effects {
+    if placing.transformOriginX != 0.5 {  kk_node_f32(app, handle, 152, placing.transformOriginX)  }
+    if placing.transformOriginY != 0.5 {  kk_node_f32(app, handle, 153, placing.transformOriginY)  }
+    if placing.transformOriginXPx != INSET_UNSET {  kk_node_f32(app, handle, 154, placing.transformOriginXPx)  }
+    if placing.transformOriginYPx != INSET_UNSET {  kk_node_f32(app, handle, 155, placing.transformOriginYPx)  }
+    if !placing.pointerEvents {  kk_node_f32(app, handle, 384, 1.0)  }
+    if placing.visibilityHidden {  kk_node_f32(app, handle, 606, 1.0)  }
+    if placing.pointerEventsAuto {  kk_node_f32(app, handle, 384, -1.0)  }
+    if placing.cursorImage.length() > 0 {  kk_node_cursor_image(app, handle, placing.cursorImage, placing.cursorHotspotX, placing.cursorHotspotY)  }
+    if placing.scrollbar != 0 {  kk_node_i32(app, handle, 332, nativeInt(placing.scrollbar)?)  }
+    if placing.scrollbarColor != 0 {  kk_node_color(app, handle, 333, nativeUInt(palette(placing.scrollbarColor))?)  }
+    if placing.flexWrap != 0 {  kk_node_i32(app, handle, 57, nativeInt(placing.flexWrap)?)  }
+    if placing.alignContent != 0 {  kk_node_i32(app, handle, 188, nativeInt(placing.alignContent)?)  }
+    if placing.boxSizing != 0 {  kk_node_i32(app, handle, 189, nativeInt(placing.boxSizing)?)  }
+    if placing.rotateY != 0.0 { kk_node_f32(app, handle, 515, placing.rotateY * PI / 180.0) }
+    if placing.localTranslateX { kk_node_f32(app, handle, 625, 1.0) }
+    if placing.scaledTranslation { kk_node_f32(app, handle, 626, 1.0) }
+    if placing.backfaceHidden { kk_node_f32(app, handle, 517, 1.0) }
+    if placing.perspective > 0.0 { kk_node_f32(app, handle, 579, placing.perspective) }
+    if placing.space3d.length() >= 3 {
+        if placing.space3d.length() >= 4 && placing.space3d.at(3) != 999.0 {
+            kk_node_f32(app, handle, 590, placing.space3d.at(3) * PI / 180.0)
+        }
+        if placing.space3d.length() >= 9 {
+            if placing.space3d.at(4) != INSET_UNSET { kk_node_f32(app, handle, 616, placing.space3d.at(4)) }
+            if placing.space3d.at(5) != INSET_UNSET { kk_node_f32(app, handle, 617, placing.space3d.at(5)) }
+            if placing.space3d.at(6) != INSET_UNSET { kk_node_f32(app, handle, 618, placing.space3d.at(6) * PI / 180.0) }
+            if placing.space3d.at(7) != 0.0 { kk_node_f32(app, handle, 619, 1.0) }
+            if placing.space3d.at(8) != 0.0 { kk_node_f32(app, handle, 620, 1.0) }
+        }
+        kk_node_f32(app, handle, 580, placing.space3d.at(0) * PI / 180.0)
+        kk_node_f32(app, handle, 581, placing.space3d.at(1))
+        kk_node_f32(app, handle, 582, placing.space3d.at(2))
+    }
+    if placing.skewX != 0.0 { kk_node_f32(app, handle, 518, placing.skewX * PI / 180.0) }
+    if placing.translateXPercent != 0.0 {  kk_node_f32(app, handle, 249, placing.translateXPercent)  }
+    if placing.translateYPercent != 0.0 {  kk_node_f32(app, handle, 250, placing.translateYPercent)  }
+    if placing.alignSelf != 0 {  kk_node_f32(app, handle, 19, placing.alignSelf.toDouble())  }
+    if placing.rowGap != 0.0 {  kk_node_f32(app, handle, 182, placing.rowGap)  }
+    if placing.columnGap != 0.0 {  kk_node_f32(app, handle, 183, placing.columnGap)  }
+    if placing.minWidthPercent >= 0.0 { kk_node_f32(app, handle, 261, placing.minWidthPercent) }
+    if placing.minHeightPercent >= 0.0 { kk_node_f32(app, handle, 262, placing.minHeightPercent) }
+    if placing.maxWidthPercent >= 0.0 { kk_node_f32(app, handle, 263, placing.maxWidthPercent) }
+    if placing.maxHeightPercent >= 0.0 { kk_node_f32(app, handle, 264, placing.maxHeightPercent) }
+    if node.kind == 1 || node.kind == 2 || node.kind == 3 {
+        if placing.flexDirection != 0 {  kk_node_i32(app, handle, 201, nativeInt(placing.flexDirection)?)  }
+    }
+    if placing.blockFlow {
+        kk_node_f32(app, handle, 251, 1.0)
+    }
+    if placing.scrollX != 0.0 {
+         kk_node_f32(app, handle, 66, placing.scrollX) 
+    }
+    if placing.scrollY != 0.0 {
+         kk_node_f32(app, handle, 67, placing.scrollY) 
+    }
+    if placing.scaleX != 1.0 {  kk_node_f32(app, handle, 497, placing.scaleX)  }
+    if placing.scaleY != 1.0 {  kk_node_f32(app, handle, 498, placing.scaleY)  }
+    // A node rotation is CSS degrees; the engine takes radians.
+    if placing.rotate != 0.0 {
+         kk_node_f32(app, handle, 31, placing.rotate * PI / 180.0)
+    }
+    if matrixIsSet(placing.transformMatrix) {
+         kk_node_f32(app, handle, 271, placing.transformMatrix.a)
+         kk_node_f32(app, handle, 272, placing.transformMatrix.b)
+         kk_node_f32(app, handle, 273, placing.transformMatrix.c)
+         kk_node_f32(app, handle, 274, placing.transformMatrix.d)
+         kk_node_f32(app, handle, 275, placing.transformMatrix.e)
+         kk_node_f32(app, handle, 276, placing.transformMatrix.f)
+         kk_node_f32(app, handle, 277, placing.transformMatrix.p)
+         kk_node_f32(app, handle, 278, placing.transformMatrix.q)
+    }
+    if placing.offsetX != 0.0 {
+         kk_node_f32(app, handle, 75, placing.offsetX) 
+    }
+    if placing.offsetY != 0.0 {
+         kk_node_f32(app, handle, 76, placing.offsetY) 
+    }
+    return
+}
+
+// Borders by side, shadows, gradients, filters and other paint past a fill.
+function emitPainting(app : double, handle : double, node : Node, painting : NodePaint, palette : (Int) -> Int) : void or Error with Effects {
+    if painting.svgCssTransform {  kk_node_f32(app, handle, 608, 1.0)  }
+    if painting.paint != "" {  kk_node_paint(app, handle, painting.paint)  }
+    if painting.svgFilter != "" {  kk_node_svg_filter(app, handle, painting.svgFilter)  }
+    if painting.outlineWidth > 0.0 {  kk_node_f32(app, handle, 176, painting.outlineWidth)  }
+    if painting.outlineColor != 0 {  kk_node_color(app, handle, 177, nativeUInt(palette(painting.outlineColor))?)  }
+    if painting.outlineOffset != 0.0 {  kk_node_f32(app, handle, 178, painting.outlineOffset)  }
+    if painting.outlineStyle != 0 {  kk_node_i32(app, handle, 179, nativeInt(painting.outlineStyle)?)  }
+    if painting.borderStyle != 0 {  kk_node_i32(app, handle, 174, nativeInt(painting.borderStyle)?)  }
+    if painting.borderLeftStyle >= 0 {  kk_node_i32(app, handle, 184, nativeInt(painting.borderLeftStyle)?)  }
+    if painting.borderTopStyle >= 0 {  kk_node_i32(app, handle, 185, nativeInt(painting.borderTopStyle)?)  }
+    if painting.borderRightStyle >= 0 {  kk_node_i32(app, handle, 186, nativeInt(painting.borderRightStyle)?)  }
+    if painting.borderBottomStyle >= 0 {  kk_node_i32(app, handle, 187, nativeInt(painting.borderBottomStyle)?)  }
+    if painting.mixBlendMode != 0 { kk_node_f32(app, handle, 631, painting.mixBlendMode.toDouble()) }
+    if painting.shadowOutside { kk_node_f32(app, handle, 570, 1.0) }
+    if painting.grayscale > 0.0 { kk_node_f32(app, handle, 589, painting.grayscale) }
+    if painting.transitionFilter { kk_node_f32(app, handle, 601, 1.0) }
+    if painting.accent != 0 { kk_node_f32(app, handle, 595, painting.accent.toDouble()) }
+    if painting.svgDash.length() >= 2 && painting.svgDash.length() <= 5 {
+        let lengths := painting.svgDash.length() - 1
+        for (i in range(lengths)) { kk_node_f32(app, handle, (583 + i).toDouble(), painting.svgDash.at(i)) }
+        kk_node_f32(app, handle, 587, lengths.toDouble())
+        kk_node_f32(app, handle, 588, painting.svgDash.at(lengths))
+    }
+    if painting.shadow2Color != 0 {  kk_node_color(app, handle, 160, nativeUInt(palette(painting.shadow2Color))?)  }
+    if painting.shadow2X != 0.0 {  kk_node_f32(app, handle, 161, painting.shadow2X)  }
+    if painting.shadow2Y != 0.0 {  kk_node_f32(app, handle, 162, painting.shadow2Y)  }
+    if painting.shadow2Blur != 0.0 {  kk_node_f32(app, handle, 163, painting.shadow2Blur)  }
+    if painting.shadow2Spread != 0.0 {  kk_node_f32(app, handle, 164, painting.shadow2Spread)  }
+    if painting.shadowInset {  kk_node_f32(app, handle, 165, 1.0)  }
+    if painting.shadow2Inset {  kk_node_f32(app, handle, 166, 1.0)  }
+    if painting.shadow3Color != 0 {  kk_node_color(app, handle, 232, nativeUInt(palette(painting.shadow3Color))?)  }
+    if painting.shadow3X != 0.0 {  kk_node_f32(app, handle, 233, painting.shadow3X)  }
+    if painting.shadow3Y != 0.0 {  kk_node_f32(app, handle, 234, painting.shadow3Y)  }
+    if painting.shadow3Blur != 0.0 {  kk_node_f32(app, handle, 235, painting.shadow3Blur)  }
+    if painting.shadow3Spread != 0.0 {  kk_node_f32(app, handle, 236, painting.shadow3Spread)  }
+    if painting.shadow3Inset {  kk_node_f32(app, handle, 237, 1.0)  }
+    if node.kind == 12 {
+        if painting.path.length() % 4 != 0 { return RuntimeError.Io("Path requires pairs of endpoints") }
+        for (i in range(painting.path.length() / 4)) {
+            let at := i * 4
+            let ok := kk_node_path_line(app, handle, painting.path.at(at), painting.path.at(at + 1),
+                              painting.path.at(at + 2), painting.path.at(at + 3), painting.strokeWidth / 2.0)
+            if !ok { return RuntimeError.Io("Path stroke rejected or arena exhausted") }
+        }
+    }
+    if painting.radiusTL >= 0.0 {
+         kk_node_f32(app, handle, 25, painting.radiusTL) 
+    }
+    if painting.radiusTR >= 0.0 {
+         kk_node_f32(app, handle, 26, painting.radiusTR) 
+    }
+    if painting.radiusBL >= 0.0 {
+         kk_node_f32(app, handle, 27, painting.radiusBL) 
+    }
+    if painting.radiusBR >= 0.0 {
+         kk_node_f32(app, handle, 28, painting.radiusBR) 
+    }
+    if painting.gradientC != 0 {
+         kk_node_color(app, handle, 137, nativeUInt(palette(painting.gradientC))?)
+        let gd := painting.gradientD
+         kk_node_color(app, handle, 138, nativeUInt(palette(gd))?)
+         kk_node_f32(app, handle, 139, painting.gradientCPos) 
+         kk_node_f32(app, handle, 140, if painting.gradientDPos > 0.0 then painting.gradientDPos else 1.0) 
+    }
+    if painting.gradientMode != 0 {
+         kk_node_f32(app, handle, 141, painting.gradientCenterX) 
+         kk_node_f32(app, handle, 142, painting.gradientCenterY) 
+         kk_node_color(app, handle, 46, nativeUInt(palette(painting.gradientA))?)
+         kk_node_color(app, handle, 47, nativeUInt(palette(painting.gradientB))?)
+         kk_node_i32(app, handle, 54, nativeInt(painting.gradientMode)?) 
+         kk_node_f32(app, handle, 55, painting.gradientAngle)
+         kk_node_f32(app, handle, 246, painting.gradientRepeat) 
+    }
+    if painting.maskMode != 0 {
+         kk_node_i32(app, handle, 254, nativeInt(painting.maskMode)?)
+         kk_node_f32(app, handle, 255, painting.maskAngle)
+         kk_node_f32(app, handle, 256, painting.maskStart)
+         kk_node_f32(app, handle, 257, painting.maskPeak)
+         kk_node_f32(app, handle, 258, painting.maskEnd)
+    }
+    if painting.shadowColor != 0 {
+         kk_node_color(app, handle, 43, nativeUInt(palette(painting.shadowColor))?)
+         kk_node_f32(app, handle, 44, painting.shadowY) 
+         kk_node_f32(app, handle, 45, painting.shadowBlur) 
+    }
+    if painting.borderTopWidth != 0.0 {
+         kk_node_f32(app, handle, 22, painting.borderTopWidth) 
+        let border := nativeUInt(palette(node.borderColor))?
+         kk_node_color(app, handle, 42, border) 
+    }
+    if painting.borderSideLeft != 0.0 || painting.borderSideTop != 0.0 ||
+            painting.borderSideRight != 0.0 || painting.borderSideBottom != 0.0 {
+         kk_node_f32(app, handle, 21, painting.borderSideLeft) 
+         kk_node_f32(app, handle, 22, painting.borderSideTop) 
+         kk_node_f32(app, handle, 23, painting.borderSideRight) 
+         kk_node_f32(app, handle, 24, painting.borderSideBottom) 
+        if painting.borderLeftColor != 0 {  kk_node_color(app, handle, 82, nativeUInt(palette(painting.borderLeftColor))?)  }
+        if painting.borderTopColor != 0 {  kk_node_color(app, handle, 83, nativeUInt(palette(painting.borderTopColor))?)  }
+        if painting.borderRightColor != 0 {  kk_node_color(app, handle, 84, nativeUInt(palette(painting.borderRightColor))?)  }
+        if painting.borderBottomColor != 0 {  kk_node_color(app, handle, 85, nativeUInt(palette(painting.borderBottomColor))?)  }
+        let border := nativeUInt(palette(node.borderColor))?
+         kk_node_color(app, handle, 42, border) 
+    }
+    if painting.clipInset.length() == 4 {
+         kk_node_f32(app, handle, 214, painting.clipInset.at(0)) 
+         kk_node_f32(app, handle, 215, painting.clipInset.at(1)) 
+         kk_node_f32(app, handle, 216, painting.clipInset.at(2)) 
+         kk_node_f32(app, handle, 217, painting.clipInset.at(3)) 
+    }
+    if painting.backdropBlur > 0.0 {
+         kk_node_f32(app, handle, 269, painting.backdropBlur)
+    }
+    if painting.backdropSaturate >= 0.0 {
+         kk_node_f32(app, handle, 270, painting.backdropSaturate)
+    }
+    if painting.backdropMatrix.length() == 12 {
+        for (i in range(12)) {
+            let id := (309 + i).toDouble()
+            kk_node_f32(app, handle, id, painting.backdropMatrix.at(i))
+        }
+    }
+    if painting.filterBlur > 0.0 || painting.transitionFilter {
+         kk_node_f32(app, handle, 324, painting.filterBlur)
+    }
+    if painting.filterShadowColor != 0 {
+         kk_node_f32(app, handle, 325, painting.filterShadowX)
+         kk_node_f32(app, handle, 326, painting.filterShadowY)
+         kk_node_f32(app, handle, 327, painting.filterShadowBlur)
+         kk_node_color(app, handle, 328, nativeUInt(palette(painting.filterShadowColor))?)
+    }
+    if painting.filterShadow2Color != 0 {
+         kk_node_f32(app, handle, 385, painting.filterShadow2X)
+         kk_node_f32(app, handle, 386, painting.filterShadow2Y)
+         kk_node_f32(app, handle, 387, painting.filterShadow2Blur)
+         kk_node_color(app, handle, 388, nativeUInt(palette(painting.filterShadow2Color))?)
+    }
+    if painting.clipCircle.length() == 3 {
+         kk_node_f32(app, handle, 218, painting.clipCircle.at(0)) 
+         kk_node_f32(app, handle, 219, painting.clipCircle.at(1)) 
+         kk_node_f32(app, handle, 220, painting.clipCircle.at(2)) 
+    }
+    if painting.clipPathClip {
+         kk_node_f32(app, handle, 221, 1.0) 
+    }
+    if node.kind == 6 {
+        if painting.imagePositionX != 0.5 {  kk_node_f32(app, handle, 180, painting.imagePositionX)  }
+    if painting.imagePositionY != 0.5 {  kk_node_f32(app, handle, 181, painting.imagePositionY)  }
+    if painting.imageRepeat != 0 {  kk_node_i32(app, handle, 207, nativeInt(painting.imageRepeat)?)  }
+    if painting.imageTileWidth > 0.0 {  kk_node_f32(app, handle, 208, painting.imageTileWidth)  }
+    if painting.imageTileHeight > 0.0 {  kk_node_f32(app, handle, 209, painting.imageTileHeight)  }
+    if painting.imageOffsetX != 0.0 {  kk_node_f32(app, handle, 210, painting.imageOffsetX)  }
+    if painting.imageOffsetY != 0.0 {  kk_node_f32(app, handle, 211, painting.imageOffsetY)  }
+    }
+    if painting.gradientRadialEllipse != 0 {
+        kk_node_i32(app, handle, 204, nativeInt(painting.gradientRadialEllipse)?)
+    }
+    if painting.gradientRadialSize != 0 {
+        kk_node_i32(app, handle, 205, nativeInt(painting.gradientRadialSize)?)
+    }
+    if painting.radiusPercentX != 0.0 || painting.radiusPercentY != 0.0 {
+        kk_node_f32(app, handle, 202, painting.radiusPercentX)
+        kk_node_f32(app, handle, 203, painting.radiusPercentY)
+    }
+    if painting.shadowX != 0.0 {
+         kk_node_f32(app, handle, 77, painting.shadowX) 
+    }
+    if painting.shadowSpread != 0.0 {
+         kk_node_f32(app, handle, 78, painting.shadowSpread) 
+    }
+    // List.at copies only scalar and String items, so records are visited in order with a counter.
+    if painting.extraShadows.length() > 0 {
+        let mut layerIndex := 0
+        for (let layer : ShadowLayer in painting.extraShadows) {
+            // The ids address sixteen layers from the page; a longer list moves the page on.
+            if layerIndex > 0 && layerIndex % 16 == 0 {  kk_node_f32(app, handle, 614, layerIndex.toDouble())  }
+            {
+                let slot := (400 + 6 * (layerIndex % 16)).toDouble()
+                kk_node_color(app, handle, slot, nativeUInt(palette(layer.color))?)
+                kk_node_f32(app, handle, slot + 1.0, layer.x)
+                kk_node_f32(app, handle, slot + 2.0, layer.y)
+                kk_node_f32(app, handle, slot + 3.0, layer.blur)
+                kk_node_f32(app, handle, slot + 4.0, layer.spread)
+                // The sixth value carries the inset flag in bit 0 and the state gate above it.
+                let flags := (if layer.inset then 1 else 0) + 2 * layer.when
+                if flags != 0 {  kk_node_f32(app, handle, slot + 5.0, flags.toDouble())  }
+            }
+            layerIndex = layerIndex + 1
+        }
+    }
+    return
+}
+
 function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable : Bool, defaultEasing : Int, palette : (Int) -> Int) : void or Error with Effects {
     let app := appRef.toDouble()
     let kind := nativeInt(node.kind)?
@@ -3808,38 +4355,14 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         return RuntimeError.Io(f"node handle for \"{node.key}\"")
     }
     if node.hoverFillColor != 0 {  kk_node_color(app, handle, 72, nativeUInt(palette(node.hoverFillColor))?)  }
-    if node.hoverSelfFillColor != 0 {  kk_node_color(app, handle, 510, nativeUInt(palette(node.hoverSelfFillColor))?)  }
-    if node.hoverSelfBorderColor != 0 {  kk_node_color(app, handle, 511, nativeUInt(palette(node.hoverSelfBorderColor))?)  }
-    if node.hoverBorderColor != 0 {  kk_node_color(app, handle, 212, nativeUInt(palette(node.hoverBorderColor))?)  }
-    if node.hoverTextColor != 0 {  kk_node_color(app, handle, 213, nativeUInt(palette(node.hoverTextColor))?)  }
-    if node.activeBorderColor != 0 {  kk_node_color(app, handle, 222, nativeUInt(palette(node.activeBorderColor))?)  }
-    if node.activeTextColor != 0 {  kk_node_color(app, handle, 223, nativeUInt(palette(node.activeTextColor))?)  }
-    if node.activeFillColor != 0 {  kk_node_color(app, handle, 73, nativeUInt(palette(node.activeFillColor))?)  }
     if node.cursor != 0 {  kk_node_f32(app, handle, 74, node.cursor.toDouble())  }
-    if node.dragCursor != 0 { kk_node_f32(app, handle, 634, node.dragCursor.toDouble()) }
-    if node.activeCursor != 0 {  kk_node_f32(app, handle, 632, node.activeCursor.toDouble())  }
     if node.transitionMs != 0.0 {  kk_node_f32(app, handle, 79, node.transitionMs)  }
-    if node.transitionFillMs >= 0.0 { kk_node_f32(app, handle, 604, node.transitionFillMs) }
-    if node.transitionFillEase.x1 >= 0.0 {
-        kk_node_f32(app, handle, 635, node.transitionFillEase.x1)
-        kk_node_f32(app, handle, 636, node.transitionFillEase.y1)
-        kk_node_f32(app, handle, 637, node.transitionFillEase.x2)
-        kk_node_f32(app, handle, 638, node.transitionFillEase.y2)
-    }
-    if node.hoverLetterSpacing > -1000000.0 { kk_node_f32(app, handle, 605, node.hoverLetterSpacing) }
-    if node.hoverTransitionDelayMs >= 0.0 { kk_node_f32(app, handle, 603, node.hoverTransitionDelayMs) }
-    if node.transitionDelayMs != 0.0 {  kk_node_f32(app, handle, 80, node.transitionDelayMs)  }
     // Only an omitted easing inherits the scene default. Linear is explicitly zero. Bezier control
     // points with no easing named are a cubic-bezier(), as CSS reads them.
     let bezier := node.transitionBezierX1 != 0.0 || node.transitionBezierY1 != 0.0 ||
                   node.transitionBezierX2 != 0.0 || node.transitionBezierY2 != 0.0
     let easing := if node.transitionEasing >= 0 then node.transitionEasing else if bezier then 8 else defaultEasing
     kk_node_f32(app, handle, 81, easing.toDouble())
-    // Starting values, as CSS @starting-style: a node new this frame transitions from these.
-    if node.startOpacity >= 0.0 { kk_node_f32(app, handle, 335, node.startOpacity) }
-    if node.startScale > 0.0 { kk_node_f32(app, handle, 336, node.startScale) }
-    if node.startOffsetX != 0.0 { kk_node_f32(app, handle, 337, node.startOffsetX) }
-    if node.startOffsetY != 0.0 { kk_node_f32(app, handle, 338, node.startOffsetY) }
     if easing == 8 {
         kk_node_f32(app, handle, 191, node.transitionBezierX1)
         kk_node_f32(app, handle, 192, node.transitionBezierY1)
@@ -3847,250 +4370,33 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         kk_node_f32(app, handle, 194, node.transitionBezierY2)
     }
     if node.transitionEasing == 9 {
-        kk_node_i32(app, handle, 195, nativeInt(node.transitionSteps)?)
-        kk_node_i32(app, handle, 196, nativeInt(node.transitionStepsJump)?)
+        kk_node_i32(app, handle, 195, nativeInt(if let Some(motion) := node.motion { motion.transitionSteps } else { 0 })?)
+        kk_node_i32(app, handle, 196, nativeInt(if let Some(motion) := node.motion { motion.transitionStepsJump } else { 0 })?)
     }
     if !node.transitionFill {  kk_node_f32(app, handle, 147, 0.0)  }
     if !node.transitionOpacity {  kk_node_f32(app, handle, 148, 0.0)  }
-    if !node.transitionRadius {  kk_node_f32(app, handle, 149, 0.0)  }
     if !node.transitionLayout {  kk_node_f32(app, handle, 150, 0.0)  }
-    if !node.transitionShadow {  kk_node_f32(app, handle, 151, 0.0)  }
     if !node.transitionTransform {  kk_node_f32(app, handle, 244, 0.0)  }
-    if !node.transitionBasis {  kk_node_f32(app, handle, 245, 0.0)  }
-    if node.transformOriginX != 0.5 {  kk_node_f32(app, handle, 152, node.transformOriginX)  }
-    if node.transformOriginY != 0.5 {  kk_node_f32(app, handle, 153, node.transformOriginY)  }
-    if node.transformOriginXPx != INSET_UNSET {  kk_node_f32(app, handle, 154, node.transformOriginXPx)  }
-    if node.transformOriginYPx != INSET_UNSET {  kk_node_f32(app, handle, 155, node.transformOriginYPx)  }
-    if !node.pointerEvents {  kk_node_f32(app, handle, 384, 1.0)  }
-    if node.hoverPointerEvents {  kk_node_f32(app, handle, 503, 1.0)  }
-    if node.visibilityHidden {  kk_node_f32(app, handle, 606, 1.0)  }
-    if node.hoverVisible {  kk_node_f32(app, handle, 607, 1.0)  }
-    if node.svgCssTransform {  kk_node_f32(app, handle, 608, 1.0)  }
-    if node.hoverFilterShadowX != INSET_UNSET {  kk_node_f32(app, handle, 611, node.hoverFilterShadowX)  }
-    if node.hoverFilterShadowY != INSET_UNSET {  kk_node_f32(app, handle, 612, node.hoverFilterShadowY)  }
-    if node.pointerEventsAuto {  kk_node_f32(app, handle, 384, -1.0)  }
-    if node.hoverZIndex != NO_HOVER_Z {  kk_node_i32(app, handle, 573, nativeInt(node.hoverZIndex)?)  }
-    if node.hoverElsewhere {  kk_node_f32(app, handle, 504, 1.0)  }
-    if node.hoverElsewhereScale > 0.0 {  kk_node_f32(app, handle, 505, node.hoverElsewhereScale)  }
-    if node.hoverElsewhereBlur > 0.0 {  kk_node_f32(app, handle, 506, node.hoverElsewhereBlur)  }
-    if node.paint != "" {  kk_node_paint(app, handle, node.paint)  }
-    if node.svgFilter != "" {  kk_node_svg_filter(app, handle, node.svgFilter)  }
     if node.kind == KIND_INPUT {
-        kk_node_f32(app, handle, 389, node.inputKind.toDouble())
-        if node.inputCapitalization > 0 {  kk_node_f32(app, handle, 390, node.inputCapitalization.toDouble())  }
-        kk_node_f32(app, handle, 391, if node.inputAutocorrect then 1.0 else 0.0)
-        if node.inputAndroidType > 0 {  kk_node_f32(app, handle, 392, node.inputAndroidType.toDouble())  }
+        if let Some(input) := node.input {
+            kk_node_f32(app, handle, 389, input.inputKind.toDouble())
+            if input.inputCapitalization > 0 {  kk_node_f32(app, handle, 390, input.inputCapitalization.toDouble())  }
+            kk_node_f32(app, handle, 391, if input.inputAutocorrect then 1.0 else 0.0)
+            if input.inputAndroidType > 0 {  kk_node_f32(app, handle, 392, input.inputAndroidType.toDouble())  }
+        } else {
+            kk_node_f32(app, handle, 389, 0.0)
+            kk_node_f32(app, handle, 391, 1.0)
+        }
     }
-    if node.cursorImage.length() > 0 {  kk_node_cursor_image(app, handle, node.cursorImage, node.cursorHotspotX, node.cursorHotspotY)  }
     if node.zIndex != 0 {  kk_node_i32(app, handle, 32, nativeInt(node.zIndex)?)  }
     if node.flexBasis >= 0.0 {  kk_node_f32(app, handle, 18, node.flexBasis)  }
-    if node.overflowWrap != 0 {  kk_node_i32(app, handle, 158, nativeInt(node.overflowWrap)?)  }
-    if node.scrollbar != 0 {  kk_node_i32(app, handle, 332, nativeInt(node.scrollbar)?)  }
-    if node.scrollbarColor != 0 {  kk_node_color(app, handle, 333, nativeUInt(palette(node.scrollbarColor))?)  }
-    if node.wordBreak != 0 {  kk_node_i32(app, handle, 159, nativeInt(node.wordBreak)?)  }
-    if node.flexWrap != 0 {  kk_node_i32(app, handle, 57, nativeInt(node.flexWrap)?)  }
-    if node.outlineWidth > 0.0 {  kk_node_f32(app, handle, 176, node.outlineWidth)  }
-    if node.outlineColor != 0 {  kk_node_color(app, handle, 177, nativeUInt(palette(node.outlineColor))?)  }
-    if node.outlineOffset != 0.0 {  kk_node_f32(app, handle, 178, node.outlineOffset)  }
-    if node.outlineStyle != 0 {  kk_node_i32(app, handle, 179, nativeInt(node.outlineStyle)?)  }
-    if node.textIndent != 0.0 {  kk_node_f32(app, handle, 175, node.textIndent)  }
-    if node.borderStyle != 0 {  kk_node_i32(app, handle, 174, nativeInt(node.borderStyle)?)  }
-    if node.alignContent != 0 {  kk_node_i32(app, handle, 188, nativeInt(node.alignContent)?)  }
-    if node.boxSizing != 0 {  kk_node_i32(app, handle, 189, nativeInt(node.boxSizing)?)  }
-    if node.italic {  kk_node_i32(app, handle, 190, 1)  }
-    if node.borderLeftStyle >= 0 {  kk_node_i32(app, handle, 184, nativeInt(node.borderLeftStyle)?)  }
-    if node.borderTopStyle >= 0 {  kk_node_i32(app, handle, 185, nativeInt(node.borderTopStyle)?)  }
-    if node.borderRightStyle >= 0 {  kk_node_i32(app, handle, 186, nativeInt(node.borderRightStyle)?)  }
-    if node.borderBottomStyle >= 0 {  kk_node_i32(app, handle, 187, nativeInt(node.borderBottomStyle)?)  }
-    if node.wordSpacing != 0.0 {  kk_node_f32(app, handle, 173, node.wordSpacing)  }
-    if node.focusOrFilled { kk_node_f32(app, handle, 569, 1.0) }
-    if node.focusTextColor != 0 { kk_node_color(app, handle, 512, nativeUInt(palette(node.focusTextColor))?) }
-    if node.focusPlaceholderColor >= 0 { kk_node_color(app, handle, 596, nativeUInt(palette(node.focusPlaceholderColor))?) }
-    if node.hoverTextDecoration != 0 { kk_node_f32(app, handle, 513, node.hoverTextDecoration.toDouble()) }
     if node.textTransform != 0 { kk_node_f32(app, handle, 514, node.textTransform.toDouble()) }
-    if node.rotateY != 0.0 { kk_node_f32(app, handle, 515, node.rotateY * PI / 180.0) }
-    if node.hoverRotateY != 999.0 { kk_node_f32(app, handle, 516, node.hoverRotateY * PI / 180.0) }
-    if node.hoverBrightness >= 0.0 { kk_node_f32(app, handle, 624, node.hoverBrightness) }
-    if node.activeBrightness >= 0.0 { kk_node_f32(app, handle, 630, node.activeBrightness) }
-    if node.mixBlendMode != 0 { kk_node_f32(app, handle, 631, node.mixBlendMode.toDouble()) }
-    if node.localTranslateX { kk_node_f32(app, handle, 625, 1.0) }
-    if node.scaledTranslation { kk_node_f32(app, handle, 626, 1.0) }
-    if node.hoverFilterBlur >= 0.0 { kk_node_f32(app, handle, 571, node.hoverFilterBlur) }
-    if node.shadowOutside { kk_node_f32(app, handle, 570, 1.0) }
-    if node.backfaceHidden { kk_node_f32(app, handle, 517, 1.0) }
-    if node.grayscale > 0.0 { kk_node_f32(app, handle, 589, node.grayscale) }
-    if node.transitionOnHover { kk_node_f32(app, handle, 594, 1.0) }
-    if node.transitionOnPress { kk_node_f32(app, handle, 613, 1.0) }
-    if node.animationReplacesTransform { kk_node_f32(app, handle, 629, 1.0) }
-    if node.filePicker { kk_node_f32(app, handle, 628, 1.0) }
-    if node.focusVisibleOutlineColor != 0 { kk_node_color(app, handle, 627, nativeUInt(palette(node.focusVisibleOutlineColor))?) }
-    if node.activeOutlineColor != 0 {  kk_node_color(app, handle, 615, nativeUInt(palette(node.activeOutlineColor))?)  }
-    if node.transitionFilter { kk_node_f32(app, handle, 601, 1.0) }
-    if node.accent != 0 { kk_node_f32(app, handle, 595, node.accent.toDouble()) }
-    if node.perspective > 0.0 { kk_node_f32(app, handle, 579, node.perspective) }
-    if node.svgDash.length() >= 2 && node.svgDash.length() <= 5 {
-        let lengths := node.svgDash.length() - 1
-        for (i in range(lengths)) { kk_node_f32(app, handle, (583 + i).toDouble(), node.svgDash.at(i)) }
-        kk_node_f32(app, handle, 587, lengths.toDouble())
-        kk_node_f32(app, handle, 588, node.svgDash.at(lengths))
-    }
-    if node.verticalLR { kk_node_f32(app, handle, 623, 1.0) }
-    if node.textStrokeWidth > 0.0 { kk_node_f32(app, handle, 592, node.textStrokeWidth) }
-    if node.space3d.length() >= 3 {
-        if node.space3d.length() >= 4 && node.space3d.at(3) != 999.0 {
-            kk_node_f32(app, handle, 590, node.space3d.at(3) * PI / 180.0)
-        }
-        if node.space3d.length() >= 9 {
-            if node.space3d.at(4) != INSET_UNSET { kk_node_f32(app, handle, 616, node.space3d.at(4)) }
-            if node.space3d.at(5) != INSET_UNSET { kk_node_f32(app, handle, 617, node.space3d.at(5)) }
-            if node.space3d.at(6) != INSET_UNSET { kk_node_f32(app, handle, 618, node.space3d.at(6) * PI / 180.0) }
-            if node.space3d.at(7) != 0.0 { kk_node_f32(app, handle, 619, 1.0) }
-            if node.space3d.at(8) != 0.0 { kk_node_f32(app, handle, 620, 1.0) }
-        }
-        kk_node_f32(app, handle, 580, node.space3d.at(0) * PI / 180.0)
-        kk_node_f32(app, handle, 581, node.space3d.at(1))
-        kk_node_f32(app, handle, 582, node.space3d.at(2))
-    }
-    if node.skewX != 0.0 { kk_node_f32(app, handle, 518, node.skewX * PI / 180.0) }
-    if node.hoverSkewX != 999.0 { kk_node_f32(app, handle, 519, node.hoverSkewX * PI / 180.0) }
-    if node.transitionLinear.length() <= 48 && node.transitionLinear.length() % 2 == 0 {
-        for (i in range(node.transitionLinear.length())) {
-            kk_node_f32(app, handle, 520.0 + i.toDouble(), node.transitionLinear.at(i))
-        }
-    }
-    if node.textDecoration != 0 {  kk_node_i32(app, handle, 167, nativeInt(node.textDecoration)?)  }
-    if node.textShadowColor != 0 {  kk_node_color(app, handle, 197, nativeUInt(palette(node.textShadowColor))?)  }
-    if node.textShadowX != 0.0 {  kk_node_f32(app, handle, 198, node.textShadowX)  }
-    if node.textShadowY != 0.0 {  kk_node_f32(app, handle, 199, node.textShadowY)  }
-    if node.textShadowBlur != 0.0 {  kk_node_f32(app, handle, 200, node.textShadowBlur)  }
-    if node.textShadow2Color != 0 {  kk_node_color(app, handle, 597, nativeUInt(palette(node.textShadow2Color))?)  }
-    if node.textShadow2X != 0.0 {  kk_node_f32(app, handle, 598, node.textShadow2X)  }
-    if node.textShadow2Y != 0.0 {  kk_node_f32(app, handle, 599, node.textShadow2Y)  }
-    if node.textShadow2Blur != 0.0 {  kk_node_f32(app, handle, 600, node.textShadow2Blur)  }
-    if node.decorationColor != 0 {  kk_node_color(app, handle, 168, nativeUInt(palette(node.decorationColor))?)  }
-    if node.decorationThickness > 0.0 {  kk_node_f32(app, handle, 169, node.decorationThickness)  }
-    if node.decorationOffset != 0.0 {  kk_node_f32(app, handle, 170, node.decorationOffset)  }
-    if node.decorationStyle != 0 {  kk_node_i32(app, handle, 171, nativeInt(node.decorationStyle)?)  }
-    if node.shadow2Color != 0 {  kk_node_color(app, handle, 160, nativeUInt(palette(node.shadow2Color))?)  }
-    if node.shadow2X != 0.0 {  kk_node_f32(app, handle, 161, node.shadow2X)  }
-    if node.shadow2Y != 0.0 {  kk_node_f32(app, handle, 162, node.shadow2Y)  }
-    if node.shadow2Blur != 0.0 {  kk_node_f32(app, handle, 163, node.shadow2Blur)  }
-    if node.shadow2Spread != 0.0 {  kk_node_f32(app, handle, 164, node.shadow2Spread)  }
-    if node.shadowInset {  kk_node_f32(app, handle, 165, 1.0)  }
-    if node.shadow2Inset {  kk_node_f32(app, handle, 166, 1.0)  }
-    if node.shadow3Color != 0 {  kk_node_color(app, handle, 232, nativeUInt(palette(node.shadow3Color))?)  }
-    if node.shadow3X != 0.0 {  kk_node_f32(app, handle, 233, node.shadow3X)  }
-    if node.shadow3Y != 0.0 {  kk_node_f32(app, handle, 234, node.shadow3Y)  }
-    if node.shadow3Blur != 0.0 {  kk_node_f32(app, handle, 235, node.shadow3Blur)  }
-    if node.shadow3Spread != 0.0 {  kk_node_f32(app, handle, 236, node.shadow3Spread)  }
-    if node.shadow3Inset {  kk_node_f32(app, handle, 237, 1.0)  }
-    if node.hoverOpacity >= 0.0 {  kk_node_f32(app, handle, 86, node.hoverOpacity)  }
-    if node.activeOpacity >= 0.0 {  kk_node_f32(app, handle, 87, node.activeOpacity)  }
-    if node.hoverRadius >= 0.0 {  kk_node_f32(app, handle, 88, node.hoverRadius)  }
-    if node.activeRadius >= 0.0 {  kk_node_f32(app, handle, 89, node.activeRadius)  }
-    if node.hoverWidthPercent >= 0.0 { kk_node_f32(app, handle, 602, node.hoverWidthPercent) }
-    if node.hoverWidth >= 0.0 {  kk_node_f32(app, handle, 90, node.hoverWidth)  }
-    if node.activeWidth >= 0.0 {  kk_node_f32(app, handle, 91, node.activeWidth)  }
-    if node.hoverHeight >= 0.0 {  kk_node_f32(app, handle, 92, node.hoverHeight)  }
-    if node.activeHeight >= 0.0 {  kk_node_f32(app, handle, 93, node.activeHeight)  }
-    if node.hoverPadding >= 0.0 {  kk_node_f32(app, handle, 94, node.hoverPadding)  }
-    if node.activePadding >= 0.0 {  kk_node_f32(app, handle, 95, node.activePadding)  }
-    if node.hoverMargin >= 0.0 {  kk_node_f32(app, handle, 96, node.hoverMargin)  }
-    if node.activeMargin >= 0.0 {  kk_node_f32(app, handle, 97, node.activeMargin)  }
-    if node.hoverTranslateX != INSET_UNSET {  kk_node_f32(app, handle, 98, node.hoverTranslateX)  }
-    if node.activeTranslateX != INSET_UNSET {  kk_node_f32(app, handle, 99, node.activeTranslateX)  }
-    if node.hoverTranslateY != INSET_UNSET {  kk_node_f32(app, handle, 100, node.hoverTranslateY)  }
-    if node.activeTranslateY != 0.0 {  kk_node_f32(app, handle, 101, node.activeTranslateY)  }
     if node.translateX != 0.0 {  kk_node_f32(app, handle, 75, node.translateX)  }
     if node.translateY != 0.0 {  kk_node_f32(app, handle, 76, node.translateY)  }
-    if node.translateXPercent != 0.0 {  kk_node_f32(app, handle, 249, node.translateXPercent)  }
-    if node.translateYPercent != 0.0 {  kk_node_f32(app, handle, 250, node.translateYPercent)  }
-    // Hover and press rotations are CSS degrees; the engine takes radians.
-    if node.hoverRotate != 0.0 {  kk_node_f32(app, handle, 238, node.hoverRotate * PI / 180.0)  }
-    if node.activeRotate != 0.0 {  kk_node_f32(app, handle, 239, node.activeRotate * PI / 180.0)  }
-    if node.hoverVisualScale >= 0.0 {  kk_node_f32(app, handle, 240, node.hoverVisualScale)  }
-    if node.activeVisualScale >= 0.0 {  kk_node_f32(app, handle, 241, node.activeVisualScale)  }
-    if node.hoverFlexBasis != -1.0 {  kk_node_f32(app, handle, 242, node.hoverFlexBasis)  }
-    if node.activeFlexBasis != -1.0 {  kk_node_f32(app, handle, 243, node.activeFlexBasis)  }
-    if node.hoverPaddingLeft >= 0.0 {  kk_node_f32(app, handle, 102, node.hoverPaddingLeft)  }
-    if node.hoverPaddingTop >= 0.0 {  kk_node_f32(app, handle, 103, node.hoverPaddingTop)  }
-    if node.hoverPaddingRight >= 0.0 {  kk_node_f32(app, handle, 104, node.hoverPaddingRight)  }
-    if node.hoverPaddingBottom >= 0.0 {  kk_node_f32(app, handle, 105, node.hoverPaddingBottom)  }
-    if node.activePaddingLeft >= 0.0 {  kk_node_f32(app, handle, 106, node.activePaddingLeft)  }
-    if node.activePaddingTop >= 0.0 {  kk_node_f32(app, handle, 107, node.activePaddingTop)  }
-    if node.activePaddingRight >= 0.0 {  kk_node_f32(app, handle, 108, node.activePaddingRight)  }
-    if node.activePaddingBottom >= 0.0 {  kk_node_f32(app, handle, 109, node.activePaddingBottom)  }
-    if node.hoverMarginLeft >= 0.0 {  kk_node_f32(app, handle, 110, node.hoverMarginLeft)  }
-    if node.hoverMarginTop >= 0.0 {  kk_node_f32(app, handle, 111, node.hoverMarginTop)  }
-    if node.hoverMarginRight >= 0.0 {  kk_node_f32(app, handle, 112, node.hoverMarginRight)  }
-    if node.hoverMarginBottom >= 0.0 {  kk_node_f32(app, handle, 113, node.hoverMarginBottom)  }
-    if node.activeMarginLeft >= 0.0 {  kk_node_f32(app, handle, 114, node.activeMarginLeft)  }
-    if node.activeMarginTop >= 0.0 {  kk_node_f32(app, handle, 115, node.activeMarginTop)  }
-    if node.activeMarginRight >= 0.0 {  kk_node_f32(app, handle, 116, node.activeMarginRight)  }
-    if node.activeMarginBottom >= 0.0 {  kk_node_f32(app, handle, 117, node.activeMarginBottom)  }
-    if node.hoverMinWidth >= 0.0 {  kk_node_f32(app, handle, 118, node.hoverMinWidth)  }
-    if node.activeMinWidth >= 0.0 {  kk_node_f32(app, handle, 119, node.activeMinWidth)  }
-    if node.hoverMinHeight >= 0.0 {  kk_node_f32(app, handle, 120, node.hoverMinHeight)  }
-    if node.activeMinHeight >= 0.0 {  kk_node_f32(app, handle, 121, node.activeMinHeight)  }
-    if node.hoverMaxWidth >= 0.0 {  kk_node_f32(app, handle, 122, node.hoverMaxWidth)  }
-    if node.activeMaxWidth >= 0.0 {  kk_node_f32(app, handle, 123, node.activeMaxWidth)  }
-    if node.hoverMaxHeight >= 0.0 {  kk_node_f32(app, handle, 124, node.hoverMaxHeight)  }
-    if node.activeMaxHeight >= 0.0 {  kk_node_f32(app, handle, 125, node.activeMaxHeight)  }
-    if node.hoverShadowColor != 0 {  kk_node_color(app, handle, 126, nativeUInt(palette(node.hoverShadowColor))?)  }
-    if node.activeShadowColor != 0 {  kk_node_color(app, handle, 127, nativeUInt(palette(node.activeShadowColor))?)  }
-    if node.hoverShadowX != 0.0 {  kk_node_f32(app, handle, 128, node.hoverShadowX)  }
-    if node.activeShadowX != 0.0 {  kk_node_f32(app, handle, 129, node.activeShadowX)  }
-    if node.hoverShadowY != 0.0 {  kk_node_f32(app, handle, 130, node.hoverShadowY)  }
-    if node.activeShadowY != 0.0 {  kk_node_f32(app, handle, 131, node.activeShadowY)  }
-    if node.hoverShadowBlur != 0.0 {  kk_node_f32(app, handle, 132, node.hoverShadowBlur)  }
-    if node.activeShadowBlur != 0.0 {  kk_node_f32(app, handle, 133, node.activeShadowBlur)  }
-    if node.hoverShadowSpread != 0.0 {  kk_node_f32(app, handle, 134, node.hoverShadowSpread)  }
-    if node.activeShadowSpread != 0.0 {  kk_node_f32(app, handle, 135, node.activeShadowSpread)  }
     if node.fontFamily != 0 {  kk_node_i32(app, handle, 136, nativeInt(node.fontFamily)?)  }
     if node.tooltip != "" {  kk_node_tooltip(app, handle, node.tooltip)  }
     if node.hoverScope != "" {  kk_node_hover_scope(app, handle, node.hoverScope)  }
-    if node.labelFor != "" { kk_node_label_for(app, handle, node.labelFor) }
-    if node.hoverExcept != "" {  kk_node_hover_except(app, handle, node.hoverExcept)  }
-    if node.focusScope != "" {  kk_node_focus_scope(app, handle, node.focusScope)  }
-    if node.hasFocusRotate {  kk_node_f32(app, handle, 394, node.focusRotate * PI / 180.0)  }
-    // kui.h numbers FOCUS_TRANSLATE_Y 507 and FOCUS_TRANSLATE_X 508; sending them the other way round
-    // turned every vertical focus lift into a horizontal slide.
-    if node.hasFocusTranslateX {  kk_node_f32(app, handle, 508, node.focusTranslateX)  }
-    if node.hasFocusTranslateY {  kk_node_f32(app, handle, 507, node.focusTranslateY)  }
-    if node.focusTranslateYPercent != INSET_UNSET {  kk_node_f32(app, handle, 578, node.focusTranslateYPercent)  }
-    if node.focusBorderWidth >= 0.0 { kk_node_f32(app, handle, 621, node.focusBorderWidth) }
-    if node.focusWidth >= 0.0 { kk_node_f32(app, handle, 622, node.focusWidth) }
-    if node.focusPaddingX >= 0.0 {
-        kk_node_f32(app, handle, 574, node.focusPaddingX)
-        kk_node_f32(app, handle, 576, node.focusPaddingX)
-    }
-    if node.focusOpacity >= 0.0 { kk_node_f32(app, handle, 593, node.focusOpacity) }
-    if node.hasFocusScale {  kk_node_f32(app, handle, 509, node.focusScale)  }
-    if node.focusMs > 0.0 {  kk_node_f32(app, handle, 395, node.focusMs)  }
-    if node.focusEasing > 0 {  kk_node_f32(app, handle, 396, node.focusEasing.toDouble())  }
-    if node.activeScope != "" {  kk_node_active_scope(app, handle, node.activeScope)  }
-    if node.hoverBorderSideColors.length() == 4 {
-        if node.hoverBorderSideColors.at(0) != 0 {  kk_node_color(app, handle, 224, nativeUInt(palette(node.hoverBorderSideColors.at(0)))?)  }
-        if node.hoverBorderSideColors.at(1) != 0 {  kk_node_color(app, handle, 225, nativeUInt(palette(node.hoverBorderSideColors.at(1)))?)  }
-        if node.hoverBorderSideColors.at(2) != 0 {  kk_node_color(app, handle, 226, nativeUInt(palette(node.hoverBorderSideColors.at(2)))?)  }
-        if node.hoverBorderSideColors.at(3) != 0 {  kk_node_color(app, handle, 227, nativeUInt(palette(node.hoverBorderSideColors.at(3)))?)  }
-    }
-    if node.activeBorderSideColors.length() == 4 {
-        if node.activeBorderSideColors.at(0) != 0 {  kk_node_color(app, handle, 228, nativeUInt(palette(node.activeBorderSideColors.at(0)))?)  }
-        if node.activeBorderSideColors.at(1) != 0 {  kk_node_color(app, handle, 229, nativeUInt(palette(node.activeBorderSideColors.at(1)))?)  }
-        if node.activeBorderSideColors.at(2) != 0 {  kk_node_color(app, handle, 230, nativeUInt(palette(node.activeBorderSideColors.at(2)))?)  }
-        if node.activeBorderSideColors.at(3) != 0 {  kk_node_color(app, handle, 231, nativeUInt(palette(node.activeBorderSideColors.at(3)))?)  }
-    }
     if !node.focusRing {  kk_node_flag(app, handle, 8, true)  }
-    if node.kind == 12 {
-        if node.path.length() % 4 != 0 { return RuntimeError.Io("Path requires pairs of endpoints") }
-        for (i in range(node.path.length() / 4)) {
-            let at := i * 4
-            let ok := kk_node_path_line(app, handle, node.path.at(at), node.path.at(at + 1),
-                              node.path.at(at + 2), node.path.at(at + 3), node.strokeWidth / 2.0)
-            if !ok { return RuntimeError.Io("Path stroke rejected or arena exhausted") }
-        }
-    }
     let tokenFill := fillColor(node.fill)
     if node.fillColor != 0 {
         let argb := nativeUInt(palette(node.fillColor))?
@@ -4104,90 +4410,11 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
          kk_node_f32(app, handle, 27, node.radius) 
          kk_node_f32(app, handle, 28, node.radius) 
     }
-    if node.radiusTL >= 0.0 {
-         kk_node_f32(app, handle, 25, node.radiusTL) 
-    }
-    if node.radiusTR >= 0.0 {
-         kk_node_f32(app, handle, 26, node.radiusTR) 
-    }
-    if node.radiusBL >= 0.0 {
-         kk_node_f32(app, handle, 27, node.radiusBL) 
-    }
-    if node.radiusBR >= 0.0 {
-         kk_node_f32(app, handle, 28, node.radiusBR) 
-    }
-    if node.gutterWidth > 0.0 {
-         kk_node_f32(app, handle, 329, node.gutterWidth)
-    }
-    if node.gutterFillColor != 0 {
-         kk_node_color(app, handle, 330, nativeUInt(palette(node.gutterFillColor))?)
-    }
-    if node.gutterTextColor != 0 {
-         kk_node_color(app, handle, 331, nativeUInt(palette(node.gutterTextColor))?)
-    }
-    if node.placeholderColor != 0 {
-         kk_node_color(app, handle, 146, nativeUInt(palette(node.placeholderColor))?)
-    }
-    if node.focusFillColor != 0 {
-         kk_node_color(app, handle, 143, nativeUInt(palette(node.focusFillColor))?)
-    }
-    if node.focusBorderColor != 0 {
-         kk_node_color(app, handle, 144, nativeUInt(palette(node.focusBorderColor))?)
-    }
-    if node.focusRadius >= 0.0 {
-         kk_node_f32(app, handle, 145, node.focusRadius) 
-    }
-    if node.focusVisibleFillColor != 0 {
-         kk_node_color(app, handle, 321, nativeUInt(palette(node.focusVisibleFillColor))?)
-    }
-    if node.focusVisibleBorderColor != 0 {
-         kk_node_color(app, handle, 322, nativeUInt(palette(node.focusVisibleBorderColor))?)
-    }
-    if node.focusVisibleRadius >= 0.0 {
-         kk_node_f32(app, handle, 323, node.focusVisibleRadius)
-    }
-    if node.autofocus {
-         kk_node_flag(app, handle, 3, true) 
-    }
-    if node.noFocusRing {
-         kk_node_flag(app, handle, 8, true) 
-    }
     if node.hidden {
          kk_node_flag(app, handle, 2, true) 
     }
     if node.selectable || selectable {
          kk_node_flag(app, handle, 10, true) 
-    }
-    if node.allowDiscrete {
-         kk_node_flag(app, handle, 9, true) 
-    }
-    if node.gradientC != 0 {
-         kk_node_color(app, handle, 137, nativeUInt(palette(node.gradientC))?)
-        let gd := node.gradientD
-         kk_node_color(app, handle, 138, nativeUInt(palette(gd))?)
-         kk_node_f32(app, handle, 139, node.gradientCPos) 
-         kk_node_f32(app, handle, 140, if node.gradientDPos > 0.0 then node.gradientDPos else 1.0) 
-    }
-    if node.gradientMode != 0 {
-         kk_node_f32(app, handle, 141, node.gradientCenterX) 
-         kk_node_f32(app, handle, 142, node.gradientCenterY) 
-         kk_node_color(app, handle, 46, nativeUInt(palette(node.gradientA))?)
-         kk_node_color(app, handle, 47, nativeUInt(palette(node.gradientB))?)
-         kk_node_i32(app, handle, 54, nativeInt(node.gradientMode)?) 
-         kk_node_f32(app, handle, 55, node.gradientAngle)
-         kk_node_f32(app, handle, 246, node.gradientRepeat) 
-    }
-    if node.maskMode != 0 {
-         kk_node_i32(app, handle, 254, nativeInt(node.maskMode)?)
-         kk_node_f32(app, handle, 255, node.maskAngle)
-         kk_node_f32(app, handle, 256, node.maskStart)
-         kk_node_f32(app, handle, 257, node.maskPeak)
-         kk_node_f32(app, handle, 258, node.maskEnd)
-    }
-    if node.shadowColor != 0 {
-         kk_node_color(app, handle, 43, nativeUInt(palette(node.shadowColor))?)
-         kk_node_f32(app, handle, 44, node.shadowY) 
-         kk_node_f32(app, handle, 45, node.shadowBlur) 
     }
     if node.opacity != 1.0 {
          kk_node_f32(app, handle, 29, node.opacity) 
@@ -4206,25 +4433,6 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         let border := nativeUInt(palette(node.borderColor))?
          kk_node_color(app, handle, 42, border) 
     }
-    if node.borderTopWidth != 0.0 {
-         kk_node_f32(app, handle, 22, node.borderTopWidth) 
-        let border := nativeUInt(palette(node.borderColor))?
-         kk_node_color(app, handle, 42, border) 
-    }
-    if node.borderSideLeft != 0.0 || node.borderSideTop != 0.0 ||
-            node.borderSideRight != 0.0 || node.borderSideBottom != 0.0 {
-         kk_node_f32(app, handle, 21, node.borderSideLeft) 
-         kk_node_f32(app, handle, 22, node.borderSideTop) 
-         kk_node_f32(app, handle, 23, node.borderSideRight) 
-         kk_node_f32(app, handle, 24, node.borderSideBottom) 
-        if node.borderLeftColor != 0 {  kk_node_color(app, handle, 82, nativeUInt(palette(node.borderLeftColor))?)  }
-        if node.borderTopColor != 0 {  kk_node_color(app, handle, 83, nativeUInt(palette(node.borderTopColor))?)  }
-        if node.borderRightColor != 0 {  kk_node_color(app, handle, 84, nativeUInt(palette(node.borderRightColor))?)  }
-        if node.borderBottomColor != 0 {  kk_node_color(app, handle, 85, nativeUInt(palette(node.borderBottomColor))?)  }
-        let border := nativeUInt(palette(node.borderColor))?
-         kk_node_color(app, handle, 42, border) 
-    }
-    if node.alignSelf != 0 {  kk_node_f32(app, handle, 19, node.alignSelf.toDouble())  }
     // A field that asks for no padding keeps the engine's inset, so its text never touches its edge.
     let insetField := node.kind == KIND_INPUT && node.padding == 0.0
     if !insetField || node.paddingLeft >= 0.0 {
@@ -4240,8 +4448,6 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
      kk_node_f32(app, handle, 13, node.marginRight) 
      kk_node_f32(app, handle, 14, node.marginBottom) 
     if node.gap != 0.0 {  kk_node_f32(app, handle, 15, node.gap)  }
-    if node.rowGap != 0.0 {  kk_node_f32(app, handle, 182, node.rowGap)  }
-    if node.columnGap != 0.0 {  kk_node_f32(app, handle, 183, node.columnGap)  }
     if node.aspectRatio > 0.0 {
          kk_node_f32(app, handle, 65, node.aspectRatio) 
     }
@@ -4261,10 +4467,6 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.maxHeight > 0.0 {  kk_node_f32(app, handle, 6, node.maxHeight)  }
     if node.widthPercent >= 0.0 { kk_node_f32(app, handle, 259, node.widthPercent) }
     if node.heightPercent >= 0.0 { kk_node_f32(app, handle, 260, node.heightPercent) }
-    if node.minWidthPercent >= 0.0 { kk_node_f32(app, handle, 261, node.minWidthPercent) }
-    if node.minHeightPercent >= 0.0 { kk_node_f32(app, handle, 262, node.minHeightPercent) }
-    if node.maxWidthPercent >= 0.0 { kk_node_f32(app, handle, 263, node.maxWidthPercent) }
-    if node.maxHeightPercent >= 0.0 { kk_node_f32(app, handle, 264, node.maxHeightPercent) }
     if node.role != "" {
          kk_node_role(app, handle, node.role) 
     }
@@ -4280,53 +4482,6 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.clip {
          kk_node_flag(app, handle, 5, true) 
     }
-    if node.clipInset.length() == 4 {
-         kk_node_f32(app, handle, 214, node.clipInset.at(0)) 
-         kk_node_f32(app, handle, 215, node.clipInset.at(1)) 
-         kk_node_f32(app, handle, 216, node.clipInset.at(2)) 
-         kk_node_f32(app, handle, 217, node.clipInset.at(3)) 
-    }
-    if node.wrapFloats.length() == 4 {
-         kk_node_f32(app, handle, 265, node.wrapFloats.at(0))
-         kk_node_f32(app, handle, 266, node.wrapFloats.at(1))
-         kk_node_f32(app, handle, 267, node.wrapFloats.at(2))
-         kk_node_f32(app, handle, 268, node.wrapFloats.at(3))
-    }
-    if node.backdropBlur > 0.0 {
-         kk_node_f32(app, handle, 269, node.backdropBlur)
-    }
-    if node.backdropSaturate >= 0.0 {
-         kk_node_f32(app, handle, 270, node.backdropSaturate)
-    }
-    if node.backdropMatrix.length() == 12 {
-        for (i in range(12)) {
-            let id := (309 + i).toDouble()
-            kk_node_f32(app, handle, id, node.backdropMatrix.at(i))
-        }
-    }
-    if node.filterBlur > 0.0 || node.transitionFilter {
-         kk_node_f32(app, handle, 324, node.filterBlur)
-    }
-    if node.filterShadowColor != 0 {
-         kk_node_f32(app, handle, 325, node.filterShadowX)
-         kk_node_f32(app, handle, 326, node.filterShadowY)
-         kk_node_f32(app, handle, 327, node.filterShadowBlur)
-         kk_node_color(app, handle, 328, nativeUInt(palette(node.filterShadowColor))?)
-    }
-    if node.filterShadow2Color != 0 {
-         kk_node_f32(app, handle, 385, node.filterShadow2X)
-         kk_node_f32(app, handle, 386, node.filterShadow2Y)
-         kk_node_f32(app, handle, 387, node.filterShadow2Blur)
-         kk_node_color(app, handle, 388, nativeUInt(palette(node.filterShadow2Color))?)
-    }
-    if node.clipCircle.length() == 3 {
-         kk_node_f32(app, handle, 218, node.clipCircle.at(0)) 
-         kk_node_f32(app, handle, 219, node.clipCircle.at(1)) 
-         kk_node_f32(app, handle, 220, node.clipCircle.at(2)) 
-    }
-    if node.clipPathClip {
-         kk_node_f32(app, handle, 221, 1.0) 
-    }
     if node.kind == 6 {
         // Markup starts with an angle bracket; a file path never does.
         if node.text.startsWith("<") {
@@ -4337,14 +4492,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         else {  kk_node_image(app, handle, node.text, 0)  }
         let tint := if node.textColor != 0 then nativeUInt(palette(node.textColor))? else nativeUInt(palette(0xFFFFFFFF))?
          kk_node_color(app, handle, 41, tint) 
-        if node.imagePositionX != 0.5 {  kk_node_f32(app, handle, 180, node.imagePositionX)  }
-    if node.imagePositionY != 0.5 {  kk_node_f32(app, handle, 181, node.imagePositionY)  }
-    if node.imageFit != 0 {  kk_node_i32(app, handle, 56, nativeInt(node.imageFit)?)  }
-    if node.imageRepeat != 0 {  kk_node_i32(app, handle, 207, nativeInt(node.imageRepeat)?)  }
-    if node.imageTileWidth > 0.0 {  kk_node_f32(app, handle, 208, node.imageTileWidth)  }
-    if node.imageTileHeight > 0.0 {  kk_node_f32(app, handle, 209, node.imageTileHeight)  }
-    if node.imageOffsetX != 0.0 {  kk_node_f32(app, handle, 210, node.imageOffsetX)  }
-    if node.imageOffsetY != 0.0 {  kk_node_f32(app, handle, 211, node.imageOffsetY)  }
+        if node.imageFit != 0 {  kk_node_i32(app, handle, 56, nativeInt(node.imageFit)?)  }
     }
     if node.grow > 0.0 {
          kk_node_f32(app, handle, 16, node.grow) 
@@ -4373,49 +4521,18 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         }
     }
     if node.kind == 1 || node.kind == 2 || node.kind == 3 {
-        if node.flexDirection != 0 {  kk_node_i32(app, handle, 201, nativeInt(node.flexDirection)?)  }
         let align := nativeInt(node.align)?
          kk_node_i32(app, handle, 63, align) 
         let justify := nativeInt(node.justify)?
          kk_node_i32(app, handle, 64, justify) 
     }
-    if node.blockFlow {
-        kk_node_f32(app, handle, 251, 1.0)
-    }
-    if node.gradientRadialEllipse != 0 {
-        kk_node_i32(app, handle, 204, nativeInt(node.gradientRadialEllipse)?)
-    }
-    if node.gradientRadialSize != 0 {
-        kk_node_i32(app, handle, 205, nativeInt(node.gradientRadialSize)?)
-    }
-    if node.radiusPercentX != 0.0 || node.radiusPercentY != 0.0 {
-        kk_node_f32(app, handle, 202, node.radiusPercentX)
-        kk_node_f32(app, handle, 203, node.radiusPercentY)
-    }
     if node.kind == 4 || node.kind == 5 || node.kind == 8 {
-        if node.placeholder {  kk_node_flag(app, handle, 7, true)  }
-        if node.kind == 8 && node.hint != "" {  kk_node_hint(app, handle, node.hint)  }
          kk_node_text(app, handle, node.text) 
-        for (let part : TextSpan in node.textSpans) {
-            kk_node_text_span(app, handle, part.startAt.toDouble(), part.endAt.toDouble(),
-                              part.family.toDouble(), part.fontSize, part.color.toDouble(), part.background.toDouble(),
-                              part.borderColor.toDouble(), part.radius, part.padX, part.padY, part.border,
-                              part.weight.toDouble(), part.flags.toDouble(), part.shift, part.message.toDouble(),
-                              part.hoverColor.toDouble(), part.activeColor.toDouble(),
-                              part.marginLeft, part.marginRight)
-        }
         let size := if node.fontSize > 0.0 then node.fontSize else 16.0
          kk_node_f32(app, handle, 50, size) 
-        if node.strutSize > 0.0 {
-             kk_node_f32(app, handle, 252, node.strutSize)
-        }
-        if node.strutLineHeight > 0.0 {
-             kk_node_f32(app, handle, 253, node.strutLineHeight)
-        }
         if node.lineHeight > 0.0 {
              kk_node_f32(app, handle, 52, node.lineHeight) 
         }
-        if node.tabularNums { kk_node_f32(app, handle, 633, 1.0) }
         if node.letterSpacing != 0.0 {
              kk_node_f32(app, handle, 53, node.letterSpacing) 
         }
@@ -4424,21 +4541,6 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         }
         if node.textOverflow != 0 {
              kk_node_i32(app, handle, 206, nativeInt(node.textOverflow)?)
-        }
-        if node.secure {
-             kk_node_secure(app, handle, true) 
-        }
-        if node.multiline {
-             kk_node_flag(app, handle, 6, true) 
-        }
-        if node.selectionStart != node.selectionEnd {
-             kk_node_selection(app, handle, nativeInt(node.selectionStart)?, nativeInt(node.selectionEnd)?) 
-        }
-        if node.caretVisible {
-             kk_node_caret(app, handle, nativeInt(node.caretIndex)?, true) 
-        }
-        if node.preedit != "" {
-             kk_node_preedit(app, handle, node.preedit, nativeInt(node.preeditCaret)?) 
         }
         if node.textAlign != 0 {
              kk_node_i32(app, handle, 70, nativeInt(node.textAlign)?) 
@@ -4455,68 +4557,18 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
             }
         }
     }
-    if node.scrollX != 0.0 {
-         kk_node_f32(app, handle, 66, node.scrollX) 
-    }
-    if node.scrollY != 0.0 {
-         kk_node_f32(app, handle, 67, node.scrollY) 
-    }
-    if node.shadowX != 0.0 {
-         kk_node_f32(app, handle, 77, node.shadowX) 
-    }
-    if node.shadowSpread != 0.0 {
-         kk_node_f32(app, handle, 78, node.shadowSpread) 
-    }
-    if node.scaleX != 1.0 {  kk_node_f32(app, handle, 497, node.scaleX)  }
-    if node.scaleY != 1.0 {  kk_node_f32(app, handle, 498, node.scaleY)  }
-    if node.hoverScaleX != 0.0 {  kk_node_f32(app, handle, 499, node.hoverScaleX)  }
-    if node.hoverScaleY != 0.0 {  kk_node_f32(app, handle, 500, node.hoverScaleY)  }
-    if node.activeScaleX != 0.0 {  kk_node_f32(app, handle, 501, node.activeScaleX)  }
-    if node.activeScaleY != 0.0 {  kk_node_f32(app, handle, 502, node.activeScaleY)  }
     if node.visualScale != 1.0 {
          kk_node_f32(app, handle, 30, node.visualScale) 
-    }
-    // A node rotation is CSS degrees; the engine takes radians.
-    if node.rotate != 0.0 {
-         kk_node_f32(app, handle, 31, node.rotate * PI / 180.0)
-    }
-    if matrixIsSet(node.transformMatrix) {
-         kk_node_f32(app, handle, 271, node.transformMatrix.a)
-         kk_node_f32(app, handle, 272, node.transformMatrix.b)
-         kk_node_f32(app, handle, 273, node.transformMatrix.c)
-         kk_node_f32(app, handle, 274, node.transformMatrix.d)
-         kk_node_f32(app, handle, 275, node.transformMatrix.e)
-         kk_node_f32(app, handle, 276, node.transformMatrix.f)
-         kk_node_f32(app, handle, 277, node.transformMatrix.p)
-         kk_node_f32(app, handle, 278, node.transformMatrix.q)
-    }
-    // List.at copies only scalar and String items, so records are visited in order with a counter.
-    let mut layerIndex := 0
-    for (let layer : ShadowLayer in node.extraShadows) {
-        // The ids address sixteen layers from the page; a longer list moves the page on.
-        if layerIndex > 0 && layerIndex % 16 == 0 {  kk_node_f32(app, handle, 614, layerIndex.toDouble())  }
-        {
-            let slot := (400 + 6 * (layerIndex % 16)).toDouble()
-            kk_node_color(app, handle, slot, nativeUInt(palette(layer.color))?)
-            kk_node_f32(app, handle, slot + 1.0, layer.x)
-            kk_node_f32(app, handle, slot + 2.0, layer.y)
-            kk_node_f32(app, handle, slot + 3.0, layer.blur)
-            kk_node_f32(app, handle, slot + 4.0, layer.spread)
-            // The sixth value carries the inset flag in bit 0 and the state gate above it.
-            let flags := (if layer.inset then 1 else 0) + 2 * layer.when
-            if flags != 0 {  kk_node_f32(app, handle, slot + 5.0, flags.toDouble())  }
-        }
-        layerIndex = layerIndex + 1
-    }
-    if node.offsetX != 0.0 {
-         kk_node_f32(app, handle, 75, node.offsetX) 
-    }
-    if node.offsetY != 0.0 {
-         kk_node_f32(app, handle, 76, node.offsetY) 
     }
     if node.msg != 0 {
          kk_node_msg(app, handle, nativeInt(node.msg)?) 
     }
+    if let Some(states) := node.states { emitStates(app, handle, node, states, palette)? } else { }
+    if let Some(motion) := node.motion { emitMotion(app, handle, node, motion, palette)? } else { }
+    if let Some(input) := node.input { emitInput(app, handle, node, input, palette)? } else { }
+    if let Some(letters) := node.letters { emitLetters(app, handle, node, letters, palette)? } else { }
+    if let Some(placing) := node.placing { emitPlacing(app, handle, node, placing, palette)? } else { }
+    if let Some(painting) := node.painting { emitPainting(app, handle, node, painting, palette)? } else { }
     for (let child : Node in node.children) {
         emitPalette(appRef, child, NodeRef(handle), false, defaultEasing, palette)?
     }

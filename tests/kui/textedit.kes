@@ -147,13 +147,14 @@ assertEq(keyboard.preedit, "")
 assertEq(handleKey(keyboard, 9), false)
 
 let field := textEditor(secure, "password", "Password")
-assertEq(field.secure, true)
+assertEq(match field.input { Some(set) => set.secure, None => false }, true)
 assertEq(field.label, "Password")
-assertEq(field.caretIndex, secure.caret)
+assertEq(match field.input { Some(set) => set.caretIndex, None => 0 }, secure.caret)
 assertEq(field.height, 44.0)
 let inactive := textEditor(keyboard, "input", "Message", focused = false)
-assertEq(inactive.caretVisible, false)
-assertEq(inactive.selectionStart, inactive.selectionEnd)
+assertEq(match inactive.input { Some(set) => set.caretVisible, None => false }, false)
+assertEq(match inactive.input { Some(set) => set.selectionStart, None => 0 },
+    match inactive.input { Some(set) => set.selectionEnd, None => 0 })
 
 // Arbitrary pointer offsets clamp to grapheme boundaries before byte slicing.
 let unicode := TextBuffer("aé中é👩‍💻🇨🇴")

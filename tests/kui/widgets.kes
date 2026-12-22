@@ -55,14 +55,15 @@ assertEq(disabled.disabled, true)
 assertEq(disabled.fillColor != widgets.button("Save", 1, key = "b").fillColor, true)
 assertEq(disabled.hoverFillColor, 0)
 assertEq(widgets.toggle("Sync", true, 1, key = "t", state = widgets.W_DISABLED).opacity < 1.0, true)
-assertEq(disabled.activeVisualScale, -1.0)
+assertEq(match disabled.states { Some(set) => set.activeVisualScale, None => -1.0 }, -1.0)
 
 // A bound field passes on its inset and shows focus in the colour it was given.
 let field := TextBinding("note", "Note").input(paddingX = 14.0, borderWidth = 1.0, borderColor = 0x4A4E58FF)
 assertEq(near(field.paddingLeft, 14.0), true)
 assertEq(near(field.paddingRight, 14.0), true)
-assertEq(field.focusBorderColor, 0x2E6BFFFF)
-assertEq(TextBinding("note", "Note").input(borderWidth = 1.0, focusColor = 0xFF0000FF).focusBorderColor, 0xFF0000FF)
+function focusBorder(node : Node) : Int = match node.states { Some(set) => set.focusBorderColor, None => 0 }
+assertEq(focusBorder(field), 0x2E6BFFFF)
+assertEq(focusBorder(TextBinding("note", "Note").input(borderWidth = 1.0, focusColor = 0xFF0000FF)), 0xFF0000FF)
 assertEq(CheckboxBinding("c", "Mail").input(1, fontSize = 15.0).key, "c")
 assertEq(SliderBinding("v", "Volume", 0.5).input(1).key, "v")
 print("widgets passed")

@@ -407,211 +407,9 @@ public const EASE_IN_OUT : Ease = Ease(0.42, 0.0, 0.58, 1.0)
 /// The CSS `linear` timing function, cubic-bezier(0.0, 0.0, 1.0, 1.0).
 public const LINEAR : Ease = Ease(0.0, 0.0, 1.0, 1.0)
 
-/// The scene node type: a view-model record of one box, text, image or input and its style.
-///
-/// ## Discussion
-/// Build nodes with the builder functions in this module, which are thin wrappers over
-/// `Node.new(kind, ...)`; every argument maps to the like-named field. The raw constructors take
-/// plain numbers and perform no validation; `kui.stylevalues` wraps them in typed, checked
-/// values. Field colours are `0xRRGGBBAA`; an optional state colour of `0` keeps the base colour,
-/// so use `TRANSPARENT` to clear it. Negative lengths usually mean unset and `INSET_UNSET` marks
-/// an unset inset.
-public class Node {
-    /// The node kind code from the `KIND_*` constants; the builders set it and the engine picks layout and paint from it.
-    public final kind : Int
-    /// The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity.
-    public final key : String
-    /// The text content of a text, button or input node, or the path of an image node and the markup of an SVG node.
-    public final text : String
-    // The colour an inline SVG tints currentColor with; -1 means the markup carries its own.
-    /// The colour an inline SVG tints `currentColor` with; `-1` when the markup carries its own colour.
-    public final iconColor : Int
-    /// The child nodes this node lays out, in order.
-    public final children : List[Node]
-    /// The width in points; `0.0` lets the layout decide the width.
-    public final width : double
-    /// The height in points; `0.0` lets the layout decide the height.
-    public final height : double
-    /// The width as a percentage of the containing block; a negative value leaves the percentage unset.
-    public final widthPercent : double
-    /// The height as a percentage of the containing block; a negative value leaves the percentage unset.
-    public final heightPercent : double
-    /// The minimum width as a percentage of the containing block; a negative value leaves it unset.
-    public final minWidthPercent : double
-    /// The minimum height as a percentage of the containing block; a negative value leaves it unset.
-    public final minHeightPercent : double
-    /// The maximum width as a percentage of the containing block; a negative value leaves it unset.
-    public final maxWidthPercent : double
-    /// The maximum height as a percentage of the containing block; a negative value leaves it unset.
-    public final maxHeightPercent : double
-    /// The width divided by the height; `0.0` leaves the ratio unset.
-    public final aspectRatio : double
-    /// The minimum height in points; `0.0` leaves it unset and `-1.0` selects the content-based automatic minimum.
-    public final minHeight : double
-    /// The minimum width in points; a non-positive value leaves it unset.
-    public final minWidth : double
-    /// The maximum width in points; a non-positive value leaves it unset.
-    public final maxWidth : double
-    /// The maximum height in points; a non-positive value leaves it unset.
-    public final maxHeight : double
-    /// The image fit code: 0 contain, 1 cover, 2 fill, 3 none and 4 scale-down.
-    public final imageFit : Int
-    /// The horizontal object-position as a fraction of the box from 0 to 1; `0.5` centres it.
-    public final imagePositionX : double
-    /// The vertical object-position as a fraction of the box from 0 to 1; `0.5` centres it.
-    public final imagePositionY : double
-    /// The background tiling code: 0 no-repeat, 1 repeat, 2 repeat-x, 3 repeat-y, 4 space, 5 round and 6 to 15 for mixed per-axis space or round pairs.
-    public final imageRepeat : Int
-    /// The background tile width in points; `0.0` uses the intrinsic tile size.
-    public final imageTileWidth : double
-    /// The background tile height in points; `0.0` uses the intrinsic tile size.
-    public final imageTileHeight : double
-    /// The horizontal background tiling offset in points.
-    public final imageOffsetX : double
-    /// The vertical background tiling offset in points.
-    public final imageOffsetY : double
-    /// Padding on all four sides in points; a negative per-side padding falls back to this value.
-    public final padding : double
-    /// Padding above the content in points; a negative value uses `padding` instead.
-    public final paddingTop : double
-    /// Padding to the right of the content in points; a negative value uses `padding` instead.
-    public final paddingRight : double
-    /// Padding below the content in points; a negative value uses `padding` instead.
-    public final paddingBottom : double
-    /// Padding to the left of the content in points; a negative value uses `padding` instead.
-    public final paddingLeft : double
-    /// The top margin in points.
-    public final marginTop : double
-    /// The right margin in points.
-    public final marginRight : double
-    /// The bottom margin in points.
-    public final marginBottom : double
-    /// The left margin in points.
-    public final marginLeft : double
-    /// The gap between children in points on both axes; `rowGap` and `columnGap` can override the axes.
-    public final gap : double
-    /// The gap between rows in points; `0.0` applies none beyond `gap`.
-    public final rowGap : double
-    /// The gap between columns in points; `0.0` applies none beyond `gap`.
-    public final columnGap : double
-    /// A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set.
-    public final fill : String
-    /// The message the node posts when activated; `0` posts nothing.
-    public final msg : Int
-    /// The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
-    public final align : Int
-    /// The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
-    public final alignSelf : Int
-    /// The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
-    public final alignContent : Int
-    /// The box-sizing code: `0` is border-box and `1` is content-box.
-    public final boxSizing : Int
-    /// The horizontal scroll offset in points.
-    public final scrollX : double
-    /// The vertical scroll offset in points.
-    public final scrollY : double
-    /// The background fill colour as `0xRRGGBBAA`; `0` keeps the token fill.
-    public final fillColor : Int
-    /// The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink.
-    public final textColor : Int
-    /// The border colour as `0xRRGGBBAA`; `0` means no border colour.
-    public final borderColor : Int
-    /// The border width on all four sides in points; `0.0` draws no border.
-    public final borderWidth : double
-    /// The top border width in points, overriding `borderWidth` for that side; `0.0` leaves the side to `borderWidth`.
-    public final borderTopWidth : double
-    /// The left border width in points when per-side widths are used.
-    public final borderSideLeft : double
-    /// The top border width in points when per-side widths are used.
-    public final borderSideTop : double
-    /// The right border width in points when per-side widths are used.
-    public final borderSideRight : double
-    /// The bottom border width in points when per-side widths are used.
-    public final borderSideBottom : double
-    /// The left border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-    public final borderLeftColor : Int
-    /// The top border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-    public final borderTopColor : Int
-    /// The right border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-    public final borderRightColor : Int
-    /// The bottom border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
-    public final borderBottomColor : Int
-    /// The corner radius in points; `0.0` leaves square corners.
-    public final radius : double
-    /// The horizontal corner radius as a percentage of the box; `0.0` leaves it unset.
-    public final radiusPercentX : double
-    /// The vertical corner radius as a percentage of the box; `0.0` leaves it unset.
-    public final radiusPercentY : double
-    /// The top-left corner radius in points; a negative value falls back to `radius`.
-    public final radiusTL : double
-    /// The top-right corner radius in points; a negative value falls back to `radius`.
-    public final radiusTR : double
-    /// The bottom-left corner radius in points; a negative value falls back to `radius`.
-    public final radiusBL : double
-    /// The bottom-right corner radius in points; a negative value falls back to `radius`.
-    public final radiusBR : double
-    /// The font size in points; `0.0` uses the engine default of 16 points.
-    public final fontSize : double
-    /// The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes.
-    public final role : String
-    /// The accessible name; empty falls back to the node text for text, button and input nodes.
-    public final label : String
-    /// The input's hint or placeholder text shown when it is empty; empty shows no hint.
-    public final hint : String
-    /// Whether the node is disabled and ignores activation; false leaves it enabled.
-    public final disabled : Bool
-    /// Whether the node is marked selected for accessibility; false leaves it unselected.
-    public final selected : Bool
-    /// Whether the node clips its children to its bounds; false paints them unclipped.
-    public final clip : Bool
-    /// The first gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
-    public final gradientA : Int
-    /// The third gradient colour as `0xRRGGBBAA`; `0` leaves a two-stop gradient.
-    public final gradientC : Int
-    /// The fourth gradient colour as `0xRRGGBBAA`; used when `gradientC` is set.
-    public final gradientD : Int
-    /// The position of `gradientC` along the gradient from 0 to 1.
-    public final gradientCPos : double
-    /// The position of `gradientD` along the gradient from 0 to 1; values at or below 0 become 1.0.
-    public final gradientDPos : double
-    /// The horizontal centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
-    public final gradientCenterX : double
-    /// The vertical centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
-    public final gradientCenterY : double
-    /// The repeating period in points (degrees for a conic gradient); `0.0` paints a single gradient.
-    public final gradientRepeat : double
-    /// The mask mode: `1` applies the alpha ramp to the box's own paint and `0` disables the mask.
-    public final maskMode : Int
-    /// The mask ramp's direction in CSS degrees; `90.0` points right.
-    public final maskAngle : double
-    /// The ramp position where the alpha starts at 0, as a fraction of the mask line from 0 to 1.
-    public final maskStart : double
-    /// The ramp position where the alpha reaches 1, as a fraction of the mask line from 0 to 1.
-    public final maskPeak : double
-    /// The ramp position where the alpha returns to 0, as a fraction of the mask line from 0 to 1.
-    public final maskEnd : double
-    /// The second gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
-    public final gradientB : Int
-    /// The gradient kind: 1 linear, 2 radial, 3 conic; `0` disables the gradient.
-    public final gradientMode : Int
-    /// The CSS mix-blend-mode code from the `MIX_BLEND_*` constants; `0` is normal.
-    public final mixBlendMode : Int
-    /// An SVG filter reference or filter string applied to the node; empty applies none.
-    public final svgFilter : String
-    /// Whether a radial gradient is elliptical rather than circular; `0` is circular.
-    public final gradientRadialEllipse : Int
-    /// The radial gradient size keyword code: 0 farthest-corner, 1 closest-side, 2 closest-corner, 3 farthest-side.
-    public final gradientRadialSize : Int
-    /// The gradient angle in CSS degrees: 0 points up and 90 points right.
-    public final gradientAngle : double
-    /// The primary box-shadow colour as `0xRRGGBBAA`; `0` means no shadow.
-    public final shadowColor : Int
-    /// The primary shadow's vertical offset in points.
-    public final shadowY : double
-    /// The primary shadow's blur radius in points.
-    public final shadowBlur : double
-    /// The node opacity from 0 to 1; `1.0` is fully opaque.
-    public final opacity : double
+/// What a node looks like while it is hovered, pressed or focused.
+/// A node that sets none of these holds no `NodeStates`.
+public class NodeStates {
     /// The opacity from 0 to 1 while the hover scope is hovered; a negative value leaves it unset.
     public final hoverOpacity : double
     /// The opacity from 0 to 1 while the active scope is pressed; a negative value leaves it unset.
@@ -638,24 +436,6 @@ public class Node {
     public final hoverMargin : double
     /// Margin on all sides in points while pressed; a negative value leaves it unset.
     public final activeMargin : double
-    /// The horizontal translation in points.
-    public final translateX : double
-    /// The vertical translation in points.
-    public final translateY : double
-    /// The horizontal translation as a percentage of the node's own width.
-    public final translateXPercent : double
-    /// The vertical translation as a percentage of the node's own height.
-    public final translateYPercent : double
-    /// The left offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
-    public final leftPercent : double
-    /// The top offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
-    public final topPercent : double
-    /// Whether the node establishes a block formatting context so its children's vertical margins collapse; false uses flex layout.
-    public final blockFlow : Bool
-    /// The font size of the block's text strut in points; `0.0` has no strut.
-    public final strutSize : double
-    /// The line height of the block's text strut as a multiple of `strutSize`; `0.0` has no strut.
-    public final strutLineHeight : double
     /// The horizontal translation in points while hovered; `INSET_UNSET` leaves it unset.
     public final hoverTranslateX : double
     /// The horizontal translation in points while pressed; `INSET_UNSET` leaves it unset.
@@ -745,55 +525,9 @@ public class Node {
     public final hoverShadowSpread : double
     /// The box-shadow spread in points while pressed; `0.0` leaves the resting spread.
     public final activeShadowSpread : double
-    /// The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight.
-    public final fontWeight : double
-    /// Whether the text uses the italic face; false uses the upright face.
-    public final italic : Bool
-    /// The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font.
-    public final fontFamily : Int
-    /// The inline styling spans applied to the node's text, in UTF-8 byte ranges.
-    public final textSpans : List[TextSpan]
-    /// The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default.
-    public final justify : Int
-    /// The line height as a multiple of the font size; `0.0` uses the font's natural line height.
-    public final lineHeight : double
-    /// Whether digits use tabular fixed-width figures; false uses proportional digits.
-    public final tabularNums : Bool
-    /// The extra letter spacing in points; `0.0` uses the font's natural spacing.
-    public final letterSpacing : double
     // `:hover` letter-spacing, transitioned with the layout; INSET_UNSET when the hover leaves it.
     /// The letter spacing in points while hovered; `INSET_UNSET` leaves it unset.
     public final hoverLetterSpacing : double
-    /// The extra word spacing in points; `0.0` leaves the font's natural spacing.
-    public final wordSpacing : double
-    /// The first-line indent in points; `0.0` adds none.
-    public final textIndent : double
-    /// Reserved space in points at the end of each line that text layout and paint leave empty.
-    public final textEndReserve : double
-    /// The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed.
-    public final position : Int
-    /// The left offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-    public final left : double
-    /// The top offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-    public final top : double
-    /// The right offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-    public final right : double
-    /// The bottom offset in points for a positioned node; `INSET_UNSET` leaves it unset.
-    public final bottom : double
-    /// The flex shrink factor; `0.0` does not shrink.
-    public final shrink : double
-    /// The flex grow factor; `0.0` does not grow.
-    public final grow : double
-    /// The text alignment code: 0 start, 1 centre, 2 end.
-    public final textAlign : Int
-    /// Whether an input masks its characters like a password field; false shows them.
-    public final secure : Bool
-    /// Whether an input accepts and wraps multiple lines; false is single-line.
-    public final multiline : Bool
-    /// Whether the text node paints as a placeholder; false paints it as ordinary text.
-    public final placeholder : Bool
-    /// The background fill colour as `0xRRGGBBAA` while the hover scope is hovered; `0` keeps the base fill.
-    public final hoverFillColor : Int
     // The nearer `:hover` rule: the colour this node takes while the pointer is on the node itself,
     // which wins over the one its hover scope gives it.
     /// The background fill colour as `0xRRGGBBAA` while the pointer is on this node itself; `0` keeps the hover-scope colour.
@@ -806,14 +540,6 @@ public class Node {
     public final hoverTextColor : Int
     /// The background fill colour as `0xRRGGBBAA` while the active scope is pressed; `0` keeps the base fill.
     public final activeFillColor : Int
-    /// The input placeholder text colour as `0xRRGGBBAA`; `0` keeps the default placeholder colour.
-    public final placeholderColor : Int
-    /// The line-number gutter width in points for a multiline input; `0.0` draws no gutter.
-    public final gutterWidth : double
-    /// The gutter background colour as `0xRRGGBBAA`; `0` keeps the default.
-    public final gutterFillColor : Int
-    /// The gutter line-number colour as `0xRRGGBBAA`; `0` keeps the default.
-    public final gutterTextColor : Int
     /// The background fill colour as `0xRRGGBBAA` while the focus scope holds focus; `0` keeps the base fill.
     public final focusFillColor : Int
     /// The border colour as `0xRRGGBBAA` while the focus scope holds focus; `0` keeps the base border colour.
@@ -826,218 +552,11 @@ public class Node {
     public final focusVisibleBorderColor : Int
     /// The corner radius in points while keyboard focus is visible; a negative value leaves it unset.
     public final focusVisibleRadius : double
-    /// Whether the node takes focus when it first appears; false leaves focus unchanged.
-    public final autofocus : Bool
-    /// Whether the engine's default focus ring is suppressed; false draws it.
-    public final noFocusRing : Bool
-    /// The transition duration in milliseconds; `0.0` disables transitions.
-    public final transitionMs : double
-    /// The duration in milliseconds of fill colour transitions; a negative value uses `transitionMs`.
-    public final transitionFillMs : double
-    /// The cubic-bezier easing of fill colour transitions; `NO_EASE` uses the easing of the other properties.
-    public final transitionFillEase : Ease
     /// The transition delay in milliseconds applied while the hover scope is hovered; a negative value leaves it unset.
     public final hoverTransitionDelayMs : double
-    /// The transition delay in milliseconds; `0.0` starts immediately.
-    public final transitionDelayMs : double
-    /// The first cubic-bezier control point's x coordinate, which must lie from 0 to 1.
-    public final transitionBezierX1 : double
-    /// The first cubic-bezier control point's y coordinate.
-    public final transitionBezierY1 : double
-    /// The second cubic-bezier control point's x coordinate, which must lie from 0 to 1.
-    public final transitionBezierX2 : double
-    /// The second cubic-bezier control point's y coordinate.
-    public final transitionBezierY2 : double
-    /// The number of steps when `transitionEasing` selects the steps easing (9); otherwise ignored.
-    public final transitionSteps : Int
-    /// The step-jump position code when `transitionEasing` selects the steps easing; otherwise ignored.
-    public final transitionStepsJump : Int
-    /// The easing code: 0 linear, 1 out, 2 in, 3 in-out, 4 ease, 5 ease-in, 6 ease-out, 7 ease-in-out, 8 cubic-bezier, 9 steps; a negative value inherits the scene default.
-    public final transitionEasing : Int
-    /// Whether background fill changes transition over `transitionMs`; true enables them.
-    public final transitionFill : Bool
-    /// Whether opacity changes transition over `transitionMs`; true enables them.
-    public final transitionOpacity : Bool
-    /// Whether corner radius changes transition over `transitionMs`; true enables them.
-    public final transitionRadius : Bool
-    /// Whether width, height, padding and margin changes transition over `transitionMs`; true enables them.
-    public final transitionLayout : Bool
-    /// Whether box-shadow changes transition over `transitionMs`; true enables them.
-    public final transitionShadow : Bool
-    /// Whether transform changes transition over `transitionMs`; true enables them.
-    public final transitionTransform : Bool
-    // Eases `filter: blur()` when an app state changes it, as CSS transitions filter.
-    /// Whether filter changes transition over `transitionMs`; false applies them at once.
-    public final transitionFilter : Bool
-    /// Whether flex-basis changes transition over `transitionMs`; true enables them.
-    public final transitionBasis : Bool
-    /// The transform origin's horizontal position as a fraction of the box width; `0.5` is the centre.
-    public final transformOriginX : double
-    /// The transform origin's vertical position as a fraction of the box height; `0.5` is the centre.
-    public final transformOriginY : double
-    /// The transform origin's horizontal position in points; `INSET_UNSET` uses the fractional origin.
-    public final transformOriginXPx : double
-    /// The transform origin's vertical position in points; `INSET_UNSET` uses the fractional origin.
-    public final transformOriginYPx : double
-    /// The path to a custom cursor image; empty uses the built-in cursor code.
-    public final cursorImage : String
-    /// The custom cursor's hotspot x coordinate in points.
-    public final cursorHotspotX : double
-    /// The custom cursor's hotspot y coordinate in points.
-    public final cursorHotspotY : double
-    /// The stacking order; `0` leaves the default order.
-    public final zIndex : Int
-    /// The flex basis in points; `-1.0` leaves it auto.
-    public final flexBasis : double
-    /// The overflow-wrap code: 1 breaks long words, 2 breaks anywhere; 0 leaves the default.
-    public final overflowWrap : Int
-    /// The word-break code: 1 break-all, 2 keep-all; 0 leaves the default.
-    public final wordBreak : Int
-    /// The scrollbar style: 0 none, 1 quiet.
-    public final scrollbar : Int
-    /// The scrollbar thumb colour as `0xRRGGBBAA`; `0` keeps the system colour.
-    public final scrollbarColor : Int
-    /// The second box-shadow colour as `0xRRGGBBAA`; `0` means no second shadow.
-    public final shadow2Color : Int
-    /// The second shadow's horizontal offset in points.
-    public final shadow2X : double
-    /// The second shadow's vertical offset in points.
-    public final shadow2Y : double
-    /// The second shadow's blur radius in points.
-    public final shadow2Blur : double
-    /// The second shadow's spread in points.
-    public final shadow2Spread : double
-    /// Whether the primary shadow is inset.
-    public final shadowInset : Bool
-    /// Whether the second shadow is inset.
-    public final shadow2Inset : Bool
-    /// The third box-shadow colour as `0xRRGGBBAA`; `0` means no third shadow.
-    public final shadow3Color : Int
-    /// The third shadow's horizontal offset in points.
-    public final shadow3X : double
-    /// The third shadow's vertical offset in points.
-    public final shadow3Y : double
-    /// The third shadow's blur radius in points.
-    public final shadow3Blur : double
-    /// The third shadow's spread in points.
-    public final shadow3Spread : double
-    /// Whether the third shadow is inset.
-    public final shadow3Inset : Bool
-    /// The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse.
-    public final flexWrap : Int
-    /// The flex-direction code: 1 row, 2 column, 3 row-reverse, 4 column-reverse; `0` uses the direction of the node kind.
-    public final flexDirection : Int
-    /// The text-decoration line bitmask: 1 underline, 2 line-through, 4 overline.
-    public final textDecoration : Int
-    /// The primary text shadow colour as `0xRRGGBBAA`; `0` means no text shadow.
-    public final textShadowColor : Int
-    /// The primary text shadow's horizontal offset in points.
-    public final textShadowX : double
-    /// The primary text shadow's vertical offset in points.
-    public final textShadowY : double
-    /// The primary text shadow's blur radius in points.
-    public final textShadowBlur : double
-    // The next layer of a CSS text-shadow list; it paints behind textShadowColor.
-    /// The second text shadow colour as `0xRRGGBBAA`, painted behind the first; `0` means no second shadow.
-    public final textShadow2Color : Int
-    /// The second text shadow's horizontal offset in points.
-    public final textShadow2X : double
-    /// The second text shadow's vertical offset in points.
-    public final textShadow2Y : double
-    /// The second text shadow's blur radius in points.
-    public final textShadow2Blur : double
-    /// The border style code: 0 solid, 1 dotted, 2 dashed, 3 double.
-    public final borderStyle : Int
-    /// The left border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-    public final borderLeftStyle : Int
-    /// The top border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-    public final borderTopStyle : Int
-    /// The right border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-    public final borderRightStyle : Int
-    /// The bottom border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
-    public final borderBottomStyle : Int
-    /// The outline width in points; `0.0` draws no outline.
-    public final outlineWidth : double
-    /// The outline colour as `0xRRGGBBAA`; `0` means no outline colour.
-    public final outlineColor : Int
-    /// The outline offset in points from the border edge.
-    public final outlineOffset : double
-    /// The outline style code: 0 solid, 1 dotted, 2 dashed, 3 double.
-    public final outlineStyle : Int
-    /// The text decoration colour as `0xRRGGBBAA`; `0` follows the text colour.
-    public final decorationColor : Int
-    /// The text decoration stroke thickness in points; `0.0` uses the font's natural thickness.
-    public final decorationThickness : double
-    /// The text decoration offset in points from the text baseline.
-    public final decorationOffset : double
-    /// The text decoration style code: 0 solid, 1 dotted, 2 dashed, 3 double, 4 wavy.
-    public final decorationStyle : Int
-    /// Straight path segments as `[x1, y1, x2, y2]` point quadruples for a path node; empty draws no path.
-    public final path : List[double]
-    /// The path stroke width in points; `1.8` by default.
-    public final strokeWidth : double
-    /// Whether the default focus ring is drawn; false suppresses it.
-    public final focusRing : Bool
-    /// The start UTF-8 byte offset of the input's text selection; equal to `selectionEnd` means a caret.
-    public final selectionStart : Int
-    /// The exclusive end UTF-8 byte offset of the input's text selection.
-    public final selectionEnd : Int
-    /// The input caret's UTF-8 byte index.
-    public final caretIndex : Int
-    /// Whether the input caret is currently shown; false hides it.
-    public final caretVisible : Bool
-    /// The IME composition text shown inside the input; empty means no composition.
-    public final preedit : String
-    /// The caret position inside `preedit` in UTF-8 bytes.
-    public final preeditCaret : Int
-    /// The white-space code: 0 native, 1 normal, 2 nowrap, 3 pre, 4 pre-wrap, 5 pre-line, 6 break-spaces.
-    public final whiteSpace : Int
-    /// The text-overflow code: 1 draws an ellipsis when single-line nowrap text overflows; 0 clips it.
-    public final textOverflow : Int
-    /// The clip-path inset edges `[top, right, bottom, left]` in points; empty leaves no inset clip.
-    public final clipInset : List[double]
-    /// A float exclusion rectangle `[left, top, right, bottom]` in points that narrows this text run's lines; empty applies none.
-    public final wrapFloats : List[double]
-    /// The backdrop blur radius in points; `0.0` applies none.
-    public final backdropBlur : double
-    /// The filter blur radius in points; `0.0` applies none.
-    public final filterBlur : double
-    /// The drop-shadow filter's horizontal offset in points.
-    public final filterShadowX : double
-    /// The drop-shadow filter's vertical offset in points.
-    public final filterShadowY : double
-    /// The drop-shadow filter's blur radius in points.
-    public final filterShadowBlur : double
-    /// The drop-shadow filter's colour as `0xRRGGBBAA`; `0` disables the drop shadow.
-    public final filterShadowColor : Int
-    // A second drop-shadow, applied under the first, as a second drop-shadow() filter is.
-    /// The second drop-shadow filter's horizontal offset in points.
-    public final filterShadow2X : double
-    /// The second drop-shadow filter's vertical offset in points.
-    public final filterShadow2Y : double
-    /// The second drop-shadow filter's blur radius in points.
-    public final filterShadow2Blur : double
-    /// The second drop-shadow filter's colour as `0xRRGGBBAA`, painted under the first; `0` disables it.
-    public final filterShadow2Color : Int
-    /// The backdrop-filter saturation factor; a negative value leaves saturation unchanged.
-    public final backdropSaturate : double
-    /// The backdrop-filter colour matrix as a row-major 3x3 matrix followed by its offset (12 numbers); empty leaves no matrix.
-    public final backdropMatrix : List[double]
-    /// The clip-path circle as `[centre X, centre Y, radius]` in points; empty leaves no circle clip.
-    public final clipCircle : List[double]
-    /// Whether the clip path is a circle mapped onto the scalar clip radius.
-    public final clipPathClip : Bool
-    /// The pointer cursor code: 0 auto, 1 pointer, 2 text, 3 crosshair, 4 move, 5 ns-resize, 6 ew-resize, 7 not-allowed, 8 grab, 9 default.
-    public final cursor : Int
     // CSS :active override while this node is pressed (cursor: grabbing on a slider thumb).
     /// The cursor code while the active scope is pressed; `0` leaves the resting cursor.
     public final activeCursor : Int
-    /// The cursor code while dragging; `0` leaves the resting cursor.
-    public final dragCursor : Int
-    /// The tooltip text shown on hover; empty shows none.
-    public final tooltip : String
-    /// The key of the node whose hover state drives this node's hover values; empty follows the node itself.
-    public final hoverScope : String
     // HTML `<label for>`: a press on this node or inside it focuses the node with this key.
     /// The key of the node this node labels: a press on this node or inside it focuses that node; empty labels nothing.
     public final labelFor : String
@@ -1078,16 +597,6 @@ public class Node {
     public final hoverBorderSideColors : List[Int]
     /// Per-side pressed border colours in order left, top, right, bottom as `0xRRGGBBAA`; `0` leaves a side unnamed and the list must hold four entries.
     public final activeBorderSideColors : List[Int]
-    /// The primary shadow's horizontal offset in points.
-    public final shadowX : double
-    /// The primary shadow's spread in points.
-    public final shadowSpread : double
-    /// An additional horizontal translation in points, applied after `translateX`.
-    public final offsetX : double
-    /// An additional vertical translation in points, applied after `translateY`.
-    public final offsetY : double
-    /// The visual scale factor; `1.0` is unscaled.
-    public final visualScale : double
     // Axis scale, so a card can flatten horizontally for a rotateY flip. A negative x mirrors.
     /// Whether the focus scope also counts as focused while it contains a nonempty text input, as a required field that stays valid after blur.
     public final focusOrFilled : Bool
@@ -1098,61 +607,16 @@ public class Node {
     public final focusPlaceholderColor : Int
     /// The text-decoration bitmask while hovered: 1 underline, 2 line-through, 4 overline; `0` leaves the resting decoration.
     public final hoverTextDecoration : Int
-    /// The text-transform code: 0 none, 1 uppercase, 2 lowercase, 3 capitalize.
-    public final textTransform : Int
-    /// The rotation about the Y axis in degrees about the transform origin; `0.0` is no rotation.
-    public final rotateY : double
     /// The rotation about the Y axis in degrees while hovered; `999.0` leaves it unset.
     public final hoverRotateY : double
-    /// Whether a box shadow escapes a clipping ancestor; false lets the ancestor's clip cut it.
-    public final shadowOutside : Bool
-    /// Whether the back face of a rotated node is culled; false paints it.
-    public final backfaceHidden : Bool
-    // CSS `perspective` in px: the distance a child's rotateY is viewed from, through this box's centre.
-    /// Whether the node draws its text vertically from top to bottom; false draws horizontal text.
-    public final verticalLR : Bool
-    /// The text outline stroke width in points; `0.0` draws no outline.
-    public final textStrokeWidth : double
-    /// The grayscale filter amount from 0 to 1; `0.0` leaves colours unchanged.
-    public final grayscale : double
-    /// Whether transitions run only while the hover scope is hovered, as a hover-only transition.
-    public final transitionOnHover : Bool
-    // Values ease only while the active scope is pressed, as `:active { transition-duration }` does.
-    /// Whether transitions run only while the active scope is pressed.
-    public final transitionOnPress : Bool
-    // The outline colour while the active scope is pressed (0: none).
-    /// Whether an active animation replaces the node's transform rather than composing with it.
-    public final animationReplacesTransform : Bool
-    /// Whether activating the node opens a native file picker.
-    public final filePicker : Bool
     /// The outline colour as `0xRRGGBBAA` while keyboard focus is visible; `0` leaves the base outline colour.
     public final focusVisibleOutlineColor : Int
     /// The outline colour as `0xRRGGBBAA` while the active scope is pressed; `0` leaves the base outline colour.
     public final activeOutlineColor : Int
-    /// The system accent paint target: 1 fills with the accent, 2 draws the border with it; `0` uses explicit colours.
-    public final accent : Int
     /// The key of a node that, while hovered, suppresses this node's hover state; empty names none.
     public final hoverExcept : String
-    /// The CSS perspective distance in points for 3D children; `0.0` disables perspective.
-    public final perspective : double
-    // CSS 3D as [rotateX degrees, translateZ px, preserve-3d 1 or 0]; empty is none. The engine
-    // composes it with rotate and rotateY as rotateZ rotateY rotateX translateZ.
-    /// The CSS 3D transform list as built by `transform3d`: rotateX in degrees, translateZ in points, preserve-3d and the hover/active overrides; empty applies none.
-    public final space3d : List[double]
-    // An inline SVG's stroke-dasharray (up to four lengths) followed by its stroke-dashoffset, in the
-    // drawing's units; empty keeps the markup's own dashes. Changes ease over the transition.
-    /// An inline SVG's stroke dasharray lengths followed by the dash offset in SVG user units; empty keeps the markup's dashes.
-    public final svgDash : List[double]
-    /// The skew about the X axis in degrees; `0.0` is no skew.
-    public final skewX : double
     /// The skew about the X axis in degrees while hovered; `999.0` leaves it unset.
     public final hoverSkewX : double
-    /// A `linear()` easing function as flat offset/value pairs (at most 48 numbers); empty falls back to `transitionEasing`.
-    public final transitionLinear : List[double]
-    /// The horizontal scale factor; `1.0` is unscaled and a negative value mirrors.
-    public final scaleX : double
-    /// The vertical scale factor; `1.0` is unscaled and a negative value mirrors.
-    public final scaleY : double
     /// The horizontal scale while hovered; `0.0` leaves it unset.
     public final hoverScaleX : double
     /// The vertical scale while hovered; `0.0` leaves it unset.
@@ -1161,30 +625,15 @@ public class Node {
     public final activeScaleX : double
     /// The vertical scale while pressed; `0.0` leaves it unset.
     public final activeScaleY : double
-    // CSS @starting-style: the opacity, scale and offset a node's transitions start from on its first frame.
-    // A negative opacity or scale means none; the offsets are relative to where the node rests.
-    // False makes the node itself transparent to the pointer, as CSS pointer-events: none does;
-    // its children still take the pointer.
-    /// Whether this node takes pointer events; false lets the pointer pass through to its children.
-    public final pointerEvents : Bool
     /// Whether the node takes pointer events while hovered; false leaves the resting value.
     public final hoverPointerEvents : Bool
-    // CSS `visibility: hidden`, and `.scope:hover .node { visibility: visible }`.
-    // An SVG part whose CSS rule sets `transform`, which replaces the element's transform attribute.
-    /// Whether an SVG part's CSS rule sets `transform`, replacing the element's transform attribute.
-    public final svgCssTransform : Bool
     // The drop-shadow filter's offset while the hover scope is hovered; INSET_UNSET leaves it.
     /// The drop-shadow filter's horizontal offset in points while the hover scope is hovered; `INSET_UNSET` leaves it unset.
     public final hoverFilterShadowX : double
     /// The drop-shadow filter's vertical offset in points while the hover scope is hovered; `INSET_UNSET` leaves it unset.
     public final hoverFilterShadowY : double
-    /// Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible.
-    public final visibilityHidden : Bool
     /// Whether the node becomes visible while the hover scope is hovered; false leaves the resting value.
     public final hoverVisible : Bool
-    // An explicit `pointer-events: auto`, which takes the pointer back under an ancestor's `none`.
-    /// Whether the node explicitly restores pointer events under an ancestor with `pointerEvents = false`.
-    public final pointerEventsAuto : Bool
     /// The stacking order while the hover scope is hovered; `NO_HOVER_Z` keeps the resting z-index.
     public final hoverZIndex : Int
     /// The border width in points while the focus scope holds focus; a negative value leaves it unset.
@@ -1204,18 +653,258 @@ public class Node {
     public final hoverBrightness : double
     /// The brightness multiplier while the active scope is pressed (1.0 leaves colours unchanged); a negative value leaves it unset.
     public final activeBrightness : double
-    /// Whether the horizontal translation is in the node's own rotated frame.
-    public final localTranslateX : Bool
-    /// Whether the node's translation is multiplied by its scale.
-    public final scaledTranslation : Bool
     /// The blur radius in points applied while hovered; a negative value leaves it unset.
     public final hoverFilterBlur : double
     /// The blur radius in points applied when the hover scope is hovered but this node is not; `0.0` leaves it unset.
     public final hoverElsewhereBlur : double
-    // A background paint spec: gradient layers rasterized by the engine and painted under the
-    // border and children. Empty paints nothing. Build one with background().
-    /// A background paint string whose gradient layers are rasterised under the border and children; empty paints nothing. Build one with `background`.
-    public final paint : String
+    package new(hoverOpacity : double, activeOpacity : double, hoverRadius : double, activeRadius : double,
+        hoverWidthPercent : double, hoverWidth : double, activeWidth : double, hoverHeight : double,
+        activeHeight : double, hoverPadding : double, activePadding : double, hoverMargin : double,
+        activeMargin : double, hoverTranslateX : double, activeTranslateX : double, hoverTranslateY : double,
+        activeTranslateY : double, hoverRotate : double, activeRotate : double, hoverVisualScale : double,
+        activeVisualScale : double, hoverFlexBasis : double, activeFlexBasis : double, hoverPaddingLeft : double,
+        hoverPaddingTop : double, hoverPaddingRight : double, hoverPaddingBottom : double, activePaddingLeft : double,
+        activePaddingTop : double, activePaddingRight : double, activePaddingBottom : double,
+        hoverMarginLeft : double, hoverMarginTop : double, hoverMarginRight : double, hoverMarginBottom : double,
+        activeMarginLeft : double, activeMarginTop : double, activeMarginRight : double, activeMarginBottom : double,
+        hoverMinWidth : double, activeMinWidth : double, hoverMinHeight : double, activeMinHeight : double,
+        hoverMaxWidth : double, activeMaxWidth : double, hoverMaxHeight : double, activeMaxHeight : double,
+        hoverShadowColor : Int, activeShadowColor : Int, hoverShadowX : double, activeShadowX : double,
+        hoverShadowY : double, activeShadowY : double, hoverShadowBlur : double, activeShadowBlur : double,
+        hoverShadowSpread : double, activeShadowSpread : double, hoverLetterSpacing : double,
+        hoverSelfFillColor : Int, hoverSelfBorderColor : Int, hoverBorderColor : Int, hoverTextColor : Int,
+        activeFillColor : Int, focusFillColor : Int, focusBorderColor : Int, focusRadius : double,
+        focusVisibleFillColor : Int, focusVisibleBorderColor : Int, focusVisibleRadius : double,
+        hoverTransitionDelayMs : double, activeCursor : Int, labelFor : String, focusScope : String,
+        focusRotate : double, focusTranslateX : double, focusTranslateY : double, hasFocusTranslateX : Bool,
+        hasFocusTranslateY : Bool, focusOpacity : double, focusScale : double, hasFocusScale : Bool,
+        hasFocusRotate : Bool, focusMs : double, focusEasing : Int, activeTextColor : Int, activeBorderColor : Int,
+        activeScope : String, hoverBorderSideColors : List[Int], activeBorderSideColors : List[Int],
+        focusOrFilled : Bool, focusTextColor : Int, focusPlaceholderColor : Int, hoverTextDecoration : Int,
+        hoverRotateY : double, focusVisibleOutlineColor : Int, activeOutlineColor : Int, hoverExcept : String,
+        hoverSkewX : double, hoverScaleX : double, hoverScaleY : double, activeScaleX : double, activeScaleY : double,
+        hoverPointerEvents : Bool, hoverFilterShadowX : double, hoverFilterShadowY : double, hoverVisible : Bool,
+        hoverZIndex : Int, focusBorderWidth : double, focusWidth : double, focusPaddingX : double,
+        focusTranslateYPercent : double, hoverElsewhere : Bool, hoverElsewhereScale : double,
+        hoverBrightness : double, activeBrightness : double, hoverFilterBlur : double, hoverElsewhereBlur : double) {
+        this.hoverOpacity = hoverOpacity
+        this.activeOpacity = activeOpacity
+        this.hoverRadius = hoverRadius
+        this.activeRadius = activeRadius
+        this.hoverWidthPercent = hoverWidthPercent
+        this.hoverWidth = hoverWidth
+        this.activeWidth = activeWidth
+        this.hoverHeight = hoverHeight
+        this.activeHeight = activeHeight
+        this.hoverPadding = hoverPadding
+        this.activePadding = activePadding
+        this.hoverMargin = hoverMargin
+        this.activeMargin = activeMargin
+        this.hoverTranslateX = hoverTranslateX
+        this.activeTranslateX = activeTranslateX
+        this.hoverTranslateY = hoverTranslateY
+        this.activeTranslateY = activeTranslateY
+        this.hoverRotate = hoverRotate
+        this.activeRotate = activeRotate
+        this.hoverVisualScale = hoverVisualScale
+        this.activeVisualScale = activeVisualScale
+        this.hoverFlexBasis = hoverFlexBasis
+        this.activeFlexBasis = activeFlexBasis
+        this.hoverPaddingLeft = hoverPaddingLeft
+        this.hoverPaddingTop = hoverPaddingTop
+        this.hoverPaddingRight = hoverPaddingRight
+        this.hoverPaddingBottom = hoverPaddingBottom
+        this.activePaddingLeft = activePaddingLeft
+        this.activePaddingTop = activePaddingTop
+        this.activePaddingRight = activePaddingRight
+        this.activePaddingBottom = activePaddingBottom
+        this.hoverMarginLeft = hoverMarginLeft
+        this.hoverMarginTop = hoverMarginTop
+        this.hoverMarginRight = hoverMarginRight
+        this.hoverMarginBottom = hoverMarginBottom
+        this.activeMarginLeft = activeMarginLeft
+        this.activeMarginTop = activeMarginTop
+        this.activeMarginRight = activeMarginRight
+        this.activeMarginBottom = activeMarginBottom
+        this.hoverMinWidth = hoverMinWidth
+        this.activeMinWidth = activeMinWidth
+        this.hoverMinHeight = hoverMinHeight
+        this.activeMinHeight = activeMinHeight
+        this.hoverMaxWidth = hoverMaxWidth
+        this.activeMaxWidth = activeMaxWidth
+        this.hoverMaxHeight = hoverMaxHeight
+        this.activeMaxHeight = activeMaxHeight
+        this.hoverShadowColor = hoverShadowColor
+        this.activeShadowColor = activeShadowColor
+        this.hoverShadowX = hoverShadowX
+        this.activeShadowX = activeShadowX
+        this.hoverShadowY = hoverShadowY
+        this.activeShadowY = activeShadowY
+        this.hoverShadowBlur = hoverShadowBlur
+        this.activeShadowBlur = activeShadowBlur
+        this.hoverShadowSpread = hoverShadowSpread
+        this.activeShadowSpread = activeShadowSpread
+        this.hoverLetterSpacing = hoverLetterSpacing
+        this.hoverSelfFillColor = hoverSelfFillColor
+        this.hoverSelfBorderColor = hoverSelfBorderColor
+        this.hoverBorderColor = hoverBorderColor
+        this.hoverTextColor = hoverTextColor
+        this.activeFillColor = activeFillColor
+        this.focusFillColor = focusFillColor
+        this.focusBorderColor = focusBorderColor
+        this.focusRadius = focusRadius
+        this.focusVisibleFillColor = focusVisibleFillColor
+        this.focusVisibleBorderColor = focusVisibleBorderColor
+        this.focusVisibleRadius = focusVisibleRadius
+        this.hoverTransitionDelayMs = hoverTransitionDelayMs
+        this.activeCursor = activeCursor
+        this.labelFor = labelFor
+        this.focusScope = focusScope
+        this.focusRotate = focusRotate
+        this.focusTranslateX = focusTranslateX
+        this.focusTranslateY = focusTranslateY
+        this.hasFocusTranslateX = hasFocusTranslateX
+        this.hasFocusTranslateY = hasFocusTranslateY
+        this.focusOpacity = focusOpacity
+        this.focusScale = focusScale
+        this.hasFocusScale = hasFocusScale
+        this.hasFocusRotate = hasFocusRotate
+        this.focusMs = focusMs
+        this.focusEasing = focusEasing
+        this.activeTextColor = activeTextColor
+        this.activeBorderColor = activeBorderColor
+        this.activeScope = activeScope
+        this.hoverBorderSideColors = hoverBorderSideColors
+        this.activeBorderSideColors = activeBorderSideColors
+        this.focusOrFilled = focusOrFilled
+        this.focusTextColor = focusTextColor
+        this.focusPlaceholderColor = focusPlaceholderColor
+        this.hoverTextDecoration = hoverTextDecoration
+        this.hoverRotateY = hoverRotateY
+        this.focusVisibleOutlineColor = focusVisibleOutlineColor
+        this.activeOutlineColor = activeOutlineColor
+        this.hoverExcept = hoverExcept
+        this.hoverSkewX = hoverSkewX
+        this.hoverScaleX = hoverScaleX
+        this.hoverScaleY = hoverScaleY
+        this.activeScaleX = activeScaleX
+        this.activeScaleY = activeScaleY
+        this.hoverPointerEvents = hoverPointerEvents
+        this.hoverFilterShadowX = hoverFilterShadowX
+        this.hoverFilterShadowY = hoverFilterShadowY
+        this.hoverVisible = hoverVisible
+        this.hoverZIndex = hoverZIndex
+        this.focusBorderWidth = focusBorderWidth
+        this.focusWidth = focusWidth
+        this.focusPaddingX = focusPaddingX
+        this.focusTranslateYPercent = focusTranslateYPercent
+        this.hoverElsewhere = hoverElsewhere
+        this.hoverElsewhereScale = hoverElsewhereScale
+        this.hoverBrightness = hoverBrightness
+        this.activeBrightness = activeBrightness
+        this.hoverFilterBlur = hoverFilterBlur
+        this.hoverElsewhereBlur = hoverElsewhereBlur
+    }
+}
+
+/// How a node's values change over time, past the common transitions.
+/// A node that sets none of these holds no `NodeMotion`.
+public class NodeMotion {
+    /// The duration in milliseconds of fill colour transitions; a negative value uses `transitionMs`.
+    public final transitionFillMs : double
+    /// The cubic-bezier easing of fill colour transitions; `NO_EASE` uses the easing of the other properties.
+    public final transitionFillEase : Ease
+    /// The transition delay in milliseconds; `0.0` starts immediately.
+    public final transitionDelayMs : double
+    /// The number of steps when `transitionEasing` selects the steps easing (9); otherwise ignored.
+    public final transitionSteps : Int
+    /// The step-jump position code when `transitionEasing` selects the steps easing; otherwise ignored.
+    public final transitionStepsJump : Int
+    /// Whether corner radius changes transition over `transitionMs`; true enables them.
+    public final transitionRadius : Bool
+    /// Whether box-shadow changes transition over `transitionMs`; true enables them.
+    public final transitionShadow : Bool
+    /// Whether flex-basis changes transition over `transitionMs`; true enables them.
+    public final transitionBasis : Bool
+    /// Whether transitions run only while the hover scope is hovered, as a hover-only transition.
+    public final transitionOnHover : Bool
+    // Values ease only while the active scope is pressed, as `:active { transition-duration }` does.
+    /// Whether transitions run only while the active scope is pressed.
+    public final transitionOnPress : Bool
+    /// Whether an active animation replaces the node's transform rather than composing with it.
+    public final animationReplacesTransform : Bool
+    /// A `linear()` easing function as flat offset/value pairs (at most 48 numbers); empty falls back to `transitionEasing`.
+    public final transitionLinear : List[double]
+    /// Whether hiding the node lets its running transitions finish before it is removed, as CSS `transition-behavior: allow-discrete`.
+    public final allowDiscrete : Bool
+    /// The opacity from 0 to 1 at which a newly added node's transition starts; a negative value leaves it unset.
+    public final startOpacity : double
+    /// The visual scale at which a newly added node's transition starts; a negative value leaves it unset.
+    public final startScale : double
+    /// The horizontal offset in points from which a newly added node's transition starts.
+    public final startOffsetX : double
+    /// The vertical offset in points from which a newly added node's transition starts.
+    public final startOffsetY : double
+    package new(transitionFillMs : double, transitionFillEase : Ease, transitionDelayMs : double, transitionSteps : Int,
+        transitionStepsJump : Int, transitionRadius : Bool, transitionShadow : Bool, transitionBasis : Bool,
+        transitionOnHover : Bool, transitionOnPress : Bool, animationReplacesTransform : Bool,
+        transitionLinear : List[double], allowDiscrete : Bool, startOpacity : double, startScale : double,
+        startOffsetX : double, startOffsetY : double) {
+        this.transitionFillMs = transitionFillMs
+        this.transitionFillEase = transitionFillEase
+        this.transitionDelayMs = transitionDelayMs
+        this.transitionSteps = transitionSteps
+        this.transitionStepsJump = transitionStepsJump
+        this.transitionRadius = transitionRadius
+        this.transitionShadow = transitionShadow
+        this.transitionBasis = transitionBasis
+        this.transitionOnHover = transitionOnHover
+        this.transitionOnPress = transitionOnPress
+        this.animationReplacesTransform = animationReplacesTransform
+        this.transitionLinear = transitionLinear
+        this.allowDiscrete = allowDiscrete
+        this.startOpacity = startOpacity
+        this.startScale = startScale
+        this.startOffsetX = startOffsetX
+        this.startOffsetY = startOffsetY
+    }
+}
+
+/// What a text field holds past its text.
+/// A node that sets none of these holds no `NodeInput`.
+public class NodeInput {
+    /// The input's hint or placeholder text shown when it is empty; empty shows no hint.
+    public final hint : String
+    /// Whether an input masks its characters like a password field; false shows them.
+    public final secure : Bool
+    /// Whether an input accepts and wraps multiple lines; false is single-line.
+    public final multiline : Bool
+    /// Whether the text node paints as a placeholder; false paints it as ordinary text.
+    public final placeholder : Bool
+    /// The input placeholder text colour as `0xRRGGBBAA`; `0` keeps the default placeholder colour.
+    public final placeholderColor : Int
+    /// The line-number gutter width in points for a multiline input; `0.0` draws no gutter.
+    public final gutterWidth : double
+    /// The gutter background colour as `0xRRGGBBAA`; `0` keeps the default.
+    public final gutterFillColor : Int
+    /// The gutter line-number colour as `0xRRGGBBAA`; `0` keeps the default.
+    public final gutterTextColor : Int
+    /// The start UTF-8 byte offset of the input's text selection; equal to `selectionEnd` means a caret.
+    public final selectionStart : Int
+    /// The exclusive end UTF-8 byte offset of the input's text selection.
+    public final selectionEnd : Int
+    /// The input caret's UTF-8 byte index.
+    public final caretIndex : Int
+    /// Whether the input caret is currently shown; false hides it.
+    public final caretVisible : Bool
+    /// The IME composition text shown inside the input; empty means no composition.
+    public final preedit : String
+    /// The caret position inside `preedit` in UTF-8 bytes.
+    public final preeditCaret : Int
+    /// The cursor code while dragging; `0` leaves the resting cursor.
+    public final dragCursor : Int
+    /// Whether activating the node opens a native file picker.
+    public final filePicker : Bool
     // What the input takes (an InputKind code), so the platform keyboard and autofill fit.
     /// The input kind code from `inputKindCode`, selecting the platform keyboard, autofill and screen-reader behaviour.
     public final inputKind : Int
@@ -1225,27 +914,784 @@ public class Node {
     public final inputAutocorrect : Bool
     /// An explicit Android `InputType` code; `0` derives the type from `inputKind`.
     public final inputAndroidType : Int
-    /// Whether the node is hidden from layout and paint; false shows it.
-    public final hidden : Bool
-    /// Whether hiding the node lets its running transitions finish before it is removed, as CSS `transition-behavior: allow-discrete`.
-    public final allowDiscrete : Bool
-    /// Whether the node's text is selectable with the pointer; false leaves text selection off.
-    public final selectable : Bool
-    /// The opacity from 0 to 1 at which a newly added node's transition starts; a negative value leaves it unset.
-    public final startOpacity : double
-    /// The visual scale at which a newly added node's transition starts; a negative value leaves it unset.
-    public final startScale : double
-    /// The horizontal offset in points from which a newly added node's transition starts.
-    public final startOffsetX : double
-    /// The vertical offset in points from which a newly added node's transition starts.
-    public final startOffsetY : double
+    package new(hint : String, secure : Bool, multiline : Bool, placeholder : Bool, placeholderColor : Int,
+        gutterWidth : double, gutterFillColor : Int, gutterTextColor : Int, selectionStart : Int, selectionEnd : Int,
+        caretIndex : Int, caretVisible : Bool, preedit : String, preeditCaret : Int, dragCursor : Int,
+        filePicker : Bool, inputKind : Int, inputCapitalization : Int, inputAutocorrect : Bool,
+        inputAndroidType : Int) {
+        this.hint = hint
+        this.secure = secure
+        this.multiline = multiline
+        this.placeholder = placeholder
+        this.placeholderColor = placeholderColor
+        this.gutterWidth = gutterWidth
+        this.gutterFillColor = gutterFillColor
+        this.gutterTextColor = gutterTextColor
+        this.selectionStart = selectionStart
+        this.selectionEnd = selectionEnd
+        this.caretIndex = caretIndex
+        this.caretVisible = caretVisible
+        this.preedit = preedit
+        this.preeditCaret = preeditCaret
+        this.dragCursor = dragCursor
+        this.filePicker = filePicker
+        this.inputKind = inputKind
+        this.inputCapitalization = inputCapitalization
+        this.inputAutocorrect = inputAutocorrect
+        this.inputAndroidType = inputAndroidType
+    }
+}
+
+/// Text settings past size, weight, colour and spacing.
+/// A node that sets none of these holds no `NodeLetters`.
+public class NodeLetters {
+    /// The font size of the block's text strut in points; `0.0` has no strut.
+    public final strutSize : double
+    /// The line height of the block's text strut as a multiple of `strutSize`; `0.0` has no strut.
+    public final strutLineHeight : double
+    /// Whether the text uses the italic face; false uses the upright face.
+    public final italic : Bool
+    /// The inline styling spans applied to the node's text, in UTF-8 byte ranges.
+    public final textSpans : List[TextSpan]
+    /// Whether digits use tabular fixed-width figures; false uses proportional digits.
+    public final tabularNums : Bool
+    /// The extra word spacing in points; `0.0` leaves the font's natural spacing.
+    public final wordSpacing : double
+    /// The first-line indent in points; `0.0` adds none.
+    public final textIndent : double
+    /// Reserved space in points at the end of each line that text layout and paint leave empty.
+    public final textEndReserve : double
+    /// Whether the node takes focus when it first appears; false leaves focus unchanged.
+    public final autofocus : Bool
+    /// Whether the engine's default focus ring is suppressed; false draws it.
+    public final noFocusRing : Bool
+    /// The overflow-wrap code: 1 breaks long words, 2 breaks anywhere; 0 leaves the default.
+    public final overflowWrap : Int
+    /// The word-break code: 1 break-all, 2 keep-all; 0 leaves the default.
+    public final wordBreak : Int
+    /// The text-decoration line bitmask: 1 underline, 2 line-through, 4 overline.
+    public final textDecoration : Int
+    /// The primary text shadow colour as `0xRRGGBBAA`; `0` means no text shadow.
+    public final textShadowColor : Int
+    /// The primary text shadow's horizontal offset in points.
+    public final textShadowX : double
+    /// The primary text shadow's vertical offset in points.
+    public final textShadowY : double
+    /// The primary text shadow's blur radius in points.
+    public final textShadowBlur : double
+    // The next layer of a CSS text-shadow list; it paints behind textShadowColor.
+    /// The second text shadow colour as `0xRRGGBBAA`, painted behind the first; `0` means no second shadow.
+    public final textShadow2Color : Int
+    /// The second text shadow's horizontal offset in points.
+    public final textShadow2X : double
+    /// The second text shadow's vertical offset in points.
+    public final textShadow2Y : double
+    /// The second text shadow's blur radius in points.
+    public final textShadow2Blur : double
+    /// The text decoration colour as `0xRRGGBBAA`; `0` follows the text colour.
+    public final decorationColor : Int
+    /// The text decoration stroke thickness in points; `0.0` uses the font's natural thickness.
+    public final decorationThickness : double
+    /// The text decoration offset in points from the text baseline.
+    public final decorationOffset : double
+    /// The text decoration style code: 0 solid, 1 dotted, 2 dashed, 3 double, 4 wavy.
+    public final decorationStyle : Int
+    /// A float exclusion rectangle `[left, top, right, bottom]` in points that narrows this text run's lines; empty applies none.
+    public final wrapFloats : List[double]
+    // CSS `perspective` in px: the distance a child's rotateY is viewed from, through this box's centre.
+    /// Whether the node draws its text vertically from top to bottom; false draws horizontal text.
+    public final verticalLR : Bool
+    /// The text outline stroke width in points; `0.0` draws no outline.
+    public final textStrokeWidth : double
+    package new(strutSize : double, strutLineHeight : double, italic : Bool, textSpans : List[TextSpan], tabularNums : Bool,
+        wordSpacing : double, textIndent : double, textEndReserve : double, autofocus : Bool, noFocusRing : Bool,
+        overflowWrap : Int, wordBreak : Int, textDecoration : Int, textShadowColor : Int, textShadowX : double,
+        textShadowY : double, textShadowBlur : double, textShadow2Color : Int, textShadow2X : double,
+        textShadow2Y : double, textShadow2Blur : double, decorationColor : Int, decorationThickness : double,
+        decorationOffset : double, decorationStyle : Int, wrapFloats : List[double], verticalLR : Bool,
+        textStrokeWidth : double) {
+        this.strutSize = strutSize
+        this.strutLineHeight = strutLineHeight
+        this.italic = italic
+        this.textSpans = textSpans
+        this.tabularNums = tabularNums
+        this.wordSpacing = wordSpacing
+        this.textIndent = textIndent
+        this.textEndReserve = textEndReserve
+        this.autofocus = autofocus
+        this.noFocusRing = noFocusRing
+        this.overflowWrap = overflowWrap
+        this.wordBreak = wordBreak
+        this.textDecoration = textDecoration
+        this.textShadowColor = textShadowColor
+        this.textShadowX = textShadowX
+        this.textShadowY = textShadowY
+        this.textShadowBlur = textShadowBlur
+        this.textShadow2Color = textShadow2Color
+        this.textShadow2X = textShadow2X
+        this.textShadow2Y = textShadow2Y
+        this.textShadow2Blur = textShadow2Blur
+        this.decorationColor = decorationColor
+        this.decorationThickness = decorationThickness
+        this.decorationOffset = decorationOffset
+        this.decorationStyle = decorationStyle
+        this.wrapFloats = wrapFloats
+        this.verticalLR = verticalLR
+        this.textStrokeWidth = textStrokeWidth
+    }
+}
+
+/// Layout and transform settings past the common ones.
+/// A node that sets none of these holds no `NodePlacing`.
+public class NodePlacing {
+    /// The minimum width as a percentage of the containing block; a negative value leaves it unset.
+    public final minWidthPercent : double
+    /// The minimum height as a percentage of the containing block; a negative value leaves it unset.
+    public final minHeightPercent : double
+    /// The maximum width as a percentage of the containing block; a negative value leaves it unset.
+    public final maxWidthPercent : double
+    /// The maximum height as a percentage of the containing block; a negative value leaves it unset.
+    public final maxHeightPercent : double
+    /// The gap between rows in points; `0.0` applies none beyond `gap`.
+    public final rowGap : double
+    /// The gap between columns in points; `0.0` applies none beyond `gap`.
+    public final columnGap : double
+    /// The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+    public final alignSelf : Int
+    /// The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+    public final alignContent : Int
+    /// The box-sizing code: `0` is border-box and `1` is content-box.
+    public final boxSizing : Int
+    /// The horizontal scroll offset in points.
+    public final scrollX : double
+    /// The vertical scroll offset in points.
+    public final scrollY : double
+    /// The horizontal translation as a percentage of the node's own width.
+    public final translateXPercent : double
+    /// The vertical translation as a percentage of the node's own height.
+    public final translateYPercent : double
+    /// Whether the node establishes a block formatting context so its children's vertical margins collapse; false uses flex layout.
+    public final blockFlow : Bool
+    /// The transform origin's horizontal position as a fraction of the box width; `0.5` is the centre.
+    public final transformOriginX : double
+    /// The transform origin's vertical position as a fraction of the box height; `0.5` is the centre.
+    public final transformOriginY : double
+    /// The transform origin's horizontal position in points; `INSET_UNSET` uses the fractional origin.
+    public final transformOriginXPx : double
+    /// The transform origin's vertical position in points; `INSET_UNSET` uses the fractional origin.
+    public final transformOriginYPx : double
+    /// The path to a custom cursor image; empty uses the built-in cursor code.
+    public final cursorImage : String
+    /// The custom cursor's hotspot x coordinate in points.
+    public final cursorHotspotX : double
+    /// The custom cursor's hotspot y coordinate in points.
+    public final cursorHotspotY : double
+    /// The scrollbar style: 0 none, 1 quiet.
+    public final scrollbar : Int
+    /// The scrollbar thumb colour as `0xRRGGBBAA`; `0` keeps the system colour.
+    public final scrollbarColor : Int
+    /// The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse.
+    public final flexWrap : Int
+    /// The flex-direction code: 1 row, 2 column, 3 row-reverse, 4 column-reverse; `0` uses the direction of the node kind.
+    public final flexDirection : Int
+    /// An additional horizontal translation in points, applied after `translateX`.
+    public final offsetX : double
+    /// An additional vertical translation in points, applied after `translateY`.
+    public final offsetY : double
+    /// The rotation about the Y axis in degrees about the transform origin; `0.0` is no rotation.
+    public final rotateY : double
+    /// Whether the back face of a rotated node is culled; false paints it.
+    public final backfaceHidden : Bool
+    /// The CSS perspective distance in points for 3D children; `0.0` disables perspective.
+    public final perspective : double
+    // CSS 3D as [rotateX degrees, translateZ px, preserve-3d 1 or 0]; empty is none. The engine
+    // composes it with rotate and rotateY as rotateZ rotateY rotateX translateZ.
+    /// The CSS 3D transform list as built by `transform3d`: rotateX in degrees, translateZ in points, preserve-3d and the hover/active overrides; empty applies none.
+    public final space3d : List[double]
+    /// The skew about the X axis in degrees; `0.0` is no skew.
+    public final skewX : double
+    /// The horizontal scale factor; `1.0` is unscaled and a negative value mirrors.
+    public final scaleX : double
+    /// The vertical scale factor; `1.0` is unscaled and a negative value mirrors.
+    public final scaleY : double
+    // CSS @starting-style: the opacity, scale and offset a node's transitions start from on its first frame.
+    // A negative opacity or scale means none; the offsets are relative to where the node rests.
+    // False makes the node itself transparent to the pointer, as CSS pointer-events: none does;
+    // its children still take the pointer.
+    /// Whether this node takes pointer events; false lets the pointer pass through to its children.
+    public final pointerEvents : Bool
+    /// Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible.
+    public final visibilityHidden : Bool
+    // An explicit `pointer-events: auto`, which takes the pointer back under an ancestor's `none`.
+    /// Whether the node explicitly restores pointer events under an ancestor with `pointerEvents = false`.
+    public final pointerEventsAuto : Bool
+    /// Whether the horizontal translation is in the node's own rotated frame.
+    public final localTranslateX : Bool
+    /// Whether the node's translation is multiplied by its scale.
+    public final scaledTranslation : Bool
     // Degrees clockwise about the transform origin, as CSS rotate().
     /// The clockwise rotation in degrees about the transform origin.
     public final rotate : double
     /// The 2D projective matrix applied about the transform origin; `noMatrix()` leaves the similarity fields to apply.
     public final transformMatrix : Matrix2D
+    package new(minWidthPercent : double, minHeightPercent : double, maxWidthPercent : double, maxHeightPercent : double,
+        rowGap : double, columnGap : double, alignSelf : Int, alignContent : Int, boxSizing : Int, scrollX : double,
+        scrollY : double, translateXPercent : double, translateYPercent : double, blockFlow : Bool,
+        transformOriginX : double, transformOriginY : double, transformOriginXPx : double,
+        transformOriginYPx : double, cursorImage : String, cursorHotspotX : double, cursorHotspotY : double,
+        scrollbar : Int, scrollbarColor : Int, flexWrap : Int, flexDirection : Int, offsetX : double,
+        offsetY : double, rotateY : double, backfaceHidden : Bool, perspective : double, space3d : List[double],
+        skewX : double, scaleX : double, scaleY : double, pointerEvents : Bool, visibilityHidden : Bool,
+        pointerEventsAuto : Bool, localTranslateX : Bool, scaledTranslation : Bool, rotate : double,
+        transformMatrix : Matrix2D) {
+        this.minWidthPercent = minWidthPercent
+        this.minHeightPercent = minHeightPercent
+        this.maxWidthPercent = maxWidthPercent
+        this.maxHeightPercent = maxHeightPercent
+        this.rowGap = rowGap
+        this.columnGap = columnGap
+        this.alignSelf = alignSelf
+        this.alignContent = alignContent
+        this.boxSizing = boxSizing
+        this.scrollX = scrollX
+        this.scrollY = scrollY
+        this.translateXPercent = translateXPercent
+        this.translateYPercent = translateYPercent
+        this.blockFlow = blockFlow
+        this.transformOriginX = transformOriginX
+        this.transformOriginY = transformOriginY
+        this.transformOriginXPx = transformOriginXPx
+        this.transformOriginYPx = transformOriginYPx
+        this.cursorImage = cursorImage
+        this.cursorHotspotX = cursorHotspotX
+        this.cursorHotspotY = cursorHotspotY
+        this.scrollbar = scrollbar
+        this.scrollbarColor = scrollbarColor
+        this.flexWrap = flexWrap
+        this.flexDirection = flexDirection
+        this.offsetX = offsetX
+        this.offsetY = offsetY
+        this.rotateY = rotateY
+        this.backfaceHidden = backfaceHidden
+        this.perspective = perspective
+        this.space3d = space3d
+        this.skewX = skewX
+        this.scaleX = scaleX
+        this.scaleY = scaleY
+        this.pointerEvents = pointerEvents
+        this.visibilityHidden = visibilityHidden
+        this.pointerEventsAuto = pointerEventsAuto
+        this.localTranslateX = localTranslateX
+        this.scaledTranslation = scaledTranslation
+        this.rotate = rotate
+        this.transformMatrix = transformMatrix
+    }
+}
+
+/// Borders by side, shadows, gradients, filters and other paint past a fill.
+/// A node that sets none of these holds no `NodePaint`.
+public class NodePaint {
+    /// The horizontal object-position as a fraction of the box from 0 to 1; `0.5` centres it.
+    public final imagePositionX : double
+    /// The vertical object-position as a fraction of the box from 0 to 1; `0.5` centres it.
+    public final imagePositionY : double
+    /// The background tiling code: 0 no-repeat, 1 repeat, 2 repeat-x, 3 repeat-y, 4 space, 5 round and 6 to 15 for mixed per-axis space or round pairs.
+    public final imageRepeat : Int
+    /// The background tile width in points; `0.0` uses the intrinsic tile size.
+    public final imageTileWidth : double
+    /// The background tile height in points; `0.0` uses the intrinsic tile size.
+    public final imageTileHeight : double
+    /// The horizontal background tiling offset in points.
+    public final imageOffsetX : double
+    /// The vertical background tiling offset in points.
+    public final imageOffsetY : double
+    /// The top border width in points, overriding `borderWidth` for that side; `0.0` leaves the side to `borderWidth`.
+    public final borderTopWidth : double
+    /// The left border width in points when per-side widths are used.
+    public final borderSideLeft : double
+    /// The top border width in points when per-side widths are used.
+    public final borderSideTop : double
+    /// The right border width in points when per-side widths are used.
+    public final borderSideRight : double
+    /// The bottom border width in points when per-side widths are used.
+    public final borderSideBottom : double
+    /// The left border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+    public final borderLeftColor : Int
+    /// The top border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+    public final borderTopColor : Int
+    /// The right border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+    public final borderRightColor : Int
+    /// The bottom border colour as `0xRRGGBBAA`; `0` falls back to `borderColor`.
+    public final borderBottomColor : Int
+    /// The horizontal corner radius as a percentage of the box; `0.0` leaves it unset.
+    public final radiusPercentX : double
+    /// The vertical corner radius as a percentage of the box; `0.0` leaves it unset.
+    public final radiusPercentY : double
+    /// The top-left corner radius in points; a negative value falls back to `radius`.
+    public final radiusTL : double
+    /// The top-right corner radius in points; a negative value falls back to `radius`.
+    public final radiusTR : double
+    /// The bottom-left corner radius in points; a negative value falls back to `radius`.
+    public final radiusBL : double
+    /// The bottom-right corner radius in points; a negative value falls back to `radius`.
+    public final radiusBR : double
+    /// The first gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
+    public final gradientA : Int
+    /// The third gradient colour as `0xRRGGBBAA`; `0` leaves a two-stop gradient.
+    public final gradientC : Int
+    /// The fourth gradient colour as `0xRRGGBBAA`; used when `gradientC` is set.
+    public final gradientD : Int
+    /// The position of `gradientC` along the gradient from 0 to 1.
+    public final gradientCPos : double
+    /// The position of `gradientD` along the gradient from 0 to 1; values at or below 0 become 1.0.
+    public final gradientDPos : double
+    /// The horizontal centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
+    public final gradientCenterX : double
+    /// The vertical centre of a radial gradient as a fraction of the box from 0 to 1; `0.5` is the centre.
+    public final gradientCenterY : double
+    /// The repeating period in points (degrees for a conic gradient); `0.0` paints a single gradient.
+    public final gradientRepeat : double
+    /// The mask mode: `1` applies the alpha ramp to the box's own paint and `0` disables the mask.
+    public final maskMode : Int
+    /// The mask ramp's direction in CSS degrees; `90.0` points right.
+    public final maskAngle : double
+    /// The ramp position where the alpha starts at 0, as a fraction of the mask line from 0 to 1.
+    public final maskStart : double
+    /// The ramp position where the alpha reaches 1, as a fraction of the mask line from 0 to 1.
+    public final maskPeak : double
+    /// The ramp position where the alpha returns to 0, as a fraction of the mask line from 0 to 1.
+    public final maskEnd : double
+    /// The second gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set.
+    public final gradientB : Int
+    /// The gradient kind: 1 linear, 2 radial, 3 conic; `0` disables the gradient.
+    public final gradientMode : Int
+    /// The CSS mix-blend-mode code from the `MIX_BLEND_*` constants; `0` is normal.
+    public final mixBlendMode : Int
+    /// An SVG filter reference or filter string applied to the node; empty applies none.
+    public final svgFilter : String
+    /// Whether a radial gradient is elliptical rather than circular; `0` is circular.
+    public final gradientRadialEllipse : Int
+    /// The radial gradient size keyword code: 0 farthest-corner, 1 closest-side, 2 closest-corner, 3 farthest-side.
+    public final gradientRadialSize : Int
+    /// The gradient angle in CSS degrees: 0 points up and 90 points right.
+    public final gradientAngle : double
+    /// The primary box-shadow colour as `0xRRGGBBAA`; `0` means no shadow.
+    public final shadowColor : Int
+    /// The primary shadow's vertical offset in points.
+    public final shadowY : double
+    /// The primary shadow's blur radius in points.
+    public final shadowBlur : double
+    // Eases `filter: blur()` when an app state changes it, as CSS transitions filter.
+    /// Whether filter changes transition over `transitionMs`; false applies them at once.
+    public final transitionFilter : Bool
+    /// The second box-shadow colour as `0xRRGGBBAA`; `0` means no second shadow.
+    public final shadow2Color : Int
+    /// The second shadow's horizontal offset in points.
+    public final shadow2X : double
+    /// The second shadow's vertical offset in points.
+    public final shadow2Y : double
+    /// The second shadow's blur radius in points.
+    public final shadow2Blur : double
+    /// The second shadow's spread in points.
+    public final shadow2Spread : double
+    /// Whether the primary shadow is inset.
+    public final shadowInset : Bool
+    /// Whether the second shadow is inset.
+    public final shadow2Inset : Bool
+    /// The third box-shadow colour as `0xRRGGBBAA`; `0` means no third shadow.
+    public final shadow3Color : Int
+    /// The third shadow's horizontal offset in points.
+    public final shadow3X : double
+    /// The third shadow's vertical offset in points.
+    public final shadow3Y : double
+    /// The third shadow's blur radius in points.
+    public final shadow3Blur : double
+    /// The third shadow's spread in points.
+    public final shadow3Spread : double
+    /// Whether the third shadow is inset.
+    public final shadow3Inset : Bool
+    /// The border style code: 0 solid, 1 dotted, 2 dashed, 3 double.
+    public final borderStyle : Int
+    /// The left border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+    public final borderLeftStyle : Int
+    /// The top border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+    public final borderTopStyle : Int
+    /// The right border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+    public final borderRightStyle : Int
+    /// The bottom border style code: 0 solid, 1 dotted, 2 dashed, 3 double; `-1` uses `borderStyle`.
+    public final borderBottomStyle : Int
+    /// The outline width in points; `0.0` draws no outline.
+    public final outlineWidth : double
+    /// The outline colour as `0xRRGGBBAA`; `0` means no outline colour.
+    public final outlineColor : Int
+    /// The outline offset in points from the border edge.
+    public final outlineOffset : double
+    /// The outline style code: 0 solid, 1 dotted, 2 dashed, 3 double.
+    public final outlineStyle : Int
+    /// Straight path segments as `[x1, y1, x2, y2]` point quadruples for a path node; empty draws no path.
+    public final path : List[double]
+    /// The path stroke width in points; `1.8` by default.
+    public final strokeWidth : double
+    /// The clip-path inset edges `[top, right, bottom, left]` in points; empty leaves no inset clip.
+    public final clipInset : List[double]
+    /// The backdrop blur radius in points; `0.0` applies none.
+    public final backdropBlur : double
+    /// The filter blur radius in points; `0.0` applies none.
+    public final filterBlur : double
+    /// The drop-shadow filter's horizontal offset in points.
+    public final filterShadowX : double
+    /// The drop-shadow filter's vertical offset in points.
+    public final filterShadowY : double
+    /// The drop-shadow filter's blur radius in points.
+    public final filterShadowBlur : double
+    /// The drop-shadow filter's colour as `0xRRGGBBAA`; `0` disables the drop shadow.
+    public final filterShadowColor : Int
+    // A second drop-shadow, applied under the first, as a second drop-shadow() filter is.
+    /// The second drop-shadow filter's horizontal offset in points.
+    public final filterShadow2X : double
+    /// The second drop-shadow filter's vertical offset in points.
+    public final filterShadow2Y : double
+    /// The second drop-shadow filter's blur radius in points.
+    public final filterShadow2Blur : double
+    /// The second drop-shadow filter's colour as `0xRRGGBBAA`, painted under the first; `0` disables it.
+    public final filterShadow2Color : Int
+    /// The backdrop-filter saturation factor; a negative value leaves saturation unchanged.
+    public final backdropSaturate : double
+    /// The backdrop-filter colour matrix as a row-major 3x3 matrix followed by its offset (12 numbers); empty leaves no matrix.
+    public final backdropMatrix : List[double]
+    /// The clip-path circle as `[centre X, centre Y, radius]` in points; empty leaves no circle clip.
+    public final clipCircle : List[double]
+    /// Whether the clip path is a circle mapped onto the scalar clip radius.
+    public final clipPathClip : Bool
+    /// The primary shadow's horizontal offset in points.
+    public final shadowX : double
+    /// The primary shadow's spread in points.
+    public final shadowSpread : double
+    /// Whether a box shadow escapes a clipping ancestor; false lets the ancestor's clip cut it.
+    public final shadowOutside : Bool
+    /// The grayscale filter amount from 0 to 1; `0.0` leaves colours unchanged.
+    public final grayscale : double
+    /// The system accent paint target: 1 fills with the accent, 2 draws the border with it; `0` uses explicit colours.
+    public final accent : Int
+    // An inline SVG's stroke-dasharray (up to four lengths) followed by its stroke-dashoffset, in the
+    // drawing's units; empty keeps the markup's own dashes. Changes ease over the transition.
+    /// An inline SVG's stroke dasharray lengths followed by the dash offset in SVG user units; empty keeps the markup's dashes.
+    public final svgDash : List[double]
+    // CSS `visibility: hidden`, and `.scope:hover .node { visibility: visible }`.
+    // An SVG part whose CSS rule sets `transform`, which replaces the element's transform attribute.
+    /// Whether an SVG part's CSS rule sets `transform`, replacing the element's transform attribute.
+    public final svgCssTransform : Bool
+    // A background paint spec: gradient layers rasterized by the engine and painted under the
+    // border and children. Empty paints nothing. Build one with background().
+    /// A background paint string whose gradient layers are rasterised under the border and children; empty paints nothing. Build one with `background`.
+    public final paint : String
     /// Box-shadow layers added after the three built-in shadow slots, each gated by its own `when`.
     public final extraShadows : List[ShadowLayer]
+    package new(imagePositionX : double, imagePositionY : double, imageRepeat : Int, imageTileWidth : double,
+        imageTileHeight : double, imageOffsetX : double, imageOffsetY : double, borderTopWidth : double,
+        borderSideLeft : double, borderSideTop : double, borderSideRight : double, borderSideBottom : double,
+        borderLeftColor : Int, borderTopColor : Int, borderRightColor : Int, borderBottomColor : Int,
+        radiusPercentX : double, radiusPercentY : double, radiusTL : double, radiusTR : double, radiusBL : double,
+        radiusBR : double, gradientA : Int, gradientC : Int, gradientD : Int, gradientCPos : double,
+        gradientDPos : double, gradientCenterX : double, gradientCenterY : double, gradientRepeat : double,
+        maskMode : Int, maskAngle : double, maskStart : double, maskPeak : double, maskEnd : double, gradientB : Int,
+        gradientMode : Int, mixBlendMode : Int, svgFilter : String, gradientRadialEllipse : Int,
+        gradientRadialSize : Int, gradientAngle : double, shadowColor : Int, shadowY : double, shadowBlur : double,
+        transitionFilter : Bool, shadow2Color : Int, shadow2X : double, shadow2Y : double, shadow2Blur : double,
+        shadow2Spread : double, shadowInset : Bool, shadow2Inset : Bool, shadow3Color : Int, shadow3X : double,
+        shadow3Y : double, shadow3Blur : double, shadow3Spread : double, shadow3Inset : Bool, borderStyle : Int,
+        borderLeftStyle : Int, borderTopStyle : Int, borderRightStyle : Int, borderBottomStyle : Int,
+        outlineWidth : double, outlineColor : Int, outlineOffset : double, outlineStyle : Int, path : List[double],
+        strokeWidth : double, clipInset : List[double], backdropBlur : double, filterBlur : double,
+        filterShadowX : double, filterShadowY : double, filterShadowBlur : double, filterShadowColor : Int,
+        filterShadow2X : double, filterShadow2Y : double, filterShadow2Blur : double, filterShadow2Color : Int,
+        backdropSaturate : double, backdropMatrix : List[double], clipCircle : List[double], clipPathClip : Bool,
+        shadowX : double, shadowSpread : double, shadowOutside : Bool, grayscale : double, accent : Int,
+        svgDash : List[double], svgCssTransform : Bool, paint : String, extraShadows : List[ShadowLayer]) {
+        this.imagePositionX = imagePositionX
+        this.imagePositionY = imagePositionY
+        this.imageRepeat = imageRepeat
+        this.imageTileWidth = imageTileWidth
+        this.imageTileHeight = imageTileHeight
+        this.imageOffsetX = imageOffsetX
+        this.imageOffsetY = imageOffsetY
+        this.borderTopWidth = borderTopWidth
+        this.borderSideLeft = borderSideLeft
+        this.borderSideTop = borderSideTop
+        this.borderSideRight = borderSideRight
+        this.borderSideBottom = borderSideBottom
+        this.borderLeftColor = borderLeftColor
+        this.borderTopColor = borderTopColor
+        this.borderRightColor = borderRightColor
+        this.borderBottomColor = borderBottomColor
+        this.radiusPercentX = radiusPercentX
+        this.radiusPercentY = radiusPercentY
+        this.radiusTL = radiusTL
+        this.radiusTR = radiusTR
+        this.radiusBL = radiusBL
+        this.radiusBR = radiusBR
+        this.gradientA = gradientA
+        this.gradientC = gradientC
+        this.gradientD = gradientD
+        this.gradientCPos = gradientCPos
+        this.gradientDPos = gradientDPos
+        this.gradientCenterX = gradientCenterX
+        this.gradientCenterY = gradientCenterY
+        this.gradientRepeat = gradientRepeat
+        this.maskMode = maskMode
+        this.maskAngle = maskAngle
+        this.maskStart = maskStart
+        this.maskPeak = maskPeak
+        this.maskEnd = maskEnd
+        this.gradientB = gradientB
+        this.gradientMode = gradientMode
+        this.mixBlendMode = mixBlendMode
+        this.svgFilter = svgFilter
+        this.gradientRadialEllipse = gradientRadialEllipse
+        this.gradientRadialSize = gradientRadialSize
+        this.gradientAngle = gradientAngle
+        this.shadowColor = shadowColor
+        this.shadowY = shadowY
+        this.shadowBlur = shadowBlur
+        this.transitionFilter = transitionFilter
+        this.shadow2Color = shadow2Color
+        this.shadow2X = shadow2X
+        this.shadow2Y = shadow2Y
+        this.shadow2Blur = shadow2Blur
+        this.shadow2Spread = shadow2Spread
+        this.shadowInset = shadowInset
+        this.shadow2Inset = shadow2Inset
+        this.shadow3Color = shadow3Color
+        this.shadow3X = shadow3X
+        this.shadow3Y = shadow3Y
+        this.shadow3Blur = shadow3Blur
+        this.shadow3Spread = shadow3Spread
+        this.shadow3Inset = shadow3Inset
+        this.borderStyle = borderStyle
+        this.borderLeftStyle = borderLeftStyle
+        this.borderTopStyle = borderTopStyle
+        this.borderRightStyle = borderRightStyle
+        this.borderBottomStyle = borderBottomStyle
+        this.outlineWidth = outlineWidth
+        this.outlineColor = outlineColor
+        this.outlineOffset = outlineOffset
+        this.outlineStyle = outlineStyle
+        this.path = path
+        this.strokeWidth = strokeWidth
+        this.clipInset = clipInset
+        this.backdropBlur = backdropBlur
+        this.filterBlur = filterBlur
+        this.filterShadowX = filterShadowX
+        this.filterShadowY = filterShadowY
+        this.filterShadowBlur = filterShadowBlur
+        this.filterShadowColor = filterShadowColor
+        this.filterShadow2X = filterShadow2X
+        this.filterShadow2Y = filterShadow2Y
+        this.filterShadow2Blur = filterShadow2Blur
+        this.filterShadow2Color = filterShadow2Color
+        this.backdropSaturate = backdropSaturate
+        this.backdropMatrix = backdropMatrix
+        this.clipCircle = clipCircle
+        this.clipPathClip = clipPathClip
+        this.shadowX = shadowX
+        this.shadowSpread = shadowSpread
+        this.shadowOutside = shadowOutside
+        this.grayscale = grayscale
+        this.accent = accent
+        this.svgDash = svgDash
+        this.svgCssTransform = svgCssTransform
+        this.paint = paint
+        this.extraShadows = extraShadows
+    }
+}
+
+/// The scene node type: a view-model record of one box, text, image or input and its style.
+///
+/// ## Discussion
+/// Build nodes with the builder functions in this module, which are thin wrappers over
+/// `Node.new(kind, ...)`; every argument maps to the like-named field. The raw constructors take
+/// plain numbers and perform no validation; `kui.stylevalues` wraps them in typed, checked
+/// values. Field colours are `0xRRGGBBAA`; an optional state colour of `0` keeps the base colour,
+/// so use `TRANSPARENT` to clear it. Negative lengths usually mean unset and `INSET_UNSET` marks
+/// an unset inset.
+///
+/// A node holds the common settings itself. Six parts hold the rest: `states`, `motion`, `input`,
+/// `letters`, `placing` and `painting`. Each part exists only when the node sets one of its settings, so
+/// read one with a match: `match node.painting { Some(set) => set.filterBlur, None => 0.0 }`.
+public class Node {
+    /// The node kind code from the `KIND_*` constants; the builders set it and the engine picks layout and paint from it.
+    public final kind : Int
+    /// The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity.
+    public final key : String
+    /// The text content of a text, button or input node, or the path of an image node and the markup of an SVG node.
+    public final text : String
+    // The colour an inline SVG tints currentColor with; -1 means the markup carries its own.
+    /// The colour an inline SVG tints `currentColor` with; `-1` when the markup carries its own colour.
+    public final iconColor : Int
+    /// The child nodes this node lays out, in order.
+    public final children : List[Node]
+    /// The width in points; `0.0` lets the layout decide the width.
+    public final width : double
+    /// The height in points; `0.0` lets the layout decide the height.
+    public final height : double
+    /// The width as a percentage of the containing block; a negative value leaves the percentage unset.
+    public final widthPercent : double
+    /// The height as a percentage of the containing block; a negative value leaves the percentage unset.
+    public final heightPercent : double
+    /// The width divided by the height; `0.0` leaves the ratio unset.
+    public final aspectRatio : double
+    /// The minimum height in points; `0.0` leaves it unset and `-1.0` selects the content-based automatic minimum.
+    public final minHeight : double
+    /// The minimum width in points; a non-positive value leaves it unset.
+    public final minWidth : double
+    /// The maximum width in points; a non-positive value leaves it unset.
+    public final maxWidth : double
+    /// The maximum height in points; a non-positive value leaves it unset.
+    public final maxHeight : double
+    /// The image fit code: 0 contain, 1 cover, 2 fill, 3 none and 4 scale-down.
+    public final imageFit : Int
+    /// Padding on all four sides in points; a negative per-side padding falls back to this value.
+    public final padding : double
+    /// Padding above the content in points; a negative value uses `padding` instead.
+    public final paddingTop : double
+    /// Padding to the right of the content in points; a negative value uses `padding` instead.
+    public final paddingRight : double
+    /// Padding below the content in points; a negative value uses `padding` instead.
+    public final paddingBottom : double
+    /// Padding to the left of the content in points; a negative value uses `padding` instead.
+    public final paddingLeft : double
+    /// The top margin in points.
+    public final marginTop : double
+    /// The right margin in points.
+    public final marginRight : double
+    /// The bottom margin in points.
+    public final marginBottom : double
+    /// The left margin in points.
+    public final marginLeft : double
+    /// The gap between children in points on both axes; `rowGap` and `columnGap` can override the axes.
+    public final gap : double
+    /// A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set.
+    public final fill : String
+    /// The message the node posts when activated; `0` posts nothing.
+    public final msg : Int
+    /// The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+    public final align : Int
+    /// The background fill colour as `0xRRGGBBAA`; `0` keeps the token fill.
+    public final fillColor : Int
+    /// The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink.
+    public final textColor : Int
+    /// The border colour as `0xRRGGBBAA`; `0` means no border colour.
+    public final borderColor : Int
+    /// The border width on all four sides in points; `0.0` draws no border.
+    public final borderWidth : double
+    /// The corner radius in points; `0.0` leaves square corners.
+    public final radius : double
+    /// The font size in points; `0.0` uses the engine default of 16 points.
+    public final fontSize : double
+    /// The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes.
+    public final role : String
+    /// The accessible name; empty falls back to the node text for text, button and input nodes.
+    public final label : String
+    /// Whether the node is disabled and ignores activation; false leaves it enabled.
+    public final disabled : Bool
+    /// Whether the node is marked selected for accessibility; false leaves it unselected.
+    public final selected : Bool
+    /// Whether the node clips its children to its bounds; false paints them unclipped.
+    public final clip : Bool
+    /// The node opacity from 0 to 1; `1.0` is fully opaque.
+    public final opacity : double
+    /// The horizontal translation in points.
+    public final translateX : double
+    /// The vertical translation in points.
+    public final translateY : double
+    /// The left offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
+    public final leftPercent : double
+    /// The top offset as a percentage of the containing block; `INSET_UNSET` leaves it unset.
+    public final topPercent : double
+    /// The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight.
+    public final fontWeight : double
+    /// The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font.
+    public final fontFamily : Int
+    /// The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default.
+    public final justify : Int
+    /// The line height as a multiple of the font size; `0.0` uses the font's natural line height.
+    public final lineHeight : double
+    /// The extra letter spacing in points; `0.0` uses the font's natural spacing.
+    public final letterSpacing : double
+    /// The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed.
+    public final position : Int
+    /// The left offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+    public final left : double
+    /// The top offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+    public final top : double
+    /// The right offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+    public final right : double
+    /// The bottom offset in points for a positioned node; `INSET_UNSET` leaves it unset.
+    public final bottom : double
+    /// The flex shrink factor; `0.0` does not shrink.
+    public final shrink : double
+    /// The flex grow factor; `0.0` does not grow.
+    public final grow : double
+    /// The text alignment code: 0 start, 1 centre, 2 end.
+    public final textAlign : Int
+    /// The background fill colour as `0xRRGGBBAA` while the hover scope is hovered; `0` keeps the base fill.
+    public final hoverFillColor : Int
+    /// The transition duration in milliseconds; `0.0` disables transitions.
+    public final transitionMs : double
+    /// The first cubic-bezier control point's x coordinate, which must lie from 0 to 1.
+    public final transitionBezierX1 : double
+    /// The first cubic-bezier control point's y coordinate.
+    public final transitionBezierY1 : double
+    /// The second cubic-bezier control point's x coordinate, which must lie from 0 to 1.
+    public final transitionBezierX2 : double
+    /// The second cubic-bezier control point's y coordinate.
+    public final transitionBezierY2 : double
+    /// The easing code: 0 linear, 1 out, 2 in, 3 in-out, 4 ease, 5 ease-in, 6 ease-out, 7 ease-in-out, 8 cubic-bezier, 9 steps; a negative value inherits the scene default.
+    public final transitionEasing : Int
+    /// Whether background fill changes transition over `transitionMs`; true enables them.
+    public final transitionFill : Bool
+    /// Whether opacity changes transition over `transitionMs`; true enables them.
+    public final transitionOpacity : Bool
+    /// Whether width, height, padding and margin changes transition over `transitionMs`; true enables them.
+    public final transitionLayout : Bool
+    /// Whether transform changes transition over `transitionMs`; true enables them.
+    public final transitionTransform : Bool
+    /// The stacking order; `0` leaves the default order.
+    public final zIndex : Int
+    /// The flex basis in points; `-1.0` leaves it auto.
+    public final flexBasis : double
+    /// Whether the default focus ring is drawn; false suppresses it.
+    public final focusRing : Bool
+    /// The white-space code: 0 native, 1 normal, 2 nowrap, 3 pre, 4 pre-wrap, 5 pre-line, 6 break-spaces.
+    public final whiteSpace : Int
+    /// The text-overflow code: 1 draws an ellipsis when single-line nowrap text overflows; 0 clips it.
+    public final textOverflow : Int
+    /// The pointer cursor code: 0 auto, 1 pointer, 2 text, 3 crosshair, 4 move, 5 ns-resize, 6 ew-resize, 7 not-allowed, 8 grab, 9 default.
+    public final cursor : Int
+    /// The tooltip text shown on hover; empty shows none.
+    public final tooltip : String
+    /// The key of the node whose hover state drives this node's hover values; empty follows the node itself.
+    public final hoverScope : String
+    /// The visual scale factor; `1.0` is unscaled.
+    public final visualScale : double
+    /// The text-transform code: 0 none, 1 uppercase, 2 lowercase, 3 capitalize.
+    public final textTransform : Int
+    /// Whether the node is hidden from layout and paint; false shows it.
+    public final hidden : Bool
+    /// Whether the node's text is selectable with the pointer; false leaves text selection off.
+    public final selectable : Bool
+    /// What a node looks like while it is hovered, pressed or focused.
+    public final states : Option[Box[NodeStates]]
+    /// How a node's values change over time, past the common transitions.
+    public final motion : Option[Box[NodeMotion]]
+    /// What a text field holds past its text.
+    public final input : Option[Box[NodeInput]]
+    /// Text settings past size, weight, colour and spacing.
+    public final letters : Option[Box[NodeLetters]]
+    /// Layout and transform settings past the common ones.
+    public final placing : Option[Box[NodePlacing]]
+    /// Borders by side, shadows, gradients, filters and other paint past a fill.
+    public final painting : Option[Box[NodePaint]]
 
     /// Creates a scene node of the given kind with every style field set from the named arguments.
     ///
@@ -1746,6 +2192,7 @@ public class Node {
         imageRepeat : Int = 0, imageTileWidth : double = 0.0, imageTileHeight : double = 0.0,
         imageOffsetX : double = 0.0, imageOffsetY : double = 0.0,
         widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, allowDiscrete : Bool = false, hidden : Bool = false, selectable : Bool = false, startOffsetX : double = 0.0, startOffsetY : double = 0.0, startOpacity : double = -1.0, startScale : double = -1.0, textEndReserve : double = 0.0, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, hoverVisible : Bool = false, svgCssTransform : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", inputKind : Int = 0, inputCapitalization : Int = 0, inputAutocorrect : Bool = true, inputAndroidType : Int = 0, iconColor : Int = -1, transitionFillEase : Ease = NO_EASE) {
+
         this.kind = kind
         this.key = key
         this.text = text
@@ -1755,23 +2202,12 @@ public class Node {
         this.height = height
         this.widthPercent = widthPercent
         this.heightPercent = heightPercent
-        this.minWidthPercent = minWidthPercent
-        this.minHeightPercent = minHeightPercent
-        this.maxWidthPercent = maxWidthPercent
-        this.maxHeightPercent = maxHeightPercent
         this.aspectRatio = aspectRatio
         this.minHeight = minHeight
         this.minWidth = minWidth
         this.maxWidth = maxWidth
         this.maxHeight = maxHeight
         this.imageFit = imageFit
-        this.imagePositionX = imagePositionX
-        this.imagePositionY = imagePositionY
-        this.imageRepeat = imageRepeat
-        this.imageTileWidth = imageTileWidth
-        this.imageTileHeight = imageTileHeight
-        this.imageOffsetX = imageOffsetX
-        this.imageOffsetY = imageOffsetY
         this.padding = padding
         this.paddingTop = paddingTop
         this.paddingRight = paddingRight
@@ -1782,147 +2218,30 @@ public class Node {
         this.marginBottom = marginBottom
         this.marginLeft = marginLeft
         this.gap = gap
-        this.rowGap = rowGap
-        this.columnGap = columnGap
         this.fill = fill
         this.msg = msg
         this.align = align
-        this.alignSelf = alignSelf
-        this.alignContent = alignContent
-        this.boxSizing = boxSizing
-        this.scrollX = scrollX
-        this.scrollY = scrollY
         this.fillColor = fillColor
         this.textColor = textColor
         this.borderColor = borderColor
         this.borderWidth = borderWidth
-        this.borderTopWidth = borderTopWidth
-        this.borderSideLeft = borderSideLeft
-        this.borderSideTop = borderSideTop
-        this.borderSideRight = borderSideRight
-        this.borderSideBottom = borderSideBottom
-        this.borderLeftColor = borderLeftColor
-        this.borderTopColor = borderTopColor
-        this.borderRightColor = borderRightColor
-        this.borderBottomColor = borderBottomColor
         this.radius = radius
-        this.radiusPercentX = radiusPercentX
-        this.radiusPercentY = radiusPercentY
-        this.radiusTL = radiusTL
-        this.radiusTR = radiusTR
-        this.radiusBL = radiusBL
-        this.radiusBR = radiusBR
         this.fontSize = fontSize
         this.role = role
         this.label = label
-        this.hint = hint
         this.disabled = disabled
         this.selected = selected
         this.clip = clip
-        this.gradientA = gradientA
-        this.gradientC = gradientC
-        this.gradientD = gradientD
-        this.gradientCPos = gradientCPos
-        this.gradientDPos = gradientDPos
-        this.gradientCenterX = gradientCenterX
-        this.gradientCenterY = gradientCenterY
-        this.gradientRepeat = gradientRepeat
-        this.maskMode = maskMode
-        this.maskAngle = maskAngle
-        this.maskStart = maskStart
-        this.maskPeak = maskPeak
-        this.maskEnd = maskEnd
-        this.gradientB = gradientB
-        this.gradientMode = gradientMode
-        this.mixBlendMode = mixBlendMode
-        this.svgFilter = svgFilter
-        this.gradientRadialEllipse = gradientRadialEllipse
-        this.gradientRadialSize = gradientRadialSize
-        this.gradientAngle = gradientAngle
-        this.shadowColor = shadowColor
-        this.shadowY = shadowY
-        this.shadowBlur = shadowBlur
-        this.shadowX = shadowX
-        this.shadowSpread = shadowSpread
         this.opacity = opacity
-        this.hoverOpacity = hoverOpacity
-        this.activeOpacity = activeOpacity
-        this.hoverRadius = hoverRadius
-        this.activeRadius = activeRadius
-        this.hoverWidthPercent = hoverWidthPercent
-        this.hoverWidth = hoverWidth
-        this.activeWidth = activeWidth
-        this.hoverHeight = hoverHeight
-        this.activeHeight = activeHeight
-        this.hoverPadding = hoverPadding
-        this.activePadding = activePadding
-        this.hoverMargin = hoverMargin
-        this.activeMargin = activeMargin
         this.translateX = translateX
         this.translateY = translateY
-        this.translateXPercent = translateXPercent
-        this.translateYPercent = translateYPercent
         this.leftPercent = leftPercent
         this.topPercent = topPercent
-        this.blockFlow = blockFlow
-        this.strutSize = strutSize
-        this.strutLineHeight = strutLineHeight
-        this.hoverTranslateX = hoverTranslateX
-        this.activeTranslateX = activeTranslateX
-        this.hoverTranslateY = hoverTranslateY
-        this.activeTranslateY = activeTranslateY
-        this.hoverRotate = hoverRotate
-        this.activeRotate = activeRotate
-        this.hoverVisualScale = hoverVisualScale
-        this.activeVisualScale = activeVisualScale
-        this.hoverFlexBasis = hoverFlexBasis
-        this.activeFlexBasis = activeFlexBasis
-        this.hoverPaddingLeft = hoverPaddingLeft
-        this.hoverPaddingTop = hoverPaddingTop
-        this.hoverPaddingRight = hoverPaddingRight
-        this.hoverPaddingBottom = hoverPaddingBottom
-        this.activePaddingLeft = activePaddingLeft
-        this.activePaddingTop = activePaddingTop
-        this.activePaddingRight = activePaddingRight
-        this.activePaddingBottom = activePaddingBottom
-        this.hoverMarginLeft = hoverMarginLeft
-        this.hoverMarginTop = hoverMarginTop
-        this.hoverMarginRight = hoverMarginRight
-        this.hoverMarginBottom = hoverMarginBottom
-        this.activeMarginLeft = activeMarginLeft
-        this.activeMarginTop = activeMarginTop
-        this.activeMarginRight = activeMarginRight
-        this.activeMarginBottom = activeMarginBottom
-        this.hoverMinWidth = hoverMinWidth
-        this.activeMinWidth = activeMinWidth
-        this.hoverMinHeight = hoverMinHeight
-        this.activeMinHeight = activeMinHeight
-        this.hoverMaxWidth = hoverMaxWidth
-        this.activeMaxWidth = activeMaxWidth
-        this.hoverMaxHeight = hoverMaxHeight
-        this.activeMaxHeight = activeMaxHeight
-        this.hoverShadowColor = hoverShadowColor
-        this.activeShadowColor = activeShadowColor
-        this.hoverShadowX = hoverShadowX
-        this.activeShadowX = activeShadowX
-        this.hoverShadowY = hoverShadowY
-        this.activeShadowY = activeShadowY
-        this.hoverShadowBlur = hoverShadowBlur
-        this.activeShadowBlur = activeShadowBlur
-        this.hoverShadowSpread = hoverShadowSpread
-        this.activeShadowSpread = activeShadowSpread
         this.fontWeight = fontWeight
-        this.italic = italic
         this.fontFamily = fontFamily
-        this.textSpans = textSpans
         this.justify = justify
         this.lineHeight = lineHeight
-        this.tabularNums = tabularNums
         this.letterSpacing = letterSpacing
-        this.hoverLetterSpacing = hoverLetterSpacing
-        this.wordSpacing = wordSpacing
-        this.textIndent = textIndent
-        this.textEndReserve = textEndReserve
         this.position = position
         this.left = left
         this.top = top
@@ -1931,218 +2250,185 @@ public class Node {
         this.shrink = shrink
         this.grow = grow
         this.textAlign = textAlign
-        this.secure = secure
-        this.multiline = multiline
-        this.placeholder = placeholder
         this.hoverFillColor = hoverFillColor
-        this.hoverSelfFillColor = hoverSelfFillColor
-        this.hoverSelfBorderColor = hoverSelfBorderColor
-        this.hoverBorderColor = hoverBorderColor
-        this.hoverTextColor = hoverTextColor
-        this.activeFillColor = activeFillColor
-        this.activeTextColor = activeTextColor
-        this.activeBorderColor = activeBorderColor
-        this.placeholderColor = placeholderColor
-        this.gutterWidth = gutterWidth
-        this.gutterFillColor = gutterFillColor
-        this.gutterTextColor = gutterTextColor
-        this.focusFillColor = focusFillColor
-        this.focusBorderColor = focusBorderColor
-        this.focusRadius = focusRadius
-        this.focusVisibleFillColor = focusVisibleFillColor
-        this.focusVisibleBorderColor = focusVisibleBorderColor
-        this.focusVisibleRadius = focusVisibleRadius
-        this.autofocus = autofocus
-        this.noFocusRing = noFocusRing
         this.transitionMs = transitionMs
         this.transitionFill = transitionFill
         this.transitionOpacity = transitionOpacity
-        this.transitionRadius = transitionRadius
         this.transitionLayout = transitionLayout
-        this.transitionShadow = transitionShadow
         this.transitionTransform = transitionTransform
-        this.transitionFilter = transitionFilter
-        this.transitionBasis = transitionBasis
-        this.transformOriginX = transformOriginX
-        this.transformOriginY = transformOriginY
-        this.transformOriginXPx = transformOriginXPx
-        this.transformOriginYPx = transformOriginYPx
-        this.cursorImage = cursorImage
-        this.cursorHotspotX = cursorHotspotX
-        this.cursorHotspotY = cursorHotspotY
         this.zIndex = zIndex
         this.flexBasis = flexBasis
-        this.overflowWrap = overflowWrap
-        this.wordBreak = wordBreak
-        this.scrollbar = scrollbar
-        this.scrollbarColor = scrollbarColor
-        this.textDecoration = textDecoration
-        this.borderStyle = borderStyle
-        this.borderLeftStyle = borderLeftStyle
-        this.borderTopStyle = borderTopStyle
-        this.borderRightStyle = borderRightStyle
-        this.borderBottomStyle = borderBottomStyle
-        this.outlineWidth = outlineWidth
-        this.outlineColor = outlineColor
-        this.outlineOffset = outlineOffset
-        this.outlineStyle = outlineStyle
-        this.decorationColor = decorationColor
-        this.decorationThickness = decorationThickness
-        this.decorationOffset = decorationOffset
-        this.decorationStyle = decorationStyle
-        this.shadow2Color = shadow2Color
-        this.shadow2X = shadow2X
-        this.shadow2Y = shadow2Y
-        this.shadow2Blur = shadow2Blur
-        this.shadow2Spread = shadow2Spread
-        this.shadowInset = shadowInset
-        this.shadow2Inset = shadow2Inset
-        this.shadow3Color = shadow3Color
-        this.shadow3X = shadow3X
-        this.shadow3Y = shadow3Y
-        this.shadow3Blur = shadow3Blur
-        this.shadow3Spread = shadow3Spread
-        this.shadow3Inset = shadow3Inset
-        this.flexWrap = flexWrap
-        this.flexDirection = flexDirection
-        this.textShadowColor = textShadowColor
-        this.textShadowX = textShadowX
-        this.textShadowY = textShadowY
-        this.textShadowBlur = textShadowBlur
-        this.textShadow2Color = textShadow2Color
-        this.textShadow2X = textShadow2X
-        this.textShadow2Y = textShadow2Y
-        this.textShadow2Blur = textShadow2Blur
-        this.transitionFillMs = transitionFillMs
-        this.transitionFillEase = transitionFillEase
-        this.hoverTransitionDelayMs = hoverTransitionDelayMs
-        this.transitionDelayMs = transitionDelayMs
         this.transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1
         this.transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1
         this.transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2
         this.transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2
-        this.transitionSteps = transitionSteps
-        this.transitionStepsJump = transitionStepsJump
         this.transitionEasing = transitionEasing
-        this.path = path
-        this.strokeWidth = strokeWidth
         this.focusRing = focusRing
-        this.selectionStart = selectionStart
-        this.selectionEnd = selectionEnd
-        this.caretIndex = caretIndex
-        this.caretVisible = caretVisible
-        this.preedit = preedit
-        this.preeditCaret = preeditCaret
         this.whiteSpace = whiteSpace
         this.textOverflow = textOverflow
-        this.clipInset = clipInset
-        this.wrapFloats = wrapFloats
-        this.backdropBlur = backdropBlur
-        this.filterBlur = filterBlur
-        this.filterShadowX = filterShadowX
-        this.filterShadowY = filterShadowY
-        this.filterShadowBlur = filterShadowBlur
-        this.filterShadowColor = filterShadowColor
-        this.filterShadow2X = filterShadow2X
-        this.filterShadow2Y = filterShadow2Y
-        this.filterShadow2Blur = filterShadow2Blur
-        this.filterShadow2Color = filterShadow2Color
-        this.backdropSaturate = backdropSaturate
-        this.backdropMatrix = backdropMatrix
-        this.clipCircle = clipCircle
-        this.clipPathClip = clipPathClip
         this.cursor = cursor
-        this.activeCursor = activeCursor
-        this.dragCursor = dragCursor
         this.tooltip = tooltip
         this.hoverScope = hoverScope
-        this.labelFor = labelFor
-        this.focusScope = focusScope
-        this.focusRotate = focusRotate
-        this.focusTranslateX = focusTranslateX
-        this.focusTranslateY = focusTranslateY
-        this.hasFocusTranslateX = hasFocusTranslateX
-        this.hasFocusTranslateY = hasFocusTranslateY
-        this.focusScale = focusScale
-        this.focusOpacity = focusOpacity
-        this.hasFocusScale = hasFocusScale
-        this.hasFocusRotate = hasFocusRotate
-        this.focusMs = focusMs
-        this.focusEasing = focusEasing
-        this.activeScope = activeScope
-        this.hoverBorderSideColors = hoverBorderSideColors
-        this.activeBorderSideColors = activeBorderSideColors
-        this.offsetX = offsetX
-        this.offsetY = offsetY
         this.visualScale = visualScale
-        this.focusOrFilled = focusOrFilled
-        this.focusTextColor = focusTextColor
-        this.focusPlaceholderColor = focusPlaceholderColor
-        this.hoverTextDecoration = hoverTextDecoration
         this.textTransform = textTransform
-        this.rotateY = rotateY
-        this.hoverRotateY = hoverRotateY
-        this.hoverBrightness = hoverBrightness
-        this.activeBrightness = activeBrightness
-        this.localTranslateX = localTranslateX
-        this.scaledTranslation = scaledTranslation
-        this.hoverFilterBlur = hoverFilterBlur
-        this.shadowOutside = shadowOutside
-        this.backfaceHidden = backfaceHidden
-        this.verticalLR = verticalLR
-        this.textStrokeWidth = textStrokeWidth
-        this.grayscale = grayscale
-        this.transitionOnHover = transitionOnHover
-        this.transitionOnPress = transitionOnPress
-        this.animationReplacesTransform = animationReplacesTransform
-        this.filePicker = filePicker
-        this.focusVisibleOutlineColor = focusVisibleOutlineColor
-        this.activeOutlineColor = activeOutlineColor
-        this.accent = accent
-        this.hoverExcept = hoverExcept
-        this.perspective = perspective
-        this.space3d = space3d
-        this.svgDash = svgDash
-        this.skewX = skewX
-        this.hoverSkewX = hoverSkewX
-        this.transitionLinear = transitionLinear
-        this.scaleX = scaleX
-        this.scaleY = scaleY
-        this.hoverScaleX = hoverScaleX
-        this.hoverScaleY = hoverScaleY
-        this.activeScaleX = activeScaleX
-        this.activeScaleY = activeScaleY
         this.hidden = hidden
-        this.pointerEvents = pointerEvents
-        this.hoverPointerEvents = hoverPointerEvents
-        this.visibilityHidden = visibilityHidden
-        this.svgCssTransform = svgCssTransform
-        this.hoverFilterShadowX = hoverFilterShadowX
-        this.hoverFilterShadowY = hoverFilterShadowY
-        this.hoverVisible = hoverVisible
-        this.pointerEventsAuto = pointerEventsAuto
-        this.hoverZIndex = hoverZIndex
-        this.focusWidth = focusWidth
-        this.focusBorderWidth = focusBorderWidth
-        this.focusPaddingX = focusPaddingX
-        this.focusTranslateYPercent = focusTranslateYPercent
-        this.hoverElsewhere = hoverElsewhere
-        this.hoverElsewhereScale = hoverElsewhereScale
-        this.hoverElsewhereBlur = hoverElsewhereBlur
-        this.paint = paint
-        this.inputKind = inputKind
-        this.inputCapitalization = inputCapitalization
-        this.inputAutocorrect = inputAutocorrect
-        this.inputAndroidType = inputAndroidType
-        this.allowDiscrete = allowDiscrete
         this.selectable = selectable
-        this.startOpacity = startOpacity
-        this.startScale = startScale
-        this.startOffsetX = startOffsetX
-        this.startOffsetY = startOffsetY
-        this.rotate = rotate
-        this.transformMatrix = transformMatrix
-        this.extraShadows = extraShadows
+        let anyStates1 := hoverOpacity != -1.0 || activeOpacity != -1.0 || hoverRadius != -1.0 ||
+            activeRadius != -1.0 || hoverWidthPercent != -1.0 || hoverWidth != -1.0 || activeWidth != -1.0 ||
+            hoverHeight != -1.0 || activeHeight != -1.0 || hoverPadding != -1.0 || activePadding != -1.0 ||
+            hoverMargin != -1.0 || activeMargin != -1.0 || hoverTranslateX != INSET_UNSET ||
+            activeTranslateX != INSET_UNSET || hoverTranslateY != INSET_UNSET || activeTranslateY != 0.0 ||
+            hoverRotate != 0.0 || activeRotate != 0.0 || hoverVisualScale != -1.0 || activeVisualScale != -1.0 ||
+            hoverFlexBasis != -1.0 || activeFlexBasis != -1.0 || hoverPaddingLeft != -1.0 ||
+            hoverPaddingTop != -1.0 || hoverPaddingRight != -1.0 || hoverPaddingBottom != -1.0 ||
+            activePaddingLeft != -1.0 || activePaddingTop != -1.0 || activePaddingRight != -1.0
+        let anyStates2 := activePaddingBottom != -1.0 || hoverMarginLeft != -1.0 || hoverMarginTop != -1.0 ||
+            hoverMarginRight != -1.0 || hoverMarginBottom != -1.0 || activeMarginLeft != -1.0 ||
+            activeMarginTop != -1.0 || activeMarginRight != -1.0 || activeMarginBottom != -1.0 ||
+            hoverMinWidth != -1.0 || activeMinWidth != -1.0 || hoverMinHeight != -1.0 || activeMinHeight != -1.0 ||
+            hoverMaxWidth != -1.0 || activeMaxWidth != -1.0 || hoverMaxHeight != -1.0 || activeMaxHeight != -1.0 ||
+            hoverShadowColor != 0 || activeShadowColor != 0 || hoverShadowX != 0.0 || activeShadowX != 0.0 ||
+            hoverShadowY != 0.0 || activeShadowY != 0.0 || hoverShadowBlur != 0.0 || activeShadowBlur != 0.0 ||
+            hoverShadowSpread != 0.0 || activeShadowSpread != 0.0 || hoverLetterSpacing != INSET_UNSET ||
+            hoverSelfFillColor != 0 || hoverSelfBorderColor != 0
+        let anyStates3 := hoverBorderColor != 0 || hoverTextColor != 0 || activeFillColor != 0 ||
+            focusFillColor != 0 || focusBorderColor != 0 || focusRadius != -1.0 || focusVisibleFillColor != 0 ||
+            focusVisibleBorderColor != 0 || focusVisibleRadius != -1.0 || hoverTransitionDelayMs != -1.0 ||
+            activeCursor != 0 || labelFor != "" || focusScope != "" || focusRotate != 0.0 ||
+            focusTranslateX != 0.0 || focusTranslateY != 0.0 || hasFocusTranslateX || hasFocusTranslateY ||
+            focusOpacity != -1.0 || focusScale != 0.0 || hasFocusScale || hasFocusRotate || focusMs != 0.0 ||
+            focusEasing != 0 || activeTextColor != 0 || activeBorderColor != 0 || activeScope != "" ||
+            hoverBorderSideColors.length() > 0 || activeBorderSideColors.length() > 0 || focusOrFilled
+        let anyStates4 := focusTextColor != 0 || focusPlaceholderColor != -1 || hoverTextDecoration != 0 ||
+            hoverRotateY != 999.0 || focusVisibleOutlineColor != 0 || activeOutlineColor != 0 || hoverExcept != "" ||
+            hoverSkewX != 999.0 || hoverScaleX != 0.0 || hoverScaleY != 0.0 || activeScaleX != 0.0 ||
+            activeScaleY != 0.0 || hoverPointerEvents || hoverFilterShadowX != INSET_UNSET ||
+            hoverFilterShadowY != INSET_UNSET || hoverVisible || hoverZIndex != NO_HOVER_Z ||
+            focusBorderWidth != -1.0 || focusWidth != -1.0 || focusPaddingX != -1.0 ||
+            focusTranslateYPercent != INSET_UNSET || hoverElsewhere || hoverElsewhereScale != 0.0 ||
+            hoverBrightness != -1.0 || activeBrightness != -1.0 || hoverFilterBlur != -1.0 ||
+            hoverElsewhereBlur != 0.0
+        this.states = if anyStates1 || anyStates2 || anyStates3 || anyStates4
+            then Some(box(NodeStates(hoverOpacity, activeOpacity, hoverRadius, activeRadius, hoverWidthPercent,
+                hoverWidth, activeWidth, hoverHeight, activeHeight, hoverPadding, activePadding, hoverMargin,
+                activeMargin, hoverTranslateX, activeTranslateX, hoverTranslateY, activeTranslateY, hoverRotate,
+                activeRotate, hoverVisualScale, activeVisualScale, hoverFlexBasis, activeFlexBasis, hoverPaddingLeft,
+                hoverPaddingTop, hoverPaddingRight, hoverPaddingBottom, activePaddingLeft, activePaddingTop,
+                activePaddingRight, activePaddingBottom, hoverMarginLeft, hoverMarginTop, hoverMarginRight,
+                hoverMarginBottom, activeMarginLeft, activeMarginTop, activeMarginRight, activeMarginBottom,
+                hoverMinWidth, activeMinWidth, hoverMinHeight, activeMinHeight, hoverMaxWidth, activeMaxWidth,
+                hoverMaxHeight, activeMaxHeight, hoverShadowColor, activeShadowColor, hoverShadowX, activeShadowX,
+                hoverShadowY, activeShadowY, hoverShadowBlur, activeShadowBlur, hoverShadowSpread,
+                activeShadowSpread, hoverLetterSpacing, hoverSelfFillColor, hoverSelfBorderColor, hoverBorderColor,
+                hoverTextColor, activeFillColor, focusFillColor, focusBorderColor, focusRadius,
+                focusVisibleFillColor, focusVisibleBorderColor, focusVisibleRadius, hoverTransitionDelayMs,
+                activeCursor, labelFor, focusScope, focusRotate, focusTranslateX, focusTranslateY,
+                hasFocusTranslateX, hasFocusTranslateY, focusOpacity, focusScale, hasFocusScale, hasFocusRotate,
+                focusMs, focusEasing, activeTextColor, activeBorderColor, activeScope, hoverBorderSideColors,
+                activeBorderSideColors, focusOrFilled, focusTextColor, focusPlaceholderColor, hoverTextDecoration,
+                hoverRotateY, focusVisibleOutlineColor, activeOutlineColor, hoverExcept, hoverSkewX, hoverScaleX,
+                hoverScaleY, activeScaleX, activeScaleY, hoverPointerEvents, hoverFilterShadowX, hoverFilterShadowY,
+                hoverVisible, hoverZIndex, focusBorderWidth, focusWidth, focusPaddingX, focusTranslateYPercent,
+                hoverElsewhere, hoverElsewhereScale, hoverBrightness, activeBrightness, hoverFilterBlur,
+                hoverElsewhereBlur)))
+            else None
+        let anyMotion := transitionFillMs != -1.0 || transitionFillEase.x1 >= 0.0 || transitionDelayMs != 0.0 ||
+            transitionSteps != 0 || transitionStepsJump != 0 || !transitionRadius || !transitionShadow ||
+            !transitionBasis || transitionOnHover || transitionOnPress || animationReplacesTransform ||
+            transitionLinear.length() > 0 || allowDiscrete || startOpacity != -1.0 || startScale != -1.0 ||
+            startOffsetX != 0.0 || startOffsetY != 0.0
+        this.motion = if anyMotion
+            then Some(box(NodeMotion(transitionFillMs, transitionFillEase, transitionDelayMs, transitionSteps,
+                transitionStepsJump, transitionRadius, transitionShadow, transitionBasis, transitionOnHover,
+                transitionOnPress, animationReplacesTransform, transitionLinear, allowDiscrete, startOpacity,
+                startScale, startOffsetX, startOffsetY)))
+            else None
+        let anyInput := hint != "" || secure || multiline || placeholder || placeholderColor != 0 ||
+            gutterWidth != 0.0 || gutterFillColor != 0 || gutterTextColor != 0 || selectionStart != 0 ||
+            selectionEnd != 0 || caretIndex != 0 || caretVisible || preedit != "" || preeditCaret != 0 ||
+            dragCursor != 0 || filePicker || inputKind != 0 || inputCapitalization != 0 || !inputAutocorrect ||
+            inputAndroidType != 0
+        this.input = if anyInput
+            then Some(box(NodeInput(hint, secure, multiline, placeholder, placeholderColor, gutterWidth,
+                gutterFillColor, gutterTextColor, selectionStart, selectionEnd, caretIndex, caretVisible, preedit,
+                preeditCaret, dragCursor, filePicker, inputKind, inputCapitalization, inputAutocorrect,
+                inputAndroidType)))
+            else None
+        let anyLetters := strutSize != 0.0 || strutLineHeight != 0.0 || italic || textSpans.length() > 0 ||
+            tabularNums || wordSpacing != 0.0 || textIndent != 0.0 || textEndReserve != 0.0 || autofocus ||
+            noFocusRing || overflowWrap != 0 || wordBreak != 0 || textDecoration != 0 || textShadowColor != 0 ||
+            textShadowX != 0.0 || textShadowY != 0.0 || textShadowBlur != 0.0 || textShadow2Color != 0 ||
+            textShadow2X != 0.0 || textShadow2Y != 0.0 || textShadow2Blur != 0.0 || decorationColor != 0 ||
+            decorationThickness != 0.0 || decorationOffset != 0.0 || decorationStyle != 0 ||
+            wrapFloats.length() > 0 || verticalLR || textStrokeWidth != 0.0
+        this.letters = if anyLetters
+            then Some(box(NodeLetters(strutSize, strutLineHeight, italic, textSpans, tabularNums, wordSpacing,
+                textIndent, textEndReserve, autofocus, noFocusRing, overflowWrap, wordBreak, textDecoration,
+                textShadowColor, textShadowX, textShadowY, textShadowBlur, textShadow2Color, textShadow2X,
+                textShadow2Y, textShadow2Blur, decorationColor, decorationThickness, decorationOffset,
+                decorationStyle, wrapFloats, verticalLR, textStrokeWidth)))
+            else None
+        let anyPlacing1 := minWidthPercent != -1.0 || minHeightPercent != -1.0 || maxWidthPercent != -1.0 ||
+            maxHeightPercent != -1.0 || rowGap != 0.0 || columnGap != 0.0 || alignSelf != 0 || alignContent != 0 ||
+            boxSizing != 0 || scrollX != 0.0 || scrollY != 0.0 || translateXPercent != 0.0 ||
+            translateYPercent != 0.0 || blockFlow || transformOriginX != 0.5 || transformOriginY != 0.5 ||
+            transformOriginXPx != INSET_UNSET || transformOriginYPx != INSET_UNSET || cursorImage != "" ||
+            cursorHotspotX != 0.0 || cursorHotspotY != 0.0 || scrollbar != 0 || scrollbarColor != 0 ||
+            flexWrap != 0 || flexDirection != 0 || offsetX != 0.0 || offsetY != 0.0 || rotateY != 0.0 ||
+            backfaceHidden || perspective != 0.0
+        let anyPlacing2 := space3d.length() > 0 || skewX != 0.0 || scaleX != 1.0 || scaleY != 1.0 ||
+            !pointerEvents || visibilityHidden || pointerEventsAuto || localTranslateX || scaledTranslation ||
+            rotate != 0.0 || matrixIsSet(transformMatrix)
+        this.placing = if anyPlacing1 || anyPlacing2
+            then Some(box(NodePlacing(minWidthPercent, minHeightPercent, maxWidthPercent, maxHeightPercent, rowGap,
+                columnGap, alignSelf, alignContent, boxSizing, scrollX, scrollY, translateXPercent,
+                translateYPercent, blockFlow, transformOriginX, transformOriginY, transformOriginXPx,
+                transformOriginYPx, cursorImage, cursorHotspotX, cursorHotspotY, scrollbar, scrollbarColor, flexWrap,
+                flexDirection, offsetX, offsetY, rotateY, backfaceHidden, perspective, space3d, skewX, scaleX,
+                scaleY, pointerEvents, visibilityHidden, pointerEventsAuto, localTranslateX, scaledTranslation,
+                rotate, transformMatrix)))
+            else None
+        let anyPainting1 := imagePositionX != 0.5 || imagePositionY != 0.5 || imageRepeat != 0 ||
+            imageTileWidth != 0.0 || imageTileHeight != 0.0 || imageOffsetX != 0.0 || imageOffsetY != 0.0 ||
+            borderTopWidth != 0.0 || borderSideLeft != 0.0 || borderSideTop != 0.0 || borderSideRight != 0.0 ||
+            borderSideBottom != 0.0 || borderLeftColor != 0 || borderTopColor != 0 || borderRightColor != 0 ||
+            borderBottomColor != 0 || radiusPercentX != 0.0 || radiusPercentY != 0.0 || radiusTL != -1.0 ||
+            radiusTR != -1.0 || radiusBL != -1.0 || radiusBR != -1.0 || gradientA != 0 || gradientC != 0 ||
+            gradientD != 0 || gradientCPos != 0.0 || gradientDPos != 0.0 || gradientCenterX != 0.5 ||
+            gradientCenterY != 0.5 || gradientRepeat != 0.0
+        let anyPainting2 := maskMode != 0 || maskAngle != 90.0 || maskStart != 0.0 || maskPeak != 0.0 ||
+            maskEnd != 0.0 || gradientB != 0 || gradientMode != 0 || mixBlendMode != 0 || svgFilter != "" ||
+            gradientRadialEllipse != 0 || gradientRadialSize != 0 || gradientAngle != 0.0 || shadowColor != 0 ||
+            shadowY != 0.0 || shadowBlur != 0.0 || transitionFilter || shadow2Color != 0 || shadow2X != 0.0 ||
+            shadow2Y != 0.0 || shadow2Blur != 0.0 || shadow2Spread != 0.0 || shadowInset || shadow2Inset ||
+            shadow3Color != 0 || shadow3X != 0.0 || shadow3Y != 0.0 || shadow3Blur != 0.0 || shadow3Spread != 0.0 ||
+            shadow3Inset || borderStyle != 0
+        let anyPainting3 := borderLeftStyle != -1 || borderTopStyle != -1 || borderRightStyle != -1 ||
+            borderBottomStyle != -1 || outlineWidth != 0.0 || outlineColor != 0 || outlineOffset != 0.0 ||
+            outlineStyle != 0 || path.length() > 0 || strokeWidth != 1.8 || clipInset.length() > 0 ||
+            backdropBlur != 0.0 || filterBlur != 0.0 || filterShadowX != 0.0 || filterShadowY != 0.0 ||
+            filterShadowBlur != 0.0 || filterShadowColor != 0 || filterShadow2X != 0.0 || filterShadow2Y != 0.0 ||
+            filterShadow2Blur != 0.0 || filterShadow2Color != 0 || backdropSaturate != -1.0 ||
+            backdropMatrix.length() > 0 || clipCircle.length() > 0 || clipPathClip || shadowX != 0.0 ||
+            shadowSpread != 0.0 || shadowOutside || grayscale != 0.0 || accent != 0
+        let anyPainting4 := svgDash.length() > 0 || svgCssTransform || paint != "" || extraShadows.length() > 0
+        this.painting = if anyPainting1 || anyPainting2 || anyPainting3 || anyPainting4
+            then Some(box(NodePaint(imagePositionX, imagePositionY, imageRepeat, imageTileWidth, imageTileHeight,
+                imageOffsetX, imageOffsetY, borderTopWidth, borderSideLeft, borderSideTop, borderSideRight,
+                borderSideBottom, borderLeftColor, borderTopColor, borderRightColor, borderBottomColor,
+                radiusPercentX, radiusPercentY, radiusTL, radiusTR, radiusBL, radiusBR, gradientA, gradientC,
+                gradientD, gradientCPos, gradientDPos, gradientCenterX, gradientCenterY, gradientRepeat, maskMode,
+                maskAngle, maskStart, maskPeak, maskEnd, gradientB, gradientMode, mixBlendMode, svgFilter,
+                gradientRadialEllipse, gradientRadialSize, gradientAngle, shadowColor, shadowY, shadowBlur,
+                transitionFilter, shadow2Color, shadow2X, shadow2Y, shadow2Blur, shadow2Spread, shadowInset,
+                shadow2Inset, shadow3Color, shadow3X, shadow3Y, shadow3Blur, shadow3Spread, shadow3Inset,
+                borderStyle, borderLeftStyle, borderTopStyle, borderRightStyle, borderBottomStyle, outlineWidth,
+                outlineColor, outlineOffset, outlineStyle, path, strokeWidth, clipInset, backdropBlur, filterBlur,
+                filterShadowX, filterShadowY, filterShadowBlur, filterShadowColor, filterShadow2X, filterShadow2Y,
+                filterShadow2Blur, filterShadow2Color, backdropSaturate, backdropMatrix, clipCircle, clipPathClip,
+                shadowX, shadowSpread, shadowOutside, grayscale, accent, svgDash, svgCssTransform, paint,
+                extraShadows)))
+            else None
     }
 }
 
