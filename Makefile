@@ -55,6 +55,9 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAMES=30 KUI_SCRIPT=tests/kui/interaction.script ./$(BUILD)/test-interaction
 	$(KESTREL_APP) tests/kui/chart.kes -o $(BUILD)/test-chart
 	KUI_HEADLESS=1 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/chart.script ./$(BUILD)/test-chart
+	$(KESTREL_APP) tests/kui/chart_layout.kes -o $(BUILD)/test-chart-layout
+	KUI_HEADLESS=1 KUI_FRAMES=3 KUI_TREE=$(BUILD)/chart-layout-tree.json ./$(BUILD)/test-chart-layout
+	$(PYTHON) tests/tools/check_chart_layout.py $(BUILD)/chart-layout-tree.json
 	$(KESTREL_APP) tests/kui/routing.kes -o $(BUILD)/test-routing
 	KUI_HEADLESS=1 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/routing.script ./$(BUILD)/test-routing
 	$(KESTREL_APP) tests/kui/startup.kes -o $(BUILD)/test-startup

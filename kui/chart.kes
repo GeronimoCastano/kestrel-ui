@@ -866,9 +866,22 @@ function valueDomain(kind : Int, stacked : Bool, series : List[ChartSeries], n :
     Domain(lo, hi)
 }
 
+// The number of value-axis steps that fit a plot of plotH points: each step needs one label line and a 4-point
+// gap. A plot keeps at least one step and at most TICK_COUNT.
+function tickSteps(plotH : double, lineH : double) : Int {
+    let fit := wholeIndex(floor(plotH / (lineH + 4.0)))
+    if fit < 1 {
+        return 1
+    }
+    if fit > TICK_COUNT {
+        return TICK_COUNT
+    }
+    fit
+}
+
 // The tick values for the value axis. A fixed axis keeps only the ticks inside its limits.
-function axisTicks(dom : Domain, fixed : Bool) : List[double] {
-    let raw := niceTicks(dom.low, dom.high, TICK_COUNT)
+function axisTicks(dom : Domain, fixed : Bool, steps : Int) : List[double] {
+    let raw := niceTicks(dom.low, dom.high, steps)
     if fixed {
         let inside := raw.filter(t => t >= dom.low && t <= dom.high).toList()
         if inside.length() == 0 {
@@ -1028,7 +1041,9 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     // The value axis: nice ticks that cover the data, or the fixed limits the style asks for.
     let dom := valueDomain(kind, stacked, series, n, style)
     let fixed := style.yLimits.length() == 2
-    let ticks := axisTicks(dom, fixed)
+    // Each value label needs its own line, so the axis gets only as many steps as the plot height holds.
+    let steps := tickSteps(h - (legendH + 8.0) - (if n > 0 then fs + 10.0 else 4.0), lineH)
+    let ticks := axisTicks(dom, fixed, steps)
     let yLo := if fixed then dom.low else ticks.at(0)
     let yHi := if fixed then dom.high else ticks.at(ticks.length() - 1)
     let baseValue := if yLo > 0.0 then yLo else if yHi < 0.0 then yHi else 0.0
@@ -1043,7 +1058,7 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     let plotW := right - left
     let plotH := h - top - catH
     let bottom := top + plotH
-    let ok := n > 0 && plotW > 2.0 && plotH > 2.0
+    let ok := n > 0 && plotW > 2.0 && plotH >= lineH
     let ax := Axis(yLo, yHi, top, bottom, h)
     let slot := if n > 0 then plotW / n.toDouble() else 0.0
     let gw := slot * 0.7
@@ -1077,8 +1092,11 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     // The drawing: grid, baseline, hover guide, then bars or areas and lines, then markers.
     let mut parts : List[String] = []
     let grid := ticks.map(t => f"<path d=\"M{left:.2f} {axisY(ax, t):.2f} L{right:.2f} {axisY(ax, t):.2f}\" {strokeAttr(style.gridColor, 0.5)}/>").toList()
-    parts = parts + grid
-    parts = parts + [f"<path d=\"M{left:.2f} {axisY(ax, baseValue):.2f} L{right:.2f} {axisY(ax, baseValue):.2f}\" {strokeAttr(style.gridColor, 1.0)}/>"]
+    // An empty chart has no value scale to draw, so it shows only its message.
+    if n > 0 {
+        parts = parts + grid
+        parts = parts + [f"<path d=\"M{left:.2f} {axisY(ax, baseValue):.2f} L{right:.2f} {axisY(ax, baseValue):.2f}\" {strokeAttr(style.gridColor, 1.0)}/>"]
+    }
     if ok && hovering && kind != KIND_BARS {
         let gx := centers.at(hover.index)
         parts = parts + [f"<path d=\"M{gx:.2f} {top:.2f} L{gx:.2f} {bottom:.2f}\" {strokeAttr(style.gridColor, 1.0)}/>"]
@@ -1136,6 +1154,9 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     let markup := f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.2f}\" height=\"{h:.2f}\" viewBox=\"0 0 {w:.2f} {h:.2f}\">" + parts.join("") + "</svg>"
 
     let mut kids : List[Node] = [svg(markup, key = f"{key}/art", width = w, height = h, position = 1, left = 0.0, top = 0.0, pointerEvents = false)]
+    if n == 0 {
+        kids = kids + [text("No data", key = f"{key}/nodata", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = (h - lineH) / 2.0, width = w, height = lineH, textAlign = 1, pointerEvents = false)]
+    }
 
     // Legend: a colour swatch and the series name for each series, shown with two or more series.
     for (j in range(legend.length())) {
