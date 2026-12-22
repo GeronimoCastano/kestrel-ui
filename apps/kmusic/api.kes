@@ -15,7 +15,7 @@ import apps.kmusic.state.{MusicState, Page, Shelf, Pending, Cover, Playback, PAG
 import apps.kmusic.lyrics.{LYRIC_NONE, LYRIC_LOADING, LYRIC_SYNCED, LYRIC_PLAIN, LYRIC_INSTRUMENTAL, LYRIC_MISSING, LYRIC_FAILED, parseLrc, parsePlain,
     lyricTint}
 import apps.kmusic.demo.{demoLyrics, demoPage, demoSearch, demoPlay, demoPlayUris, demoToggle, demoSkip, demoSeek, demoVolume, demoQueueTrack,
-    demoSave, demoLibrary, demoCreate, demoAddTo, demoShowQueue, leaveDemo}
+    settleProgress, demoSave, demoLibrary, demoCreate, demoAddTo, demoShowQueue, leaveDemo}
 
 public const MSG_HTTP : Int = 90000
 
@@ -494,9 +494,9 @@ public function copyTrack(t : Track) : Track {
 // records the wish; the answer sends it if it differs from what went out.
 public function togglePlay(app : AppRef, mut state : MusicState, nowMs : double) : void or Error with Effects {
     if state.demo { demoToggle(state, nowMs); return }
+    settleProgress(state, nowMs)
     let next := !state.playback.playing
     state.playback.playing = next
-    state.lastProgressTime = nowMs
     hold(state, 1200.0, nowMs)
     // A toggle unanswered for 6 s (lost, or replaced by another command's retry) stops blocking.
     if state.toggleInFlight && nowMs - state.toggleAt < 6000.0 {
@@ -530,6 +530,7 @@ function resumeBody(state : MusicState) : String {
 
 public function skip(app : AppRef, mut state : MusicState, forward : Bool, nowMs : double) : void or Error with Effects {
     if state.demo { demoSkip(state, forward, nowMs); return }
+    settleProgress(state, nowMs)
     command(app, state, "POST", if forward then "/me/player/next" else "/me/player/previous")?
     if !forward && state.playback.progressMs > 3000 { state.playback.progressMs = 0 }
     // The next track in the open context is known, so show it now instead of waiting for the poll.
@@ -611,6 +612,7 @@ public function transfer(app : AppRef, mut state : MusicState, deviceId : String
     state.playback.deviceId = deviceId
     state.playback.deviceName = deviceName
     if state.demo { return }
+    settleProgress(state, nowMs)
     if own {
         state.playback.active = false
         if state.playback.playing { command(app, state, "PUT", "/me/player/play", resumeBody(state))? }
@@ -836,6 +838,7 @@ function shelfAdd(mut state : MusicState, index : Int, move item : Item) : void 
 }
 
 function parsePlayback(mut state : MusicState, value : Json, nowMs : double) : void {
+    settleProgress(state, nowMs)
     let item := field(value, "item")
     let oldId := copyOf(state.playback.track.id)
     let saved := state.playback.track.saved
@@ -973,6 +976,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
             notice(state, "No playback device. To use Kestrel's own player, open the Spotify app once and pick Kestrel Music in its device list.", nowMs)
             state.devicesOpen = true
             loadDevices(app, state)?
+            settleProgress(state, nowMs)
             state.playback.playing = false
         } else if status == 403 {
             let reason := str(at(parseJson(body), ["error", "reason"]))
@@ -995,6 +999,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
             let want := state.toggleWant == 1
             state.toggleWant = -1
             if want != state.toggleSent || status >= 400 {
+                settleProgress(state, nowMs)
                 state.playback.playing = want
                 hold(state, 1200.0, nowMs)
                 sendToggle(app, state, want, nowMs)?
@@ -1129,6 +1134,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
             return false
         }
         if status == 204 || isNull(json) {
+            settleProgress(state, nowMs)
             state.playback.playing = false
             state.playback.active = false
             state.playback.known = true

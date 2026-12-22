@@ -328,7 +328,9 @@ public function demoPlayUris(mut state : MusicState, uris : List[String], offset
     start(state, first, nowMs)
 }
 
-function settleProgress(mut state : MusicState, nowMs : double) : void {
+// Moves the stored position up to now. Call it before playback stops or the clock is restarted,
+// or the position falls back to where it was last stored.
+public function settleProgress(mut state : MusicState, nowMs : double) : void {
     if state.playback.playing {
         let elapsed := match (nowMs - state.lastProgressTime).floor().checkedToInt() { n => n, _ => 0 }
         state.playback.progressMs = (state.playback.progressMs + elapsed).min(state.playback.track.durationMs)
