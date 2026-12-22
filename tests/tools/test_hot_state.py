@@ -49,6 +49,116 @@ run("Notes", 320, 180, Notes(), view)?
 '''
 
 
+NAMED_PROGRAM = """import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+
+class Notes {
+    public var count : Int
+    public var label : String
+    new() { this.count = 0; this.label = "fresh" }
+}
+
+function view(s : Notes, mut ui : Ui[Notes]) : Node or Error {
+    column(width = ui.safeWidth, height = ui.safeHeight, children = [
+        text("Named", size = 26.0),
+    ])
+}
+
+run(title = "Notes", width = 320, height = 180, state = Notes(), view = view)?
+"""
+
+INHERITED_PROGRAM = """import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+
+class Base {
+    public var count : Int
+    new() { this.count = 0 }
+}
+
+class Derived extends Base {
+    public var label : String
+    new() {
+        super()
+        this.label = "fresh"
+    }
+}
+
+function view(s : Derived, mut ui : Ui[Derived]) : Node or Error {
+    column(width = ui.safeWidth, height = ui.safeHeight, children = [
+        text("Inherited", size = 26.0),
+    ])
+}
+
+run("Inherited", 320, 180, Derived(), view)?
+"""
+
+ARENA_PROGRAM = """import std.memory
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+
+class Vertex {
+    public var label : String
+    public var next : Option[ArenaRef[Vertex]]
+    new() { this.label = "v"; this.next = None }
+}
+
+class Graph {
+    public var count : Int
+    public var nodes : Arena[Vertex]
+    public var first : Option[ArenaRef[Vertex]]
+    new() {
+        let mut arena := Arena()
+        let a := arena.insert(Vertex())
+        let b := arena.insert(Vertex())
+        let mut na := Vertex()
+        na.label = "a"
+        na.next = Some(b)
+        let _ := arena.replace(a, na)
+        let mut nb := Vertex()
+        nb.label = "b"
+        nb.next = Some(a)
+        let _ := arena.replace(b, nb)
+        this.count = 0
+        this.nodes = arena
+        this.first = Some(a)
+    }
+}
+
+function view(s : Graph, mut ui : Ui[Graph]) : Node or Error {
+    column(width = ui.safeWidth, height = ui.safeHeight, children = [
+        text("Graph", size = 26.0),
+    ])
+}
+
+run("Graph", 320, 180, Graph(), view)?
+"""
+
+
+RECURSIVE_PROGRAM = """import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+
+class Child {
+    public var name : String
+    public var parent : Option[Parent]
+    new() { this.name = "child"; this.parent = None }
+}
+
+class Parent {
+    public var child : Child
+    public var title : String
+    new() { this.child = Child(); this.title = "parent" }
+}
+
+function view(s : Parent, mut ui : Ui[Parent]) : Node or Error {
+    column(width = ui.safeWidth, height = ui.safeHeight, children = [
+        text("Tree", size = 26.0),
+    ])
+}
+
+run("Tree", 320, 180, Parent(), view)?
+"""
+
+
 COUNT = ("count", "Int", "0")
 LABEL = ("label", "String", '"fresh"')
 NOTE = ("note", "String", '"fresh"')
@@ -162,6 +272,59 @@ class HotStateTests(unittest.TestCase):
                 process.kill()
                 process.wait()
         self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"count": 5, "label": "stop"})
+
+    def test_named_state_argument_is_kept(self):
+        binary, built = self.build("named", None, source=NAMED_PROGRAM)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        state = self.snapshot('{"count":7,"label":"kept"}')
+        result = self.run_headless(binary, state)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"count": 7, "label": "kept"})
+
+    def test_inherited_fields_are_kept(self):
+        binary, built = self.build("inherited", None, source=INHERITED_PROGRAM)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        state = self.snapshot('{"count":7,"label":"kept"}')
+        result = self.run_headless(binary, state)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("not carried over", result.stderr)
+        self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"count": 7, "label": "kept"})
+
+    def test_recursive_state_types_are_saved_as_trees(self):
+        # A child that refers back to its parent type is a type cycle; a value is still a finite tree.
+        binary, built = self.build("recursive", None, source=RECURSIVE_PROGRAM)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        tree = {
+            "child": {"name": "child", "parent": {"child": {"name": "inner", "parent": None}, "title": "up"}},
+            "title": "parent",
+        }
+        state = self.snapshot(json.dumps(tree))
+        result = self.run_headless(binary, state)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("not carried over", result.stderr)
+        self.assertEqual(json.loads(state.read_text(encoding="utf-8")), tree)
+
+    def test_a_nested_class_that_lost_a_field_keeps_the_others(self):
+        binary, built = self.build("nested", None, source=RECURSIVE_PROGRAM)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        state = self.snapshot('{"child":{"name":"kept","parent":null,"removed":[1,{"x":2}]},"title":"t"}')
+        result = self.run_headless(binary, state)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("not carried over", result.stderr)
+        self.assertEqual(json.loads(state.read_text(encoding="utf-8")),
+                         {"child": {"name": "kept", "parent": None}, "title": "t"})
+
+    def test_arena_graph_cycle_ends_the_save_and_names_the_handles(self):
+        # Vertices refer to each other through arena handles: a real cycle. The save must end, keep
+        # the plain field, and name the two arena fields as not carried over.
+        binary, built = self.build("arena", None, source=ARENA_PROGRAM)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        state = self.snapshot('{"count":7}')
+        result = self.run_headless(binary, state)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("not carried over: `nodes`", result.stderr)
+        self.assertIn("not carried over: `first`", result.stderr)
+        self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"count": 7})
 
 
 if __name__ == "__main__":

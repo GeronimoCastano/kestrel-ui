@@ -27,13 +27,14 @@ The old window stays on screen until the new build is ready.
 
 ## What carries over
 
-- The fields of the state class you pass to `run`. A field keeps its value when the new program has a field with the same name and type.
+- The fields of the state class you pass to `run`, including the fields it inherits from a base class. A field keeps its value when the new program has a field with the same name and type.
+- A state class may refer to its own type, such as a child with an optional parent. The save writes the whole value, and the restore reads it back.
 - Adding a field keeps the others. Removing a field drops only that field. Changing the code that draws the view keeps the state.
 - The window's position and size. The window opens at its old place if a display still contains it.
 
 ## What does not carry over
 
-- Fields whose type has no JSON form: functions, handles, database connections and similar values. They start at their initial value, and the terminal names them.
+- Fields whose type has no JSON form: functions, `Arena` and `ArenaRef` values, database connections and similar values. They start at their initial value, and the terminal names them.
 - Focus, scroll positions, pointer and keyboard state, text selection, and animations in progress. Input is not replayed.
 
 ## What the terminal says
@@ -66,7 +67,7 @@ The tool keeps the saved state and the window's position in a new folder under t
 
 ## Limits
 
-- Only top-level `run(...)` calls are rewritten, and the state argument must be a class value.
+- Only top-level `run(...)` calls are rewritten. The state is the argument named `state`, or the fourth argument when none is named, and it must be a class value.
 - A change to any `.kes` module the app imports, directly or through another, triggers a rebuild.
 - Tested on macOS only. Linux and Windows are not finished.
 

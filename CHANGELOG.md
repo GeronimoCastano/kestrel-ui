@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `make dev APP=path/to/app.kes` rebuilds an app on each save and reopens its
+  window in the same place with its state. Fields that have no JSON form, such as
+  functions and handles, start fresh, and the terminal names them. It needs a
+  Kestrel compiler with `kestrel build --hot`, which 0.9.0 lacks. Tested on macOS.
 - `kui.chart` draws bar, line and area charts with a legend, hover tooltips and
   keyboard access. `barChart`, `lineChart` and `areaChart` take a list of
   categories and a list of `chartSeries`; `chartStyle` sets the colours, the
