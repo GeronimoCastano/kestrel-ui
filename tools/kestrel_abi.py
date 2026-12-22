@@ -20,7 +20,7 @@ from another subsystem: the JS wrappers install a destroy hook instead.
 Encodings, each exact in a double:
 - KuiApp and KuiDb values are small whole numbers, so they pass through unchanged.
 - KuiNode values are (generation << 32) | (index + 1). They travel as
-  (generation << 16) | (index + 1). KUI_MAX_NODES is 2048, so the index always fits
+  (generation << 16) | (index + 1). KUI_MAX_NODES is 8192, so the index always fits
   in 16 bits, and generations stay below 2^37, so every handle is below 2^53.
 - DOM, DOM node and JS pointers travel as registry ids. An id names a slot and the
   generation that filled it, so a stale id is refused instead of dereferenced.

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 478 functions in the public headers, with the comments from the source.
+The 480 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
