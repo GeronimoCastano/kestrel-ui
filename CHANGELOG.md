@@ -8,7 +8,8 @@
   Kestrel compiler with `kestrel build --hot`, which 0.9.0 lacks. Tested on macOS.
 - `runMessages` starts an app whose controls send values of an enum you write, as in
   `button(name, send(Open(name)))`, and passes them to your `update` function. An
-  app with its own event loop can use `Actions.id` for the same purpose.
+  app with its own event loop can use `Actions.id` for the same purpose, and
+  `Actions.keep` for menu commands. Kestrel Chat and Kestrel Music now use them.
 - `kui.chart` draws bar, line and area charts with a legend, hover tooltips and
   keyboard access. `barChart`, `lineChart` and `areaChart` take a list of
   categories and a list of `chartSeries`; `chartStyle` sets the colours, the

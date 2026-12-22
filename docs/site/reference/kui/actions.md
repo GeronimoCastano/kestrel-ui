@@ -10,6 +10,7 @@ public class Actions[A : Equals + Copy] {
     public mut function beginScene() : void
     public mut function register(action : A) : Int or Error
     public mut function id(action : A) : Int
+    public mut function keep(action : A) : Int
     public function full() : Bool
     public mut function endScene() : void
     public function resolve(id : Int) : Option[A]
@@ -154,6 +155,33 @@ All supported platforms: macOS, Windows, Linux, iOS, and Android.
 - `kui.actions.Actions.register`
 - `kui.actions.Actions.full`
 - `kui.app.runMessages`
+
+### `keep`
+
+```kestrel
+public mut function keep(action : A) : Int
+```
+
+`keep` gives an action an ID that stays valid for as long as the registry lives.
+
+## Discussion
+Use it for a message that no node carries, such as a menu command, which an app registers
+once: `command(app, "File", "New Chat", 110, MOD_PRIMARY, actions.keep(New))`. A control
+that sends the same action shares the ID.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `action` | `A` | required | Action value to look up or allocate. |
+
+## Return value
+A positive odd message ID, or `0` when no ID is left.
+
+## Availability
+All supported platforms: macOS, Windows, Linux, iOS, and Android.
+
+## See also
+- `kui.actions.Actions.id`
 
 ### `full`
 

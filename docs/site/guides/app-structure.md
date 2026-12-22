@@ -42,7 +42,10 @@ message back.
 
 An app that owns its event loop keeps an `Actions[Msg]` from `kui.actions`: call
 `beginScene` and `endScene` around the view, `id(message)` for a control, and
-`resolve(eventMsg(app))` when a control is activated.
+`resolve(eventMsg(app))` when a control is activated. Menu commands outlive a
+scene, so give them `keep(message)`. These ids are odd: use an even number for a
+message you pass elsewhere, such as the `msg` of `httpRequest`. Kestrel Chat and
+Kestrel Music under `apps/` both work this way.
 
 The low-level loop (`beginSession`, `beginFrame`, `render`, `poll`, `endFrame`,
 `destroy`) is available through `kui.session` for the advanced case.
