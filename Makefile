@@ -14,7 +14,7 @@ KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME)
 KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
 KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
 
-.PHONY: all engine test test.kui test.tools test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run verify clean docs.build docs.check docs.coverage docs.reference docs.examples
+.PHONY: all engine test test.kui test.tools test.updates test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run verify clean docs.build docs.check docs.coverage docs.reference docs.examples
 
 all: engine
 
@@ -41,6 +41,7 @@ test.kui: engine
 	$(KESTREL_RUN) tests/kui/widgets.kes
 	$(KESTREL_RUN) tests/kui/filterlayers.kes
 	$(KESTREL_RUN) tests/kui/scrollglide.kes
+	$(KESTREL_RUN) tests/kui/updates.kes
 	$(KESTREL_RUN) tests/kui/lyrics.kes
 	$(KESTREL_RUN) tests/kui/kmusic_poll.kes
 	$(KESTREL_APP) tests/kui/textedit.kes -o $(BUILD)/test-textedit
@@ -57,6 +58,11 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/routing.script ./$(BUILD)/test-routing
 	$(KESTREL_APP) tests/kui/startup.kes -o $(BUILD)/test-startup
 	KUI_HEADLESS=1 KUI_FRAMES=3 ./$(BUILD)/test-startup
+
+# Packages an app twice, serves the newer one on this computer and lets the older one update itself.
+test.updates: engine
+	$(KESTREL_APP) tests/kui/updatesapp.kes -o $(BUILD)/test-updates
+	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_updates
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q
@@ -88,7 +94,7 @@ apps.mac: app.chat app.kmusic
 run: counter
 	./$(BUILD)/counter
 
-verify: test test.kui
+verify: test test.kui test.updates
 
 clean:
 	rm -rf $(BUILD)

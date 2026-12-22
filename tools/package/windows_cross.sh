@@ -54,7 +54,7 @@ for spec in $APPS; do
         "$V/lib/libbrotlicommon.a" "$V/lib/libzs.a" \
         -Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic -mwindows -lm \
         -lkernel32 -luser32 -lgdi32 -ldwmapi -lcomdlg32 -lwinmm -limm32 -lole32 -loleaut32 -lversion \
-        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -o "$OUT/$name.exe"
+        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -lwinhttp -o "$OUT/$name.exe"
     rm -rf "$OUT/dist/$name"
     mkdir -p "$OUT/dist/$name"
     # The package carries this app's assets only, and an exe without symbols.

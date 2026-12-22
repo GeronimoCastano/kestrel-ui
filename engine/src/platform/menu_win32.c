@@ -99,8 +99,10 @@ static HWND window_for(KuiApp handle) {
 bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item,
                                   int key, int mods, int msg) {
     (void)key; (void)mods;
-    /* "App" is the macOS application menu; Windows apps keep Settings and Quit under File. */
+    /* "App" is the macOS application menu; Windows apps keep Settings and Quit under File, and
+     * the items around About under Help. */
     if (menu != NULL && strcmp(menu, "App") == 0) menu = "File";
+    if (menu != NULL && strcmp(menu, "About") == 0) menu = "Help";
     HWND window = window_for(app);
     if (window == NULL || menu == NULL || item == NULL || g_command_count >= KUI_MENU_MAX) {
         return false;

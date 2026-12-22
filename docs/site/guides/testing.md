@@ -23,6 +23,14 @@ the physical US semicolon position.
 {"type":"key_up","key":241,"scancode":51}
 ```
 
+A headless app shows no system dialog. Answer the next alert or menu with the
+label of the button you want. Without an answer, the alert closes as if someone
+dismissed it:
+
+```json
+{"type":"menu","choose":"Install Update"}
+```
+
 `KUI_SNAPSHOT_DIR` plus `KUI_SNAPSHOT_FROM` writes one PNG per frame. Use
 `KUI_SCALE=2` for docs clips. Compare a committed image by hash or PSNR.
 

@@ -20,6 +20,7 @@ import kui.session.{AppRef, renderAllocations, layoutMillis, inspectTree, profil
     waitFrame, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand}
 import kui.look.{look}
 import kui.bindings.{TextBinding}
+import kui.updates.{Updates, UpdateSource, fromUrl}
 import kui.ui.{Node, Ease, EASE}
 
 // Names for the layout codes nodes take, grouped so each group holds only values that are valid
@@ -248,6 +249,8 @@ public class Ui[S] {
     public var jobs : Jobs[S]
     /// Opt-in dependency tracking and component lifetime management.
     public var components : Components
+    /// The app's version and its updates, from the source given to `run`.
+    public var updates : Updates
     private var handlers : Array[(mut state : S) -> void or Error with Effects]
     private var first : Int
     private var nextId : Int
@@ -278,6 +281,7 @@ public class Ui[S] {
         this.handlers = Array.empty()
         this.jobs = Jobs[S]()
         this.components = Components()
+        this.updates = Updates(fromUrl("", ""))
         this.events = Router[S]()
         this.first = 2
         this.nextId = 2
@@ -513,6 +517,7 @@ public class Ui[S] {
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
 /// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
+/// | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
@@ -530,7 +535,8 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                            (mut s : S, a : AppRef) => false,
                        fontSmoothing : Bool = true,
                        onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
-                           (mut s : S, a : AppRef) => {}) : void or Error with Effects {
+                           (mut s : S, a : AppRef) => {},
+                       updates : UpdateSource = fromUrl("", "")) : void or Error with Effects {
     let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
     if !fontSmoothing { setFontSmoothing(app, false) }
     if barColor != 0 { setChrome(app, barColor, textColor)? }
@@ -540,12 +546,14 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
         let _ := nativeWindowMaterial(app, platform.windowMaterial)?
     }
     let ui := Ui[S]()
+    ui.updates = Updates(updates)
     ui.components.enabled = !process.env("KUI_NO_MEMO").isSome()
     ui.components.profile = process.env("KUI_PROFILE").isSome()
     ui.events.trace = process.env("KUI_TRACE_EVENTS").isSome()
     let result := startThenLoop(app, state, view, ui, onEvent, onStart)
     ui.components.dispose(true)
     destroy(app)
+    ui.updates.close()
     result
 }
 
@@ -555,6 +563,7 @@ function startThenLoop[S](app : AppRef, mut state : S, view : (state : S, mut ui
                           onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
                           onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : void or Error with Effects {
     onStart(state, app)?
+    ui.updates.open(app)?
     loop(app, state, view, ui, onEvent)
 }
 
@@ -610,18 +619,20 @@ function pump[S](app : AppRef, mut state : S, view : (state : S, mut ui : Ui[S])
         clock.redraw = true
     }
     clock.last = time(app)
+    if ui.updates.step(app)? { clock.redraw = true }
     if clock.redraw || ui.moving() || headless(app) {
         draw(app,state,view,ui,clock)?
     }
     if !running(app) { return }
     if !busy && ui.jobs.pending() && ui.jobs.ready(profileClock())>=0 { return }
-    let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else -1.0
+    let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else if ui.updates.busy() then 100.0 else -1.0
     let routed := ui.events.active()
     routeEvents(app,routed)
     while poll(app, wait) {
         wait = 0.0
         clock.redraw = true
         ui.events.observe(app)
+        if ui.updates.handle(app)? { continue }
         if routed {
             ui.events.states=ui.components.current()
             let mut prevented := ui.events.dispatch(app,state)?

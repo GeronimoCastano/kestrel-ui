@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 444 functions in the public headers, with the comments from the source.
+The 451 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1560,7 +1560,7 @@ Declared in `kui.h`.
 bool kui_native_menu_add(KuiApp app, const char *menu, const char *item, int key, int mods, int msg);
 ```
 
-Native application menu. macOS uses NSMenu; other platforms return false until their menu adapters land.
+Native application menu on macOS and Windows; other platforms return false. Two menu names mark a place instead of a title. "App" is the macOS application menu and File on Windows. "About" is the place under the application menu's About item, and Help on Windows.
 
 Declared in `kui.h`.
 
@@ -2674,6 +2674,16 @@ int kui_http_length(KuiApp app, int id);
 
 Declared in `kui.h`.
 
+### `kui_http_received`
+
+```c
+double kui_http_received(KuiApp app, int id);
+```
+
+The bytes of the body received so far, also for a request with a save path.
+
+Declared in `kui.h`.
+
 ### `kui_http_request`
 
 ```c
@@ -3498,6 +3508,16 @@ bool kui_open_url(KuiApp app, const char *url);
 
 Declared in `kui.h`.
 
+### `kui_package_dir_byte`
+
+```c
+int kui_package_dir_byte(int index);
+```
+
+The folder that holds a packaged app's files, ending in a separator, read byte by byte; -1 past the end. In a macOS bundle it is Contents/Resources, elsewhere the program's folder.
+
+Declared in `kui.h`.
+
 ### `kui_platform_apple_keys`
 
 ```c
@@ -3725,6 +3745,50 @@ Declared in `kui.h`.
 ```c
 int kui_ts_token_start(double index);
 ```
+
+Declared in `kui.h`.
+
+### `kui_update_install`
+
+```c
+bool kui_update_install(bool relaunch);
+```
+
+Puts the prepared release in place and optionally starts it. Call it after kui\_app\_destroy and exit soon after: on Windows the release's installer waits for this program to end.
+
+Declared in `kui.h`.
+
+### `kui_update_kind`
+
+```c
+int kui_update_kind(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_update_prepare`
+
+```c
+bool kui_update_prepare(KuiApp app, const char *file, const char *sha512, int msg);
+```
+
+Declared in `kui.h`.
+
+### `kui_update_state`
+
+```c
+int kui_update_state(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_update_verify`
+
+```c
+bool kui_update_verify(const char *text, const char *signature, const char *key);
+```
+
+Whether text carries this Ed25519 signature (128 hex digits) of the key (64 hex digits).
 
 Declared in `kui.h`.
 

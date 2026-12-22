@@ -37,6 +37,40 @@ static void adopt_asset_directory(void) {
 #endif
 }
 
+/* Labels are separated by '|'. Return presses the first button and Escape the last. */
+int kui_message_box(KuiAppRec *app, const char *title, const char *message, const char *buttons) {
+    char *labels = SDL_strdup(buttons != NULL && buttons[0] != '\0' ? buttons : "OK");
+    if (labels == NULL) return -1;
+    int count = 1;
+    for (char *c = labels; *c != '\0'; c++) count += *c == '|';
+    SDL_MessageBoxButtonData *list = SDL_calloc((size_t)count, sizeof(*list));
+    int pressed = -1;
+    if (list != NULL) {
+        char *rest = labels;
+        for (int i = 0; i < count; i++) {
+            char *end = strchr(rest, '|');
+            if (end != NULL) *end = '\0';
+            list[i].buttonID = i;
+            list[i].text = rest;
+            if (end != NULL) rest = end + 1;
+        }
+        list[0].flags |= SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT;
+        list[count - 1].flags |= SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT;
+        SDL_MessageBoxData box = {
+            .flags = SDL_MESSAGEBOX_INFORMATION | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT,
+            .window = app != NULL ? app->window : NULL,
+            .title = title != NULL ? title : "",
+            .message = message != NULL ? message : "",
+            .numbuttons = count,
+            .buttons = list,
+        };
+        if (!SDL_ShowMessageBox(&box, &pressed)) pressed = -1;
+    }
+    SDL_free(list);
+    SDL_free(labels);
+    return pressed;
+}
+
 static bool g_keymap_changed;
 
 bool kui_keymap_changed(void) { return g_keymap_changed; }

@@ -164,23 +164,7 @@ int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y) {
 
 int kui_native_platform_alert(KuiAppRec *app, const char *title, const char *message,
                               const char *buttons) {
-    (void)app;
-    wchar_t wide_title[256] = L"";
-    wchar_t wide_message[1024] = L"";
-    MultiByteToWideChar(CP_UTF8, 0, title != NULL ? title : "", -1, wide_title, 256);
-    MultiByteToWideChar(CP_UTF8, 0, message != NULL ? message : "", -1, wide_message, 1024);
-    UINT flags = MB_ICONINFORMATION;
-    int count = 0;
-    for (const char *cursor = buttons != NULL ? buttons : "OK"; *cursor != '\0'; cursor++) {
-        if (*cursor == '|') count++;
-    }
-    count++;
-    if (count >= 2) flags |= MB_OKCANCEL;
-    else flags |= MB_OK;
-    int result = MessageBoxW(NULL, wide_message, wide_title, flags);
-    if (result == IDOK) return 0;
-    if (result == IDCANCEL) return 1;
-    return -1;
+    return kui_message_box(app, title, message, buttons);
 }
 
 bool kui_native_platform_tabbar_show(KuiAppRec *app, const char *items, int selected) {

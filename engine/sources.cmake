@@ -25,6 +25,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/render.c
     ${CMAKE_CURRENT_LIST_DIR}/src/svgfilter.c
     ${CMAKE_CURRENT_LIST_DIR}/src/text.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/update.c
     ${CMAKE_CURRENT_LIST_DIR}/src/worker.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_app.c
@@ -44,6 +45,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_mock.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_net_http.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_update.c
 )
 
 # Phones have no shell, language servers, source tools or SDL camera.

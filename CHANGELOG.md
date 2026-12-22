@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Apps can update themselves on macOS, Windows and Linux. Pass
+  `updates = fromGitHub("me/app", key = "…")` or `fromUrl(…)` to `run`, and sign
+  each release with `tools/package/release.py`. The app adds **Check for Updates…**
+  to its menu, looks once a day and asks before it installs. See
+  [Updating your app](https://geronimocastano.github.io/kestrel-ui/guides/updates/).
+- Packaged apps know their own version. `ui.updates.version` and `ui.updates.title`
+  read the `app.json` that the packaging scripts write.
+- Windows packages can use the network. `httpRequest` goes through WinHTTP there;
+  before, a packaged Windows app had no HTTP backend and each request failed.
+- `httpReceived` reports a download's progress. Downloads on macOS and iOS go
+  straight to disk, and libcurl stops a request after 60 seconds without data
+  instead of 60 seconds in total.
+- `nativeAlert` shows your button labels on Windows, Linux and Android, and headless
+  tests can answer it with `{"type":"menu","choose":"Label"}`.
 - Saved preferences work on Windows and Linux. `kui.preferences` keeps them in a
   small SQLite file in the user's data folder; macOS still uses its defaults
   system. Set `KUI_PREFERENCES_DB` to use another file.

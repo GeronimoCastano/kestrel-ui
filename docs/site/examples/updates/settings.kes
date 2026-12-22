@@ -1,0 +1,33 @@
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.ui.{Node, column, button, text}
+import kui.widgets.{toggle}
+import kui.updates.{fromGitHub, UpdateStatus}
+
+class Counter {
+    public var settings : Bool
+    new() { this.settings = false }
+}
+
+function view(s : Counter, mut ui : Ui[Counter]) : Node or Error {
+    // Command+Comma on a Mac, Ctrl+Comma elsewhere.
+    ui.settings(t => { t.settings = true })?
+    let close := ui.on(t => { t.settings = false })?
+    let children := if s.settings then settings(ui, close) else [text("Counter", key = "home")]
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 12.0,
+           align = ALIGN.center, justify = JUSTIFY.center, children = children)
+}
+
+function settings(ui : Ui[Counter], close : Int) : List[Node] {
+    let updates := ui.updates
+    let version := text(f"{updates.title} {updates.version}", key = "version")
+    let done := button("Done", close, key = "done")
+    // A store updates its own copies.
+    if updates.status == UpdateStatus.Unavailable { return [version, done] }
+    let action := if updates.status == UpdateStatus.Ready then button("Relaunch to update", updates.install(), key = "update")
+        else button("Check for updates", updates.check(), key = "update")
+    let daily := toggle("Check once a day", updates.automatic, updates.switchAutomatic(), key = "daily")
+    [version, action, daily, done]
+}
+
+run("Counter", 320, 240, Counter(), view,
+    updates = fromGitHub("me/counter", key = "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8"))?

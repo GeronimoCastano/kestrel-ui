@@ -333,6 +333,7 @@ public class Ui[S] {
     public var events : Router[S]
     public var jobs : Jobs[S]
     public var components : Components
+    public var updates : Updates
     public var now : double
     public var width : double
     public var height : double
@@ -382,6 +383,14 @@ public var components : Components
 ```
 
 Opt-in dependency tracking and component lifetime management.
+
+### `updates`
+
+```kestrel
+public var updates : Updates
+```
+
+The app's version and its updates, from the source given to `run`.
 
 ### `now`
 
@@ -577,7 +586,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `run`
 
 ```kestrel
-public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}) : void or Error with Effects
+public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, updates : UpdateSource = fromUrl("", "")) : void or Error with Effects
 ```
 
 Opens a window and runs your app until someone closes it.
@@ -609,6 +618,7 @@ page declares `@font-face` before its first paint.
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
 | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
+| `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
 
 ## Return value
 `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.

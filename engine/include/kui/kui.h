@@ -1203,8 +1203,9 @@ bool kui_node_bind_dom_style_transition(KuiApp app, KuiDom *dom, const char *key
                                         int property, double duration_ms, int easing);
 void kui_node_clear_dom_bindings(KuiApp app);
 
-/* Native application menu. macOS uses NSMenu; other platforms return false
- * until their menu adapters land. */
+/* Native application menu on macOS and Windows; other platforms return false. Two menu names mark
+ * a place instead of a title. "App" is the macOS application menu and File on Windows. "About" is
+ * the place under the application menu's About item, and Help on Windows. */
 bool kui_native_menu_add(KuiApp app, const char *menu, const char *item,
                          int key, int mods, int msg);
 void kui_native_menu_clear(KuiApp app);
@@ -1328,6 +1329,8 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
                      const char *body, const char *save_path, int msg);
 int kui_event_http(KuiApp app);
 int kui_http_status(KuiApp app, int id);
+/* The bytes of the body received so far, also for a request with a save path. */
+double kui_http_received(KuiApp app, int id);
 /* A response header value as stored after a completed request: the name is matched without
  * case, leading and trailing whitespace is dropped, and an absent header has length 0 and
  * byte -1. The saved response body is not needed for a header lookup. */
@@ -1358,6 +1361,36 @@ int kui_image_bin(KuiApp app, const char *key, int channel, int bin);
 void kui_image_lookup_release(KuiApp app, const char *key);
 int kui_node_message(KuiApp app, KuiNode node);
 uint32_t kui_image_accent_color(const char *path);
+/* The folder that holds a packaged app's files, ending in a separator, read byte by byte; -1 past
+ * the end. In a macOS bundle it is Contents/Resources, elsewhere the program's folder. */
+int kui_package_dir_byte(int index);
+
+/* App updates; kui/updates.kes is the API that apps use. kui_update_kind says how this copy was
+ * installed, and so which file of a release replaces it. NONE is a copy that something else
+ * updates or nothing can: a development build, an app store, Flatpak, Snap, or a phone. MANUAL is
+ * one the app cannot replace, such as a .deb or a folder it may not write to. */
+#define KUI_UPDATE_NONE 0
+#define KUI_UPDATE_MAC_APP 1
+#define KUI_UPDATE_WINDOWS_SETUP 2
+#define KUI_UPDATE_APPIMAGE 3
+#define KUI_UPDATE_FOLDER 4
+#define KUI_UPDATE_MANUAL 5
+int kui_update_kind(void);
+/* Whether text carries this Ed25519 signature (128 hex digits) of the key (64 hex digits). */
+bool kui_update_verify(const char *text, const char *signature, const char *key);
+/* Checks a downloaded release against its SHA-512 (128 hex digits) and unpacks it next to the
+ * installed copy, in the background; then posts msg. kui_update_state then says how it went. */
+#define KUI_UPDATE_BUSY 1
+#define KUI_UPDATE_READY 2
+#define KUI_UPDATE_DAMAGED 3
+#define KUI_UPDATE_FAILED 4
+#define KUI_UPDATE_OLD_SYSTEM 5
+bool kui_update_prepare(KuiApp app, const char *file, const char *sha512, int msg);
+int kui_update_state(void);
+/* Puts the prepared release in place and optionally starts it. Call it after kui_app_destroy and
+ * exit soon after: on Windows the release's installer waits for this program to end. */
+bool kui_update_install(bool relaunch);
+
 /* One byte from the operating system's cryptographic random generator, or -1. */
 int kui_secure_random_byte(void);
 

@@ -21,6 +21,8 @@ entry points are:
 | `assets.py` | discover the assets an app loads from its imports |
 | `copy_assets.sh` | copy only those assets into a package |
 | `release_sums.sh` | write `SHA256SUMS` for the files in a folder |
+| `release.py` | sign a folder of packages, and publish it as a GitHub release, for [app updates](../guides/updates.md) |
+| `app_info.py` | write `app.json`, which tells a packaged app its name and version |
 
 The macOS script includes the Chat helper when available. Other platform
 scripts build the UI without that helper. See [Chat setup](../samples/chat.md)
@@ -111,6 +113,9 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `ANDROID_BUNDLE` | Android | Application ID |
 | `KUI_SOURCE`, `KUI_PROJECT` | single-app builds | Absolute entry and package root set by app.sh |
 | `APP_TITLE`, `APP_VERSION`, `APP_ICON` | macOS, Windows, Linux | Display name, version and icon (`.icns`, `.ico` or `.png`) |
+| `APP_ID` | macOS, Windows, Linux | Identifier in `app.json`. `app.sh` sets it from its fourth argument |
+| `APP_NAME` | `copy_assets.sh` | Program name in `app.json`; without it no `app.json` is written. `app.sh` sets it |
+| `KUI_UPDATE_KEY` | `release.py` | The private signing key, for a build server without the key file |
 | `APP_LICENSES` | macOS, Windows, Linux | Folder with the app's own licence and those of its fonts and data |
 | `APP_SUMMARY`, `APP_CATEGORIES`, `APP_MAINTAINER` | `linux_app.sh` | Desktop entry and `.deb` fields |
 | `APP_BUILD`, `MACOS_ARCHS`, `MACOS_MINIMUM`, `MACOS_IDENTITY` | `macos_app.sh` | Build number, architectures, oldest macOS and signing identity |

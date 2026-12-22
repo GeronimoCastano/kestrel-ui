@@ -1703,6 +1703,8 @@ bool kui_platform_set_fullscreen(KuiAppRec *app, bool fullscreen);
 bool kui_native_platform_available(KuiAppRec *app, int control);
 int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y);
 int kui_native_platform_color(KuiAppRec *app, unsigned int initial);
+/* An alert drawn by SDL with the system's look, for platforms without their own here. */
+int kui_message_box(KuiAppRec *app, const char *title, const char *message, const char *buttons);
 int kui_native_platform_alert(KuiAppRec *app, const char *title, const char *message,
                               const char *buttons);
 int kui_native_platform_picker(KuiAppRec *app, const char *title, const char *items, int initial);

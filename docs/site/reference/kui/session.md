@@ -5926,6 +5926,27 @@ All platforms with a writable application support/preferences directory.
 - `cacheDirectory`
 - `openDatabaseOrNone`
 
+## `packageDirectory`
+
+```kestrel
+public function packageDirectory() : String or Error with Effects
+```
+
+Returns the folder that holds a packaged app's files, ending with a separator.
+
+## Discussion
+It is `Contents/Resources` in a macOS bundle and the program's folder elsewhere, also in a development
+build. The packaging scripts write `app.json` there, which `kui.updates` reads.
+
+## Return value
+Absolute path ending in `/` or `\\`, or an empty string when the platform cannot provide one.
+
+## Errors
+Propagates `Bytes` construction or UTF-8 decoding errors.
+
+## Availability
+macOS, Windows, Linux and iOS. Android keeps package files inside the APK.
+
 ## `secureRandomByte`
 
 ```kestrel
@@ -6441,7 +6462,7 @@ Queues an asynchronous HTTP request and returns its request id.
 ## Discussion
 The request runs on a background thread; completion posts a worker event whose `eventHttp` is the
 returned id. Read `httpStatus` then `httpText` (or the saved file), and call `httpFree` to release
-the request. Apple platforms use NSURLSession; other platforms use libcurl when available; headless
+the request. Apple platforms use NSURLSession, Windows uses WinHTTP and others use libcurl when available; headless
 runs settle immediately without network access unless `KUI_HTTP_LIVE` is set.
 
 ## Parameters
@@ -6504,6 +6525,37 @@ All platforms with the HTTP bridge; see `httpRequest` for backend differences.
 - `httpRequest`
 - `httpText`
 - `httpFree`
+
+## `httpReceived`
+
+```kestrel
+public function httpReceived(app : AppRef, id : Int) : double or Error with Effects
+```
+
+Returns how many bytes of a response body have arrived, while the request runs and after it.
+
+## Discussion
+Divide it by the size you expect to show a download's progress. It counts what the network
+delivered, so a compressed body may count less than its final size on Apple platforms.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle that made the request. |
+| `id` | `Int` | Required | Request id returned by `httpRequest`. |
+
+## Return value
+Bytes received so far, or `0.0` when no such request exists.
+
+## Errors
+`RuntimeError.Arithmetic` when `id` is outside the signed 32-bit Int range.
+
+## Availability
+All platforms with the HTTP bridge.
+
+## See also
+- `httpRequest`
+- `httpStatus`
 
 ## `httpHeader`
 

@@ -37,6 +37,7 @@ jobs:
           make engine
           make test
           make test.kui
+          make test.updates
           make docs.coverage
           make docs.examples CLIP_CHECK="--min-ssim 0.995"
           make app.chat app.kmusic
@@ -78,6 +79,7 @@ jobs:
         run: |
           export BREW_PREFIX="$HOME/sdl3"
           xvfb-run -a make BUILD=build-linux test.kui
+          xvfb-run -a make BUILD=build-linux test.updates
           BUILD=build-linux make docs.coverage
           BUILD=build-linux make counter
           xvfb-run -a env KUI_HEADLESS=1 KUI_FRAMES=2 KUI_SNAPSHOT=/tmp/counter.png ./build-linux/counter

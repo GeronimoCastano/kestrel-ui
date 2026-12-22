@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 407 functions. Not exposed: 31.
+ * Exposed: 414 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -256,6 +256,7 @@ void kk_http_free(double app, double id);
 double kk_http_header_byte(double app, double id, const char *name, double index);
 double kk_http_header_length(double app, double id, const char *name);
 double kk_http_length(double app, double id);
+double kk_http_received(double app, double id);
 double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, double msg);
 void kk_http_shutdown(double app);
 double kk_http_status(double app, double id);
@@ -415,6 +416,7 @@ double kk_node_x(double app, double node);
 double kk_node_y(double app, double node);
 double kk_oklch(double lightness, double chroma, double hue, double alpha);
 bool kk_open_url(double app, const char *url);
+double kk_package_dir_byte(double index);
 bool kk_platform_apple_keys(void);
 double kk_pointer_x(double app);
 double kk_pointer_y(double app);
@@ -456,6 +458,11 @@ double kk_ts_token_count(void);
 double kk_ts_token_kind(double index);
 double kk_ts_token_length(double index);
 double kk_ts_token_start(double index);
+bool kk_update_install(bool relaunch);
+double kk_update_kind(void);
+bool kk_update_prepare(double app, const char *file, const char *sha512, double msg);
+double kk_update_state(void);
+bool kk_update_verify(const char *text, const char *signature, const char *key);
 void kk_wake(double app);
 
 #endif /* KUI_KESTREL_H */

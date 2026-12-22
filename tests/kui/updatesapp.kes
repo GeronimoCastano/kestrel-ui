@@ -1,0 +1,24 @@
+// The app that tests/tools/test_updates.py packages twice, as an old and a new version. It takes
+// its source from the environment, so the version that an update starts has none and closes at once.
+import kui.app.{run, Ui}
+import kui.session.{AppRef, packageDirectory, stopRuntime}
+import kui.ui.{Node, column, text}
+import kui.updates.{fromUrl}
+import std.fs as fs
+import std.process
+
+class Page { new() {} }
+
+// The test reads this from the drawn tree, which says how the update went.
+function view(page : Page, mut ui : Ui[Page]) : Node or Error =
+    column(children = [text(f"{ui.updates.version}: {ui.updates.status} {ui.updates.problem}", key = "status")])
+
+function note(app : AppRef, url : String) : void or Error with Effects {
+    if url == "" { stopRuntime(app) }
+    fs.writeFile(packageDirectory()? + "started", "yes")?
+}
+
+let url := process.env("KUI_TEST_UPDATE_URL") ?? ""
+let mut page := Page()
+run("updates", 100, 100, page, view, onStart = (mut p, app) => { note(app, url)? },
+    updates = fromUrl(url, process.env("KUI_TEST_UPDATE_KEY") ?? ""))?

@@ -5846,6 +5846,51 @@ public function dataDirectory(name : String) : String or Error with Effects {
     data.decodeUtf8()
 }
 
+/// Returns the folder that holds a packaged app's files, ending with a separator.
+///
+/// ## Discussion
+/// It is `Contents/Resources` in a macOS bundle and the program's folder elsewhere, also in a development
+/// build. The packaging scripts write `app.json` there, which `kui.updates` reads.
+///
+/// ## Return value
+/// Absolute path ending in `/` or `\\`, or an empty string when the platform cannot provide one.
+///
+/// ## Errors
+/// Propagates `Bytes` construction or UTF-8 decoding errors.
+///
+/// ## Availability
+/// macOS, Windows, Linux and iOS. Android keeps package files inside the APK.
+public function packageDirectory() : String or Error with Effects {
+    let bytes : Array[Int] = Array.empty()
+    let mut i := 0
+    while true {
+        let byte := intFromNative(kk_package_dir_byte(i.toDouble()))
+        if byte < 0 { break }
+        bytes.append(byte)
+        i += 1
+    }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
+
+// The engine side of kui.updates, which is what apps use.
+package const UPDATE_NONE : Int = 0
+package const UPDATE_MAC_APP : Int = 1
+package const UPDATE_WINDOWS_SETUP : Int = 2
+package const UPDATE_APPIMAGE : Int = 3
+package const UPDATE_FOLDER : Int = 4
+package const UPDATE_MANUAL : Int = 5
+package const UPDATE_READY : Int = 2
+package const UPDATE_DAMAGED : Int = 3
+package const UPDATE_OLD_SYSTEM : Int = 5
+package function updateKind() : Int with Effects = intFromNative(kk_update_kind())
+package function updateVerify(text : String, signature : String, key : String) : Bool with Effects =
+    kk_update_verify(text, signature, key)
+package function updatePrepare(app : AppRef, file : String, sha512 : String, message : Int) : Bool or Error with Effects =
+    kk_update_prepare(app.toDouble(), file, sha512, nativeInt(message)?)
+package function updateState() : Int with Effects = intFromNative(kk_update_state())
+package function updateInstall(relaunch : Bool) : Bool with Effects = kk_update_install(relaunch)
+
 // A byte from the operating system's cryptographic random generator.
 /// Returns one cryptographically secure random byte from the operating system generator.
 ///
@@ -6254,7 +6299,7 @@ public function nodeTransitioning(app : AppRef, node : NodeRef) : Bool with Effe
 /// ## Discussion
 /// The request runs on a background thread; completion posts a worker event whose `eventHttp` is the
 /// returned id. Read `httpStatus` then `httpText` (or the saved file), and call `httpFree` to release
-/// the request. Apple platforms use NSURLSession; other platforms use libcurl when available; headless
+/// the request. Apple platforms use NSURLSession, Windows uses WinHTTP and others use libcurl when available; headless
 /// runs settle immediately without network access unless `KUI_HTTP_LIVE` is set.
 ///
 /// ## Parameters
@@ -6315,6 +6360,32 @@ public function httpRequest(app : AppRef, method : String, url : String, headers
 /// - `httpFree`
 public function httpStatus(app : AppRef, id : Int) : Int or Error with Effects =
     intFromNative(kk_http_status(app.toDouble(), nativeInt(id)?))
+/// Returns how many bytes of a response body have arrived, while the request runs and after it.
+///
+/// ## Discussion
+/// Divide it by the size you expect to show a download's progress. It counts what the network
+/// delivered, so a compressed body may count less than its final size on Apple platforms.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle that made the request. |
+/// | `id` | `Int` | Required | Request id returned by `httpRequest`. |
+///
+/// ## Return value
+/// Bytes received so far, or `0.0` when no such request exists.
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when `id` is outside the signed 32-bit Int range.
+///
+/// ## Availability
+/// All platforms with the HTTP bridge.
+///
+/// ## See also
+/// - `httpRequest`
+/// - `httpStatus`
+public function httpReceived(app : AppRef, id : Int) : double or Error with Effects =
+    kk_http_received(app.toDouble(), nativeInt(id)?)
 /// Returns one value from a completed HTTP response's headers.
 ///
 /// ## Discussion

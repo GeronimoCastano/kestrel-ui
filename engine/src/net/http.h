@@ -19,12 +19,21 @@ typedef struct KuiHttpRequest {
     int status;     /* -1 while running, 0 when the network failed, else the HTTP status */
     unsigned char *data;
     size_t length;
+    double received; /* body bytes so far; guarded by the request lock */
+    void *task;      /* the Apple backend's task while it runs, which counts for itself */
     char *response_headers; /* "Name: value\n" lines from the last response, or NULL */
     bool abandoned; /* the app freed it or closed while it ran */
 } KuiHttpRequest;
 
 /* Sends a request on a background thread; a backend calls kui_http_finish exactly once. */
 void kui_http_backend_start(KuiHttpRequest *request);
+#if defined(__APPLE__)
+/* Both run with the request lock held and a task set. */
+double kui_http_backend_received(KuiHttpRequest *request);
+void kui_http_backend_done(KuiHttpRequest *request);
+#endif
+/* Adds to the body bytes received so far. */
+void kui_http_progress(KuiHttpRequest *request, size_t bytes);
 void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *data, size_t length,
                      const char *headers, size_t headers_length);
 

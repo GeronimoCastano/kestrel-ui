@@ -32,12 +32,30 @@ static void test_settings(KuiApp app) {
     CHECK(opened);
 }
 
+/* An update item goes under About, and Settings after the line below it, in either order. */
+static void test_updates(KuiApp app) {
+    CHECK(kui_native_menu_add(app, "About", "Check for Updates…", 0, 0, 89));
+}
+
+static void test_order(void) {
+    NSMenu *menu = NSApp.mainMenu.itemArray.firstObject.submenu;
+    NSInteger check = [menu indexOfItemWithTitle:@"Check for Updates…"];
+    NSInteger settings = [menu indexOfItemWithTitle:@"Settings…"];
+    CHECK(check == 1);
+    CHECK([[menu itemAtIndex:check] keyEquivalent].length == 0);
+    CHECK([menu itemAtIndex:check + 1].separatorItem);
+    CHECK(settings == check + 2);
+    CHECK([menu itemAtIndex:settings + 1].separatorItem);
+}
+
 int main(void) {
     @autoreleasepool {
         setenv("KUI_HEADLESS", "1", 1);
         KuiApp app = kui_app_create("menu", 320, 200, KUI_APP_HEADLESS);
         CHECK(app != 0);
+        test_updates(app);
         test_settings(app);
+        test_order();
         CHECK(kui_native_menu_add(app, "Kestrel", "Save", 's', KUI_MOD_GUI, 77));
         NSMenu *main = [NSApp mainMenu];
         CHECK(main != nil);

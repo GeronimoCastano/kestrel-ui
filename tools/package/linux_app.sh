@@ -19,7 +19,7 @@ stage=$(mktemp -d "$out/stage.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/$name"
 mkdir -p "$app/lib" "$app/licenses"
-tools/package/copy_assets.sh "$2" "$app" "${1%.c}.json"
+APP_NAME=${APP_NAME:-$name} tools/package/copy_assets.sh "$2" "$app" "${1%.c}.json"
 install -m755 -s "$out/engine/kui_packaged_app" "$app/$name"
 cp LICENSE "$app/licenses/kestrel-ui.txt"
 [[ -z ${APP_LICENSES:-} ]] || cp -R "$APP_LICENSES/." "$app/licenses/"

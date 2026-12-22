@@ -63,6 +63,7 @@ int main(void) {
     CHECK(kui_http_status(app, id) == 200);
     read_body(app, id, body, sizeof(body));
     CHECK(strcmp(body, "<p>Signed in</p>") == 0);
+    CHECK(kui_http_received(app, id) == (double)strlen(body));
     char header[256];
     CHECK(read_header(app, id, "content-type", header, sizeof(header)) ==
           (int)strlen("text/html; charset=utf-8"));

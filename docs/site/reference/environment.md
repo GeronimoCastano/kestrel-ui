@@ -86,6 +86,10 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_STORAGE_PATH` | file | Where the optional QuickJS host keeps web storage |
 | `KUI_GIT_DIR` | folder | Repository for a Git command that names no folder |
 
+Packaged Linux apps also read the variables that package formats set, to learn
+[how they can update](../guides/updates.md): `APPIMAGE` and `APPDIR` from an
+AppImage, and `SNAP` from a Snap.
+
 ## Measurements and traces
 
 Traces go to standard error unless the entry says otherwise.

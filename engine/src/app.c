@@ -1228,27 +1228,31 @@ int kui_native_color(KuiApp handle, unsigned int initial) {
     return result;
 }
 
+/* Headless runs answer a menu or an alert from the script: the label that matches the next queued
+ * answer, or -1 (dismissed) when none is queued. */
+static int scripted_answer(KuiAppRec *app, const char *labels, char separator, const char *unavailable) {
+    if (app->menu_answer_next >= app->menu_answer_count) {
+        native_error(app, unavailable);
+        return -1;
+    }
+    const char *wanted = app->menu_answers[app->menu_answer_next++];
+    int index = 0;
+    for (const char *line = labels; ; index++) {
+        const char *end = strchr(line, separator);
+        size_t length = end != NULL ? (size_t)(end - line) : strlen(line);
+        if (length == strlen(wanted) && strncmp(line, wanted, length) == 0) return index;
+        if (end == NULL) return -1;
+        line = end + 1;
+    }
+}
+
 int kui_native_popup_menu(KuiApp handle, const char *items, int x, int y) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || items == NULL) return -1;
     if (app->headless) {
-        /* Headless runs answer from the script: the item whose label matches the next queued
-         * answer, or -1 (dismissed) when none is queued. The menu's items stay readable. */
+        /* The menu's items stay readable. */
         SDL_strlcpy(app->last_popup, items, sizeof(app->last_popup));
-        if (app->menu_answer_next >= app->menu_answer_count) {
-            native_error(app, "native popup menu is unavailable in headless mode");
-            return -1;
-        }
-        const char *wanted = app->menu_answers[app->menu_answer_next++];
-        int index = 0;
-        for (const char *line = items; ; index++) {
-            const char *end = strchr(line, '\n');
-            size_t length = end != NULL ? (size_t)(end - line) : strlen(line);
-            if (length == strlen(wanted) && strncmp(line, wanted, length) == 0) return index;
-            if (end == NULL) break;
-            line = end + 1;
-        }
-        return -1;
+        return scripted_answer(app, items, '\n', "native popup menu is unavailable in headless mode");
     }
     int result = kui_native_platform_popup(app, items, x, y);
     if (result < 0 && app->native_error[0] == '\0') {
@@ -1260,10 +1264,8 @@ int kui_native_popup_menu(KuiApp handle, const char *items, int x, int y) {
 int kui_native_alert(KuiApp handle, const char *title, const char *message, const char *buttons) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return -1;
-    if (app->headless) {
-        native_error(app, "native alert is unavailable in headless mode");
-        return -1;
-    }
+    if (app->headless)
+        return scripted_answer(app, buttons != NULL ? buttons : "OK", '|', "native alert is unavailable in headless mode");
     int result = kui_native_platform_alert(app, title, message, buttons);
     if (result < 0 && app->native_error[0] == '\0') {
         native_error(app, "native alert is unavailable on this platform");

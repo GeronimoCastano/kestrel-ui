@@ -95,6 +95,7 @@ nav:
       - Testing headless: guides/testing.md
       - Performance: guides/performance.md
       - What each platform ships: guides/platform-shipping.md
+      - Updating your app: guides/updates.md
   - Coming from:
       - React: coming-from/react.md
       - Vue: coming-from/vue.md
@@ -144,6 +145,7 @@ nav:
           - textedit-buffer: reference/kui/textedit-buffer.md
           - textedit-input: reference/kui/textedit-input.md
           - ui: reference/kui/ui.md
+          - updates: reference/kui/updates.md
           - widgets: reference/kui/widgets.md
           - widgetslight: reference/kui/widgetslight.md
       - C ABI: reference/c-abi.md

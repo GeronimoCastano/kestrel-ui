@@ -7,8 +7,9 @@
  * instead, which is how images are cached.
  *
  * Apple platforms send through NSURLSession (http_apple.m), so the system's proxy settings,
- * certificate store and HTTP/2 apply. Other platforms use libcurl when the build found it
- * (KUI_HAVE_CURL); without it a request fails at once with status 0.
+ * certificate store and HTTP/2 apply. Windows sends through WinHTTP (http_win32.c) for the same
+ * reason. Other platforms use libcurl when the build found it (KUI_HAVE_CURL); without it a
+ * request fails at once with status 0.
  *
  * The loopback listener accepts one browser redirect on 127.0.0.1, which is how a desktop app
  * receives an OAuth authorization code (RFC 8252). */
@@ -81,9 +82,22 @@ static KuiHttpRequest *find_request(KuiApp app, int id) {
     return g_requests[index];
 }
 
+void kui_http_progress(KuiHttpRequest *request, size_t bytes) {
+    SDL_LockMutex(g_lock);
+    request->received += (double)bytes;
+    SDL_UnlockMutex(g_lock);
+}
+
 void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *data, size_t length,
                      const char *headers, size_t headers_length) {
     SDL_LockMutex(g_lock);
+#if defined(__APPLE__)
+    if (request->task != NULL) {
+        request->received = kui_http_backend_received(request);
+        kui_http_backend_done(request);
+        request->task = NULL;
+    }
+#endif
     if (!request->abandoned) {
         if (data != NULL && length > 0) {
             request->data = malloc(length);
@@ -163,6 +177,18 @@ int kui_http_status(KuiApp app, int id) {
     int status = request != NULL ? request->status : 0;
     SDL_UnlockMutex(g_lock);
     return status;
+}
+
+double kui_http_received(KuiApp app, int id) {
+    if (g_lock == NULL) return 0.0;
+    SDL_LockMutex(g_lock);
+    KuiHttpRequest *request = find_request(app, id);
+    double received = request != NULL ? request->received : 0.0;
+#if defined(__APPLE__)
+    if (request != NULL && request->task != NULL) received = kui_http_backend_received(request);
+#endif
+    SDL_UnlockMutex(g_lock);
+    return received;
 }
 
 /* What a response header said, without its name, leading space or trailing whitespace. */
@@ -262,7 +288,7 @@ void kui_http_shutdown(KuiApp app) {
 
 /* ---- libcurl backend ---- */
 
-#if !defined(__APPLE__)
+#if !defined(__APPLE__) && !defined(_WIN32)
 #if defined(KUI_HAVE_CURL)
 #include <curl/curl.h>
 
@@ -271,11 +297,13 @@ typedef struct {
     size_t length;
     size_t cap;
     FILE *file;
+    KuiHttpRequest *request; /* counts the body's bytes */
 } Sink;
 
 static size_t sink_write(char *chunk, size_t size, size_t count, void *user) {
     Sink *sink = user;
     size_t bytes = size * count;
+    if (sink->request != NULL) kui_http_progress(sink->request, bytes);
     if (sink->file != NULL) return fwrite(chunk, 1, bytes, sink->file);
     if (sink->length + bytes > sink->cap) {
         size_t cap = sink->cap == 0 ? 16384 : sink->cap;
@@ -296,7 +324,7 @@ static int curl_main(void *data) {
     KuiHttpRequest *request = data;
     SDL_WaitSemaphore(g_slots);
     CURL *curl = curl_easy_init();
-    Sink sink = {0};
+    Sink sink = {.request = request};
     Sink headers = {0};
     char temp_path[1100] = {0};
     if (request->save_path != NULL) {
@@ -322,7 +350,10 @@ static int curl_main(void *data) {
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, request->method);
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
+        /* Sixty seconds without data, as on Apple platforms: a large download may take longer. */
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 60L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
         curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
         curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, sink_write);

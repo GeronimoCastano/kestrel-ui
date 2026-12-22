@@ -1,0 +1,21 @@
+// Which version is newer, and which addresses an app accepts for its releases.
+import kui.updates.{folderOf, fromGitHub, newer, secure}
+import std.test.{assertEq}
+
+// Each version is newer than the one before it.
+let order := ["0.9.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0",
+    "1.0.1", "1.9.2", "1.10.0", "2.0"]
+for (i in range(order.length())) {
+    for (j in range(order.length())) { assertEq(newer(order[i], order[j]), i > j) }
+}
+assertEq(newer("1.0.0", "1.0"), false)
+assertEq(newer("1.0", "1.0.0"), false)
+assertEq(newer("1.0.0+build.2", "1.0.0+build.1"), false)
+
+assertEq(folderOf("https://example.com/a/update.json?x=1/2"), "https://example.com/a/")
+assertEq(fromGitHub("me/app", key = "").url, "https://github.com/me/app/releases/latest/download/update.json")
+
+assertEq(secure("https://example.com/update.json"), true)
+assertEq(secure("http://127.0.0.1:8000/update.json"), true)
+assertEq(secure("http://example.com/update.json"), false)
+assertEq(secure("http://localhost.example.com/update.json"), false)
