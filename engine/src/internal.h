@@ -1480,6 +1480,9 @@ typedef struct KuiAppRec {
     bool raw_moved[10];
     char event_text[KUI_EVENT_TEXT_CAP];
     int event_text_len;
+    bool close_guarded;
+    SDL_Rect normal_frame; /* the window's place while not maximized; its width is 0 until known */
+    char *chosen_file;
     int event_preedit_caret;
 
     int text_result;
@@ -1648,6 +1651,8 @@ bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacit
 /* platform/sdl3.c */
 bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height, int flags);
 void kui_platform_close(KuiAppRec *app);
+/* Runs the system's file dialog and returns the path for SDL_free, or NULL. */
+char *kui_platform_choose_file(KuiAppRec *app, const char *name, const char *extensions, bool save);
 bool kui_platform_poll(KuiAppRec *app, double timeout_ms);
 bool kui_shortcut_key(KuiAppRec *app, int key, int mods);
 void kui_dispatch_key_handler(KuiAppRec *app, int key, int mods);
@@ -1686,6 +1691,7 @@ bool kui_uikit_wait_vsync(KuiAppRec *app);
 double kui_uikit_frame_sample_time(void);
 #endif
 void kui_platform_order_window_back(KuiAppRec *app);
+void kui_native_platform_document_edited(KuiAppRec *app, bool edited); /* macOS */
 void kui_platform_limit_drawables(KuiAppRec *app); /* macOS */
 void kui_platform_trim_drawables(KuiAppRec *app);  /* macOS */
 #if defined(__ANDROID__)
@@ -1809,6 +1815,10 @@ bool kui_gpu_init(KuiAppRec *app);
 SDL_Rect kui_gpu_scissor(const float clip[4], float width, float height, int pixel_width, int pixel_height);
 void kui_gpu_shutdown(KuiAppRec *app);
 KuiAppRec *kui_internal_app(KuiApp handle);
+/* Queues KUI_EVENT_OPEN. Safe from any thread. */
+void kui_app_post_open(KuiApp handle);
+/* Keeps the file of a watched app's messages small. */
+void kui_crash_trim(void);
 void kui_biometry_complete(KuiApp app, int state, const char *error);
 int kui_biometry_platform_kind(void);
 bool kui_biometry_platform_available(void);
@@ -1934,5 +1944,17 @@ unsigned char *kui_platform_decode_image_scaled(const char *path, int max_side, 
 
 /* KUI_MOD_PRIMARY as the platform's command modifier: GUI on Apple platforms, CTRL elsewhere. */
 int kui_resolve_mods(int mods);
+
+/* The running program's file name without its folder or .exe, as UTF-8 (db.c). */
+bool program_name(char *out, size_t size);
+
+/* Secure storage (secret.c). secret.c answers headless runs from memory and hands every other run to one
+ * platform file. A platform read returns 1 with a value of length bytes and a zero after it, which the
+ * caller wipes and frees; 0 when the name has no value; -1 when the store is unavailable or refuses. */
+char *kui_secret_encode(const char *text);
+void kui_secret_wipe(void *data, size_t length);
+int kui_platform_secret_read(const char *app, const char *name, unsigned char **value, size_t *length);
+bool kui_platform_secret_write(const char *app, const char *name, const unsigned char *value, size_t length);
+bool kui_platform_secret_remove(const char *app, const char *name);
 
 #endif

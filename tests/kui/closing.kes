@@ -1,0 +1,35 @@
+// Closing with unsaved work asks first. closing.script closes the window four times: Cancel keeps the
+// app, Save without a chosen file keeps it, Save to a file ends it, and nothing asks after that. Opened links and files arrive
+// at onOpen, from the command line as well.
+import kui.app.{run, Ui}
+import kui.session.{AppRef}
+import kui.ui.{Node, box}
+import kui.dialogs.{saveFile}
+import std.fs as fs
+import std.test.{assertEq}
+
+class Work {
+    public var asked : Int
+    public var savedTo : String
+    public var opened : Array[String]
+    new() { this.asked = 0; this.savedTo = ""; this.opened = Array.empty() }
+
+    public mut function save(app : AppRef) : Bool or Error with Effects {
+        this.asked += 1
+        this.savedTo = saveFile(app, "work.txt", ["txt"])?
+        this.savedTo != ""
+    }
+}
+
+function view(work : Work, mut ui : Ui[Work]) : Node or Error {
+    ui.unsaved((mut w, app) => w.save(app), name = "work.txt")
+    box(width = 100.0, height = 100.0)
+}
+
+let mut work := Work()
+run("closing", 100, 100, work, view,
+    onOpen = (mut w : Work, app : AppRef, what : String) => { w.opened.append(what) })?
+assertEq(work.asked, 2)
+assertEq(work.savedTo, "/tmp/work.txt")
+assertEq(work.opened.toList(), ["counter://first", "counter://open?id=1"])
+print("closing passed")

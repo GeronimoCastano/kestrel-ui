@@ -1,0 +1,163 @@
+import std.process
+import std.test.{assertEq, assertError, assertFalse, assertTrue}
+import kui.db as sql
+
+// The number a query or migration produced, or -1 when it failed.
+function intOf(result : Int or Error) : Int = match result {
+    n => n,
+    _ => -1,
+}
+
+// The text a query produced, or a marker when it failed.
+function textOf(result : String or Error) : String = match result {
+    text => text,
+    _ => "<error>",
+}
+
+// The message of a failed migration, or "" when it succeeded.
+function messageOf(result : Int or Error) : String = match result {
+    RuntimeError.Io(message) => message,
+    _ => "",
+}
+
+// Every case gets its own in-memory connection. KUI_HEADLESS selects it, so the cases never open
+// the app's real database file.
+function freshConnection() : sql.Database with Effects {
+    assertTrue(process.env("KUI_HEADLESS") == Some("1"))
+    sql.openDatabaseOrNone("tests", "KUI_TEST_DB_OVERRIDE")
+}
+
+function userVersion(conn : sql.Database) : Int with Effects {
+    let _ := sql.queryDatabase(conn, "PRAGMA user_version")
+    intOf(sql.queryIntDatabase(conn, 0, 0))
+}
+
+function valuesAreData() : void with Effects {
+    let conn := freshConnection()
+    assertTrue(sql.execDatabase(conn, "CREATE TABLE t(v TEXT)"))
+    let injection := "'); DROP TABLE t;--"
+    assertTrue(sql.execDatabase(conn, "INSERT INTO t(v) VALUES (?)", [sql.SqlValue.Text(injection)]))
+    assertEq(sql.queryDatabase(conn, "SELECT v FROM t"), 1)
+    assertEq(textOf(sql.queryTextDatabase(conn, 0, 0)), injection)
+
+    // "é", "世界", a newline and a family emoji joined with a zero-width joiner (U+200D).
+    let unicode := "é世界\n👩‍💻"
+    assertTrue(sql.execDatabase(conn, "INSERT INTO t(v) VALUES (?)", [sql.SqlValue.Text(unicode)]))
+    assertEq(sql.queryDatabase(conn, "SELECT v FROM t WHERE v = ?", [sql.SqlValue.Text(unicode)]), 1)
+    assertEq(textOf(sql.queryTextDatabase(conn, 0, 0)), unicode)
+    sql.closeDatabase(conn)
+}
+
+function emptyTextAndNullStayApart() : void with Effects {
+    let conn := freshConnection()
+    assertEq(sql.queryDatabase(conn, "SELECT typeof(?)", [sql.SqlValue.Text("")]), 1)
+    assertEq(textOf(sql.queryTextDatabase(conn, 0, 0)), "text")
+    assertEq(sql.queryDatabase(conn, "SELECT typeof(?)", [sql.SqlValue.Null]), 1)
+    assertEq(textOf(sql.queryTextDatabase(conn, 0, 0)), "null")
+    assertEq(sql.queryDatabase(conn, "SELECT typeof(?)", [sql.SqlValue.Real(1.5)]), 1)
+    assertEq(textOf(sql.queryTextDatabase(conn, 0, 0)), "real")
+    sql.closeDatabase(conn)
+}
+
+function integersAreExactUpToTheLimit() : void with Effects {
+    let conn := freshConnection()
+    assertEq(sql.queryDatabase(conn, "SELECT ?", [sql.SqlValue.Integer(9007199254740991)]), 1)
+    assertEq(intOf(sql.queryIntDatabase(conn, 0, 0)), 9007199254740991)
+    assertEq(sql.queryDatabase(conn, "SELECT ?", [sql.SqlValue.Integer(9007199254740992)]), -1)
+    assertEq(sql.databaseError(conn), "integer outside -9007199254740991 to 9007199254740991")
+    sql.closeDatabase(conn)
+}
+
+function wrongCountAndTwoStatementsRunNothing() : void with Effects {
+    let conn := freshConnection()
+    assertTrue(sql.execDatabase(conn, "CREATE TABLE u(a, b)"))
+    assertFalse(sql.execDatabase(conn, "INSERT INTO u VALUES (?, ?)", [sql.SqlValue.Text("one")]))
+    assertEq(sql.databaseError(conn), "statement has 2 parameters but 1 values were given")
+    assertFalse(sql.execDatabase(conn, "INSERT INTO u VALUES (?, 1); INSERT INTO u VALUES (?, 2)", [sql.SqlValue.Text("a"), sql.SqlValue.Text("b")]))
+    assertEq(sql.databaseError(conn), "values need exactly one SQL statement")
+    assertEq(sql.queryDatabase(conn, "SELECT a FROM u"), 0)
+
+    // The failed calls consumed their values, so this statement without values runs.
+    assertTrue(sql.execDatabase(conn, "INSERT INTO u VALUES ('plain', 3)"))
+    assertEq(sql.databaseError(conn), "")
+    assertEq(sql.queryDatabase(conn, "SELECT a FROM u"), 1)
+    sql.closeDatabase(conn)
+}
+
+function databaseErrorIsClearedBySuccess() : void with Effects {
+    let conn := freshConnection()
+    assertFalse(sql.execDatabase(conn, "CREATE TABLE t(a); CREATE TABLE t(a)"))
+    assertEq(sql.databaseError(conn), "table t already exists")
+    assertTrue(sql.execDatabase(conn, "SELECT 1"))
+    assertEq(sql.databaseError(conn), "")
+    sql.closeDatabase(conn)
+}
+
+function queryUsesValues() : void with Effects {
+    let conn := freshConnection()
+    assertTrue(sql.execDatabase(conn, "CREATE TABLE kv(k TEXT, n INTEGER)"))
+    assertTrue(sql.execDatabase(conn, "INSERT INTO kv VALUES (?, ?)", [sql.SqlValue.Text("a"), sql.SqlValue.Integer(1)]))
+    assertTrue(sql.execDatabase(conn, "INSERT INTO kv VALUES (?, ?)", [sql.SqlValue.Text("b"), sql.SqlValue.Integer(2)]))
+    assertEq(sql.queryDatabase(conn, "SELECT n FROM kv WHERE k = ?", [sql.SqlValue.Text("b")]), 1)
+    assertEq(intOf(sql.queryIntDatabase(conn, 0, 0)), 2)
+    assertEq(sql.queryDatabase(conn, "SELECT n FROM kv WHERE k = ?", [sql.SqlValue.Text("missing")]), 0)
+    sql.closeDatabase(conn)
+}
+
+function freshMigrationRunsEveryStep() : void with Effects {
+    let conn := freshConnection()
+    let steps := ["CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL)", "CREATE INDEX notes_body ON notes(body)"]
+    assertEq(intOf(sql.migrateDatabase(conn, steps)), 2)
+    assertEq(userVersion(conn), 2)
+    assertEq(sql.queryDatabase(conn, "SELECT name FROM sqlite_master WHERE name = 'notes_body'"), 1)
+    // A file already at the last step runs nothing.
+    assertEq(intOf(sql.migrateDatabase(conn, steps)), 2)
+    sql.closeDatabase(conn)
+}
+
+function addingAStepLater() : void with Effects {
+    let conn := freshConnection()
+    assertEq(intOf(sql.migrateDatabase(conn, ["CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT)"])), 1)
+    let steps := ["CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT)", "ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"]
+    assertEq(intOf(sql.migrateDatabase(conn, steps)), 2)
+    assertEq(userVersion(conn), 2)
+    assertEq(sql.queryDatabase(conn, "SELECT pinned FROM notes"), 0)
+    sql.closeDatabase(conn)
+}
+
+function failingStepRollsBackCompletely() : void with Effects {
+    let conn := freshConnection()
+    let result := sql.migrateDatabase(conn, ["CREATE TABLE a(x)", "CREATE TABLE b(x); INSERT INTO missing VALUES (1)"])
+    assertError(result)
+    assertEq(messageOf(result), "migration to version 2 failed: no such table: missing")
+    // Step 1 committed before step 2 ran, so only step 2 is undone.
+    assertEq(userVersion(conn), 1)
+    assertEq(sql.queryDatabase(conn, "SELECT name FROM sqlite_master WHERE name = 'a'"), 1)
+    assertEq(sql.queryDatabase(conn, "SELECT name FROM sqlite_master WHERE name = 'b'"), 0)
+    // The rollback ended the transaction, so later writes work.
+    assertTrue(sql.execDatabase(conn, "CREATE TABLE c(x)"))
+    sql.closeDatabase(conn)
+}
+
+function newerFileIsRefusedUntouched() : void with Effects {
+    let conn := freshConnection()
+    assertTrue(sql.execDatabase(conn, "PRAGMA user_version = 5"))
+    let result := sql.migrateDatabase(conn, ["CREATE TABLE should_not_exist(x)", "CREATE TABLE also_not(x)"])
+    assertError(result)
+    assertEq(messageOf(result), "database schema version 5 is newer than the 2 migration steps in this app; the file was not changed")
+    assertEq(userVersion(conn), 5)
+    assertEq(sql.queryDatabase(conn, "SELECT name FROM sqlite_master WHERE name = 'should_not_exist'"), 0)
+    sql.closeDatabase(conn)
+}
+
+valuesAreData()
+emptyTextAndNullStayApart()
+integersAreExactUpToTheLimit()
+wrongCountAndTwoStatementsRunNothing()
+databaseErrorIsClearedBySuccess()
+queryUsesValues()
+freshMigrationRunsEveryStep()
+addingAStepLater()
+failingStepRollsBackCompletely()
+newerFileIsRefusedUntouched()
+print("database passed")

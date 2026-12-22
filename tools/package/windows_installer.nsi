@@ -1,8 +1,12 @@
 ; Installer for one packaged app. windows_cross.sh runs it inside build/windows/dist with
-; NAME (folder and program), TITLE, VERSION and optionally ICON.
+; NAME (folder and program), TITLE, VERSION, ASSOCIATIONS (the macros associations.py wrote) and
+; optionally ICON.
 Unicode true
+; Sharp text on high-resolution displays, where Windows would otherwise stretch the window.
+ManifestDPIAware true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "${ASSOCIATIONS}"
 Name "${TITLE}"
 OutFile "${NAME}-windows-x64-setup.exe"
 RequestExecutionLevel user
@@ -67,11 +71,13 @@ Section
     WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
     WriteRegDWORD HKCU "${UNINSTALL}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINSTALL}" "NoRepair" 1
+    !insertmacro REGISTER
 SectionEnd
 
 ; Settings and history live in the user's AppData folder and stay.
 Section "Uninstall"
     Delete "$SMPROGRAMS\${TITLE}.lnk"
     RMDir /r "$INSTDIR"
+    !insertmacro UNREGISTER
     DeleteRegKey HKCU "${UNINSTALL}"
 SectionEnd

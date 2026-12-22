@@ -40,8 +40,13 @@ cp "$icon" "$app/$name.png"
 desktop() {
     printf '[Desktop Entry]\nType=Application\nName=%s\nComment=%s\nExec=%s\nIcon=%s\nCategories=%s\nTerminal=false\n' \
         "$title" "$summary" "$1" "$2" "${APP_CATEGORIES:-Utility;}"
+    printf '%s' "$opens"
 }
-desktop "$name" "$name" > "$app/$name.desktop"
+# The desktop passes links and files as words of the command line.
+opens=$(python3 tools/package/associations.py desktop)
+open_words=
+if [[ -n $opens ]]; then opens+=$'\n' open_words=' %U'; fi
+desktop "$name$open_words" "$name" > "$app/$name.desktop"
 printf '%s\n' '#!/bin/sh' "exec \"\$(dirname \"\$(readlink -f \"\$0\")\")/$name\" \"\$@\"" > "$app/AppRun"
 chmod +x "$app/AppRun"
 
@@ -66,7 +71,12 @@ if command -v dpkg-deb >/dev/null; then
     rm "$root/usr/lib/$name/AppRun" "$root/usr/lib/$name/$name.desktop"
     mv "$root/usr/lib/$name/$name.png" "$root/usr/share/pixmaps/$name.png"
     ln -s "../lib/$name/$name" "$root/usr/bin/$name"
-    desktop "$name" "$name" > "$root/usr/share/applications/$name.desktop"
+    desktop "$name$open_words" "$name" > "$root/usr/share/applications/$name.desktop"
+    types=$(python3 tools/package/associations.py mime)
+    if [[ -n $types ]]; then
+        mkdir -p "$root/usr/share/mime/packages"
+        printf '%s\n' "$types" > "$root/usr/share/mime/packages/$name.xml"
+    fi
     depends="libc6 (>= $(getconf GNU_LIBC_VERSION | cut -d' ' -f2)), libstdc++6"
     if [[ $(ldd "$app/$name") == *libcurl.so.4* ]]; then depends="$depends, libcurl4t64 | libcurl4"; fi
     printf 'Package: %s\nVersion: %s\nSection: utils\nPriority: optional\nArchitecture: %s\nDepends: %s\nMaintainer: %s\nDescription: %s\n' \

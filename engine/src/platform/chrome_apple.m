@@ -56,6 +56,11 @@ void kui_platform_order_window_back(KuiAppRec *app) {
     [window orderBack:nil];
 }
 
+/* The dot in the close button that marks unsaved changes. */
+void kui_native_platform_document_edited(KuiAppRec *app, bool edited) {
+    [chrome_window(app) setDocumentEdited:edited];
+}
+
 static NSString *chrome_asset(const char *path) {
     if (path == NULL || path[0] == '\0') return nil;
     NSString *relative = [NSString stringWithUTF8String:path];

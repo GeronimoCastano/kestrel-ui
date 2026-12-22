@@ -29,6 +29,31 @@ platform.
 - `kui.db.validDatabase`
 - `kui.db.closeDatabase`
 
+## `SqlValue`
+
+```kestrel
+public enum SqlValue {
+    Text(String),
+    Integer(Int),
+    Real(double),
+    Null,
+}
+```
+
+`SqlValue` is one value for a `?` parameter of an SQL statement.
+
+## Discussion
+Pass user input as values to `execDatabase` or `queryDatabase`, not as SQL text. SQLite keeps
+each bound value as data, so quotes and SQL keywords in it stay text.
+Write the cases qualified, as in `SqlValue.Text("note")`.
+
+## Availability
+macOS, Windows, Linux, iOS, and Android.
+
+## See also
+- `kui.db.execDatabase`
+- `kui.db.queryDatabase`
+
 ## `openDatabaseOrNone`
 
 ```kestrel
@@ -155,33 +180,44 @@ macOS, Windows, Linux, iOS, and Android.
 ## `execDatabase`
 
 ```kestrel
-public function execDatabase(database : Database, sql : String) : Bool with Effects
+public function execDatabase(database : Database, sql : String, values : List[SqlValue] = []) : Bool with Effects
 ```
 
 `execDatabase` executes an SQL statement without reading result rows.
 
 ## Discussion
-This is the write/DDL entry point for the connection. It forwards the SQL text to SQLite's
-execution interface, so multiple semicolon-separated statements may be supplied and no rows
-are returned to Kestrel. Table creation, inserts, updates, deletes and pragmas use this path;
-use `queryDatabase` when rows must be read. The boolean result folds all SQLite diagnostics
-into success or failure without exposing error text.
+This is the write and DDL entry point for the connection. Without values, `sql` may hold several
+semicolon-separated statements, and no rows are returned to Kestrel. Table creation, inserts,
+updates, deletes and pragmas use this path. Use `queryDatabase` when rows must be read. The
+boolean result reports success or failure, and `databaseError` returns SQLite's message for a
+failure.
+
+With values, `sql` must hold exactly one statement. The call binds the values to its `?`
+parameters in order, so text from a user never becomes SQL. A second statement, or a number of
+values that differs from the number of `?` parameters, fails and runs nothing. The call consumes
+the values whether it succeeds or fails.
+
+An empty list runs `sql` without binding. SQLite then binds NULL to each `?` parameter, so pass
+one value per parameter.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `database` | `Database` | required | Open connection handle. An invalid or closed handle makes the call fail with `false`. |
-| `sql` | `String` | required | One or more SQL statements in SQLite syntax. Empty or malformed SQL fails and returns `false`. |
+| `sql` | `String` | required | SQLite SQL: one or more statements without values, exactly one with values. Empty or malformed SQL fails and returns `false`. |
+| `values` | `List[SqlValue]` | `[]` | Values for the `?` parameters, in order. An empty list runs `sql` unbound. Integers must lie in `[-9007199254740991, 9007199254740991]`. |
 
 ## Return value
-`true` when SQLite reports `SQLITE_OK` for the whole script, `false` when the handle is invalid
-or any statement fails.
+`true` when SQLite reports success for the statement or script, `false` when the handle is invalid,
+a value cannot be bound, the value count is wrong, or a statement fails.
 
 ## Availability
 macOS, Windows, Linux, iOS, and Android.
 
 ## See also
 - `kui.db.queryDatabase`
+- `kui.db.databaseError`
+- `kui.db.SqlValue`
 - `kui.db.putIntDatabase`
 - `kui.db.putTextDatabase`
 
@@ -327,7 +363,7 @@ macOS, Windows, Linux, iOS, and Android.
 ## `queryDatabase`
 
 ```kestrel
-public function queryDatabase(database : Database, sql : String) : Int with Effects
+public function queryDatabase(database : Database, sql : String, values : List[SqlValue] = []) : Int with Effects
 ```
 
 `queryDatabase` executes a query and caches its result table on the connection, returning the
@@ -339,16 +375,22 @@ table-returning interface. On success the cache holds the column headers plus ev
 `queryIntDatabase` and `queryTextDatabase` read cells from it by zero-based data row and
 column index. The return value counts data rows only, excluding the header. Failure clears the
 cached result and returns `-1`; the function never raises an `Error`. Issue a new query before
-reading after a failed query.
+reading after a failed query. `databaseError` returns the message for a failure.
+
+With values, `sql` must hold exactly one statement. The values bind to its `?` parameters in order,
+under the rules of `execDatabase`: a wrong count or a second statement fails and runs nothing.
+Result cells are read as text. `queryIntDatabase` converts a cell to an integer.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `database` | `Database` | required | Open connection handle whose result cache is replaced. An invalid handle makes the query return `-1`. |
 | `sql` | `String` | required | SQL query to execute. Empty or malformed SQL fails and returns `-1`; a valid statement returning no rows returns `0` with an empty data set. |
+| `values` | `List[SqlValue]` | `[]` | Values for the `?` parameters, in order. An empty list runs `sql` unbound. |
 
 ## Return value
-The number of data rows as an `Int`, or `-1` when the handle is invalid or the SQL fails.
+The number of data rows as an `Int`, or `-1` when the handle is invalid, a value cannot be bound,
+or the SQL fails.
 
 ## Availability
 macOS, Windows, Linux, iOS, and Android.
@@ -357,6 +399,79 @@ macOS, Windows, Linux, iOS, and Android.
 - `kui.db.queryIntDatabase`
 - `kui.db.queryTextDatabase`
 - `kui.db.execDatabase`
+- `kui.db.databaseError`
+
+## `databaseError`
+
+```kestrel
+public function databaseError(database : Database) : String with Effects
+```
+
+`databaseError` returns SQLite's message for the last failed `execDatabase` or `queryDatabase`
+call on the connection.
+
+## Discussion
+The message stays until the next exec or query call on the connection replaces it. A successful
+call clears it. Checks made before SQLite runs, such as a wrong number of values, also set it. The
+key-value helpers (`putIntDatabase` and the rest) leave it unchanged. The rollback after a failed
+migration succeeds and clears it, so read a migration's message from its `Error`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `Database` | required | Open connection handle. An invalid or closed handle returns `""`. |
+
+## Return value
+The message as UTF-8 text, or `""` after a success or for an invalid handle.
+
+## Availability
+macOS, Windows, Linux, iOS, and Android.
+
+## See also
+- `kui.db.execDatabase`
+- `kui.db.queryDatabase`
+
+## `migrateDatabase`
+
+```kestrel
+public function migrateDatabase(database : Database, steps : List[String]) : Int or Error with Effects
+```
+
+`migrateDatabase` brings the schema up to the number of steps, running each missing step in its own
+transaction.
+
+## Discussion
+Step `i`, counted from zero, takes the schema from version `i` to version `i + 1`, so the first
+step creates version 1. The version is stored in `PRAGMA user_version`, which records how far the
+file has been migrated. Each missing step runs with its version change in one transaction. A step
+that fails rolls back in full: the file keeps the version it had before that step, and earlier
+steps stay applied. A step may hold several statements.
+
+Add a new step to the end of the list for each new version. Never change or reorder a step that has
+shipped, because the file records only how many steps have run. A file whose version is higher than
+`steps.length()` was written by a newer app. The function returns an `Error` and leaves the file
+unchanged.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `Database` | required | Open connection handle. An invalid handle returns an `Error`. |
+| `steps` | `List[String]` | required | SQL for each step, in order. An empty list returns `0` for a new file and fails for any file that has a version. |
+
+## Return value
+The schema version after migration, which equals `steps.length()`.
+
+## Errors
+`RuntimeError.Io` when the version cannot be read, when the file is newer than `steps`, or when a
+step, its version change or the commit fails. The message includes SQLite's text. The rollback that
+follows a failure clears `databaseError`, so read the message from the `Error`.
+
+## Availability
+macOS, Windows, Linux, iOS, and Android.
+
+## See also
+- `kui.db.execDatabase`
+- `kui.db.databaseError`
 
 ## `queryIntDatabase`
 

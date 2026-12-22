@@ -1,0 +1,20 @@
+// Writes each link and file it is asked to open to KUI_TEST_OPENED, one a line, and ends at
+// openapp://quit. Packaged by hand to check hand-over between launches on each system.
+import kui.app.{run, Ui}
+import kui.session.{AppRef, stopRuntime}
+import kui.ui.{Node, box}
+import std.fs as fs
+import std.process
+
+class Page { new() {} }
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error = box(width = 50.0, height = 50.0)
+
+function open(app : AppRef, what : String) : void or Error with Effects {
+    fs.appendFile(process.env("KUI_TEST_OPENED") ?? "opened.txt", what + "\n")?
+    if what != "openapp://quit" { return }
+    stopRuntime(app)
+}
+
+let mut page := Page()
+run("openapp", 100, 100, page, view, onOpen = (mut p, app, what) => { open(app, what)? })?

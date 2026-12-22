@@ -48,6 +48,11 @@ double kk_app_frame_interval(double app) {
     return kui_app_frame_interval(c_app);
 }
 
+void kk_app_guard_close(double app, bool guarded) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_app_guard_close(c_app, guarded);
+}
+
 bool kk_app_headless(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_app_headless(c_app);
@@ -95,6 +100,11 @@ bool kk_app_reduced_motion(double app) {
 double kk_app_refresh_rate(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_app_refresh_rate(c_app);
+}
+
+void kk_app_request_close(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_app_request_close(c_app);
 }
 
 bool kk_app_running(double app) {
@@ -301,6 +311,17 @@ double kk_child_start(double app, const char *command) {
 void kk_child_stop(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_child_stop(c_app);
+}
+
+double kk_choose_file(double app, const char *name, const char *extensions, bool save) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_choose_file(c_app, name, extensions, save);
+}
+
+double kk_chosen_byte(double app, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_chosen_byte(c_app, c_index);
 }
 
 void kk_clear_focus(double app) {

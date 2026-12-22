@@ -7,6 +7,27 @@
   each release with `tools/package/release.py`. The app adds **Check for Updates…**
   to its menu, looks once a day and asks before it installs. See
   [Updating your app](https://geronimocastano.github.io/kestrel-ui/guides/updates/).
+- Apps can send crash reports. Pass `crashes = toGitHub("me/app")`, `toEmail(…)` or
+  `toUrl(…)` to `run`, and the launch after a crash offers to send one. See
+  [Crash reports](https://geronimocastano.github.io/kestrel-ui/guides/crash-reports/).
+- Apps open their own links and files. Name them in `APP_SCHEMES` and
+  `APP_FILE_TYPES` when you package, and take them in `run`'s `onOpen`. A second
+  launch hands over to the running copy. See
+  [Files, links and unsaved work](https://geronimocastano.github.io/kestrel-ui/guides/documents/).
+- `ui.unsaved` asks "Save changes?" before an app closes. `openFile` and `saveFile`
+  in `kui.dialogs` show the system's file dialogs.
+- Resizable windows open where people left them.
+- `kui.secrets` keeps tokens and passwords in the Keychain, Windows DPAPI, the
+  Linux Secret Service or the Android Keystore.
+- `execDatabase` and `queryDatabase` take values for `?` parameters, `databaseError`
+  returns SQLite's message, and `migrateDatabase` runs numbered schema steps.
+- `tools/package/app.sh macos` notarizes the app when `MACOS_NOTARY_PROFILE` or
+  `MACOS_NOTARY_KEY` is set.
+- Windows apps carry a manifest, so the alerts and pickers use the system's task
+  dialogs. Those dialogs show the app's title. The installer is sharp on
+  high-resolution displays.
+- Files that the system asks an app to open arrive in `onOpen` or as
+  `EventKind.Open`. Before, they arrived as dropped files.
 - Packaged apps know their own version. `ui.updates.version` and `ui.updates.title`
   read the `app.json` that the packaging scripts write.
 - Windows packages can use the network. `httpRequest` goes through WinHTTP there;

@@ -1,0 +1,75 @@
+"""What packaging tells each system about the links and files an app opens."""
+import json
+import os
+import plistlib
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[2] / "tools" / "package"
+
+
+class Associations(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+
+    def run_tool(self, *words, script="associations.py", **settings):
+        clean = {key: value for key, value in os.environ.items() if not key.startswith("APP_")}
+        return subprocess.run([sys.executable, TOOLS / script, *map(str, words)], capture_output=True, text=True,
+                              env={**clean, "APP_NAME": "counter", "APP_TITLE": "Counter & Co", **settings})
+
+    def plist(self, kind="plist", **settings):
+        path = self.root / "Info.plist"
+        path.write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.example.counter"}))
+        result = self.run_tool(kind, path, **settings)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return plistlib.loads(path.read_bytes())
+
+    def test_plist_names_links_and_files(self):
+        extra = self.root / "extra.plist"
+        extra.write_bytes(plistlib.dumps({"NSCameraUsageDescription": "Scans codes"}))
+        info = self.plist(APP_SCHEMES="counter count", APP_FILE_TYPES="md tally", APP_PLIST=str(extra))
+        self.assertEqual(info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], ["counter", "count"])
+        ranks = {kind["CFBundleTypeExtensions"][0]: kind["LSHandlerRank"] for kind in info["CFBundleDocumentTypes"]}
+        self.assertEqual(ranks, {"md": "Alternate", "tally": "Owner"})
+        self.assertEqual(info["NSCameraUsageDescription"], "Scans codes")
+        self.assertNotIn("CFBundleDocumentTypes", self.plist("ios-plist", APP_SCHEMES="counter", APP_FILE_TYPES="md"))
+        self.assertEqual(self.plist(), {"CFBundleIdentifier": "org.example.counter"})
+
+    def test_linux_entry_and_new_types(self):
+        settings = {"APP_SCHEMES": "counter", "APP_FILE_TYPES": "md tally"}
+        self.assertEqual(self.run_tool("desktop", **settings).stdout,
+                         "MimeType=x-scheme-handler/counter;text/markdown;application/x-counter-tally;\n")
+        root = ElementTree.fromstring(self.run_tool("mime", **settings).stdout)
+        space = "{http://www.freedesktop.org/standards/shared-mime-info}"
+        self.assertEqual([glob.get("pattern") for glob in root.iter(space + "glob")], ["*.tally"])
+        self.assertEqual(self.run_tool("desktop").stdout, "")
+        self.assertEqual(self.run_tool("mime", APP_FILE_TYPES="md").stdout, "")
+
+    def test_windows_macros_exist_without_any(self):
+        self.assertEqual(self.run_tool("nsis").stdout, "!macro REGISTER\n!macroend\n!macro UNREGISTER\n!macroend\n")
+
+    def test_android_manifest(self):
+        root = ElementTree.fromstring(self.run_tool("android", APP_SCHEMES="counter").stdout)
+        space = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual([data.get(space + "scheme") for data in root.iter("data")], ["counter"])
+
+    def test_refuses_what_an_app_cannot_own(self):
+        for settings in ({"APP_SCHEMES": "https"}, {"APP_SCHEMES": "Counter"}, {"APP_SCHEMES": "a\"b"},
+                         {"APP_FILE_TYPES": ".md"}, {"APP_FILE_TYPES": "*"}):
+            self.assertNotEqual(self.run_tool("nsis", **settings).returncode, 0, settings)
+
+    def test_app_json_asks_for_one_copy(self):
+        path = self.root / "app.json"
+        for settings, single in (({}, None), ({"APP_SCHEMES": "counter"}, True), ({"APP_SINGLE_INSTANCE": "1"}, True)):
+            self.assertEqual(self.run_tool(path, script="app_info.py", **settings).returncode, 0)
+            self.assertEqual(json.loads(path.read_text()).get("single"), single)
+
+
+if __name__ == "__main__":
+    unittest.main()

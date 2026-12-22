@@ -8,6 +8,8 @@ entry points are:
 | `app.sh` | package one source for macOS, Windows, Linux, iOS, iPadOS or Android |
 | `macos_app.sh` | universal macOS app and disk image for one source, for macOS 13 and later |
 | `linux_app.sh` | link Linux C output and make a tar archive, a `.deb` and an AppImage |
+| `macos_sign.sh` | sign a macOS app, have Apple notarize it and write its zip and disk image. `macos_app.sh` runs it |
+| `associations.py` | write the links and file types an app opens in each system's format |
 | `windows_installer.nsi` | Windows installer for one app, used by `windows_cross.sh` when NSIS is installed |
 | `library_licenses.sh` | collect the licences of statically linked libraries |
 | `ios_engine.sh` | build the engine for the selected Apple SDK |
@@ -50,7 +52,8 @@ tools/package/app.sh android "$src" counter org.example.counter .
   with one app for Apple Silicon and Intel. It links static vcpkg libraries
   built with the triplets in `tools/package/triplets`, so it runs on macOS 13
   and later instead of only on the version that built it. The signature is ad
-  hoc unless `MACOS_IDENTITY` names a certificate.
+  hoc unless `MACOS_IDENTITY` names a certificate. With a notary login the script
+  also has Apple [notarize the app](../guides/updates.md#sign-and-notarize-the-mac-app).
 - **Windows x64** uses MinGW, Ninja and vcpkg with x64-mingw-static. Extract
   `build/windows/dist/counter-windows-x64.zip` and keep the assets next to
   `counter.exe`. With `makensis` on the path the script also writes
@@ -115,6 +118,13 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `APP_TITLE`, `APP_VERSION`, `APP_ICON` | macOS, Windows, Linux | Display name, version and icon (`.icns`, `.ico` or `.png`) |
 | `APP_ID` | macOS, Windows, Linux | Identifier in `app.json`. `app.sh` sets it from its fourth argument |
 | `APP_NAME` | `copy_assets.sh` | Program name in `app.json`; without it no `app.json` is written. `app.sh` sets it |
+| `APP_SCHEMES` | all platforms | Links the app opens, such as `counter` for `counter://`, separated by spaces |
+| `APP_FILE_TYPES` | macOS, Windows, Linux | Extensions of the files the app opens, separated by spaces |
+| `APP_SINGLE_INSTANCE` | Windows, Linux | `1` lets one copy run at a time. An app with links or file types does so anyway |
+| `APP_PLIST` | macOS, iOS | Property list whose keys go into `Info.plist`, for example a camera message |
+| `MACOS_ENTITLEMENTS` | `macos_sign.sh` | Property list of entitlements for the signature |
+| `MACOS_NOTARY_PROFILE` | `macos_sign.sh` | Login that `xcrun notarytool store-credentials` saved |
+| `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` | `macos_sign.sh` | App Store Connect API key for a build server: the `.p8` file, its ID and its issuer |
 | `KUI_UPDATE_KEY` | `release.py` | The private signing key, for a build server without the key file |
 | `APP_LICENSES` | macOS, Windows, Linux | Folder with the app's own licence and those of its fonts and data |
 | `APP_SUMMARY`, `APP_CATEGORIES`, `APP_MAINTAINER` | `linux_app.sh` | Desktop entry and `.deb` fields |

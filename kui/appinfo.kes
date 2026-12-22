@@ -1,0 +1,27 @@
+// What packaging recorded about the app: its identifier, name and version, and whether one copy of it
+// serves every launch. tools/package/app_info.py writes app.json beside the app's files; a build that
+// was never packaged has none.
+import kui.session as host
+import std.fs as fs
+import std.json.{Json, parse}
+
+/// The identity that packaging gave the app, or empty fields for a build that was never packaged.
+package record AppInfo(id : String, title : String, version : String, single : Bool)
+
+package function appInfo() : AppInfo with Effects {
+    let info := match readFile() { Error(_) => Json.JNull, data => data }
+    AppInfo(field(info, "id"), field(info, "title"), field(info, "version"),
+        match member(info, "single") { JBool(on) => on, _ => false })
+}
+
+function readFile() : Json or Error with Effects = parse(fs.readFile(host.packageDirectory()? + "app.json")?)
+
+package function member(value : Json, name : String) : Json = match value {
+    JObject(fields) => {
+        for ((key, item) in fields) { if key == name { return item } }
+        Json.JNull
+    },
+    _ => Json.JNull,
+}
+
+package function field(value : Json, name : String) : String = match member(value, name) { JString(text) => text, _ => "" }

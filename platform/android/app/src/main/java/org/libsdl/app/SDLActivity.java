@@ -318,7 +318,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * @return arguments for the native application.
      */
     protected String[] getArguments() {
-        return new String[0];
+        String opened = openedBy(getIntent());
+        return opened != null ? new String[] {opened} : new String[0];
     }
 
     public static void initialize() {
@@ -489,16 +490,21 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         setWindowStyle(false);
 
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(this);
+    }
 
-        // Get filename from "Open with" of another application
-        Intent intent = getIntent();
-        if (intent != null && intent.getData() != null) {
-            String filename = intent.getData().getPath();
-            if (filename != null) {
-                Log.v(TAG, "Got filename: " + filename);
-                SDLActivity.onNativeDropFile(filename);
-            }
-        }
+    // Kestrel UI: what another app asks this one to open. A link keeps its scheme. SDL would pass
+    // only its path, and would lose it when the app starts, before the event queue exists.
+    private static String openedBy(Intent intent) {
+        Uri data = intent != null ? intent.getData() : null;
+        if (data == null) return null;
+        return "file".equals(data.getScheme()) ? data.getPath() : data.toString();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String opened = openedBy(intent);
+        if (opened != null) SDLActivity.onNativeDropFile(opened);
     }
 
     protected void pauseNativeThread() {

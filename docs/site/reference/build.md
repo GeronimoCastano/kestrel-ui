@@ -47,9 +47,10 @@ explains the source. If the compiler lives elsewhere, use
 | `make test` | Run the engine tests |
 | `make test.kui` | Run the framework tests |
 | `make test.updates` | macOS and Linux: publish releases to a local server and let a packaged app update itself |
+| `make test.crashes` | macOS and Linux: crash a packaged app in several ways and send the reports to a local server |
 | `make test.tools` | Run the Python tool tests |
 | `make test.sanitize` | Run the CPU tests with AddressSanitizer and UBSan |
-| `make verify` | Run the engine, framework and update tests |
+| `make verify` | Run the engine, framework, update and crash tests |
 | `make docs.build` | Build this site |
 | `make docs.check` | Build the site and check its local links |
 | `make docs.examples` | Compile the documentation examples and compare their clips byte for byte. `CLIP_CHECK="--min-ssim 0.995"` compares frames instead, for another macOS version |

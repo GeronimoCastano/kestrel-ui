@@ -17,3 +17,22 @@ void kk_keymap_accept(void) {
 bool kk_keymap_changed(void) {
     return kui_keymap_changed();
 }
+
+double kk_window_frame(double app, double field) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_field = kkimpl_int_in(field);
+    return (double)kui_window_frame(c_app, c_field);
+}
+
+void kk_window_raise(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_window_raise(c_app);
+}
+
+void kk_window_restore(double x, double y, double width, double height, bool maximized) {
+    int c_x = kkimpl_int_in(x);
+    int c_y = kkimpl_int_in(y);
+    int c_width = kkimpl_int_in(width);
+    int c_height = kkimpl_int_in(height);
+    kui_window_restore(c_x, c_y, c_width, c_height, maximized);
+}

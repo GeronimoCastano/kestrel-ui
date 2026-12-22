@@ -111,10 +111,40 @@ A Mac app can replace itself after its user moves it to the Applications folder.
 Until then macOS runs it from the disk image or a read-only copy, so the app
 opens your download page instead.
 
-Sign Mac apps with a Developer ID certificate (`MACOS_IDENTITY`) and notarize
-them. macOS blocks the first launch of a downloaded app without that. Windows
-SmartScreen warns about an unsigned installer the first time someone downloads
-it from a browser.
+Windows SmartScreen warns about an unsigned installer the first time someone
+downloads it from a browser.
+
+## Sign and notarize the Mac app
+
+macOS blocks a downloaded app until Apple has checked it. Apple calls the check
+notarization. You need a paid Apple Developer account and a "Developer ID
+Application" certificate in your keychain.
+
+Save your Apple login for the tool once. It asks for an app-specific password,
+which you create at [account.apple.com](https://account.apple.com):
+
+```sh
+xcrun notarytool store-credentials counter --apple-id you@example.com --team-id TEAMID
+```
+
+Then name the certificate and the saved login when you package:
+
+```sh
+export MACOS_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+export MACOS_NOTARY_PROFILE=counter
+tools/package/app.sh macos main.kes counter com.example.counter .
+```
+
+The script signs the app, sends it to Apple, waits for the answer and attaches
+the ticket to the app and the disk image. If Apple refuses, the script prints
+Apple's log and stops.
+
+A build server has no keychain login. Give it an App Store Connect API key with
+`MACOS_NOTARY_KEY` (the path of the `.p8` file), `MACOS_NOTARY_KEY_ID` and
+`MACOS_NOTARY_ISSUER`.
+
+An app that uses the camera, the microphone or another protected feature needs a
+property list of entitlements. Pass its path in `MACOS_ENTITLEMENTS`.
 
 ## How releases are checked
 

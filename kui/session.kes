@@ -724,7 +724,7 @@ public function eventIs(app : AppRef, kind : Int) : Bool with Effects =
 /// - `ImePreedit`: the input method updated composition text.
 /// - `ImeCommit`: the input method committed composition text.
 /// - `DropFiles`: one or more files were dropped or chosen.
-/// - `Close`: the host requested that the window close.
+/// - `Close`: someone closed the window or quit the app. The app still runs only after `guardClose`.
 /// - `LongPress`: a touch was held for about 500 ms.
 /// - `Swipe`: a primary touch was released after a large movement.
 /// - `Pan`: a primary finger is dragging across the surface.
@@ -733,6 +733,7 @@ public function eventIs(app : AppRef, kind : Int) : Bool with Effects =
 /// - `Worker`: background or posted work signalled the app.
 /// - `Shortcut`: a registered keyboard shortcut matched.
 /// - `Timer`: a repeating timer registered with `every` became due.
+/// - `Open`: the system asks the app to open a link or a file; `openedNext` returns it.
 ///
 /// ## See also
 /// - `eventIs:EventKind`
@@ -761,6 +762,7 @@ public enum EventKind {
     Worker
     Shortcut
     Timer
+    Open
 }
 
 /// Returns the stable numeric engine code for an event kind.
@@ -768,7 +770,7 @@ public enum EventKind {
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
-/// | `kind` | `EventKind` | Required | Event kind case; the mapping is exhaustive and uses the engine codes 1 through 24 with gaps for context-menu and other internal events. |
+/// | `kind` | `EventKind` | Required | Event kind case; the mapping is exhaustive and uses the engine codes 1 through 25 with gaps for context-menu and other internal events. |
 ///
 /// ## Return value
 /// Positive engine event code for `kind`; 0 would only be possible for an invalid enum value.
@@ -782,7 +784,7 @@ public function eventCode(kind : EventKind) : Int = match kind {
     Focus => 9, Blur => 10, ImePreedit => 11, ImeCommit => 12,
     DropFiles => 13, Close => 14, LongPress => 15, Swipe => 16,
     Pan => 17, Pinch => 18, PinchEnd => 19, Worker => 20, Shortcut => 21,
-    Timer => 24,
+    Timer => 24, Open => 25,
 }
 
 /// Returns whether the current event is of the given `EventKind`.
@@ -3450,6 +3452,70 @@ function getText(db : double, key : String) : String or Error with Effects {
     data.decodeUtf8()
 }
 
+// The SQLite message of the last failed call on the connection, or "" after a success.
+function databaseMessage(db : double) : String with Effects = match errorText(db) { text => text, _ => "" }
+function errorText(db : double) : String or Error with Effects {
+    let length := intFromNative(kk_db_error_len(db))
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length)) { bytes.append( intFromNative(kk_db_error_byte(db, nativeInt(i)?))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
+
+// `failure`, followed by SQLite's message when the last call left one. Build it before a ROLLBACK,
+// which replaces the message.
+function withMessage(db : double, failure : String) : String with Effects {
+    let message := databaseMessage(db)
+    if message == "" then failure else f"{failure}: {message}"
+}
+
+// PRAGMA user_version, or -1 when the read fails.
+function schemaVersion(db : double) : Int with Effects {
+    if intFromNative(kk_db_query(db, "PRAGMA user_version")) != 1 { return -1 }
+    intFromNative(kk_db_query_int(db, 0.0, 0.0))
+}
+
+function newerThanApp(version : Int, target : Int) : String =
+    f"database schema version {version} is newer than the {target} migration steps in this app"
+
+function abortMigration(db : double, failure : String) : Error with Effects {
+    let text := withMessage(db, failure)
+    let _ := exec(db, "ROLLBACK")
+    RuntimeError.Io(text)
+}
+
+// Runs the step that takes the schema from its version to the next one, with the version change, in
+// one transaction. BEGIN IMMEDIATE takes the write lock before the version is read, so another
+// process cannot run the same step too. Returns the version the file has afterwards.
+function migrateStep(db : double, steps : List[String]) : Int or Error with Effects {
+    if !exec(db, "BEGIN IMMEDIATE") { return RuntimeError.Io(withMessage(db, "migration could not start")) }
+    let version := schemaVersion(db)
+    let target := steps.length()
+    if version < 0 { return abortMigration(db, "could not read the schema version") }
+    if version > target { return abortMigration(db, f"{newerThanApp(version, target)}; the file was not changed") }
+    if version == target {
+        let _ := exec(db, "ROLLBACK")
+        return target
+    }
+    let next := version + 1
+    if !exec(db, steps[version]) { return abortMigration(db, f"migration to version {next} failed") }
+    if !exec(db, f"PRAGMA user_version = {next}") { return abortMigration(db, f"migration to version {next} failed") }
+    if !exec(db, "COMMIT") { return abortMigration(db, f"migration to version {next} could not be committed") }
+    next
+}
+
+// Runs every missing step. A file newer than this app is refused before anything is written.
+function migrate(db : double, steps : List[String]) : Int or Error with Effects {
+    let target := steps.length()
+    let mut version := schemaVersion(db)
+    if version < 0 { return RuntimeError.Io(withMessage(db, "could not read the schema version")) }
+    if version > target { return RuntimeError.Io(f"{newerThanApp(version, target)}; the file was not changed") }
+    while version < target {
+        version = migrateStep(db, steps)?
+    }
+    version
+}
+
 // A database handle stays inside the kui. Application code holds this handle.
 /// Opaque handle to an open SQLite application database returned by `openDatabaseOrNone` or
 /// `noneDatabase`.
@@ -3532,6 +3598,69 @@ public function validDatabase(database : SessionDatabase) : Bool = database.toDo
 /// - `validDatabase`
 /// - `noneDatabase`
 public function closeDatabase(database : SessionDatabase) : void with Effects { close(database.toDouble()) }
+/// Binds a text value to the next `execDatabase` or `queryDatabase` on the connection.
+///
+/// ## Discussion
+/// The value waits for the next exec or query call on this connection. That call consumes every
+/// waiting value, whether it succeeds or fails. Bind one value per `?` parameter, in order. Bound
+/// text is stored as UTF-8 and an empty string stays text, not NULL.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+/// | `value` | `String` | Required | Text to bind. Text that holds a zero byte makes the next statement fail. |
+///
+/// ## See also
+/// - `bindInteger`
+/// - `bindReal`
+/// - `bindNull`
+/// - `execDatabase`
+/// - `queryDatabase`
+public function bindText(database : SessionDatabase, value : String) : void with Effects { kk_db_bind_text(database.toDouble(), value, value.bytes().length().toDouble()) }
+/// Binds an integer value to the next `execDatabase` or `queryDatabase` on the connection.
+///
+/// ## Discussion
+/// The native boundary carries numbers as doubles, which hold integers exactly up to 2^53 - 1. A
+/// larger magnitude is refused when the next statement runs, and `databaseError` reports why.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+/// | `value` | `Int` | Required | Integer from -9007199254740991 to 9007199254740991. |
+///
+/// ## See also
+/// - `bindText`
+/// - `execDatabase`
+public function bindInteger(database : SessionDatabase, value : Int) : void with Effects { kk_db_bind_int(database.toDouble(), value.toDouble()) }
+/// Binds a real value to the next `execDatabase` or `queryDatabase` on the connection.
+///
+/// ## Discussion
+/// NaN is refused when the next statement runs, because SQLite would store it as NULL. Infinite
+/// values are stored as given.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+/// | `value` | `double` | Required | Real number. NaN makes the next statement fail. |
+///
+/// ## See also
+/// - `bindText`
+/// - `execDatabase`
+public function bindReal(database : SessionDatabase, value : double) : void with Effects { kk_db_bind_real(database.toDouble(), value) }
+/// Binds SQL NULL to the next `execDatabase` or `queryDatabase` on the connection.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+///
+/// ## See also
+/// - `bindText`
+/// - `execDatabase`
+public function bindNull(database : SessionDatabase) : void with Effects { kk_db_bind_null(database.toDouble()) }
 /// Executes an SQLite statement that returns no rows, such as schema setup or a write with literal
 /// values.
 ///
@@ -3704,6 +3833,54 @@ public function queryTextDatabase(database : SessionDatabase, row : Int, column 
     let data := Bytes(bytes.toList())?
     data.decodeUtf8()
 }
+
+/// Returns the SQLite message of the last failed `execDatabase` or `queryDatabase` on the connection.
+///
+/// ## Discussion
+/// The message stays until the next exec or query call on the connection, which replaces it. A
+/// successful call clears it. Checks made before SQLite runs, such as a wrong number of values, also
+/// set the message.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `SessionDatabase` | Required | Open database handle. An invalid handle returns `""`. |
+///
+/// ## Return value
+/// The message as UTF-8 text, or `""` after a success or for an invalid handle.
+///
+/// ## See also
+/// - `execDatabase`
+/// - `queryDatabase`
+public function databaseError(database : SessionDatabase) : String with Effects = databaseMessage(database.toDouble())
+/// Brings the database schema up to the number of migration steps, running each missing step in its own transaction.
+///
+/// ## Discussion
+/// Step `i`, counted from zero, takes the schema from version `i` to version `i + 1`. The version is
+/// kept in `PRAGMA user_version`. Each missing step runs with its version change in one transaction,
+/// so a failing step rolls back completely and the file keeps the version it had before that step.
+/// A step may hold several statements. A file whose version is higher than the number of steps was
+/// written by a newer app; it is left untouched.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `database` | `SessionDatabase` | Required | Open database handle. An invalid handle fails. |
+/// | `steps` | `List[String]` | Required | SQL for each step, in order. An empty list returns `0` for a new file and fails for any file that has a version. |
+///
+/// ## Return value
+/// The schema version after migration, which equals the number of steps.
+///
+/// ## Errors
+/// `RuntimeError.Io` when the version cannot be read, when the file is newer than `steps`, or when a
+/// step, its version change or the commit fails. The message names the failure and includes SQLite's
+/// message.
+///
+/// ## See also
+/// - `execDatabase`
+/// - `databaseError`
+public function migrateDatabase(database : SessionDatabase, steps : List[String]) : Int or Error with Effects =
+    migrate(database.toDouble(), steps)
 
 /// Returns a built-in palette colour for a design token name.
 ///
@@ -4691,6 +4868,105 @@ public function cancelTimer(app : AppRef, timer : Int) : void with Effects {
 /// - `waitEvent`
 /// - `destroy`
 public function stopRuntime(app : AppRef) : void with Effects { kk_app_stop(app.toDouble()) }
+
+/// Keeps the window open when someone closes it, so the app can ask about unsaved work first.
+///
+/// ## Discussion
+/// While guarded, the close button, Quit and an update's relaunch send `EventKind.Close` and leave the
+/// app running. Call `stopRuntime` to end it. macOS marks the close button with a dot. `ui.unsaved` in
+/// `kui.app` does all of this for an app that uses `run`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `guarded` | `Bool` | Required | `true` while there is work to lose. |
+///
+/// ## Availability
+/// macOS, Windows and Linux. Phones do not close windows.
+///
+/// ## See also
+/// - `requestClose`
+/// - `stopRuntime`
+public function guardClose(app : AppRef, guarded : Bool) : void with Effects = kk_app_guard_close(app.toDouble(), guarded)
+
+/// Closes the app as its close button does: at once, or by sending `EventKind.Close` to a guarded app.
+///
+/// ## Discussion
+/// Use it for your own Quit button. `stopRuntime` ends the app without asking.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Availability
+/// macOS, Windows and Linux.
+///
+/// ## See also
+/// - `guardClose`
+/// - `stopRuntime`
+public function requestClose(app : AppRef) : void with Effects = kk_app_request_close(app.toDouble())
+
+/// Brings the window in front of others, also after it was minimised.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Availability
+/// macOS, Windows and Linux. Wayland and Windows may flash the taskbar button instead.
+public function raiseWindow(app : AppRef) : void with Effects = kk_window_raise(app.toDouble())
+
+// The window's place as x, y, width, height and 1 when maximised. kui.app stores it between runs.
+package function windowFrame(app : AppRef) : List[Int] with Effects {
+    let fields : Array[Int] = Array.empty()
+    for (i in range(5)) { fields.append(intFromNative(kk_window_frame(app.toDouble(), i.toDouble()))) }
+    fields.toList()
+}
+package function restoreWindow(x : double, y : double, width : double, height : double, maximized : Bool) : void with Effects =
+    kk_window_restore(x, y, width, height, maximized)
+
+// The system's file dialog for kui.dialogs. An empty path means none was chosen.
+package function chooseFile(app : AppRef, name : String, extensions : String, save : Bool) : String or Error with Effects {
+    let length := intFromNative(kk_choose_file(app.toDouble(), name, extensions, save))
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length.max(0))) { bytes.append(intFromNative(kk_chosen_byte(app.toDouble(), i.toDouble()))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
+
+// Links and files the system asks the app to open. kui.app delivers them to onOpen.
+package function openArgument(word : String) : void with Effects = kk_open_argument(word)
+package function claimInstance(id : String) : Bool with Effects = kk_instance_claim(id)
+package function listenForOpens(app : AppRef) : void with Effects = kk_instance_listen(app.toDouble())
+package function releaseInstance() : void with Effects = kk_instance_release()
+
+// The engine side of kui.crashes.
+package function crashWatch(folder : String, app : String) : Bool with Effects = kk_crash_watch(folder, app)
+package function crashDone() : void with Effects = kk_crash_done()
+
+/// Returns the next link or file that the system asked the app to open, or an empty string.
+///
+/// ## Discussion
+/// Read it in a loop after `EventKind.Open`. `run` in `kui.app` does so and calls `onOpen`.
+///
+/// ## Return value
+/// A link as the system passed it, or the absolute path of a file. Empty when nothing is left.
+///
+/// ## Errors
+/// The text is not valid UTF-8.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function openedNext() : String or Error with Effects {
+    let length := intFromNative(kk_opened_next())
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length.max(0))) { bytes.append(intFromNative(kk_opened_byte(i.toDouble()))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
 
 // Blocks without rendering until an event, timer or posted message arrives. Returns false
 // when the agent stops before another event.
@@ -5904,6 +6180,13 @@ package function updateInstall(relaunch : Bool) : Bool with Effects = kk_update_
 /// ## Availability
 /// macOS, iOS, Android, Linux, BSD and Windows; returns `-1` when the OS call fails.
 public function secureRandomByte() : Int with Effects = intFromNative(kk_secure_random_byte())
+
+// Secure storage, wrapped by kui/secrets.kes. The engine keeps each value in the system store.
+package function secretWrite(app : String, name : String, value : String) : Bool with Effects = kk_secret_write(app, name, value)
+package function secretRemove(app : String, name : String) : Bool with Effects = kk_secret_remove(app, name)
+package function secretRead(app : String, name : String) : Int with Effects = intFromNative(kk_secret_read(app, name))
+package function secretByte(index : Int) : Int with Effects = intFromNative(kk_secret_byte(index.toDouble()))
+package function secretClear() : void with Effects { kk_secret_clear() }
 
 // An image's accent tone (RGBA) for a header gradient, darkened so white text reads on it.
 /// Computes a readable accent colour from the pixels of an image file.

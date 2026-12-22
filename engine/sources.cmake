@@ -4,6 +4,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/app.c
     ${CMAKE_CURRENT_LIST_DIR}/src/audio.c
     ${CMAKE_CURRENT_LIST_DIR}/src/biometry.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/crash.c
     ${CMAKE_CURRENT_LIST_DIR}/src/db.c
     ${CMAKE_CURRENT_LIST_DIR}/src/dom.c
     ${CMAKE_CURRENT_LIST_DIR}/src/gpu/device.c
@@ -12,6 +13,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/input/focus.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/glide.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/selection.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/instance.c
     ${CMAKE_CURRENT_LIST_DIR}/src/js.c
     ${CMAKE_CURRENT_LIST_DIR}/src/js_net.c
     ${CMAKE_CURRENT_LIST_DIR}/src/layout.c
@@ -23,6 +25,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/platform/sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/raster.c
     ${CMAKE_CURRENT_LIST_DIR}/src/render.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/secret.c
     ${CMAKE_CURRENT_LIST_DIR}/src/svgfilter.c
     ${CMAKE_CURRENT_LIST_DIR}/src/text.c
     ${CMAKE_CURRENT_LIST_DIR}/src/update.c
@@ -31,9 +34,11 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_app.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_audio.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_biometry.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_crash.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_db.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_dom.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_image.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_instance.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_js.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_clipboard_set.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_close.c
@@ -45,6 +50,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_mock.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_net_http.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_update.c
 )
 

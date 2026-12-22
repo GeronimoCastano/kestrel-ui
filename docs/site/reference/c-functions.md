@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 451 functions in the public headers, with the comments from the source.
+The 478 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -83,6 +83,16 @@ Declared in `kui.h`.
 ```c
 KuiApp kui_app_from_value(int64_t value);
 ```
+
+Declared in `kui.h`.
+
+### `kui_app_guard_close`
+
+```c
+void kui_app_guard_close(KuiApp app, bool guarded);
+```
+
+While guarded, closing the window sends KUI\_EVENT\_CLOSE and leaves the app running, so that it can ask about unsaved work and then call kui\_app\_stop. macOS marks the close button.
 
 Declared in `kui.h`.
 
@@ -173,6 +183,16 @@ Declared in `kui.h`.
 ```c
 int kui_app_refresh_rate(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_app_request_close`
+
+```c
+void kui_app_request_close(KuiApp app);
+```
+
+Closes the app as its close button does: at once, or by asking a guarded app.
 
 Declared in `kui.h`.
 
@@ -1692,6 +1712,40 @@ Declared in `kui.h`.
 
 ## Database
 
+### `kui_db_bind_int`
+
+```c
+void kui_db_bind_int(KuiDb db, double value);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_bind_null`
+
+```c
+void kui_db_bind_null(KuiDb db);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_bind_real`
+
+```c
+void kui_db_bind_real(KuiDb db, double value);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_bind_text`
+
+```c
+void kui_db_bind_text(KuiDb db, const char *text, double length);
+```
+
+Values for the next kui\_db\_exec or kui\_db\_query on this connection. That call consumes them whether it succeeds or fails. The ABI carries integers as doubles, so an integer must lie in -(2^53 - 1) to 2^53 - 1; a larger one could round to a neighbour and is refused. length is the text's in bytes, and text that ends before it holds a zero byte and is refused too.
+
+Declared in `kui.h`.
+
 ### `kui_db_close`
 
 ```c
@@ -1705,6 +1759,24 @@ Declared in `kui.h`.
 ```c
 void kui_db_close_default(void);
 ```
+
+Declared in `kui.h`.
+
+### `kui_db_error_byte`
+
+```c
+int kui_db_error_byte(KuiDb db, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_db_error_len`
+
+```c
+int kui_db_error_len(KuiDb db);
+```
+
+The SQLite message of the last failed kui\_db\_exec or kui\_db\_query on this connection, or empty after a success.
 
 Declared in `kui.h`.
 
@@ -3034,11 +3106,47 @@ void kui_child_stop(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_choose_file`
+
+```c
+int kui_choose_file(KuiApp app, const char *name, const char *extensions, bool save);
+```
+
+Asks for a file with the system's dialog and waits for the answer. extensions is "txt;md", or empty for any file; name is the suggested name for a file to save. Returns the length of the chosen path, or -1 when there is none; kui\_chosen\_byte reads it.
+
+Declared in `kui.h`.
+
+### `kui_chosen_byte`
+
+```c
+int kui_chosen_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
 ### `kui_clear_focus`
 
 ```c
 void kui_clear_focus(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_crash_done`
+
+```c
+void kui_crash_done(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_crash_watch`
+
+```c
+bool kui_crash_watch(const char *folder, const char *app);
+```
+
+Crash reports. From kui\_crash\_watch until kui\_crash\_done, a crash or a Kestrel error that ends the app leaves crash.txt in folder, which must end with a slash. app is its name and version. Standard error goes to a file there meanwhile, unless a terminal shows it.
 
 Declared in `kui.h`.
 
@@ -3170,6 +3278,30 @@ Declared in `kui.h`.
 
 ```c
 KuiNode kui_hit_test_node(KuiApp app, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_instance_claim`
+
+```c
+bool kui_instance_claim(const char *id);
+```
+
+Declared in `kui.h`.
+
+### `kui_instance_listen`
+
+```c
+void kui_instance_listen(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_instance_release`
+
+```c
+void kui_instance_release(void);
 ```
 
 Declared in `kui.h`.
@@ -3500,11 +3632,47 @@ uint32_t kui_oklch(double lightness, double chroma, double hue, double alpha);
 
 Declared in `kui.h`.
 
+### `kui_open_argument`
+
+```c
+void kui_open_argument(const char *argument);
+```
+
+Declared in `kui.h`.
+
+### `kui_open_push`
+
+```c
+void kui_open_push(KuiApp app, const char *what);
+```
+
+Links and files to open. kui\_open\_argument keeps one word of the command line for later. kui\_instance\_claim returns false when another copy of the app runs, which then opens the kept words; this copy should end. kui\_instance\_listen makes this window receive them, and kui\_instance\_release lets a new copy start.
+
+Declared in `kui.h`.
+
 ### `kui_open_url`
 
 ```c
 bool kui_open_url(KuiApp app, const char *url);
 ```
+
+Declared in `kui.h`.
+
+### `kui_opened_byte`
+
+```c
+int kui_opened_byte(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_opened_next`
+
+```c
+int kui_opened_next(void);
+```
+
+The next link or file, as its length in bytes for kui\_opened\_byte, or -1 when there is no more.
 
 Declared in `kui.h`.
 
@@ -3680,6 +3848,56 @@ Scrolls the containers above a node so that the node's bottom edge meets their v
 
 Declared in `kui.h`.
 
+### `kui_secret_byte`
+
+```c
+int kui_secret_byte(int index);
+```
+
+One byte of the value that kui\_secret\_read kept; 0 outside it.
+
+Declared in `kui.h`.
+
+### `kui_secret_clear`
+
+```c
+void kui_secret_clear(void);
+```
+
+Wipes and frees the buffer that kui\_secret\_read kept.
+
+Declared in `kui.h`.
+
+### `kui_secret_read`
+
+```c
+int kui_secret_read(const char *app, const char *name);
+```
+
+Copies the value into a buffer that stays until the next kui\_secret\_read or kui\_secret\_clear. Returns its length in bytes, -1 when the name has no value, or -2 when the store is unavailable or refuses. The buffer is shared by the whole process, so read and clear from one thread.
+
+Declared in `kui.h`.
+
+### `kui_secret_remove`
+
+```c
+bool kui_secret_remove(const char *app, const char *name);
+```
+
+Removes the value. Succeeds when the name has none.
+
+Declared in `kui.h`.
+
+### `kui_secret_write`
+
+```c
+bool kui_secret_write(const char *app, const char *name, const char *value);
+```
+
+Secure storage for tokens and passwords; kui/secrets.kes is the API that apps use. A value belongs to an app identifier and a name, both UTF-8, and the name must not be empty. An empty identifier means this program's file name. Values go to the system store: the Keychain, DPAPI, libsecret or the Android Keystore. Headless runs keep them in memory only. A store that is missing or refuses is an error, and no platform falls back to plain text.
+
+Declared in `kui.h`.
+
 ### `kui_secure_random_byte`
 
 ```c
@@ -3807,5 +4025,35 @@ void kui_wake(KuiApp app);
 ```
 
 Wake the event loop after a worker posts a message.
+
+Declared in `kui.h`.
+
+### `kui_window_frame`
+
+```c
+int kui_window_frame(KuiApp app, int field);
+```
+
+The window's place while it is neither maximized nor fullscreen: x, y, width and height as fields 0 to 3, and 1 for a maximized window as field 4. The width is 0 in a headless run.
+
+Declared in `kui.h`.
+
+### `kui_window_raise`
+
+```c
+void kui_window_raise(KuiApp app);
+```
+
+Shows the window in front of others, also after it was minimized.
+
+Declared in `kui.h`.
+
+### `kui_window_restore`
+
+```c
+void kui_window_restore(int x, int y, int width, int height, bool maximized);
+```
+
+The place the next resizable window opens at, in screen points. A place that no display shows any more is ignored; a size larger than the display is reduced.
 
 Declared in `kui.h`.

@@ -50,10 +50,11 @@ PY
     # Each APK carries its own app's assets only (tools/package/assets.py), staged outside the
     # source tree; Android supplies the script fallback faces.
     KUI_APK=1 tools/package/copy_assets.sh "$source" "build/android/assets-$name" "build/android/$name.json"
+    APP_NAME=$name python3 tools/package/associations.py android > "build/android/$name-manifest.xml"
     label="Kestrel $name"
     if [ -n "${KUI_SOURCE:-}" ]; then label=$name; fi
     (cd platform/android && ./gradlew assembleDebug \
-        -PkuiAssets="$ROOT/build/android/assets-$name/assets" -PkuiRes="$ROOT/build/android/res-$name" -PkuiApp="$name" -PkuiApplicationId="${ANDROID_BUNDLE:-com.geronimocastano.kestrelui.$name}" \
+        -PkuiAssets="$ROOT/build/android/assets-$name/assets" -PkuiRes="$ROOT/build/android/res-$name" -PkuiManifest="$ROOT/build/android/$name-manifest.xml" -PkuiApp="$name" -PkuiApplicationId="${ANDROID_BUNDLE:-com.geronimocastano.kestrelui.$name}" \
         -PkuiAppName="$label" >/dev/null)
     cp platform/android/app/build/outputs/apk/debug/app-debug.apk "build/android/dist/$name.apk"
     echo "built build/android/dist/$name.apk"

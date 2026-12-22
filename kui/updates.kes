@@ -2,10 +2,10 @@
 // server, GitHub Releases included, with an update.json that tools/package/release.py signs. The
 // app reads that file, compares versions, and replaces itself when the person using it agrees.
 // engine/src/update.c does the parts that touch the system.
+import kui.appinfo.{appInfo, member, field}
 import kui.session as host
 import kui.preferences as preferences
 import kui.dialogs as dialogs
-import std.fs as fs
 import std.json.{Json, parse}
 import std.time as clock
 
@@ -221,10 +221,10 @@ public class Updates {
     public mut function open(app : host.AppRef) : void or Error with Effects {
         when target.os == "ios" { return }
         when target.os == "android" { return }
-        let info := match readPackage() { Error(_) => Json.JNull, data => data }
-        this.id = field(info, "id")
-        this.title = field(info, "title")
-        this.version = field(info, "version")
+        let info := appInfo()
+        this.id = info.id
+        this.title = info.title
+        this.version = info.version
         if this.source.url == "" { return }
         this.kind = host.updateKind()
         // A store updates its own copies. A development build keeps the menu item, which explains itself.
@@ -301,6 +301,9 @@ public class Updates {
         false
     }
 
+    // The person chose to keep working when the relaunch asked about unsaved changes.
+    package mut function stay() : void { this.relaunch = false }
+
     /// Puts a downloaded version in place. Call it after `destroy`, as the last thing the app does. `run` calls it for you.
     public mut function close() : void with Effects {
         if this.status == UpdateStatus.Ready { let _ := host.updateInstall(this.relaunch) }
@@ -317,7 +320,7 @@ public class Updates {
     private mut function pressedInstall(app : host.AppRef) : void or Error with Effects {
         if this.status == UpdateStatus.Ready {
             this.relaunch = true
-            host.stopRuntime(app)
+            host.requestClose(app)
             return
         }
         if this.status != UpdateStatus.Available { return }
@@ -408,18 +411,6 @@ public class Updates {
         if choice == 0 { this.pressedInstall(app)? }
     }
 }
-
-function readPackage() : Json or Error with Effects = parse(fs.readFile(host.packageDirectory()? + "app.json")?)
-
-function member(value : Json, name : String) : Json = match value {
-    JObject(fields) => {
-        for ((key, item) in fields) { if key == name { return item } }
-        Json.JNull
-    },
-    _ => Json.JNull,
-}
-
-function field(value : Json, name : String) : String = match member(value, name) { JString(text) => text, _ => "" }
 
 // The folder of an address, with its last slash and without a query.
 package function folderOf(url : String) : String {

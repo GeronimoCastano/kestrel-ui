@@ -675,6 +675,9 @@ typedef int64_t KuiDb;
 /* A repeating application timer. eventMsg is the message registered with timer_every,
  * eventTimer is its id and eventMissed counts elapsed periods coalesced into this delivery. */
 #define KUI_EVENT_TIMER 24
+/* The system asks the app to open a link or a file, or someone started the app again.
+ * kui_opened_next returns what to open. */
+#define KUI_EVENT_OPEN 25
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4
@@ -697,6 +700,43 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
 void kui_app_destroy(KuiApp app);
 bool kui_app_running(KuiApp app);
 void kui_app_stop(KuiApp app);
+/* While guarded, closing the window sends KUI_EVENT_CLOSE and leaves the app running, so that it can
+ * ask about unsaved work and then call kui_app_stop. macOS marks the close button. */
+void kui_app_guard_close(KuiApp app, bool guarded);
+/* Closes the app as its close button does: at once, or by asking a guarded app. */
+void kui_app_request_close(KuiApp app);
+/* The place the next resizable window opens at, in screen points. A place that no display shows any
+ * more is ignored; a size larger than the display is reduced. */
+void kui_window_restore(int x, int y, int width, int height, bool maximized);
+/* The window's place while it is neither maximized nor fullscreen: x, y, width and height as fields 0
+ * to 3, and 1 for a maximized window as field 4. The width is 0 in a headless run. */
+int kui_window_frame(KuiApp app, int field);
+/* Shows the window in front of others, also after it was minimized. */
+void kui_window_raise(KuiApp app);
+/* Asks for a file with the system's dialog and waits for the answer. extensions is "txt;md", or empty
+ * for any file; name is the suggested name for a file to save. Returns the length of the chosen path,
+ * or -1 when there is none; kui_chosen_byte reads it. */
+int kui_choose_file(KuiApp app, const char *name, const char *extensions, bool save);
+int kui_chosen_byte(KuiApp app, int index);
+
+/* Links and files to open. kui_open_argument keeps one word of the command line for later.
+ * kui_instance_claim returns false when another copy of the app runs, which then opens the kept words;
+ * this copy should end. kui_instance_listen makes this window receive them, and kui_instance_release
+ * lets a new copy start. */
+void kui_open_push(KuiApp app, const char *what);
+void kui_open_argument(const char *argument);
+/* The next link or file, as its length in bytes for kui_opened_byte, or -1 when there is no more. */
+int kui_opened_next(void);
+int kui_opened_byte(int index);
+bool kui_instance_claim(const char *id);
+void kui_instance_listen(KuiApp app);
+void kui_instance_release(void);
+
+/* Crash reports. From kui_crash_watch until kui_crash_done, a crash or a Kestrel error that ends the
+ * app leaves crash.txt in folder, which must end with a slash. app is its name and version. Standard
+ * error goes to a file there meanwhile, unless a terminal shows it. */
+bool kui_crash_watch(const char *folder, const char *app);
+void kui_crash_done(void);
 bool kui_app_headless(KuiApp app);
 bool kui_app_is_agent(KuiApp app);
 int kui_app_width(KuiApp app);
@@ -964,6 +1004,18 @@ int kui_db_query_text_byte(KuiDb db, int row, int column, int index);
 /* An integer cell is read as 64 bits, so a yyyymmddhhmm stamp reads back exactly.
  * A missing row or column, or a value that is not an integer, reads as 0. */
 int64_t kui_db_query_int(KuiDb db, int row, int column);
+/* Values for the next kui_db_exec or kui_db_query on this connection. That call consumes them
+ * whether it succeeds or fails. The ABI carries integers as doubles, so an integer must lie in
+ * -(2^53 - 1) to 2^53 - 1; a larger one could round to a neighbour and is refused. length is the
+ * text's in bytes, and text that ends before it holds a zero byte and is refused too. */
+void kui_db_bind_text(KuiDb db, const char *text, double length);
+void kui_db_bind_int(KuiDb db, double value);
+void kui_db_bind_real(KuiDb db, double value);
+void kui_db_bind_null(KuiDb db);
+/* The SQLite message of the last failed kui_db_exec or kui_db_query on this connection, or
+ * empty after a success. */
+int kui_db_error_len(KuiDb db);
+int kui_db_error_byte(KuiDb db, int index);
 int kui_db_open_default(const char *path);
 void kui_db_close_default(void);
 int kui_db_exec_default(const char *sql);
@@ -1393,6 +1445,23 @@ bool kui_update_install(bool relaunch);
 
 /* One byte from the operating system's cryptographic random generator, or -1. */
 int kui_secure_random_byte(void);
+
+/* Secure storage for tokens and passwords; kui/secrets.kes is the API that apps use. A value belongs to
+ * an app identifier and a name, both UTF-8, and the name must not be empty. An empty identifier means
+ * this program's file name. Values go to the system store: the Keychain, DPAPI, libsecret or the Android
+ * Keystore. Headless runs keep them in memory only. A store that is missing or refuses is an error, and
+ * no platform falls back to plain text. */
+bool kui_secret_write(const char *app, const char *name, const char *value);
+/* Copies the value into a buffer that stays until the next kui_secret_read or kui_secret_clear. Returns
+ * its length in bytes, -1 when the name has no value, or -2 when the store is unavailable or refuses.
+ * The buffer is shared by the whole process, so read and clear from one thread. */
+int kui_secret_read(const char *app, const char *name);
+/* One byte of the value that kui_secret_read kept; 0 outside it. */
+int kui_secret_byte(int index);
+/* Wipes and frees the buffer that kui_secret_read kept. */
+void kui_secret_clear(void);
+/* Removes the value. Succeeds when the name has none. */
+bool kui_secret_remove(const char *app, const char *name);
 
 /* The active layout's text for a physical key (an SDL scancode), as UTF-8 bytes; -1 past the end.
  * modifiers adds 1 for Shift, 2 for Option or AltGr and 4 for Caps Lock. Keys that type nothing

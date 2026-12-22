@@ -42,6 +42,10 @@ android {
     if (project.hasProperty('kuiRes')) {
         sourceSets.debug.res.srcDirs += [project.property('kuiRes')]
     }
+    // And the links the app opens (tools/package/associations.py), merged into the main manifest.
+    if (project.hasProperty('kuiManifest')) {
+        sourceSets.debug.manifest.srcFile project.property('kuiManifest')
+    }
 }
 
 

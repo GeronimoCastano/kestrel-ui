@@ -1273,6 +1273,26 @@ int kui_native_alert(KuiApp handle, const char *title, const char *message, cons
     return result;
 }
 
+int kui_choose_file(KuiApp handle, const char *name, const char *extensions, bool save) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL) return -1;
+    SDL_free(app->chosen_file);
+    app->chosen_file = NULL;
+    if (!app->headless) {
+        app->chosen_file = kui_platform_choose_file(app, name != NULL ? name : "", extensions != NULL ? extensions : "", save);
+    } else if (app->menu_answer_next < app->menu_answer_count) {
+        /* A script's answer is the path. */
+        app->chosen_file = SDL_strdup(app->menu_answers[app->menu_answer_next++]);
+    }
+    return app->chosen_file != NULL && app->chosen_file[0] != '\0' ? (int)strlen(app->chosen_file) : -1;
+}
+
+int kui_chosen_byte(KuiApp handle, int index) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || app->chosen_file == NULL || index < 0 || (size_t)index >= strlen(app->chosen_file)) return 0;
+    return (unsigned char)app->chosen_file[index];
+}
+
 int kui_native_picker(KuiApp handle, const char *title, const char *items, int initial) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || items == NULL) return -1;
@@ -1911,6 +1931,7 @@ void kui_app_destroy(KuiApp handle) {
     kui_paint_shutdown(app);
     kui_svg_filter_shutdown(app);
     free(app->text_file);
+    SDL_free(app->chosen_file);
     kui_platform_close(app);
     free(app->script);
     app->script = NULL;
@@ -2094,6 +2115,26 @@ void kui_app_stop(KuiApp handle) {
         if (app->agent) kui_wake(handle);
     }
 }
+
+static void post_queued(KuiApp handle, int msg, void *data, int kind);
+
+void kui_app_guard_close(KuiApp handle, bool guarded) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || app->close_guarded == guarded) return;
+    app->close_guarded = guarded;
+#if defined(SDL_PLATFORM_MACOS)
+    kui_native_platform_document_edited(app, guarded);
+#endif
+}
+
+void kui_app_request_close(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL) return;
+    if (app->close_guarded) post_queued(handle, 0, NULL, KUI_EVENT_CLOSE);
+    else kui_app_stop(handle);
+}
+
+void kui_app_post_open(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_OPEN); }
 
 int kui_app_timer_every(KuiApp handle, double interval_ms, int msg) {
     KuiAppRec *app = app_from(handle);
@@ -6368,6 +6409,7 @@ void kui_frame_end(KuiApp handle) {
         return;
     }
     frame_end(app, handle);
+    if ((app->frame & 1023) == 0) kui_crash_trim();
     frame_pool_close(app);
     /* A trace for pacing measurements: one timestamp per completed frame. */
     if (getenv("KUI_FRAME_LOG") != NULL) {
@@ -8031,6 +8073,12 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         if (app->menu_answer_count < 16)
             json_string_value(p, "\"choose\"", app->menu_answers[app->menu_answer_count++],
                               sizeof(app->menu_answers[0]));
+    } else if (strcmp(type, "close") == 0) {
+        app->script[app->script_count++].kind = KUI_EVENT_CLOSE;
+    } else if (strcmp(type, "open") == 0) {
+        KuiScriptEvent *event = &app->script[app->script_count++];
+        event->kind = KUI_EVENT_OPEN;
+        json_string_value(p, "\"what\"", event->text, sizeof(event->text));
     } else if (strcmp(type, "resize") == 0) {
         double width = json_number(p, "\"width\""), height = json_number(p, "\"height\"");
         if (width >= 1 && height >= 1 && width <= 8192 && height <= 8192) {

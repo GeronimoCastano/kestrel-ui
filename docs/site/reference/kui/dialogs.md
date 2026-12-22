@@ -33,3 +33,65 @@ Present a native alert with ordered choices.
 | `title` | `String` | Dialog heading. |
 | `message` | `String` | Explanatory text below the title. |
 | `buttons` | `List[String]` | Button titles in display order, without pipe separators. |
+
+## `openFile`
+
+```kestrel
+public function openFile(app : host.AppRef, types : List[String] = []) : String or Error with Effects
+```
+
+Asks for a file to open with the system's dialog.
+
+## Discussion
+The call returns when the dialog closes. A `filePicker` node opens a file on phones too.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `host.AppRef` | Required | The open window. |
+| `types` | `List[String]` | `[]` | Extensions without a dot, such as `["md", "txt"]`. Empty allows any file. |
+
+## Return value
+The absolute path, or an empty string when the person cancels or the system has no dialog.
+
+## Errors
+An extension is empty or holds a space, `;`, `*` or `/`.
+
+## Availability
+macOS, Windows and Linux, where it needs a desktop portal or zenity. Phones return an empty string.
+A headless run takes the path from a script's `{"type":"menu","choose":"/a/path"}` line.
+
+## See also
+- `saveFile`
+
+## `saveFile`
+
+```kestrel
+public function saveFile(app : host.AppRef, name : String, types : List[String] = []) : String or Error with Effects
+```
+
+Asks where to save a file with the system's dialog.
+
+## Discussion
+The dialog asks before it returns the path of a file that exists. It writes nothing: the caller
+creates the file.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `host.AppRef` | Required | The open window. |
+| `name` | `String` | Required | The suggested file name with its extension, such as `"Untitled.md"`, or a whole path to suggest its folder too. |
+| `types` | `List[String]` | `[]` | Extensions without a dot. Empty allows any. |
+
+## Return value
+The absolute path, or an empty string when the person cancels or the system has no dialog.
+
+## Errors
+An extension is empty or holds a space, `;`, `*` or `/`.
+
+## Availability
+macOS, Windows and Linux, where it needs a desktop portal or zenity. Phones return an empty string.
+A headless run takes the path from a script's `{"type":"menu","choose":"/a/path"}` line.
+
+## See also
+- `openFile`

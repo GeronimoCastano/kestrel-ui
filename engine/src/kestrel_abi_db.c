@@ -3,6 +3,26 @@
 #include "kestrel_abi_internal.h"
 #include "kui/kui_kestrel.h"
 
+void kk_db_bind_int(double db, double value) {
+    KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
+    kui_db_bind_int(c_db, value);
+}
+
+void kk_db_bind_null(double db) {
+    KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
+    kui_db_bind_null(c_db);
+}
+
+void kk_db_bind_real(double db, double value) {
+    KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
+    kui_db_bind_real(c_db, value);
+}
+
+void kk_db_bind_text(double db, const char *text, double length) {
+    KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
+    kui_db_bind_text(c_db, text, length);
+}
+
 void kk_db_close(double db) {
     KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
     kui_db_close(c_db);
@@ -10,6 +30,17 @@ void kk_db_close(double db) {
 
 void kk_db_close_default(void) {
     kui_db_close_default();
+}
+
+double kk_db_error_byte(double db, double index) {
+    KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_db_error_byte(c_db, c_index);
+}
+
+double kk_db_error_len(double db) {
+    KuiDb c_db = (KuiDb)kkimpl_handle_in(db);
+    return (double)kui_db_error_len(c_db);
 }
 
 double kk_db_exec(double db, const char *sql) {

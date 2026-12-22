@@ -82,6 +82,15 @@ $ICON_PLIST
 <key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string></array>
 </dict></plist>
 PLIST
+python3 tools/package/associations.py ios-plist "$APP/Info.plist"
+
+# The Keychain needs to know which app asks. A device build learns it from its signature
+# (ios_sign_device.sh); the simulator reads it from the program, where Xcode puts it too.
+ENTITLEMENTS=
+if [ "${IOS_PLATFORM:-device}" = simulator ]; then
+    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>SIMULATOR.%s</string></dict></plist>\n' "$BUNDLE" > "$OUT/$NAME.entitlements"
+    ENTITLEMENTS="-Wl,-sectcreate,__TEXT,__entitlements,$OUT/$NAME.entitlements"
+fi
 
 xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
     -Ithird_party/cache/SDL3-3.4.20/include -I"$V/include" -I"$V/include/freetype2" \
@@ -93,11 +102,11 @@ xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
     "$V/lib/libunibreak.a" "$V/lib/libsqlite3.a" "$V/lib/libpng16.a" \
     "$V/lib/libbz2.a" "$V/lib/libbrotlidec.a" "$V/lib/libbrotlicommon.a" \
     "$V/lib/libz.a" -lc++ -framework UIKit -framework UserNotifications -framework Metal -framework QuartzCore \
-    -framework CoreGraphics -framework CoreText -framework Foundation -framework CoreAudio -framework AVFoundation \
+    -framework CoreGraphics -framework CoreText -framework Foundation -framework CoreAudio -framework AVFoundation -framework Security \
     -framework GameController -framework CoreHaptics -framework CoreMotion -framework OpenGLES \
     -framework CoreVideo -framework UniformTypeIdentifiers -framework CoreMedia \
     -framework AudioToolbox -framework CoreFoundation -framework CoreBluetooth \
-    -o "$APP/$NAME"
+    $ENTITLEMENTS -o "$APP/$NAME"
 
 rm -rf "$OUT/Payload" "$OUT/$NAME.ipa"
 mkdir -p "$OUT/Payload"

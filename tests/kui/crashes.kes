@@ -1,0 +1,17 @@
+// What a crash report keeps and how it fits in an address.
+import kui.crashes.{link, tidy, toEmail, toGitHub}
+import std.test.{assertEq, assertTrue}
+
+assertEq(tidy("App: A 1\nopen /Users/ana/notes.txt", "/Users/ana"), "App: A 1\nopen ~/notes.txt")
+let mut long := "one\ntwo\nthree\n"
+for (i in range(500)) { long = long + f"message {i}\n" }
+let short := tidy(long, "")
+assertTrue(short.startsWith("one\ntwo\nthree\n"))
+assertTrue(short.endsWith("message 499\n"))
+assertEq(short.contains("message 100\n"), false)
+
+assertEq(link(toEmail("me@example.com").url, "A b", "é&1"), "mailto:me@example.com?subject=A%20b&body=%C3%A9%261")
+let issue := link(toGitHub("me/app").url, "Title", long)
+assertTrue(issue.startsWith("https://github.com/me/app/issues/new?title=Title&body="))
+assertTrue(issue.length() <= 6500)
+print("crash links passed")

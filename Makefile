@@ -14,7 +14,7 @@ KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME)
 KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
 KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
 
-.PHONY: all engine test test.kui test.tools test.updates test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run verify clean docs.build docs.check docs.coverage docs.reference docs.examples
+.PHONY: all engine test test.kui test.tools test.updates test.crashes test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run verify clean docs.build docs.check docs.coverage docs.reference docs.examples
 
 all: engine
 
@@ -36,12 +36,15 @@ test.kui: engine
 	$(KESTREL_RUN) tests/kui/stylevalues.kes
 	$(KESTREL_RUN) tests/kui/keyboard.kes
 	KUI_HEADLESS=1 $(KESTREL_RUN) tests/kui/preferences.kes
+	KUI_HEADLESS=1 $(KESTREL_RUN) tests/kui/database.kes
+	KUI_HEADLESS=1 $(KESTREL_RUN) tests/kui/secrets.kes
 	$(KESTREL_RUN) tests/kui/stylecompose.kes
 	$(KESTREL_RUN) tests/kui/controlbindings.kes
 	$(KESTREL_RUN) tests/kui/widgets.kes
 	$(KESTREL_RUN) tests/kui/filterlayers.kes
 	$(KESTREL_RUN) tests/kui/scrollglide.kes
 	$(KESTREL_RUN) tests/kui/updates.kes
+	$(KESTREL_RUN) tests/kui/crashes.kes
 	$(KESTREL_RUN) tests/kui/lyrics.kes
 	$(KESTREL_RUN) tests/kui/kmusic_poll.kes
 	$(KESTREL_APP) tests/kui/textedit.kes -o $(BUILD)/test-textedit
@@ -52,6 +55,8 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/clock.script ./$(BUILD)/test-clock
 	$(KESTREL_APP) tests/kui/settings.kes -o $(BUILD)/test-settings
 	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/settings.script ./$(BUILD)/test-settings
+	$(KESTREL_APP) tests/kui/closing.kes -o $(BUILD)/test-closing
+	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/closing.script ./$(BUILD)/test-closing counter://first
 	$(KESTREL_APP) tests/kui/interaction.kes -o $(BUILD)/test-interaction
 	KUI_HEADLESS=1 KUI_FRAMES=30 KUI_SCRIPT=tests/kui/interaction.script ./$(BUILD)/test-interaction
 	$(KESTREL_APP) tests/kui/routing.kes -o $(BUILD)/test-routing
@@ -63,6 +68,11 @@ test.kui: engine
 test.updates: engine
 	$(KESTREL_APP) tests/kui/updatesapp.kes -o $(BUILD)/test-updates
 	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_updates
+
+# Packages an app, ends it in every way an app can end and sends the reports to this computer.
+test.crashes: engine
+	$(KESTREL_APP) tests/kui/crashapp.kes -o $(BUILD)/test-crashes
+	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_crashes
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q
@@ -94,7 +104,7 @@ apps.mac: app.chat app.kmusic
 run: counter
 	./$(BUILD)/counter
 
-verify: test test.kui test.updates
+verify: test test.kui test.updates test.crashes
 
 clean:
 	rm -rf $(BUILD)

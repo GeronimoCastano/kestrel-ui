@@ -34,6 +34,7 @@ add_library(kui STATIC
     ../../engine/src/platform/system_font_apple.m
     ../../engine/src/platform/chrome_uikit.m
     ../../engine/src/platform/instrument_synth.c
+    ../../engine/src/platform/secret_apple.c
     ${KUI_ACCESSIBILITY}
 )
 set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -61,6 +62,7 @@ target_link_libraries(kui PRIVATE
     "-framework CoreGraphics"
     "-framework CoreText"
     "-framework UserNotifications"
+    "-framework Security"
 )
 
 # UIKit native control coordinators use explicit ARC bridge ownership.

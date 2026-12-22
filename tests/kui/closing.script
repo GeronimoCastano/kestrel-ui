@@ -1,0 +1,17 @@
+{"type":"menu","choose":"Cancel"}
+{"type":"menu","choose":"Save"}
+{"type":"menu","choose":""}
+{"type":"menu","choose":"Save"}
+{"type":"menu","choose":"/tmp/work.txt"}
+{"type":"menu","choose":"Save"}
+{"type":"menu","choose":"/tmp/too-late.txt"}
+{"type":"wait","frames":3}
+{"type":"open","what":"counter://open?id=1"}
+{"type":"close"}
+{"type":"wait","frames":3}
+{"type":"close"}
+{"type":"wait","frames":3}
+{"type":"close"}
+{"type":"wait","frames":3}
+{"type":"close"}
+{"type":"wait","frames":3}
