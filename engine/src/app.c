@@ -67,24 +67,31 @@ static int index_of(KuiAppRec *app, KuiNode handle) {
     return index;
 }
 
-static int16_t *native_key_slot(KuiAppRec *app, const char *key) {
-    uint32_t hash = UINT32_C(2166136261);
-    for (const unsigned char *p = (const unsigned char *)key; *p; p++)
-        hash = (hash ^ *p) * UINT32_C(16777619);
-    unsigned int slot = hash & (KUI_NATIVE_KEY_SLOTS - 1);
-    while (app->native_key_slots[slot] != 0) {
-        int i = abs(app->native_key_slots[slot]) - 1;
-        if (strcmp(app->nodes[i].key, key) == 0) break;
-        slot = (slot + 1) & (KUI_NATIVE_KEY_SLOTS - 1);
+/* The first node with a key: its index plus one, negative when later nodes repeat the key, or 0. The
+ * table is filled by the first lookup after nodes are added, so a frame without lookups pays nothing
+ * and a frame with many does not walk the whole tree for each. */
+static int keyed_node(KuiAppRec *app, const char *key) {
+    if (app->native_key_slots == NULL) {
+        app->native_key_slots = calloc(KUI_NATIVE_KEY_SLOTS, sizeof(*app->native_key_slots));
+        app->native_key_count = 0;
+        if (app->native_key_slots == NULL) return 0;
     }
-    return &app->native_key_slots[slot];
-}
-
-static void index_native_key(KuiAppRec *app, int index) {
-    if (app->native_key_slots == NULL || app->nodes[index].key[0] == '\0') return;
-    int16_t *slot = native_key_slot(app, app->nodes[index].key);
-    /* A negative slot preserves the first index for probing but rejects the ambiguous key. */
-    *slot = *slot == 0 ? (int16_t)(index + 1) : (int16_t)-abs(*slot);
+    for (;;) {
+        /* Nodes not in the table yet go in first, in order. The last pass looks up the key itself. */
+        int adding = app->native_key_count < app->node_count ? app->native_key_count++ : -1;
+        const char *wanted = adding >= 0 ? app->nodes[adding].key : key;
+        if (adding >= 0 && wanted[0] == '\0') continue;
+        uint32_t hash = UINT32_C(2166136261);
+        for (const unsigned char *p = (const unsigned char *)wanted; *p; p++)
+            hash = (hash ^ *p) * UINT32_C(16777619);
+        unsigned int slot = hash & (KUI_NATIVE_KEY_SLOTS - 1);
+        while (app->native_key_slots[slot] != 0 &&
+               strcmp(app->nodes[abs(app->native_key_slots[slot]) - 1].key, wanted) != 0)
+            slot = (slot + 1) & (KUI_NATIVE_KEY_SLOTS - 1);
+        int16_t *entry = &app->native_key_slots[slot];
+        if (adding < 0) return *entry;
+        *entry = *entry == 0 ? (int16_t)(adding + 1) : (int16_t)-abs(*entry);
+    }
 }
 
 static bool transition_name_char(char c) {
@@ -549,7 +556,8 @@ size_t kui_app_footprint(const KuiAppRec *app) {
     bytes += (size_t)app->path_capacity * sizeof(KuiPathLine);
     bytes += (size_t)app->dom_binding_capacity * sizeof(KuiDomTextBinding);
     bytes += (size_t)app->dom_style_binding_capacity * sizeof(KuiDomStyleBinding);
-    bytes += (size_t)app->measure_capacity * sizeof(KuiMeasureCache);
+    bytes += (size_t)app->measure_capacity * (sizeof(KuiMeasureCache) + sizeof(uint64_t));
+    for (int i = 0; i < app->measure_capacity; i++) bytes += app->measure_cache[i].text_capacity;
     bytes += (size_t)app->text_emit_capacity * sizeof(KuiTextEmitCache);
     return bytes;
 }
@@ -2169,10 +2177,22 @@ static void frame_pool_close(KuiAppRec *app) { (void)app; }
 
 /* A node's non-style fields. style_defaults resets the style, so the 2.6 KB style block is not
  * cleared here; the frame clears only what kui_node does not itself overwrite. */
+/* Zeroes a record except its style, which style_defaults fills. A string buffer needs only its first
+ * byte: every reader stops at the terminator, and the buffers are most of the record. */
 static void clear_node_record(KuiNodeRec *node) {
-    memset(node, 0, offsetof(KuiNodeRec, style));
-    size_t after = offsetof(KuiNodeRec, style) + sizeof(KuiStyle);
-    memset((char *)node + after, 0, sizeof(*node) - after);
+    char *base = (char *)node;
+#define SKIP(field) {offsetof(KuiNodeRec, field) + 1, offsetof(KuiNodeRec, field) + sizeof(node->field)}
+    static const struct { size_t from, to; } skipped[] = {
+        SKIP(key), SKIP(text), SKIP(tooltip), SKIP(role), SKIP(label), SKIP(hint), SKIP(image_path),
+        {offsetof(KuiNodeRec, style), offsetof(KuiNodeRec, style) + sizeof(KuiStyle)}, SKIP(preedit),
+    };
+#undef SKIP
+    size_t at = 0;
+    for (size_t i = 0; i < sizeof(skipped) / sizeof(skipped[0]); i++) {
+        memset(base + at, 0, skipped[i].from - at);
+        at = skipped[i].to;
+    }
+    memset(base + at, 0, sizeof(*node) - at);
 }
 
 void kui_frame_begin(KuiApp handle) {
@@ -2214,8 +2234,9 @@ void kui_frame_begin(KuiApp handle) {
     app->pending_scope_count = 0;
     app->root = -1;
     app->press_node = -1;
-    if (app->native_key_slots != NULL)
+    if (app->native_key_count > 0)
         memset(app->native_key_slots, 0, KUI_NATIVE_KEY_SLOTS * sizeof(*app->native_key_slots));
+    app->native_key_count = 0;
 }
 
 KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
@@ -2280,7 +2301,6 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
         parent_node->last_child = index;
     }
     app->node_count++;
-    index_native_key(app, index);
     kui_focus_node_built(app, index);
     return handle_of(index);
 }
@@ -2288,18 +2308,8 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
 KuiNode kui_node_find(KuiApp handle, const char *key) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL || key[0] == '\0') return 0;
-    if (app->native_key_slots != NULL) {
-        int slot = *native_key_slot(app, key);
-        return slot > 0 ? handle_of(slot - 1) : 0;
-    }
-    int found = -1;
-    for (int i = 0; i < app->node_count; i++) {
-        if (app->nodes[i].used && strcmp(app->nodes[i].key, key) == 0) {
-            if (found >= 0) return 0;
-            found = i;
-        }
-    }
-    return handle_of(found);
+    int found = keyed_node(app, key);
+    return found > 0 ? handle_of(found - 1) : 0;
 }
 
 /* A key as a set. The key index keeps only the first node for a repeated key (and marks it
@@ -3693,12 +3703,9 @@ void kui_node_hint(KuiApp handle, KuiNode node_handle, const char *hint) {
     SDL_strlcpy(app->nodes[index].hint, hint, sizeof(app->nodes[index].hint));
 }
 
-/* A 64-bit FNV-1a hash of a document, so the same markup registered twice costs one parse. */
+/* A 64-bit hash of a document, so the same markup registered twice costs one parse. */
 static uint64_t document_hash(const char *text) {
-    uint64_t hash = 1469598103934665603ull;
-    for (const unsigned char *p = (const unsigned char *)text; p != NULL && *p != '\0'; p++) {
-        hash = (hash ^ *p) * 1099511628211ull;
-    }
+    uint64_t hash = kui_hash_bytes(1469598103934665603ull, text, text != NULL ? strlen(text) : 0);
     return hash != 0 ? hash : 1;
 }
 
@@ -4874,11 +4881,6 @@ void kui_app_bind_dom(KuiApp handle, KuiDom *dom) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return;
     app->dom = dom;
-    if (dom != NULL && app->native_key_slots == NULL) {
-        app->native_key_slots = calloc(KUI_NATIVE_KEY_SLOTS, sizeof(*app->native_key_slots));
-        if (app->native_key_slots != NULL)
-            for (int i = 0; i < app->node_count; i++) index_native_key(app, i);
-    }
 }
 
 bool kui_dom_sync_native(KuiApp handle, KuiDom *dom) {
@@ -4962,12 +4964,19 @@ static int *scope_field(KuiStyle *s, int kind) {
 
 /* Points the node's scope at the node keyed `key`. A key not built yet this frame waits for the
  * frame's end, where the whole tree is known. */
+/* The index plus one of the node a scope names. An empty key names the first node without one. */
+static int scope_plus_one(KuiAppRec *app, const char *key) {
+    if (key[0] != '\0') return abs(keyed_node(app, key));
+    for (int i = 0; i < app->node_count; i++)
+        if (app->nodes[i].key[0] == '\0') return i + 1;
+    return 0;
+}
+
 static void set_scope(KuiAppRec *app, int index, const char *key, int kind) {
-    for (int scope = 0; scope < app->node_count; scope++) {
-        if (app->nodes[scope].used && strcmp(app->nodes[scope].key, key) == 0) {
-            *scope_field(&app->nodes[index].style, kind) = scope + 1;
-            return;
-        }
+    int scope = scope_plus_one(app, key);
+    if (scope != 0) {
+        *scope_field(&app->nodes[index].style, kind) = scope;
+        return;
     }
     if (!grow_table((void **)&app->pending_scopes, &app->pending_scope_capacity, app->pending_scope_count + 1, 8,
                     INT_MAX / 2, sizeof(KuiPendingScope)))
@@ -4982,12 +4991,8 @@ static void resolve_pending_scopes(KuiAppRec *app) {
     for (int i = 0; i < app->pending_scope_count; i++) {
         KuiPendingScope *pending = &app->pending_scopes[i];
         if (pending->node < 0 || pending->node >= app->node_count) continue;
-        for (int scope = 0; scope < app->node_count; scope++) {
-            if (app->nodes[scope].used && strcmp(app->nodes[scope].key, pending->key) == 0) {
-                *scope_field(&app->nodes[pending->node].style, pending->kind) = scope + 1;
-                break;
-            }
-        }
+        int scope = scope_plus_one(app, pending->key);
+        if (scope != 0) *scope_field(&app->nodes[pending->node].style, pending->kind) = scope;
     }
     app->pending_scope_count = 0;
 }
@@ -5039,12 +5044,8 @@ void kui_node_hover_except(KuiApp handle, KuiNode node_handle, const char *key) 
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
     if (app == NULL || index < 0 || key == NULL) return;
-    for (int scope = 0; scope < app->node_count; scope++) {
-        if (app->nodes[scope].used && strcmp(app->nodes[scope].key, key) == 0) {
-            app->nodes[index].style.hover_except_plus_one = scope + 1;
-            return;
-        }
-    }
+    int scope = scope_plus_one(app, key);
+    if (scope != 0) app->nodes[index].style.hover_except_plus_one = scope;
 }
 
 void kui_node_focus_scope(KuiApp handle, KuiNode node_handle, const char *key) {
@@ -5667,18 +5668,19 @@ static void start_from(KuiBoxTransition *state, double from, double target, doub
     state->active = fabs(target - from) > 0.0001;
 }
 
-/* A node's identity across frames. The tree is rebuilt each frame, so a node is the same node when its parent
- * is, and it has the same key and kind. A node without a key is placed by its sibling ordinal. */
+/* A node's identity from its parent's. The tree is rebuilt each frame, so a node is the same node when its
+ * parent is, and it has the same key and kind. A node without a key is placed by its sibling ordinal. */
+static uint64_t identity_under(uint64_t parent, const KuiNodeRec *node) {
+    uint64_t hash = kui_hash_mix(parent, (uint32_t)node->kind);
+    if (node->key[0] != '\0') return kui_hash_bytes(hash, node->key, strlen(node->key));
+    return kui_hash_mix(hash, (uint32_t)node->sibling_ordinal);
+}
+
+/* A node's identity across frames. */
 uint64_t layout_identity_of(const KuiAppRec *app, int index) {
     const KuiNodeRec *node = &app->nodes[index];
-    uint64_t hash = node->parent >= 0 ? kui_node_state(app, node->parent)->layout_identity : 1469598103934665603ull;
-    hash = (hash ^ (uint64_t)(uint32_t)node->kind) * 1099511628211ull;
-    if (node->key[0] != '\0') {
-        for (const char *p = node->key; *p != '\0'; p++) hash = (hash ^ (unsigned char)*p) * 1099511628211ull;
-    } else {
-        hash = (hash ^ (uint64_t)(uint32_t)node->sibling_ordinal) * 1099511628211ull;
-    }
-    return hash;
+    return identity_under(node->parent >= 0 ? kui_node_state(app, node->parent)->layout_identity
+                                           : 1469598103934665603ull, node);
 }
 
 static bool side_transitions_running(const KuiAppRec *app) {
@@ -5799,6 +5801,7 @@ static void hold_layout_value(double base, double target) {
 void kui_apply_box_transitions(KuiAppRec *app) {
     if (app == NULL) return;
     box_values_held = false;
+    const char *rotate_trace = getenv("KUI_ROTATE_TRACE");
     /* Nodes past the end of this frame's tree left it: they enter again when they come back. */
     for (int index = app->node_count; index < app->transition_extent; index++) {
         kui_node_box_release(app, index);
@@ -6213,7 +6216,7 @@ void kui_apply_box_transitions(KuiAppRec *app) {
         if (transform) {
             s->rotate = box_step(s, &slots[22], rest_rotate, target_rotate, now, rotate_ms, delay, rotate_easing,
                                  bezier, steps, jump);
-            if (getenv("KUI_ROTATE_TRACE") != NULL && strcmp(node->key, getenv("KUI_ROTATE_TRACE")) == 0)
+            if (rotate_trace != NULL && strcmp(node->key, rotate_trace) == 0)
                 fprintf(stderr, "rotate %s rest %.1f target %.1f value %.1f active %d focused %d appfocus %d at %.0f\n",
                         node->key, rest_rotate * 57.2958, target_rotate * 57.2958, s->rotate * 57.2958,
                         slots[22].active ? 1 : 0, focused ? 1 : 0, app->focused, now);
@@ -6444,13 +6447,7 @@ static void migrate_node_state(KuiAppRec *app) {
         const KuiNodeRec *node = &app->nodes[i];
         /* layout_identity_of, from this frame's parent identity rather than the stored one. */
         uint64_t hash = node->parent >= 0 && node->parent < i ? now[node->parent] : 1469598103934665603ull;
-        hash = (hash ^ (uint64_t)(uint32_t)node->kind) * 1099511628211ull;
-        if (node->key[0] != '\0') {
-            for (const char *p = node->key; *p != '\0'; p++) hash = (hash ^ (unsigned char)*p) * 1099511628211ull;
-        } else {
-            hash = (hash ^ (uint64_t)(uint32_t)node->sibling_ordinal) * 1099511628211ull;
-        }
-        now[i] = node->used ? hash : 0;
+        now[i] = node->used ? identity_under(hash, node) : 0;
         if (now[i] != 0 && app->node_state[i].layout_identity != 0 && app->node_state[i].layout_identity != now[i])
             shifted = true;
     }
@@ -6464,21 +6461,26 @@ static void migrate_node_state(KuiAppRec *app) {
     int buckets = 16;
     while (buckets < extent * 2) buckets *= 2;
     int *table = malloc((size_t)buckets * sizeof(*table));
+    int *same = malloc((size_t)extent * sizeof(*same));
     KuiNodeState *next = malloc((size_t)extent * sizeof(*next));
     unsigned char *taken = calloc((size_t)extent, 1), *placed = calloc((size_t)extent, 1);
-    if (table == NULL || next == NULL || taken == NULL || placed == NULL) {
-        free(now); free(table); free(next); free(taken); free(placed);
+    if (table == NULL || same == NULL || next == NULL || taken == NULL || placed == NULL) {
+        free(now); free(table); free(same); free(next); free(taken); free(placed);
         return;
     }
     for (int b = 0; b < buckets; b++) table[b] = -1;
-    for (int j = 0; j < extent; j++) {
-        uint64_t id = app->node_state[j].layout_identity;
+    /* A bucket holds the first index with its identity, and `same` the next one: a list whose rows share
+     * a key would otherwise probe past every row for each row. Filling from the end keeps index order. */
+    KuiNodeState *old = app->node_state;
+    for (int j = extent - 1; j >= 0; j--) {
+        uint64_t id = old[j].layout_identity;
+        same[j] = -1;
         if (id == 0) continue;
         int b = (int)(id & (uint64_t)(buckets - 1));
-        while (table[b] >= 0) b = (b + 1) & (buckets - 1);
+        while (table[b] >= 0 && old[table[b]].layout_identity != id) b = (b + 1) & (buckets - 1);
+        same[j] = table[b];
         table[b] = j;
     }
-    KuiNodeState *old = app->node_state;
     /* An element still at its index keeps it; a moved one takes its state from where it was. */
     for (int i = 0; i < n; i++) {
         if (now[i] != 0 && old[i].layout_identity == now[i]) {
@@ -6488,14 +6490,17 @@ static void migrate_node_state(KuiAppRec *app) {
     }
     for (int i = 0; i < n; i++) {
         if (placed[i] || now[i] == 0) continue;
-        for (int b = (int)(now[i] & (uint64_t)(buckets - 1)); table[b] >= 0; b = (b + 1) & (buckets - 1)) {
-            int j = table[b];
-            if (!taken[j] && old[j].layout_identity == now[i]) {
-                next[i] = old[j];
-                taken[j] = placed[i] = 1;
-                break;
-            }
-        }
+        int b = (int)(now[i] & (uint64_t)(buckets - 1));
+        while (table[b] >= 0 && old[table[b]].layout_identity != now[i]) b = (b + 1) & (buckets - 1);
+        int j = table[b];
+        if (j < 0) continue;
+        /* Taken indices never become free again, so the list drops them as it is read. The last one
+         * stays, so that the bucket keeps its identity. */
+        while (taken[j] && same[j] >= 0) j = same[j];
+        table[b] = j;
+        if (taken[j]) continue;
+        next[i] = old[j];
+        taken[j] = placed[i] = 1;
     }
     /* What is left keeps its index (a new element there is released by its identity), or starts empty. */
     for (int i = 0; i < extent; i++) {
@@ -6519,7 +6524,7 @@ static void migrate_node_state(KuiAppRec *app) {
         memcpy(next[i].cached_layout, old[i].cached_layout, sizeof(next[i].cached_layout));
     }
     memcpy(app->node_state, next, (size_t)extent * sizeof(*next));
-    free(now); free(table); free(next); free(taken); free(placed);
+    free(now); free(table); free(same); free(next); free(taken); free(placed);
 }
 
 static void frame_end(KuiAppRec *app, KuiApp handle) {

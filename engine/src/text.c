@@ -578,8 +578,11 @@ void kui_text_shutdown(KuiAppRec *app) {
     free(app->system_fallback);
     app->system_fallback = NULL;
     app->system_fallback_count = app->system_fallback_capacity = 0;
+    for (int i = 0; i < app->measure_capacity; i++) free(app->measure_cache[i].text);
     free(app->measure_cache);
     app->measure_cache = NULL;
+    free(app->measure_hashes);
+    app->measure_hashes = NULL;
     app->measure_capacity = 0;
     app->measure_next = 0;
     for (int i = 0; i < app->face_count; i++) {
@@ -2402,10 +2405,16 @@ static int break_lines(KuiAppRec *app, const char *text, int size, double max_wi
     return count;
 }
 
+static uint64_t measure_hash(const char *text, int size) {
+    return kui_hash_bytes((uint64_t)(uint32_t)size + 1, text, strlen(text));
+}
+
 static bool measure_cached(KuiAppRec *app, const char *text, int size, double max_width, int mode,
                            double *width, double *height) {
     if (app->text_span_count > 0) return false;
+    uint64_t hash = measure_hash(text, size);
     for (int entry_index = 0; entry_index < app->measure_capacity; entry_index++) {
+        if (app->measure_hashes[entry_index] != hash) continue;
         KuiMeasureCache *entry = &app->measure_cache[entry_index];
         if (entry->used && entry->size == size &&
             entry->font_weight == font_weight(app) && entry->font_face == app->text_face &&
@@ -2437,13 +2446,24 @@ static void measure_store(KuiAppRec *app, const char *text, int size, double max
     if (app->measure_next >= app->measure_capacity) {
         int capacity = app->measure_capacity > 0 ? app->measure_capacity * 2 : 16;
         if (capacity > KUI_MEASURE_CACHE_SLOTS) capacity = KUI_MEASURE_CACHE_SLOTS;
+        uint64_t *hashes = realloc(app->measure_hashes, (size_t)capacity * sizeof(*hashes));
+        if (hashes == NULL) return;
+        app->measure_hashes = hashes;
         KuiMeasureCache *grown = realloc(app->measure_cache, (size_t)capacity * sizeof(*grown));
         if (grown == NULL) return;
+        memset(hashes + app->measure_capacity, 0, (size_t)(capacity - app->measure_capacity) * sizeof(*hashes));
         memset(grown + app->measure_capacity, 0, (size_t)(capacity - app->measure_capacity) * sizeof(*grown));
         app->measure_cache = grown;
         app->measure_capacity = capacity;
     }
     KuiMeasureCache *entry = &app->measure_cache[app->measure_next];
+    if (entry->text_capacity <= length) {
+        char *grown = realloc(entry->text, length + 1);
+        if (grown == NULL) return;
+        entry->text = grown;
+        entry->text_capacity = length + 1;
+    }
+    app->measure_hashes[app->measure_next] = measure_hash(text, size);
     app->measure_next = (app->measure_next + 1) % KUI_MEASURE_CACHE_SLOTS;
     entry->used = true;
     entry->size = size;
@@ -3072,10 +3092,8 @@ int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
 
 static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node, uint32_t color) {
     unsigned long long hash = 1469598103934665603ull;
-    const unsigned char *text = (const unsigned char *)node->text;
-    while (*text != 0) { hash = (hash ^ *text++) * 1099511628211ull; }
-    text = (const unsigned char *)node->preedit;
-    while (*text != 0) { hash = (hash ^ *text++) * 1099511628211ull; }
+    hash = kui_hash_bytes(hash, node->text, strlen(node->text));
+    hash = kui_hash_bytes(hash, node->preedit, strlen(node->preedit));
     int values[] = {node->style.vertical_lr, node->style.font_size, (int)(node->style.line_height * 100.0),
                     (int)(node->style.letter_spacing * 100.0), node->style.tabular_nums,
                     (int)(node->style.word_spacing * 100.0), (int)(node->style.text_indent * 100.0),
@@ -3088,12 +3106,7 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
                     (int)(node->style.strut_size * 100.0), (int)(node->style.strut_line_height * 100.0),
                     (int)(node->style.wrap.left * 100.0f), (int)(node->style.wrap.left_bottom * 100.0f),
                     (int)(node->style.wrap.right * 100.0f), (int)(node->style.wrap.right_bottom * 100.0f)};
-    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
-        unsigned int value = (unsigned int)values[i];
-        for (int byte = 0; byte < 4; byte++) {
-            hash = (hash ^ ((value >> (byte * 8)) & 0xFFu)) * 1099511628211ull;
-        }
-    }
+    hash = kui_hash_bytes(hash, values, sizeof(values));
     for (int i = 0; i < node->span_count && i < KUI_TEXT_SPAN_CAP; i++) {
         const KuiTextSpan *span = &app->text_span_arena[node->span_first + i];
         /* The pointer and press states change a span's colors, so cached glyphs must follow them. */
@@ -3106,19 +3119,14 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
                              span->weight, (int)span->flags, (int)(span->shift * 100.0), span->message,
                              (int)span->hover_color, (int)span->active_color,
                              (int)(span->margin_left * 100.0), (int)(span->margin_right * 100.0), span_state};
-        for (size_t v = 0; v < sizeof(span_values) / sizeof(span_values[0]); v++) {
-            unsigned int value = (unsigned int)span_values[v];
-            for (int byte = 0; byte < 4; byte++) {
-                hash = (hash ^ ((value >> (byte * 8)) & 0xFFu)) * 1099511628211ull;
-            }
-        }
+        hash = kui_hash_bytes(hash, span_values, sizeof(span_values));
     }
     return hash;
 }
 
 static bool text_emit_matches(const KuiTextEmitCache *entry, const KuiNodeRec *node,
                               uint32_t color, unsigned long long hash) {
-    return entry->used && entry->hash == hash && entry->size == node->style.font_size &&
+    return entry->used && entry->hash == hash && entry->size == (int)node->style.font_size &&
            entry->line_height == (int)(node->style.line_height * 100.0) &&
            entry->font_weight == node->style.font_weight &&
            entry->white_space == node->style.white_space &&
@@ -3257,6 +3265,13 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     bool cacheable = !node->style.vertical_lr && node->kind == KUI_TEXT && node->preedit[0] == '\0';
     KuiTextEmitCache *cached = out != NULL && cacheable
         ? text_emit_lookup(app, node, color, cache_hash) : NULL;
+    /* Glyphs are rasterized for their place within a pixel. Text at a fractional size is shaped
+     * again unless it moved by whole pixels, where the cached glyphs are the ones it would get. */
+    if (cached != NULL && node->style.font_size != cached->size) {
+        double density = app->render_scale * fmax(1.0, app->text_raster_boost);
+        double across = (node->x - cached->origin_x) * density, down = (node->y - cached->origin_y) * density;
+        if (fabs(across - round(across)) > 1e-6 || fabs(down - round(down)) > 1e-6) cached = NULL;
+    }
     if (cached != NULL) {
         int copied = cached->count < capacity ? cached->count : capacity;
         if (copied > 0) memcpy(out, cached->quads, (size_t)copied * sizeof(KuiQuad));

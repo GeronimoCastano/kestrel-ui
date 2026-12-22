@@ -5,32 +5,19 @@
 
 #include <yoga/Yoga.h>
 
-static unsigned long long hash_bytes(unsigned long long hash, const void *data, size_t length) {
-    const unsigned char *bytes = (const unsigned char *)data;
-    while (length >= 8) {
-        unsigned long long word = 0;
-        memcpy(&word, bytes, sizeof(word));
-        hash ^= word;
-        hash *= 1099511628211ULL;
-        bytes += 8;
-        length -= 8;
-    }
-    while (length > 0) {
-        hash ^= *bytes++;
-        hash *= 1099511628211ULL;
-        length--;
-    }
-    return hash;
-}
-
 /* The style bytes Yoga reads. The transform block (translate, scale, rotate and origin) is applied
  * after Yoga, in project_layout, which runs on a cached layout too; hover and press transitions
  * rewrite those fields every frame, so hashing them would redo the whole layout for a moving
  * transform, and twice, since the frame lays out again after the transitions. */
 static unsigned long long hash_layout_style(unsigned long long hash, const KuiStyle *style) {
-    hash = hash_bytes(hash, style, offsetof(KuiStyle, translate_x));
-    size_t after = offsetof(KuiStyle, transform_origin_y_px) + sizeof(style->transform_origin_y_px);
-    return hash_bytes(hash, (const char *)style + after, offsetof(KuiStyle, scroll_x) - after);
+    enum {
+        BEFORE = offsetof(KuiStyle, translate_x),
+        AFTER = offsetof(KuiStyle, transform_origin_y_px) + sizeof(style->transform_origin_y_px),
+        END = offsetof(KuiStyle, scroll_x),
+    };
+    _Static_assert(BEFORE % 8 == 0 && (END - AFTER) % 8 == 0, "kui_hash_words reads whole words");
+    hash = kui_hash_words(hash, style, BEFORE);
+    return kui_hash_words(hash, (const char *)style + AFTER, END - AFTER);
 }
 
 
@@ -178,27 +165,27 @@ static void apply_block_flow(KuiAppRec *app, KuiNodeRec *node) {
 static unsigned long long node_layout_hash(const KuiAppRec *app, int index) {
     const KuiNodeRec *node = &app->nodes[index];
     unsigned long long hash = 1469598103934665603ULL;
-    hash = hash_bytes(hash, &node->kind, sizeof(node->kind));
-    hash = hash_bytes(hash, &node->hidden, sizeof(node->hidden));
-    hash = hash_bytes(hash, &node->clip, sizeof(node->clip));
+    hash = kui_hash_bytes(hash, &node->kind, sizeof(node->kind));
+    hash = kui_hash_bytes(hash, &node->hidden, sizeof(node->hidden));
+    hash = kui_hash_bytes(hash, &node->clip, sizeof(node->clip));
     hash = hash_layout_style(hash, &node->style);
-    hash = hash_bytes(hash, node->text, strlen(node->text));
+    hash = kui_hash_bytes(hash, node->text, strlen(node->text));
     /* An input's preedit is measured like text, and spans carry their own size and weight. */
-    hash = hash_bytes(hash, node->preedit, strlen(node->preedit));
-    hash = hash_bytes(hash, &node->style.wrap, sizeof(node->style.wrap));
+    hash = kui_hash_bytes(hash, node->preedit, strlen(node->preedit));
+    hash = kui_hash_bytes(hash, &node->style.wrap, sizeof(node->style.wrap));
     for (int i = 0; i < node->span_count && i < KUI_TEXT_SPAN_CAP; i++) {
         const KuiTextSpan *span = &app->text_span_arena[node->span_first + i];
-        hash = hash_bytes(hash, &span->start, sizeof(span->start));
-        hash = hash_bytes(hash, &span->end, sizeof(span->end));
-        hash = hash_bytes(hash, &span->family, sizeof(span->family));
-        hash = hash_bytes(hash, &span->font_size, sizeof(span->font_size));
-        hash = hash_bytes(hash, &span->weight, sizeof(span->weight));
-        hash = hash_bytes(hash, &span->flags, sizeof(span->flags));
+        hash = kui_hash_bytes(hash, &span->start, sizeof(span->start));
+        hash = kui_hash_bytes(hash, &span->end, sizeof(span->end));
+        hash = kui_hash_bytes(hash, &span->family, sizeof(span->family));
+        hash = kui_hash_bytes(hash, &span->font_size, sizeof(span->font_size));
+        hash = kui_hash_bytes(hash, &span->weight, sizeof(span->weight));
+        hash = kui_hash_bytes(hash, &span->flags, sizeof(span->flags));
     }
-    char image_key[520];
-    kui_node_image_key(node, image_key, sizeof(image_key));
-    hash = hash_bytes(hash, image_key, strlen(image_key));
-    hash = hash_bytes(hash, node->vector_points, sizeof(node->vector_points));
+    /* What kui_node_image_key names, without writing the name out. */
+    hash = kui_hash_bytes(hash, &node->image_document, sizeof(node->image_document));
+    if (node->image_document == 0) hash = kui_hash_bytes(hash, node->image_path, strlen(node->image_path));
+    hash = kui_hash_bytes(hash, node->vector_points, sizeof(node->vector_points));
     return hash;
 }
 
@@ -354,24 +341,24 @@ static void copy_layout(KuiAppRec *app, YGNodeRef ynode, double parent_x, double
 
 static unsigned long long layout_hash(KuiAppRec *app) {
     unsigned long long hash = 1469598103934665603ULL;
-    hash = hash_bytes(hash, &app->node_count, sizeof(app->node_count));
-    hash = hash_bytes(hash, &app->root, sizeof(app->root));
-    hash = hash_bytes(hash, &app->width, sizeof(app->width));
-    hash = hash_bytes(hash, &app->height, sizeof(app->height));
-    hash = hash_bytes(hash, &app->inset_left, sizeof(app->inset_left));
-    hash = hash_bytes(hash, &app->inset_right, sizeof(app->inset_right));
-    hash = hash_bytes(hash, &app->inset_top, sizeof(app->inset_top));
-    hash = hash_bytes(hash, &app->inset_bottom, sizeof(app->inset_bottom));
+    hash = kui_hash_bytes(hash, &app->node_count, sizeof(app->node_count));
+    hash = kui_hash_bytes(hash, &app->root, sizeof(app->root));
+    hash = kui_hash_bytes(hash, &app->width, sizeof(app->width));
+    hash = kui_hash_bytes(hash, &app->height, sizeof(app->height));
+    hash = kui_hash_bytes(hash, &app->inset_left, sizeof(app->inset_left));
+    hash = kui_hash_bytes(hash, &app->inset_right, sizeof(app->inset_right));
+    hash = kui_hash_bytes(hash, &app->inset_top, sizeof(app->inset_top));
+    hash = kui_hash_bytes(hash, &app->inset_bottom, sizeof(app->inset_bottom));
     /* Line metrics round to device pixels. */
-    hash = hash_bytes(hash, &app->render_scale, sizeof(app->render_scale));
+    hash = kui_hash_bytes(hash, &app->render_scale, sizeof(app->render_scale));
     for (int i = 0; i < app->node_count; i++) {
         KuiNodeRec *node = &app->nodes[i];
         unsigned long long own = node_layout_hash(app, i);
         kui_node_state(app, i)->layout_scratch = own;
-        hash = hash_bytes(hash, &node->parent, sizeof(node->parent));
-        hash = hash_bytes(hash, &node->first_child, sizeof(node->first_child));
-        hash = hash_bytes(hash, &node->next_sibling, sizeof(node->next_sibling));
-        hash = hash_bytes(hash, &own, sizeof(own));
+        hash = kui_hash_bytes(hash, &node->parent, sizeof(node->parent));
+        hash = kui_hash_bytes(hash, &node->first_child, sizeof(node->first_child));
+        hash = kui_hash_bytes(hash, &node->next_sibling, sizeof(node->next_sibling));
+        hash = kui_hash_bytes(hash, &own, sizeof(own));
     }
     app->layout_scratch_valid = true;
     return hash;
@@ -858,7 +845,7 @@ static void project_layout(KuiAppRec *app) {
              * reserved for an absent transform in scene and GPU records. */
             node->transform_collapsed = sx == 0.0 && sy == 0.0;
             double angle = node->style.rotate;
-            double shear = tan(node->style.skew_x);
+            double shear = node->style.skew_x != 0.0 ? tan(node->style.skew_x) : 0.0;
             bool projected = node->style.rotate_y_projected && node->style.rotate_y_now != 0.0;
             if (sx == 1.0 && sy == 1.0 && angle == 0.0 && shear == 0.0 && !projected) continue;
             /* R * S: a horizontal squash of sx with a vertical squash of sy, then the rotation. A
@@ -906,7 +893,7 @@ void kui_layout(KuiAppRec *app) {
             KuiNodeRec *node = &app->nodes[i];
             unsigned long long h = 1469598103934665603ULL;
             h = hash_layout_style(h, &node->style);
-            h = hash_bytes(h, node->text, strlen(node->text));
+            h = kui_hash_bytes(h, node->text, strlen(node->text));
             if (h != previous[i] && app->has_layout && shown < 6) {
                 size_t at = 0;
                 while (at < STYLE_BYTES && ((char *)&node->style)[at] == previous_style[i][at]) at++;

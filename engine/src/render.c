@@ -3477,35 +3477,16 @@ static void software_render(KuiAppRec *app, const KuiQuad *quads, int count) {
     if (SDL_RenderPresent(app->renderer)) app->shown_frame = app->drawing_frame;
 }
 
-/* Mixes size bytes, a multiple of 8, into the hash. Each step is a bijection of its lane, so frames
- * that differ in one place never share a signature. Four lanes keep it near memory speed. */
-static uint64_t hash_words(uint64_t hash, const void *data, size_t size) {
-    const unsigned char *at = data;
-    uint64_t lane[4] = {hash, hash ^ 0x9e3779b97f4a7c15ull, hash ^ 0xc2b2ae3d27d4eb4full, hash ^ 0x165667b19e3779f9ull};
-    size_t words = size / 8;
-    for (size_t i = 0; i < words; i++) {
-        uint64_t word;
-        memcpy(&word, at + i * 8, 8);
-        uint64_t mixed = (lane[i & 3] ^ word) * 0x9fb21c651e98df25ull;
-        lane[i & 3] = mixed ^ (mixed >> 32);
-    }
-    for (int i = 0; i < 4; i++) {
-        hash = (hash ^ lane[i]) * 0x9fb21c651e98df25ull;
-        hash ^= hash >> 32;
-    }
-    return hash;
-}
-
 /* Everything the drawing below reads: the quads, their clips, the size of the target and the pixels
  * of the textures. A timer or a state change that alters nothing visible repeats the last signature. */
 static uint64_t frame_signature(KuiAppRec *app, int count) {
     int pixels_w = 0, pixels_h = 0;
     if (app->window != NULL && !app->headless) SDL_GetWindowSizeInPixels(app->window, &pixels_w, &pixels_h);
     double shape[] = {app->width, app->height, app->render_scale, pixels_w, pixels_h, app->texture_epoch, count};
-    _Static_assert(sizeof(KuiQuad) % 8 == 0 && sizeof(KuiClipChain) % 8 == 0, "hash_words reads whole words");
-    uint64_t hash = hash_words(1469598103934665603ull, shape, sizeof(shape));
-    hash = hash_words(hash, app->clip_chains, (size_t)app->clip_chain_count * sizeof(KuiClipChain));
-    hash = hash_words(hash, app->quads, (size_t)count * sizeof(KuiQuad));
+    _Static_assert(sizeof(KuiQuad) % 8 == 0 && sizeof(KuiClipChain) % 8 == 0, "kui_hash_words reads whole words");
+    uint64_t hash = kui_hash_words(1469598103934665603ull, shape, sizeof(shape));
+    hash = kui_hash_words(hash, app->clip_chains, (size_t)app->clip_chain_count * sizeof(KuiClipChain));
+    hash = kui_hash_words(hash, app->quads, (size_t)count * sizeof(KuiQuad));
     return hash != 0 ? hash : 1;
 }
 
