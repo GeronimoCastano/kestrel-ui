@@ -337,6 +337,8 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    if platform.system() != "Darwin":
+        log("only macOS is tested; on this platform the state or the window place may not carry over")
     app = Path(args.app).resolve()
     if app.suffix != ".kes" or not app.is_file():
         raise SystemExit(f"dev: {args.app} is not a .kes file")
