@@ -1,9 +1,5 @@
 #include "../internal.h"
 
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_LINUX)
-#include <SDL3/SDL_messagebox.h>
-#endif
-
 bool kui_native_platform_available(KuiAppRec *app, int control) {
     (void)app;
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_LINUX)
@@ -26,13 +22,10 @@ int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y) {
 
 int kui_native_platform_alert(KuiAppRec *app, const char *title, const char *message,
                               const char *buttons) {
-    (void)app; (void)buttons;
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_LINUX)
-    return SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,
-                                    title != NULL ? title : "",
-                                    message != NULL ? message : "", NULL) ? 0 : -1;
+    return kui_message_box(app, title, message, buttons);
 #else
-    (void)title; (void)message;
+    (void)app; (void)title; (void)message; (void)buttons;
     return -1;
 #endif
 }

@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Tell the system which links and files an app opens.
+
+APP_SCHEMES holds link schemes ("counter") and APP_FILE_TYPES file extensions ("md counter"), both
+separated by spaces. APP_ID, APP_NAME and APP_TITLE name the app.
+
+  associations.py plist Info.plist        macOS: links and files. Also merges the keys of APP_PLIST
+  associations.py ios-plist Info.plist    iOS: links. Also merges APP_PLIST
+  associations.py desktop                 Linux: prints the MimeType line of a desktop entry
+  associations.py mime                    Linux: prints shared-mime-info XML for types it lacks
+  associations.py nsis                    Windows: prints the installer's registry macros
+  associations.py android                 Android: prints a manifest to merge into the app's
+"""
+import os
+import plistlib
+import re
+import sys
+from xml.sax.saxutils import quoteattr
+
+# Taking these over would hijack the browser or break the system's own use of them.
+RESERVED = {"http", "https", "file", "content", "javascript", "data", "about", "blob"}
+# Types that Linux desktops know already. Python's own table changes between its versions.
+KNOWN = {
+    "txt": "text/plain", "log": "text/x-log", "md": "text/markdown", "markdown": "text/markdown",
+    "csv": "text/csv", "tsv": "text/tab-separated-values", "html": "text/html", "htm": "text/html", "css": "text/css",
+    "js": "text/javascript", "json": "application/json", "xml": "application/xml", "yaml": "application/yaml",
+    "yml": "application/yaml", "toml": "application/toml", "ics": "text/calendar", "vcf": "text/vcard",
+    "pdf": "application/pdf", "epub": "application/epub+zip", "rtf": "application/rtf", "zip": "application/zip",
+    "sqlite": "application/vnd.sqlite3", "db": "application/vnd.sqlite3",
+    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
+    "svg": "image/svg+xml", "bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff", "heic": "image/heif",
+    "mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/x-wav", "flac": "audio/flac", "ogg": "audio/ogg",
+    "opus": "audio/x-opus+ogg", "mid": "audio/midi", "midi": "audio/midi", "mp4": "video/mp4", "m4v": "video/mp4",
+    "mov": "video/quicktime", "mkv": "video/x-matroska", "webm": "video/webm", "avi": "video/x-msvideo",
+    "ttf": "font/ttf", "otf": "font/otf", "woff": "font/woff", "woff2": "font/woff2",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "odt": "application/vnd.oasis.opendocument.text", "ods": "application/vnd.oasis.opendocument.spreadsheet",
+}
+
+
+def schemes():
+    found = os.environ.get("APP_SCHEMES", "").split()
+    for scheme in found:
+        if not re.fullmatch(r"[a-z][a-z0-9+.-]*", scheme) or scheme in RESERVED:
+            sys.exit(f"APP_SCHEMES: {scheme!r} is not a scheme an app can own, such as counter")
+    return found
+
+
+def types():
+    found = os.environ.get("APP_FILE_TYPES", "").split()
+    for extension in found:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_+-]*", extension):
+            sys.exit(f"APP_FILE_TYPES: {extension!r} is not an extension, such as md")
+    return found
+
+
+def single():
+    return bool(schemes() or types() or os.environ.get("APP_SINGLE_INSTANCE") == "1")
+
+
+def name():
+    return os.environ["APP_NAME"]
+
+
+def title():
+    return os.environ.get("APP_TITLE") or name()
+
+
+def mime_of(extension):
+    """The registered type, or one of the app's own for an extension nobody registered."""
+    return KNOWN.get(extension.lower()) or f"application/x-{name()}-{extension.lower()}"
+
+
+def own(extension):
+    return extension.lower() not in KNOWN
+
+
+def plist(path, files):
+    with open(path, "rb") as source:
+        info = plistlib.load(source)
+    if schemes():
+        info["CFBundleURLTypes"] = [{"CFBundleURLName": info["CFBundleIdentifier"],
+                                     "CFBundleTypeRole": "Editor", "CFBundleURLSchemes": schemes()}]
+    if files and types():
+        info["CFBundleDocumentTypes"] = [
+            {"CFBundleTypeName": f"{title()} {extension} file", "CFBundleTypeExtensions": [extension],
+             "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner" if own(extension) else "Alternate"}
+            for extension in types()]
+    if os.environ.get("APP_PLIST"):
+        with open(os.environ["APP_PLIST"], "rb") as extra:
+            info.update(plistlib.load(extra))
+    with open(path, "wb") as out:
+        plistlib.dump(info, out)
+
+
+def desktop():
+    kinds = [f"x-scheme-handler/{scheme}" for scheme in schemes()] + [mime_of(extension) for extension in types()]
+    if kinds:
+        print("MimeType=" + "".join(f"{kind};" for kind in dict.fromkeys(kinds)))
+
+
+def mime():
+    mine = [extension for extension in types() if own(extension)]
+    if not mine:
+        return
+    print('<?xml version="1.0" encoding="UTF-8"?>')
+    print('<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">')
+    for extension in mine:
+        print(f"  <mime-type type={quoteattr(mime_of(extension))}>")
+        print(f"    <comment>{title().replace('&', '&amp;').replace('<', '&lt;')} {extension} file</comment>")
+        print(f"    <glob pattern={quoteattr('*.' + extension)}/>\n  </mime-type>")
+    print("</mime-info>")
+
+
+def nsis():
+    # APP_TITLE reaches NSIS as ${TITLE}; everything else here matched a strict pattern above.
+    command = """'"$INSTDIR\\${NAME}.exe" "%1"'"""
+    add, remove = [], []
+    for scheme in schemes():
+        key = f"Software\\Classes\\{scheme}"
+        add += [f'WriteRegStr HKCU "{key}" "" "URL:${{TITLE}}"', f'WriteRegStr HKCU "{key}" "URL Protocol" ""',
+                f'WriteRegStr HKCU "{key}\\DefaultIcon" "" "$INSTDIR\\${{NAME}}.exe"',
+                f'WriteRegStr HKCU "{key}\\shell\\open\\command" "" {command}']
+        # Another app may have taken the scheme since.
+        remove += [f'ReadRegStr $0 HKCU "{key}\\shell\\open\\command" ""',
+                   f"StrCmp $0 {command} 0 +2", f'DeleteRegKey HKCU "{key}"']
+    for extension in types():
+        kind = f"${{NAME}}.{extension}"
+        key, dot = f"Software\\Classes\\{kind}", f"Software\\Classes\\.{extension}"
+        add += [f'WriteRegStr HKCU "{key}" "" "${{TITLE}} {extension} file"',
+                f'WriteRegStr HKCU "{key}\\DefaultIcon" "" "$INSTDIR\\${{NAME}}.exe"',
+                f'WriteRegStr HKCU "{key}\\shell\\open\\command" "" {command}',
+                f'WriteRegStr HKCU "{dot}\\OpenWithProgids" "{kind}" ""',
+                # The app becomes the default only for a type nobody opens yet.
+                f'ReadRegStr $0 HKCR ".{extension}" ""', 'StrCmp $0 "" 0 +2',
+                f'WriteRegStr HKCU "{dot}" "" "{kind}"']
+        remove += [f'DeleteRegKey HKCU "{key}"', f'DeleteRegValue HKCU "{dot}\\OpenWithProgids" "{kind}"',
+                   f'ReadRegStr $0 HKCU "{dot}" ""', f'StrCmp $0 "{kind}" 0 +2',
+                   f'DeleteRegValue HKCU "{dot}" ""']
+    changed = ["System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'"] if add else []
+    for macro, lines in (("REGISTER", add), ("UNREGISTER", remove)):
+        print("\n".join([f"!macro {macro}", *("    " + line for line in lines + changed), "!macroend"]))
+
+
+def android():
+    print('<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application>')
+    print('        <activity android:name="org.libsdl.app.SDLActivity" android:exported="true">')
+    for scheme in schemes():
+        print("            <intent-filter>")
+        print('                <action android:name="android.intent.action.VIEW" />')
+        print('                <category android:name="android.intent.category.DEFAULT" />')
+        print('                <category android:name="android.intent.category.BROWSABLE" />')
+        print(f"                <data android:scheme={quoteattr(scheme)} />\n            </intent-filter>")
+    print("        </activity>\n    </application>\n</manifest>")
+
+
+if __name__ == "__main__":
+    kind = sys.argv[1]
+    if kind in ("plist", "ios-plist"):
+        plist(sys.argv[2], kind == "plist")
+    else:
+        {"desktop": desktop, "mime": mime, "nsis": nsis, "android": android}[kind]()

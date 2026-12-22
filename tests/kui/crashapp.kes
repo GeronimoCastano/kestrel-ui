@@ -1,0 +1,28 @@
+// The app that tests/tools/test_crashes.py packages and crashes. The argument says how.
+import kui.app.{run, Ui}
+import kui.crashes.{CrashReports}
+import kui.session.{AppRef}
+import kui.ui.{Node, box}
+import std.io
+import std.process
+
+class Page { new() {} }
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error = box(width = 50.0, height = 50.0)
+
+function deep(n : Int) : Int = if n == 0 then 0 else 1 + deep(n + 1) * 2 % 7
+
+function fail(how : String) : void or Error with Effects {
+    let items := [1, 2, 3]
+    if how == "--list" { print(items[process.args.length() + 5]) }
+    if how == "--error" { return RuntimeError.Io("The disk is full") }
+    if how == "--deep" { print(deep(1)) }
+    if how == "--exit" { process.exit(0) }
+    if how == "--wait" { print("running"); let _ := io.flush() }
+}
+
+let how := if process.args.length() > 0 then process.args[0] else ""
+let url := process.env("KUI_TEST_CRASH_URL") ?? ""
+let mut page := Page()
+run("crashes", 100, 100, page, view, onStart = (mut p, app) => { fail(how)? }, crashes = CrashReports(url, false))?
+print("ended well")

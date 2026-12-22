@@ -69,9 +69,12 @@ bool kui_native_menu_platform_add(KuiApp handle, const char *menu, const char *i
     @autoreleasepool {
         NSString *menuTitle = [NSString stringWithUTF8String:menu];
         NSString *itemTitle = [NSString stringWithUTF8String:item];
-        /* "App" names the application menu, where macOS keeps Settings. */
-        NSMenu *appMenu = [menuTitle isEqualToString:@"App"] ? NSApp.mainMenu.itemArray.firstObject.submenu : nil;
-        if ([menuTitle isEqualToString:@"App"] && appMenu == nil) return false;
+        /* "App" names the application menu, where macOS keeps Settings, and "About" the place under
+         * that menu's About item, where Mac apps put Check for Updates. */
+        bool about = [menuTitle isEqualToString:@"About"];
+        bool named = about || [menuTitle isEqualToString:@"App"];
+        NSMenu *appMenu = named ? NSApp.mainMenu.itemArray.firstObject.submenu : nil;
+        if (named && appMenu == nil) return false;
         NSMenu *submenu = appMenu != nil ? appMenu : menu_named(menuTitle);
         KuiMenuItemTarget *target = [KuiMenuItemTarget new];
         target.handle = handle;
@@ -93,10 +96,17 @@ bool kui_native_menu_platform_add(KuiApp handle, const char *menu, const char *i
         if (mods & KUI_MOD_CTRL) flags |= NSEventModifierFlagControl;
         entry.keyEquivalentModifierMask = flags;
         if (appMenu != nil) {
-            /* After About and its separator, where Settings sits in every Mac app. */
-            NSInteger at = appMenu.numberOfItems >= 2 ? 2 : appMenu.numberOfItems;
-            [appMenu insertItem:entry atIndex:at];
-            if (at == 2) [appMenu insertItem:[NSMenuItem separatorItem] atIndex:3];
+            /* After About, what an app put under it and their separator, where Settings sits in
+             * every Mac app. */
+            NSInteger line = 0;
+            while (line < appMenu.numberOfItems && ![appMenu itemAtIndex:line].separatorItem) line++;
+            bool found = line < appMenu.numberOfItems;
+            if (about) {
+                [appMenu insertItem:entry atIndex:line];
+            } else {
+                [appMenu insertItem:entry atIndex:found ? line + 1 : line];
+                if (found) [appMenu insertItem:[NSMenuItem separatorItem] atIndex:line + 2];
+            }
         } else {
             [submenu addItem:entry];
         }

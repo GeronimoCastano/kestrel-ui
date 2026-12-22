@@ -37,6 +37,40 @@ static void adopt_asset_directory(void) {
 #endif
 }
 
+/* Labels are separated by '|'. Return presses the first button and Escape the last. */
+int kui_message_box(KuiAppRec *app, const char *title, const char *message, const char *buttons) {
+    char *labels = SDL_strdup(buttons != NULL && buttons[0] != '\0' ? buttons : "OK");
+    if (labels == NULL) return -1;
+    int count = 1;
+    for (char *c = labels; *c != '\0'; c++) count += *c == '|';
+    SDL_MessageBoxButtonData *list = SDL_calloc((size_t)count, sizeof(*list));
+    int pressed = -1;
+    if (list != NULL) {
+        char *rest = labels;
+        for (int i = 0; i < count; i++) {
+            char *end = strchr(rest, '|');
+            if (end != NULL) *end = '\0';
+            list[i].buttonID = i;
+            list[i].text = rest;
+            if (end != NULL) rest = end + 1;
+        }
+        list[0].flags |= SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT;
+        list[count - 1].flags |= SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT;
+        SDL_MessageBoxData box = {
+            .flags = SDL_MESSAGEBOX_INFORMATION | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT,
+            .window = app != NULL ? app->window : NULL,
+            .title = title != NULL ? title : "",
+            .message = message != NULL ? message : "",
+            .numbuttons = count,
+            .buttons = list,
+        };
+        if (!SDL_ShowMessageBox(&box, &pressed)) pressed = -1;
+    }
+    SDL_free(list);
+    SDL_free(labels);
+    return pressed;
+}
+
 static bool g_keymap_changed;
 
 bool kui_keymap_changed(void) { return g_keymap_changed; }
@@ -86,6 +120,42 @@ static bool window_background_requested(void) {
            getenv("KUI_SCRIPT") != NULL || getenv("KUI_TREE") != NULL ||
            getenv("KUI_SNAPSHOT") != NULL;
 }
+
+static SDL_Rect g_restore; /* width 0 when there is nothing to restore */
+static bool g_restore_maximized;
+
+void kui_window_restore(int x, int y, int width, int height, bool maximized) {
+    g_restore = (SDL_Rect){x, y, width, height};
+    g_restore_maximized = maximized;
+}
+
+/* A run that a harness sized, placed or keeps in the background is not the user's window. */
+static bool window_is_users(const KuiAppRec *app) {
+    return !app->headless && !window_background_requested() && getenv("KUI_WINDOW_WIDTH") == NULL &&
+           getenv("KUI_WINDOW_HEIGHT") == NULL && getenv("KUI_WINDOW_X") == NULL;
+}
+
+/* The restored size, and the restored corner when a display still shows enough of the window's top
+ * edge to drag it by. Displays come and go between runs. */
+static void restored_place(int *x, int *y, int *width, int *height, int smallest_width, int smallest_height) {
+    SDL_Rect top = {g_restore.x, g_restore.y, g_restore.w, 40}, bounds = {0}, seen;
+    int count = 0;
+    bool found = false;
+    SDL_DisplayID *displays = SDL_GetDisplays(&count);
+    for (int i = 0; displays != NULL && i < count && !found; i++)
+        found = SDL_GetDisplayUsableBounds(displays[i], &bounds) &&
+                SDL_GetRectIntersection(&top, &bounds, &seen) && seen.w >= 100 && seen.h >= 20;
+    SDL_free(displays);
+    if (found) {
+        *x = g_restore.x;
+        *y = g_restore.y;
+    } else if (!SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &bounds)) {
+        return;
+    }
+    *width = SDL_max(SDL_min(g_restore.w, bounds.w), smallest_width);
+    *height = SDL_max(SDL_min(g_restore.h, bounds.h), smallest_height);
+}
+
 /* The display's current refresh rate paces the frame loop: 120 Hz on a ProMotion panel, 60 on a
  * plain one, 360 on a fast monitor. SDL reports 0 when it cannot say, and 60 stays the fallback. */
 void kui_platform_update_refresh_rate(KuiAppRec *app) {
@@ -218,6 +288,9 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
          * pointer, as it does in a browser. SDL's default drops that click, so the first press
          * after another app had focus did nothing. */
         SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+        /* Closing the window already ends the app. SDL's second event for it, a quit, would ask an app
+         * with unsaved work twice. */
+        SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
         adopt_asset_directory();
 #if defined(__ANDROID__)
         kui_android_forward_stdio();
@@ -265,8 +338,27 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         window_flags |= SDL_WINDOW_RESIZABLE;
     }
     if ((flags & KUI_APP_FULLSCREEN) != 0) window_flags |= SDL_WINDOW_FULLSCREEN;
-    app->window = SDL_CreateWindow(title != NULL ? title : "kestrel-ui", create_width, create_height,
-                                   window_flags);
+    int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
+    if (g_restore.w > 0 && (window_flags & SDL_WINDOW_RESIZABLE) != 0 && window_is_users(app)) {
+        restored_place(&x, &y, &create_width, &create_height, width, height);
+        app->width = create_width;
+        app->height = create_height;
+        if (g_restore_maximized) {
+            window_flags |= SDL_WINDOW_MAXIMIZED;
+            /* Quitting while still maximized keeps the size to go back to. */
+            app->normal_frame = g_restore;
+        }
+    }
+    g_restore.w = 0;
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title != NULL ? title : "kestrel-ui");
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, x);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, create_width);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, create_height);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (Sint64)window_flags);
+    app->window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
     if (app->window == NULL) {
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
@@ -873,6 +965,63 @@ static void SDLCALL file_chosen(void *data, const char *const *paths, int filter
     SDL_free(choice);
 }
 
+typedef struct { SDL_AtomicInt done; char *path; } ChosenFile;
+
+static void SDLCALL chosen(void *data, const char *const *paths, int filter) {
+    (void)filter;
+    ChosenFile *choice = data;
+    if (paths != NULL && paths[0] != NULL) choice->path = SDL_strdup(paths[0]);
+    SDL_SetAtomicInt(&choice->done, 1);
+}
+
+char *kui_platform_choose_file(KuiAppRec *app, const char *name, const char *extensions, bool save) {
+    /* Android answers with a content address that file functions cannot open, and iOS has no dialog. */
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+    (void)app, (void)name, (void)extensions, (void)save, (void)chosen;
+    return NULL;
+#else
+    ChosenFile choice = {0};
+    SDL_DialogFileFilter filter = {extensions, extensions};
+    int filters = extensions[0] != '\0' ? 1 : 0;
+    if (save) SDL_ShowSaveFileDialog(chosen, &choice, app->window, &filter, filters, name[0] != '\0' ? name : NULL);
+    else SDL_ShowOpenFileDialog(chosen, &choice, app->window, &filter, filters, NULL, false);
+    /* Some systems answer from a thread and others from the event loop. Input stays queued. */
+    while (SDL_GetAtomicInt(&choice.done) == 0) {
+        SDL_PumpEvents();
+        SDL_Delay(8);
+    }
+    return choice.path;
+#endif
+}
+
+static void remember_frame(KuiAppRec *app) {
+    if (app->window == NULL || !window_is_users(app) ||
+        (SDL_GetWindowFlags(app->window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED)) != 0) return;
+    SDL_Rect frame;
+    if (SDL_GetWindowPosition(app->window, &frame.x, &frame.y) && SDL_GetWindowSize(app->window, &frame.w, &frame.h))
+        app->normal_frame = frame;
+}
+
+int kui_window_frame(KuiApp handle, int field) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL) return 0;
+    if (app->normal_frame.w == 0) remember_frame(app);
+    switch (field) {
+    case 0: return app->normal_frame.x;
+    case 1: return app->normal_frame.y;
+    case 2: return app->normal_frame.w;
+    case 3: return app->normal_frame.h;
+    default: return app->window != NULL && (SDL_GetWindowFlags(app->window) & SDL_WINDOW_MAXIMIZED) != 0;
+    }
+}
+
+void kui_window_raise(KuiApp handle) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL || app->window == NULL || app->headless) return;
+    if ((SDL_GetWindowFlags(app->window) & SDL_WINDOW_MINIMIZED) != 0) SDL_RestoreWindow(app->window);
+    SDL_RaiseWindow(app->window);
+}
+
 static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     app->event_ticks_ns = event->common.timestamp;
     /* The window or its display changed, so what it still shows is not certain. */
@@ -931,7 +1080,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         set_event_base(app, KUI_EVENT_CLOSE);
-        app->running = false;
+        if (!app->close_guarded) app->running = false;
         return true;
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
     case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
@@ -941,7 +1090,11 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         app->event_y = app->height;
         return true;
 #endif
+    case SDL_EVENT_WINDOW_MOVED:
+        remember_frame(app);
+        return false;
     case SDL_EVENT_WINDOW_RESIZED:
+        remember_frame(app);
         app->width = event->window.data1;
         app->height = event->window.data2;
         mobile_logical_size(app);
@@ -1221,6 +1374,11 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         return true;
     }
     case SDL_EVENT_DROP_FILE:
+        /* macOS and iOS deliver links and files to open as drops on no window. */
+        if (event->drop.windowID == 0) {
+            kui_open_push(app->handle, event->drop.data);
+            return false;
+        }
         set_event_base(app, KUI_EVENT_DROP_FILES);
         if (event->drop.data != NULL) kui_event_text_set(app, event->drop.data);
         return true;
@@ -1384,6 +1542,12 @@ bool kui_platform_script(KuiAppRec *app) {
         app->width = (int)scripted->x; app->height = (int)scripted->y;
         app->event_x = scripted->x; app->event_y = scripted->y;
         if (app->window != NULL && !app->headless) SDL_SetWindowSize(app->window, app->width, app->height);
+        return true;
+    case KUI_EVENT_CLOSE:
+        if (!app->close_guarded) app->running = false;
+        return true;
+    case KUI_EVENT_OPEN:
+        kui_open_argument(scripted->text);
         return true;
     case KUI_EVENT_NONE:
         app->script_wait_frame = app->frame + (unsigned long long)(scripted->key > 0 ? scripted->key : 1);

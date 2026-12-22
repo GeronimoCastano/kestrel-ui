@@ -858,6 +858,7 @@ public enum EventKind {
     Worker,
     Shortcut,
     Timer,
+    Open,
 }
 ```
 
@@ -879,7 +880,7 @@ Each case maps to a stable engine event code through `eventCode`:
 - `ImePreedit`: the input method updated composition text.
 - `ImeCommit`: the input method committed composition text.
 - `DropFiles`: one or more files were dropped or chosen.
-- `Close`: the host requested that the window close.
+- `Close`: someone closed the window or quit the app. The app still runs only after `guardClose`.
 - `LongPress`: a touch was held for about 500 ms.
 - `Swipe`: a primary touch was released after a large movement.
 - `Pan`: a primary finger is dragging across the surface.
@@ -888,6 +889,7 @@ Each case maps to a stable engine event code through `eventCode`:
 - `Worker`: background or posted work signalled the app.
 - `Shortcut`: a registered keyboard shortcut matched.
 - `Timer`: a repeating timer registered with `every` became due.
+- `Open`: the system asks the app to open a link or a file; `openedNext` returns it.
 
 ## See also
 - `eventIs:EventKind`
@@ -904,7 +906,7 @@ Returns the stable numeric engine code for an event kind.
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `kind` | `EventKind` | Required | Event kind case; the mapping is exhaustive and uses the engine codes 1 through 24 with gaps for context-menu and other internal events. |
+| `kind` | `EventKind` | Required | Event kind case; the mapping is exhaustive and uses the engine codes 1 through 25 with gaps for context-menu and other internal events. |
 
 ## Return value
 Positive engine event code for `kind`; 0 would only be possible for an invalid enum value.
@@ -4101,6 +4103,93 @@ operations after closing it.
 - `validDatabase`
 - `noneDatabase`
 
+## `bindText`
+
+```kestrel
+public function bindText(database : SessionDatabase, value : String) : void with Effects
+```
+
+Binds a text value to the next `execDatabase` or `queryDatabase` on the connection.
+
+## Discussion
+The value waits for the next exec or query call on this connection. That call consumes every
+waiting value, whether it succeeds or fails. Bind one value per `?` parameter, in order. Bound
+text is stored as UTF-8 and an empty string stays text, not NULL.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+| `value` | `String` | Required | Text to bind. Text that holds a zero byte makes the next statement fail. |
+
+## See also
+- `bindInteger`
+- `bindReal`
+- `bindNull`
+- `execDatabase`
+- `queryDatabase`
+
+## `bindInteger`
+
+```kestrel
+public function bindInteger(database : SessionDatabase, value : Int) : void with Effects
+```
+
+Binds an integer value to the next `execDatabase` or `queryDatabase` on the connection.
+
+## Discussion
+The native boundary carries numbers as doubles, which hold integers exactly up to 2^53 - 1. A
+larger magnitude is refused when the next statement runs, and `databaseError` reports why.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+| `value` | `Int` | Required | Integer from -9007199254740991 to 9007199254740991. |
+
+## See also
+- `bindText`
+- `execDatabase`
+
+## `bindReal`
+
+```kestrel
+public function bindReal(database : SessionDatabase, value : double) : void with Effects
+```
+
+Binds a real value to the next `execDatabase` or `queryDatabase` on the connection.
+
+## Discussion
+NaN is refused when the next statement runs, because SQLite would store it as NULL. Infinite
+values are stored as given.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+| `value` | `double` | Required | Real number. NaN makes the next statement fail. |
+
+## See also
+- `bindText`
+- `execDatabase`
+
+## `bindNull`
+
+```kestrel
+public function bindNull(database : SessionDatabase) : void with Effects
+```
+
+Binds SQL NULL to the next `execDatabase` or `queryDatabase` on the connection.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `SessionDatabase` | Required | Open database handle; an invalid handle binds nothing. |
+
+## See also
+- `bindText`
+- `execDatabase`
+
 ## `execDatabase`
 
 ```kestrel
@@ -4303,6 +4392,64 @@ Decoded text value of the selected cell.
 ## See also
 - `queryDatabase`
 - `queryIntDatabase`
+
+## `databaseError`
+
+```kestrel
+public function databaseError(database : SessionDatabase) : String with Effects
+```
+
+Returns the SQLite message of the last failed `execDatabase` or `queryDatabase` on the connection.
+
+## Discussion
+The message stays until the next exec or query call on the connection, which replaces it. A
+successful call clears it. Checks made before SQLite runs, such as a wrong number of values, also
+set the message.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `SessionDatabase` | Required | Open database handle. An invalid handle returns `""`. |
+
+## Return value
+The message as UTF-8 text, or `""` after a success or for an invalid handle.
+
+## See also
+- `execDatabase`
+- `queryDatabase`
+
+## `migrateDatabase`
+
+```kestrel
+public function migrateDatabase(database : SessionDatabase, steps : List[String]) : Int or Error with Effects
+```
+
+Brings the database schema up to the number of migration steps, running each missing step in its own transaction.
+
+## Discussion
+Step `i`, counted from zero, takes the schema from version `i` to version `i + 1`. The version is
+kept in `PRAGMA user_version`. Each missing step runs with its version change in one transaction,
+so a failing step rolls back completely and the file keeps the version it had before that step.
+A step may hold several statements. A file whose version is higher than the number of steps was
+written by a newer app; it is left untouched.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `database` | `SessionDatabase` | Required | Open database handle. An invalid handle fails. |
+| `steps` | `List[String]` | Required | SQL for each step, in order. An empty list returns `0` for a new file and fails for any file that has a version. |
+
+## Return value
+The schema version after migration, which equals the number of steps.
+
+## Errors
+`RuntimeError.Io` when the version cannot be read, when the file is newer than `steps`, or when a
+step, its version change or the commit fails. The message names the failure and includes SQLite's
+message.
+
+## See also
+- `execDatabase`
+- `databaseError`
 
 ## `fillColor`
 
@@ -4555,6 +4702,91 @@ Marks the session as not running so `running` becomes `false` and `waitEvent` re
 - `running`
 - `waitEvent`
 - `destroy`
+
+## `guardClose`
+
+```kestrel
+public function guardClose(app : AppRef, guarded : Bool) : void with Effects
+```
+
+Keeps the window open when someone closes it, so the app can ask about unsaved work first.
+
+## Discussion
+While guarded, the close button, Quit and an update's relaunch send `EventKind.Close` and leave the
+app running. Call `stopRuntime` to end it. macOS marks the close button with a dot. `ui.unsaved` in
+`kui.app` does all of this for an app that uses `run`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `guarded` | `Bool` | Required | `true` while there is work to lose. |
+
+## Availability
+macOS, Windows and Linux. Phones do not close windows.
+
+## See also
+- `requestClose`
+- `stopRuntime`
+
+## `requestClose`
+
+```kestrel
+public function requestClose(app : AppRef) : void with Effects
+```
+
+Closes the app as its close button does: at once, or by sending `EventKind.Close` to a guarded app.
+
+## Discussion
+Use it for your own Quit button. `stopRuntime` ends the app without asking.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Availability
+macOS, Windows and Linux.
+
+## See also
+- `guardClose`
+- `stopRuntime`
+
+## `raiseWindow`
+
+```kestrel
+public function raiseWindow(app : AppRef) : void with Effects
+```
+
+Brings the window in front of others, also after it was minimised.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Availability
+macOS, Windows and Linux. Wayland and Windows may flash the taskbar button instead.
+
+## `openedNext`
+
+```kestrel
+public function openedNext() : String or Error with Effects
+```
+
+Returns the next link or file that the system asked the app to open, or an empty string.
+
+## Discussion
+Read it in a loop after `EventKind.Open`. `run` in `kui.app` does so and calls `onOpen`.
+
+## Return value
+A link as the system passed it, or the absolute path of a file. Empty when nothing is left.
+
+## Errors
+The text is not valid UTF-8.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
 
 ## `waitEvent`
 
@@ -5951,6 +6183,27 @@ All platforms with a writable application support/preferences directory.
 - `cacheDirectory`
 - `openDatabaseOrNone`
 
+## `packageDirectory`
+
+```kestrel
+public function packageDirectory() : String or Error with Effects
+```
+
+Returns the folder that holds a packaged app's files, ending with a separator.
+
+## Discussion
+It is `Contents/Resources` in a macOS bundle and the program's folder elsewhere, also in a development
+build. The packaging scripts write `app.json` there, which `kui.updates` reads.
+
+## Return value
+Absolute path ending in `/` or `\\`, or an empty string when the platform cannot provide one.
+
+## Errors
+Propagates `Bytes` construction or UTF-8 decoding errors.
+
+## Availability
+macOS, Windows, Linux and iOS. Android keeps package files inside the APK.
+
 ## `secureRandomByte`
 
 ```kestrel
@@ -6466,7 +6719,7 @@ Queues an asynchronous HTTP request and returns its request id.
 ## Discussion
 The request runs on a background thread; completion posts a worker event whose `eventHttp` is the
 returned id. Read `httpStatus` then `httpText` (or the saved file), and call `httpFree` to release
-the request. Apple platforms use NSURLSession; other platforms use libcurl when available; headless
+the request. Apple platforms use NSURLSession, Windows uses WinHTTP and others use libcurl when available; headless
 runs settle immediately without network access unless `KUI_HTTP_LIVE` is set.
 
 ## Parameters
@@ -6529,6 +6782,37 @@ All platforms with the HTTP bridge; see `httpRequest` for backend differences.
 - `httpRequest`
 - `httpText`
 - `httpFree`
+
+## `httpReceived`
+
+```kestrel
+public function httpReceived(app : AppRef, id : Int) : double or Error with Effects
+```
+
+Returns how many bytes of a response body have arrived, while the request runs and after it.
+
+## Discussion
+Divide it by the size you expect to show a download's progress. It counts what the network
+delivered, so a compressed body may count less than its final size on Apple platforms.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle that made the request. |
+| `id` | `Int` | Required | Request id returned by `httpRequest`. |
+
+## Return value
+Bytes received so far, or `0.0` when no such request exists.
+
+## Errors
+`RuntimeError.Arithmetic` when `id` is outside the signed 32-bit Int range.
+
+## Availability
+All platforms with the HTTP bridge.
+
+## See also
+- `httpRequest`
+- `httpStatus`
 
 ## `httpHeader`
 

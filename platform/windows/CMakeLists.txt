@@ -24,6 +24,7 @@ add_library(kui STATIC
     ../../third_party/quickjs/libunicode.c
     ../../third_party/quickjs/quickjs.c
     ../../engine/src/platform/biometry_stub.c
+    ../../engine/src/net/http_win32.c
     ../../engine/src/platform/menu_win32.c
     ../../engine/src/platform/native_ui_win32.c
     ../../engine/src/platform/scroll_stub.c
@@ -31,6 +32,7 @@ add_library(kui STATIC
     ../../engine/src/platform/text_fallback_stub.c
     ../../engine/src/platform/chrome_win32.c
     ../../engine/src/platform/instrument_synth.c
+    ../../engine/src/platform/secret_win32.c
 )
 
 target_include_directories(kui
@@ -57,13 +59,8 @@ target_link_libraries(kui PRIVATE
     ${VCPKG_PREFIX}/lib/libsqlite3.a
 )
 
-# HTTP: libcurl from vcpkg when installed (vcpkg install curl); the loopback listener needs Winsock.
-find_package(CURL CONFIG QUIET)
-if(CURL_FOUND)
-    target_compile_definitions(kui PRIVATE KUI_HAVE_CURL)
-    target_link_libraries(kui PRIVATE CURL::libcurl)
-endif()
-target_link_libraries(kui PRIVATE ws2_32 bcrypt)
+# HTTP goes through WinHTTP; the loopback listener needs Winsock.
+target_link_libraries(kui PRIVATE winhttp ws2_32 bcrypt crypt32)
 # WebP artwork decodes through libwebp where the build finds it (vcpkg install libwebp).
 # Only the target triplet's copy: a host package (Homebrew's, on a Mac cross build) is not Windows code.
 find_package(WebP CONFIG QUIET PATHS "${VCPKG_PREFIX}" NO_DEFAULT_PATH)

@@ -17,12 +17,20 @@ import kui.events.{Router}
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{AppRef, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
-    waitFrame, nodeFind, nodeIsNull, nodeHeight, nodeScrollY, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand}
+    waitFrame, nodeFind, nodeIsNull, nodeHeight, nodeScrollY, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
+    EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow,
+    openArgument, openedNext, claimInstance, listenForOpens, releaseInstance}
 import kui.look.{look}
 import kui.list.{visibleRows}
 import kui.bindings.{TextBinding}
 import kui.actions.{Actions}
 import kui.ui.{Node, Ease, EASE, KIND_SCROLL, column, spacer}
+import kui.updates.{Updates, UpdateSource, fromUrl}
+import kui.appinfo.{appInfo, AppInfo}
+import kui.crashes.{Crashes, CrashReports}
+import kui.dialogs.{alert}
+import kui.preferences as preferences
+import std.json.{Json}
 
 // Names for the layout codes nodes take, grouped so each group holds only values that are valid
 // where it is used: align = ALIGN.center, justify = JUSTIFY.spaceBetween, position = ABSOLUTE.
@@ -276,6 +284,9 @@ public class Ui[S] {
     public var jobs : Jobs[S]
     /// Opt-in dependency tracking and component lifetime management.
     public var components : Components
+    /// The app's version and its updates, from the source given to `run`.
+    public var updates : Updates
+    package var crashes : Crashes
     private var handlers : Array[(mut state : S) -> void or Error with Effects]
     private var first : Int
     private var nextId : Int
@@ -285,6 +296,9 @@ public class Ui[S] {
     private var lists : Array[ListPlace]
     // The handler that opens the settings, or 0.
     private var settingsHandler : Int
+    // What saves the work a close would lose, or nothing.
+    private var savers : Array[(mut state : S, app : AppRef) -> Bool or Error with Effects]
+    private var workName : String
     // The time of this scene, in milliseconds.
     /// The timestamp in milliseconds of the current scene (`frameTimeMs`).
     public var now : double
@@ -307,6 +321,8 @@ public class Ui[S] {
         this.handlers = Array.empty()
         this.jobs = Jobs[S]()
         this.components = Components()
+        this.updates = Updates(fromUrl("", ""))
+        this.crashes = Crashes(CrashReports("", true), AppInfo("", "", "", false))
         this.events = Router[S]()
         this.first = 2
         this.nextId = 2
@@ -315,6 +331,8 @@ public class Ui[S] {
         this.textBindings = Array.empty()
         this.inFlight = false
         this.settingsHandler = 0
+        this.savers = Array.empty()
+        this.workName = ""
         this.now = 0.0
         this.width = 0.0
         this.height = 0.0
@@ -431,6 +449,35 @@ public class Ui[S] {
     /// - `kui.session.settingsCommand`
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error {
         this.settingsHandler = this.on(handler)?
+    }
+
+    /// Asks "Save changes?" before the app closes, for a scene whose state holds unsaved work.
+    ///
+    /// ## Example
+    /// [Ask before closing](../../site/examples/documents/editor.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view, only when there is something to save. Closing the window,
+    /// quitting and an update's relaunch then show **Save**, **Don't Save** and **Cancel**. Save runs
+    /// `save` and closes the app when it returns `true`; return `false` when the person cancels your
+    /// save dialog or the file cannot be written. macOS marks the close button with a dot.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `save` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Required | Saves the work and returns whether it is safe. Its error ends the app like any handler's. |
+    /// | `name` | `String` | `""` | The document's name for the question. Empty asks without a name. |
+    ///
+    /// ## Availability
+    /// macOS, Windows and Linux. A phone can end an app at any moment, so save as the work changes there.
+    ///
+    /// ## See also
+    /// - `kui.dialogs.saveFile`
+    /// - `kui.session.requestClose`
+    public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void {
+        this.savers = Array.empty()
+        this.savers.append(save)
+        this.workName = name
     }
 
     // A value that eases toward target over ms whenever target changes, starting from wherever it
@@ -580,6 +627,7 @@ public class Ui[S] {
         this.textBindings = Array.empty()
         this.inFlight = false
         this.settingsHandler = 0
+        this.savers = Array.empty()
         this.now = frameTimeMs(app)
         this.width = width(app).toDouble()
         this.height = height(app).toDouble()
@@ -592,6 +640,17 @@ public class Ui[S] {
     package function moving() : Bool = this.inFlight
 
     package function settingsId() : Int = this.settingsHandler
+
+    package function guarded() : Bool = this.savers.length() > 0
+
+    // Someone closes a guarded app. Returns whether it may end.
+    package function mayClose(app : AppRef, mut state : S) : Bool or Error with Effects {
+        if this.savers.length() == 0 { return true }
+        let question := if this.workName == "" then "Do you want to save your changes?" else f"Do you want to save the changes to “{this.workName}”?"
+        let answer := alert(app, question, "Your changes will be lost if you don't save them.", ["Save", "Don't Save", "Cancel"])?
+        if answer == 0 { return this.savers[0](state, app)? }
+        answer == 1
+    }
 
     package mut function editText(app : AppRef) : Bool or Error with Effects {
         let mut edited := false
@@ -641,6 +700,9 @@ public class Ui[S] {
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
 /// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
+/// | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
+/// | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
+/// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
@@ -658,10 +720,14 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                            (mut s : S, a : AppRef) => false,
                        fontSmoothing : Bool = true,
                        onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
-                           (mut s : S, a : AppRef) => {}) : void or Error with Effects {
+                           (mut s : S, a : AppRef) => {},
+                       updates : UpdateSource = fromUrl("", ""),
+                       onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
+                           (mut s : S, a : AppRef, w : String) => {},
+                       crashes : CrashReports = CrashReports("", true)) : void or Error with Effects {
     let messages := Actions[Int]()
     openAndLoop(title, width, height, state, (s, mut ui, mut _m) => view(s, ui), messages,
-        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart)
+        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes)
 }
 
 /// Opens a window and runs an app whose controls send values of an enum you write.
@@ -692,6 +758,9 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event before `update`, as in `run`. |
 /// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`. |
+/// | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
+/// | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
+/// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error`.
@@ -714,11 +783,15 @@ public function runMessages[S, M : Equals + Copy](title : String, width : Int, h
             (mut s : S, a : AppRef) => false,
         fontSmoothing : Bool = true,
         onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
-            (mut s : S, a : AppRef) => {}) : void or Error with Effects {
+            (mut s : S, a : AppRef) => {},
+        updates : UpdateSource = fromUrl("", ""),
+        onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
+            (mut s : S, a : AppRef, w : String) => {},
+        crashes : CrashReports = CrashReports("", true)) : void or Error with Effects {
     let messages := Actions[M]()
     openAndLoop(title, width, height, state,
         (s, mut ui, mut m) => view(s, ui, message => m.id(message)), messages, update,
-        barColor, textColor, mode, onEvent, fontSmoothing, onStart)
+        barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes)
 }
 
 // What run and runMessages share: the window, the loop and the cleanup.
@@ -727,7 +800,18 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
         mut messages : Actions[M], update : (mut state : S, message : M) -> void or Error with Effects,
         barColor : Int, textColor : Int, mode : Int,
         onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects, fontSmoothing : Bool,
-        onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : void or Error with Effects {
+        onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
+        updates : UpdateSource,
+        onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
+        crashes : CrashReports) : void or Error with Effects {
+    // Words that start with a dash are switches for the app itself.
+    for (word in process.args) { if !word.startsWith("-") { openArgument(word) } }
+    let info := appInfo()
+    // Another copy runs already and has been given what this launch should open.
+    if info.single && !claimInstance(info.id) { return }
+    let reports := Crashes(crashes, info)
+    reports.open()
+    restorePlace(mode)
     let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
     if !fontSmoothing { setFontSmoothing(app, false) }
     if barColor != 0 { setChrome(app, barColor, textColor)? }
@@ -737,14 +821,24 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
         let _ := nativeWindowMaterial(app, platform.windowMaterial)?
     }
     let ui := Ui[S]()
+    ui.updates = Updates(updates)
+    ui.crashes = reports
     ui.components.enabled = !process.env("KUI_NO_MEMO").isSome()
     ui.components.profile = process.env("KUI_PROFILE").isSome()
     ui.events.trace = process.env("KUI_TRACE_EVENTS").isSome()
-    let result := startThenLoop(app, state, view, ui, messages, update, onEvent, onStart)
+    listenForOpens(app)
+    let result := startThenLoop(app, state, view, ui, messages, update, onEvent, onStart, onOpen)
     ui.components.dispose(true)
+    savePlace(app, mode)
+    releaseInstance()
     destroy(app)
+    // An Error ends the program after this and prints its message, which belongs in the report.
+    if !failed(result) { ui.crashes.close() }
+    ui.updates.close()
     result
 }
+
+function failed(result : void or Error) : Bool = match result { Error(_) => true, _ => false }
 
 // onStart runs before the first frame; its error skips the loop, and openAndLoop still destroys the window.
 function startThenLoop[S, M : Equals + Copy](app : AppRef, mut state : S,
@@ -752,9 +846,36 @@ function startThenLoop[S, M : Equals + Copy](app : AppRef, mut state : S,
                           mut ui : Ui[S], mut messages : Actions[M],
                           update : (mut state : S, message : M) -> void or Error with Effects,
                           onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
-                          onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : void or Error with Effects {
+                          onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
+                          onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects) : void or Error with Effects {
     onStart(state, app)?
-    loop(app, state, view, ui, messages, update, onEvent)
+    ui.updates.open(app)?
+    loop(app, state, view, ui, messages, update, onEvent, onOpen)
+}
+
+const PLACE : String = "kui.window"
+
+// A window that people can size opens where they left it.
+function restorePlace(mode : Int) : void with Effects {
+    if mode / WINDOW_RESIZABLE % 2 == 0 { return }
+    match preferences.read(PLACE) {
+        JArray(items) => {
+            let place : Array[double] = Array.empty()
+            for (item in items) { match item { JNumber(n) => { place.append(n) }, _ => {} } }
+            if place.length() == 5 { restoreWindow(place[0], place[1], place[2], place[3], place[4] != 0.0) }
+        },
+        _ => {},
+    }
+}
+
+function savePlace(app : AppRef, mode : Int) : void with Effects {
+    if mode / WINDOW_RESIZABLE % 2 == 0 { return }
+    let place := windowFrame(app)
+    // Headless and test runs have no window of the person's.
+    if place[2] <= 0 { return }
+    let items : Array[Json] = Array.empty()
+    for (n in place) { items.append(Json.JNumber(n.toDouble())) }
+    let _ := preferences.write(PLACE, Json.JArray(items.toList()))
 }
 
 // The message of the Settings command. Handler ids are even, so no handler has it.
@@ -764,12 +885,13 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
                  view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
                  mut ui : Ui[S], mut messages : Actions[M],
                  update : (mut state : S, message : M) -> void or Error with Effects,
-                 onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects) : void or Error with Effects {
+                 onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+                 onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects) : void or Error with Effects {
     let clock := FrameClock()
     clock.last=time(app)
     clock.tree=process.env("KUI_INSPECT_TREE") ?? ""
     while running(app) {
-        pump(app,state,view,ui,messages,update,onEvent,clock,false)?
+        pump(app,state,view,ui,messages,update,onEvent,onOpen,clock,false)?
         if !running(app) || clock.redraw || !ui.jobs.pending() { continue }
         let i := ui.jobs.ready(profileClock())
         if i<0 { continue }
@@ -780,7 +902,7 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
         scope {
             let task := async execute(job[0],job[1])
             while !taskReady task {
-                pump(app,state,view,ui,messages,update,onEvent,clock,true)?
+                pump(app,state,view,ui,messages,update,onEvent,onOpen,clock,true)?
                 if !running(app) || !ui.jobs.current(key,revision) { cancel task; break }
             }
             let result := await task
@@ -797,6 +919,7 @@ class FrameClock {
     public var redraw : Bool = true
     public var last : double = 0.0
     public var settingsAdded : Bool = false
+    public var offered : Bool = false
 }
 
 function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
@@ -804,6 +927,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
                  mut ui : Ui[S], mut messages : Actions[M],
                  update : (mut state : S, message : M) -> void or Error with Effects,
                  onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+                 onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
                  mut clock : FrameClock,busy : Bool) : void or Error with Effects {
     // The engine's clock steps with tick, so engine transitions and ui.animate read the same
     // time (a fixed step in headless runs, which keeps them deterministic). A headless run ticks
@@ -814,18 +938,35 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         clock.redraw = true
     }
     clock.last = time(app)
+    if ui.updates.step(app)? { clock.redraw = true }
+    ui.crashes.step(app)
     if clock.redraw || ui.moving() || headless(app) {
         draw(app,state,view,ui,messages,clock)?
+        // The question about a crash needs a window with something in it behind it.
+        if !clock.offered { clock.offered = true; ui.crashes.offer(app)? }
     }
     if !running(app) { return }
     if !busy && ui.jobs.pending() && ui.jobs.ready(profileClock())>=0 { return }
-    let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else -1.0
+    let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
     let routed := ui.events.active()
     routeEvents(app,routed)
     while poll(app, wait) {
         wait = 0.0
         clock.redraw = true
         ui.events.observe(app)
+        if ui.updates.handle(app)? || ui.crashes.handle(app)? { continue }
+        if eventIs(app, EventKind.Open) {
+            raiseWindow(app)
+            let mut what := openedNext()?
+            while what != "" {
+                onOpen(state, app, what)?
+                what = openedNext()?
+            }
+        }
+        // The engine ended an unguarded app before this event.
+        if eventIs(app, EventKind.Close) && running(app) {
+            if ui.mayClose(app, state)? { stopRuntime(app) } else { ui.updates.stay() }
+        }
         if routed {
             ui.events.states=ui.components.current()
             let mut prevented := ui.events.dispatch(app,state)?
@@ -864,6 +1005,7 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
     messages.endScene()
     ui.components.dispose(false)
     if !drawn? { return RuntimeError.Io("UI render failed") }
+    guardClose(app, ui.guarded())
     if ui.settingsId() != 0 && !clock.settingsAdded { settingsCommand(app, SETTINGS)?; clock.settingsAdded = true }
     if ui.components.profile {
         let draw := profileClock()-built

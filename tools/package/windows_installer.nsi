@@ -1,7 +1,12 @@
 ; Installer for one packaged app. windows_cross.sh runs it inside build/windows/dist with
-; NAME (folder and program), TITLE, VERSION and optionally ICON.
+; NAME (folder and program), TITLE, VERSION, ASSOCIATIONS (the macros associations.py wrote) and
+; optionally ICON.
 Unicode true
+; Sharp text on high-resolution displays, where Windows would otherwise stretch the window.
+ManifestDPIAware true
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "${ASSOCIATIONS}"
 Name "${TITLE}"
 OutFile "${NAME}-windows-x64-setup.exe"
 RequestExecutionLevel user
@@ -20,6 +25,41 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_LANGUAGE "English"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${TITLE}"
 
+; An app that updates itself runs this installer with /S /UPDATE and exits. Windows locks a running
+; program, so wait until its file can be written, for 60 seconds at most.
+Var Tries
+Function .onInit
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/UPDATE" $1
+    IfErrors ready
+    StrCpy $Tries 0
+wait:
+    IfFileExists "$INSTDIR\${NAME}.exe" 0 ready
+    ClearErrors
+    FileOpen $2 "$INSTDIR\${NAME}.exe" a
+    IfErrors busy
+    FileClose $2
+    Goto ready
+busy:
+    IntOp $Tries $Tries + 1
+    IntCmp $Tries 240 0 +2 0
+    Quit
+    Sleep 250
+    Goto wait
+ready:
+    ClearErrors
+FunctionEnd
+
+Function .onInstSuccess
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/RELAUNCH" $1
+    IfErrors done
+    Exec '"$INSTDIR\${NAME}.exe"'
+done:
+FunctionEnd
+
 Section
     SetOutPath "$INSTDIR"
     File /r "${NAME}\*"
@@ -31,11 +71,13 @@ Section
     WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
     WriteRegDWORD HKCU "${UNINSTALL}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINSTALL}" "NoRepair" 1
+    !insertmacro REGISTER
 SectionEnd
 
 ; Settings and history live in the user's AppData folder and stay.
 Section "Uninstall"
     Delete "$SMPROGRAMS\${TITLE}.lnk"
     RMDir /r "$INSTDIR"
+    !insertmacro UNREGISTER
     DeleteRegKey HKCU "${UNINSTALL}"
 SectionEnd

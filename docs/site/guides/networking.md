@@ -2,8 +2,9 @@
 
 `httpRequest(app, method, url, headers, body, ...)` queues an asynchronous
 request and returns its id. Poll the id with `httpStatus`, `httpText` and
-`httpFree`; the result arrives as an event. The engine uses the platform's
-HTTP support (libcurl where configured) and never blocks the frame loop.
+`httpFree`; the result arrives as an event. `httpReceived` counts the bytes so
+far, for a progress bar. The engine uses NSURLSession on Apple platforms, WinHTTP
+on Windows and libcurl elsewhere, and never blocks the frame loop.
 
 Advanced callers can use the C ABI functions in `kui.h` directly. The public
 apps ship without a client id, secret or token, and their demos use fixture data.

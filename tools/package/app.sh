@@ -17,6 +17,7 @@ project=$(cd "${5:-.}" && pwd)
 cd "$(dirname "$0")/../.."
 export KESTREL_LIBRARY_PATH="$PWD${KESTREL_LIBRARY_PATH:+:$KESTREL_LIBRARY_PATH}"
 export KUI_PROJECT="$project" KUI_SOURCE="$source"
+export APP_NAME="$name" APP_ID="$bundle"
 export KESTREL=${KESTREL:-../kestrel/target/release/kestrel}
 case "$target" in
     macos)

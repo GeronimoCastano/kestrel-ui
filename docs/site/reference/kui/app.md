@@ -333,6 +333,7 @@ public class Ui[S] {
     public var events : Router[S]
     public var jobs : Jobs[S]
     public var components : Components
+    public var updates : Updates
     public var now : double
     public var width : double
     public var height : double
@@ -344,6 +345,7 @@ public class Ui[S] {
     public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
+    public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
 }
@@ -383,6 +385,14 @@ public var components : Components
 ```
 
 Opt-in dependency tracking and component lifetime management.
+
+### `updates`
+
+```kestrel
+public var updates : Updates
+```
+
+The app's version and its updates, from the source given to `run`.
 
 ### `now`
 
@@ -546,6 +556,36 @@ macOS, Windows, Linux, iOS and Android. Phones need a hardware keyboard.
 ## See also
 - `kui.session.settingsCommand`
 
+### `unsaved`
+
+```kestrel
+public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
+```
+
+Asks "Save changes?" before the app closes, for a scene whose state holds unsaved work.
+
+## Example
+[Ask before closing](../../site/examples/documents/editor.kes)
+
+## Discussion
+Call it while building the view, only when there is something to save. Closing the window,
+quitting and an update's relaunch then show **Save**, **Don't Save** and **Cancel**. Save runs
+`save` and closes the app when it returns `true`; return `false` when the person cancels your
+save dialog or the file cannot be written. macOS marks the close button with a dot.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `save` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Required | Saves the work and returns whether it is safe. Its error ends the app like any handler's. |
+| `name` | `String` | `""` | The document's name for the question. Empty asks without a name. |
+
+## Availability
+macOS, Windows and Linux. A phone can end an app at any moment, so save as the work changes there.
+
+## See also
+- `kui.dialogs.saveFile`
+- `kui.session.requestClose`
+
 ### `animate`
 
 ```kestrel
@@ -642,7 +682,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `run`
 
 ```kestrel
-public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}) : void or Error with Effects
+public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, updates : UpdateSource = fromUrl("", ""), onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, crashes : CrashReports = CrashReports("", true)) : void or Error with Effects
 ```
 
 Opens a window and runs your app until someone closes it.
@@ -674,6 +714,9 @@ page declares `@font-face` before its first paint.
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
 | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
+| `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
+| `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
+| `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
 
 ## Return value
 `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.

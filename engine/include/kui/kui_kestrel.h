@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 409 functions. Not exposed: 31.
+ * Exposed: 441 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -58,6 +58,7 @@ double kk_app_create_with_font(const char *title, double width, double height, d
 void kk_app_destroy(double app);
 double kk_app_event_pointer_id(double app);
 double kk_app_frame_interval(double app);
+void kk_app_guard_close(double app, bool guarded);
 bool kk_app_headless(double app);
 double kk_app_height(double app);
 bool kk_app_is_agent(double app);
@@ -67,6 +68,7 @@ void kk_app_post_step(double app, double msg, double step);
 double kk_app_present_mode(double app);
 bool kk_app_reduced_motion(double app);
 double kk_app_refresh_rate(double app);
+void kk_app_request_close(double app);
 bool kk_app_running(double app);
 double kk_app_safe_bottom(double app);
 double kk_app_safe_left(double app);
@@ -123,16 +125,26 @@ void kk_camera_stop(double app);
 bool kk_camera_update(double app, const char *path);
 double kk_child_start(double app, const char *command);
 void kk_child_stop(double app);
+double kk_choose_file(double app, const char *name, const char *extensions, bool save);
+double kk_chosen_byte(double app, double index);
 void kk_clear_focus(double app);
 double kk_clipboard_get_text(double app);
 bool kk_clipboard_set(const char *text);
 double kk_clipboard_set_text(double app, const char *text);
 double kk_clipboard_text_byte(double app, double index);
 double kk_clipboard_text_len(double app);
+void kk_crash_done(void);
+bool kk_crash_watch(const char *folder, const char *app);
 void kk_custom_text_input(double app, bool enabled, double x, double y, double height);
 double kk_data_dir_byte(const char *app_name, double index);
+void kk_db_bind_int(double db, double value);
+void kk_db_bind_null(double db);
+void kk_db_bind_real(double db, double value);
+void kk_db_bind_text(double db, const char *text, double length);
 void kk_db_close(double db);
 void kk_db_close_default(void);
+double kk_db_error_byte(double db, double index);
+double kk_db_error_len(double db);
 double kk_db_exec(double db, const char *sql);
 double kk_db_exec_default(const char *sql);
 double kk_db_get_int(double db, const char *key, double fallback);
@@ -256,6 +268,7 @@ void kk_http_free(double app, double id);
 double kk_http_header_byte(double app, double id, const char *name, double index);
 double kk_http_header_length(double app, double id, const char *name);
 double kk_http_length(double app, double id);
+double kk_http_received(double app, double id);
 double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, double msg);
 void kk_http_shutdown(double app);
 double kk_http_status(double app, double id);
@@ -264,6 +277,9 @@ double kk_image_bin(double app, const char *key, double channel, double bin);
 bool kk_image_lookup(double app, double slot, const double *values, int count);
 void kk_image_lookup_release(double app, const char *key);
 bool kk_image_lookup_source(double app, double slot, const char *path);
+bool kk_instance_claim(const char *id);
+void kk_instance_listen(double app);
+void kk_instance_release(void);
 double kk_js_create(double dom);
 void kk_js_destroy(double js);
 bool kk_js_dispatch(double js, double node, const char *event_type);
@@ -416,7 +432,12 @@ double kk_node_x(double app, double node);
 double kk_node_y(double app, double node);
 bool kk_nodes_full(double app);
 double kk_oklch(double lightness, double chroma, double hue, double alpha);
+void kk_open_argument(const char *argument);
+void kk_open_push(double app, const char *what);
 bool kk_open_url(double app, const char *url);
+double kk_opened_byte(double index);
+double kk_opened_next(void);
+double kk_package_dir_byte(double index);
 bool kk_platform_apple_keys(void);
 double kk_pointer_x(double app);
 double kk_pointer_y(double app);
@@ -435,6 +456,11 @@ void kk_pty_stop(double app);
 double kk_pty_write(double app, const char *data);
 double kk_script(double app, const char *path);
 void kk_scroll_into_view(double app, double node);
+double kk_secret_byte(double index);
+void kk_secret_clear(void);
+double kk_secret_read(const char *app, const char *name);
+bool kk_secret_remove(const char *app, const char *name);
+bool kk_secret_write(const char *app, const char *name, const char *value);
 double kk_secure_random_byte(void);
 double kk_snapshot(double app, const char *path);
 double kk_text_caret_h(double app, double node, double index);
@@ -458,6 +484,14 @@ double kk_ts_token_count(void);
 double kk_ts_token_kind(double index);
 double kk_ts_token_length(double index);
 double kk_ts_token_start(double index);
+bool kk_update_install(bool relaunch);
+double kk_update_kind(void);
+bool kk_update_prepare(double app, const char *file, const char *sha512, double msg);
+double kk_update_state(void);
+bool kk_update_verify(const char *text, const char *signature, const char *key);
 void kk_wake(double app);
+double kk_window_frame(double app, double field);
+void kk_window_raise(double app);
+void kk_window_restore(double x, double y, double width, double height, bool maximized);
 
 #endif /* KUI_KESTREL_H */

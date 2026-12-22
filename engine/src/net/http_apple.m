@@ -48,24 +48,41 @@ void kui_http_backend_start(KuiHttpRequest *request) {
             call.HTTPBody = [NSData dataWithBytes:request->body length:strlen(request->body)];
         }
         NSString *save = request->save_path != NULL ? [NSString stringWithUTF8String:request->save_path] : nil;
-        NSURLSessionDataTask *task = [shared_session() dataTaskWithRequest:call
-            completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-                int status = 0;
-                if (error == nil && [response isKindOfClass:NSHTTPURLResponse.class]) {
-                    status = (int)((NSHTTPURLResponse *)response).statusCode;
-                }
-                NSData *headers = response_header_block(response);
-                const char *header_bytes = headers != nil ? (const char *)headers.bytes : NULL;
-                size_t header_length = headers != nil ? headers.length : 0;
-                if (save != nil) {
-                    if (status >= 200 && status < 300 && data != nil) {
-                        [data writeToFile:save atomically:YES];
+        int (^status_of)(NSURLResponse *, NSError *) = ^(NSURLResponse *response, NSError *error) {
+            return error == nil && [response isKindOfClass:NSHTTPURLResponse.class]
+                ? (int)((NSHTTPURLResponse *)response).statusCode : 0;
+        };
+        NSURLSessionTask *task;
+        if (save != nil) {
+            /* A download goes straight to disk, so a large file never sits in memory. */
+            task = [shared_session() downloadTaskWithRequest:call
+                completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
+                    int status = status_of(response, error);
+                    if (status >= 200 && status < 300 && rename(location.fileSystemRepresentation, save.fileSystemRepresentation) != 0) {
+                        /* Another volume: copy instead. */
+                        [NSFileManager.defaultManager removeItemAtPath:save error:nil];
+                        if (![NSFileManager.defaultManager copyItemAtPath:location.path toPath:save error:nil]) status = 0;
                     }
-                    kui_http_finish(request, status, NULL, 0, header_bytes, header_length);
-                    return;
-                }
-                kui_http_finish(request, status, data.bytes, data.length, header_bytes, header_length);
-            }];
+                    NSData *headers = response_header_block(response);
+                    kui_http_finish(request, status, NULL, 0, headers.bytes, headers.length);
+                }];
+        } else {
+            task = [shared_session() dataTaskWithRequest:call
+                completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                    NSData *headers = response_header_block(response);
+                    kui_http_finish(request, status_of(response, error), data.bytes, data.length,
+                                    headers.bytes, headers.length);
+                }];
+        }
+        request->task = (void *)CFBridgingRetain(task);
         [task resume];
     }
+}
+
+double kui_http_backend_received(KuiHttpRequest *request) {
+    return (double)((__bridge NSURLSessionTask *)request->task).countOfBytesReceived;
+}
+
+void kui_http_backend_done(KuiHttpRequest *request) {
+    CFBridgingRelease(request->task);
 }

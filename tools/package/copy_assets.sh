@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copies the assets one app needs (tools/package/assets.py) into DEST/assets, with the licence of
-# every bundled font, and nothing else. DEST/assets is emptied first.
+# every bundled font, and nothing else. DEST/assets is emptied first. APP_NAME also writes
+# DEST/app.json with APP_ID, APP_TITLE and APP_VERSION.
 #
 #   tools/package/copy_assets.sh apps/tempo/tempo.kes build/windows/dist/tempo
 set -eu
@@ -10,6 +11,10 @@ dest=${2:?destination}
 rm -rf "$dest/assets"
 mkdir -p "$dest/assets/licenses"
 cd "$ROOT"
+# kui.updates and an About page read the app's name and version here. release.py reads it too.
+if [ -n "${APP_NAME:-}" ]; then
+    python3 tools/package/app_info.py "$dest/app.json"
+fi
 paths=$(python3 tools/package/assets.py "$source")
 printf '%s\n' "$paths" | while IFS= read -r path; do
     mkdir -p "$dest/$(dirname "$path")"

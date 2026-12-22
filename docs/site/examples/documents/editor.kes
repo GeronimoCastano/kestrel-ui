@@ -1,0 +1,53 @@
+import kui.app.{run, Ui, WINDOW_RESIZABLE}
+import kui.session.{AppRef}
+import kui.ui.{Node, column}
+import kui.bindings.{TextBinding}
+import kui.dialogs.{alert, saveFile}
+import std.fs as fs
+
+class Document {
+    public var path : String
+    public var saved : String
+    public var text : TextBinding
+    new() {
+        this.path = ""
+        this.saved = ""
+        this.text = TextBinding("text", "Text")
+    }
+
+    public function edited() : Bool = this.text.value() != this.saved
+
+    // One window holds one document, so unsaved work stays.
+    public mut function open(path : String) : void or Error with Effects {
+        if this.edited() { return }
+        this.saved = fs.readFile(path)?
+        this.text = TextBinding("text", "Text", this.saved)
+        this.path = path
+    }
+
+    // Returns false when the person cancels the dialog.
+    public mut function save(app : AppRef) : Bool or Error with Effects {
+        if this.path == "" { this.path = saveFile(app, "Untitled.txt", ["txt"])? }
+        if this.path == "" { return false }
+        fs.writeFile(this.path, this.text.value())?
+        this.saved = this.text.value()
+        true
+    }
+}
+
+function view(d : Document, mut ui : Ui[Document]) : Node or Error {
+    // Only while there is something to lose.
+    if d.edited() { ui.unsaved((mut t, app) => t.save(app), name = d.path) }
+    column(width = ui.width, height = ui.height, children = [
+        d.text.input(width = ui.width, height = ui.height, multiline = true),
+    ])
+}
+
+run("Editor", 640, 480, Document(), view, mode = WINDOW_RESIZABLE,
+    onEvent = (mut d : Document, app : AppRef) => d.text.applyEvent(app),
+    onOpen = (mut d : Document, app : AppRef, what : String) => {
+        match d.open(what) {
+            Error(_) => { let _ := alert(app, "The file could not be opened.", what, ["OK"])? },
+            _ => {},
+        }
+    })?

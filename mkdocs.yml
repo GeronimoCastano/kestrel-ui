@@ -88,7 +88,8 @@ nav:
       - Navigation and routing: guides/navigation.md
       - Native controls: guides/native-controls.md
       - Accessibility: guides/accessibility.md
-      - Persistence: guides/persistence.md
+      - Persistence and secrets: guides/persistence.md
+      - Files, links and unsaved work: guides/documents.md
       - Networking: guides/networking.md
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
@@ -97,6 +98,8 @@ nav:
       - Testing headless: guides/testing.md
       - Performance: guides/performance.md
       - What each platform ships: guides/platform-shipping.md
+      - Updating your app: guides/updates.md
+      - Crash reports: guides/crash-reports.md
   - Coming from:
       - React: coming-from/react.md
       - Vue: coming-from/vue.md
@@ -128,6 +131,7 @@ nav:
           - preferences: reference/kui/preferences.md
           - tasks: reference/kui/tasks.md
           - callbacks: reference/kui/callbacks.md
+          - crashes: reference/kui/crashes.md
           - db: reference/kui/db.md
           - div: reference/kui/div.md
           - gesture: reference/kui/gesture.md
@@ -140,6 +144,7 @@ nav:
           - render: reference/kui/render.md
           - router: reference/kui/router.md
           - scroll: reference/kui/scroll.md
+          - secrets: reference/kui/secrets.md
           - session: reference/kui/session.md
           - sketch: reference/kui/sketch.md
           - slider: reference/kui/slider.md
@@ -147,6 +152,7 @@ nav:
           - textedit-buffer: reference/kui/textedit-buffer.md
           - textedit-input: reference/kui/textedit-input.md
           - ui: reference/kui/ui.md
+          - updates: reference/kui/updates.md
           - widgets: reference/kui/widgets.md
           - widgetslight: reference/kui/widgetslight.md
       - C ABI: reference/c-abi.md

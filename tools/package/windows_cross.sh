@@ -38,8 +38,30 @@ for spec in $APPS; do
     version=${APP_VERSION:-1.0.0}
     title=${APP_TITLE:-$name}
     numbers=$(printf '%s.0.0.0' "${version%%-*}" | cut -d. -f1-4 | tr . ,)
+    # Sharp on every display, and the control library that native dialogs need: without it Windows loads
+    # one from 2001, which has no task dialogs.
+    cat > "$OUT/$name.manifest" <<'XML'
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency><dependentAssembly>
+    <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+  </dependentAssembly></dependency>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application>
+    <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+  </application></compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>
+    <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+    <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+    <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+  </windowsSettings></application>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
+    <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+  </requestedPrivileges></security></trustInfo>
+</assembly>
+XML
     {
         [ -z "${APP_ICON:-}" ] || printf '1 ICON "%s"\n' "$APP_ICON"
+        printf '1 24 "%s"\n' "$OUT/$name.manifest"
         printf '1 VERSIONINFO\nFILEVERSION %s\nPRODUCTVERSION %s\nBEGIN\nBLOCK "StringFileInfo"\nBEGIN\nBLOCK "040904b0"\nBEGIN\n' "$numbers" "$numbers"
         printf 'VALUE "ProductName", "%s"\nVALUE "FileDescription", "%s"\nVALUE "ProductVersion", "%s"\n' "$title" "$title" "$version"
         printf 'END\nEND\nBLOCK "VarFileInfo"\nBEGIN\nVALUE "Translation", 0x409, 1200\nEND\nEND\n'
@@ -52,9 +74,9 @@ for spec in $APPS; do
         "$V/lib/libfribidi.a" "$V/lib/libunibreak.a" "$V/lib/libsqlite3.a" \
         "$V/lib/libpng16.a" "$V/lib/libbz2.a" "$V/lib/libbrotlidec.a" \
         "$V/lib/libbrotlicommon.a" "$V/lib/libzs.a" \
-        -Wl,-Bstatic -lstdc++ -lwinpthread -Wl,-Bdynamic -mwindows -lm \
+        -static -lstdc++ -lwinpthread -mwindows -lm \
         -lkernel32 -luser32 -lgdi32 -ldwmapi -lcomdlg32 -lwinmm -limm32 -lole32 -loleaut32 -lversion \
-        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -o "$OUT/$name.exe"
+        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -lwinhttp -lcrypt32 -o "$OUT/$name.exe"
     rm -rf "$OUT/dist/$name"
     mkdir -p "$OUT/dist/$name"
     # The package carries this app's assets only, and an exe without symbols.
@@ -72,7 +94,8 @@ for spec in $APPS; do
 done
 # One app gets an installer too, where NSIS is installed. It needs no administrator.
 if [ -n "${KUI_SOURCE:-}" ] && command -v makensis >/dev/null 2>&1; then
-    makensis -V2 -NOCD -DNAME="$name" -DTITLE="$title" -DVERSION="$version" ${APP_ICON:+-DICON="$APP_ICON"} \
+    python3 "$ROOT/tools/package/associations.py" nsis > "../$name.nsh"
+    makensis -V2 -NOCD -DNAME="$name" -DTITLE="$title" -DVERSION="$version" -DASSOCIATIONS="$ROOT/$OUT/$name.nsh" ${APP_ICON:+-DICON="$APP_ICON"} \
         "$ROOT/tools/package/windows_installer.nsi"
 fi
 # An incremental build can leave other apps here. Only sign off this invocation's outputs.

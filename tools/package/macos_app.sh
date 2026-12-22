@@ -8,7 +8,8 @@
 #       {sdl3,freetype,harfbuzz,fribidi,libunibreak,sqlite3}:{kui-arm64-osx,kui-x64-osx}
 #
 # app.sh macos sets KUI_SOURCE and KUI_PROJECT and passes the name and bundle ID. APP_TITLE, APP_VERSION and
-# APP_ICON (.icns) are optional. MACOS_ARCHS limits the build to one architecture.
+# APP_ICON (.icns) are optional. MACOS_ARCHS limits the build to one architecture. macos_sign.sh lists
+# the variables that sign and notarize the app.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 name=$1 bundle=$2 source=${KUI_SOURCE:?} project=${KUI_PROJECT:?}
@@ -41,7 +42,7 @@ build() { # architecture, vcpkg triplet, Kestrel target
         -framework ForceFeedback -framework Carbon -framework CoreAudio \
         -framework AudioToolbox -framework AVFoundation -framework Foundation \
         -framework GameController -framework Metal -framework QuartzCore \
-        -framework LocalAuthentication -framework ImageIO -framework CoreText \
+        -framework LocalAuthentication -framework ImageIO -framework CoreText -framework Security \
         -weak_framework CoreHaptics -weak_framework UniformTypeIdentifiers -weak_framework UserNotifications \
         -framework CoreBluetooth -lpthread -lm -o "$work/$arch"
     strip -x "$work/$arch"
@@ -85,12 +86,5 @@ if [[ -n ${APP_ICON:-} ]]; then
     cp "$APP_ICON" "$app/Contents/Resources/AppIcon.icns"
     set_key CFBundleIconFile string AppIcon
 fi
-codesign --force --sign "${MACOS_IDENTITY:--}" "$app"
-codesign --verify --strict "$app"
-
-package="$out/dist/$name-$version-macos"
-rm -f "$package.dmg" "$package.zip"
-ditto -c -k --keepParent "$app" "$package.zip"
-ln -s /Applications "$stage/Applications"
-hdiutil create -quiet -volname "$title" -srcfolder "$stage" -format UDZO -ov "$package.dmg"
-echo "built $package.dmg"
+python3 tools/package/associations.py plist "$plist"
+tools/package/macos_sign.sh "$app" "$out/dist/$name-$version-macos"

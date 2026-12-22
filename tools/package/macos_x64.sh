@@ -34,6 +34,6 @@ for spec in tempo:apps/tempo/tempo.kes chat:apps/chat/app.kes music:apps/kmusic/
         -framework AudioToolbox -framework AVFoundation -framework Foundation \
         -framework GameController -framework Metal -framework QuartzCore \
         -weak_framework CoreHaptics -weak_framework UniformTypeIdentifiers \
-        -framework CoreBluetooth -lpthread -lm -o "$OUT/$name"
+        -framework CoreBluetooth -framework Security -lpthread -lm -o "$OUT/$name"
     echo "built $OUT/$name"
 done

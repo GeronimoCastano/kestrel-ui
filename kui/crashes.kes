@@ -1,0 +1,172 @@
+// Crash reports. The engine notes why an app stopped (engine/src/crash.c). The next launch shows the
+// person what happened and asks before anything leaves their computer.
+import kui.appinfo.{AppInfo}
+import kui.dialogs as dialogs
+import kui.session as host
+import std.encoding.{percentEncode}
+import std.fs as fs
+import std.json.{Json, stringify}
+import std.process
+import std.time as clock
+
+/// Where an app sends its crash reports. Make one with `toGitHub`, `toEmail` or `toUrl`.
+public record CrashReports(
+    /// The address of the new-issue page, the mail address link or the server.
+    url : String,
+    /// `true` when the browser or mail app opens with the report filled in, and `false` when the app posts it.
+    byHand : Bool
+)
+
+/// Offers to open a GitHub issue with the report filled in.
+///
+/// ## Discussion
+/// The browser shows the issue before the person submits it. They need a GitHub account, and the
+/// issue is as public as the repository. Prefer `toUrl` or `toEmail` for people who are not developers.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `repository` | `String` | Required | The owner and name, such as `"me/counter"`. |
+///
+/// ## Return value
+/// The value for `run`'s `crashes` argument.
+///
+/// ## See also
+/// - `toEmail`
+/// - `toUrl`
+public function toGitHub(repository : String) : CrashReports = CrashReports(f"https://github.com/{repository}/issues/new", true)
+
+/// Offers to open an email with the report filled in.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `address` | `String` | Required | Your address. Everyone who has the app can read it. |
+///
+/// ## Return value
+/// The value for `run`'s `crashes` argument.
+///
+/// ## See also
+/// - `toGitHub`
+/// - `toUrl`
+public function toEmail(address : String) : CrashReports = CrashReports(f"mailto:{address}", true)
+
+/// Offers to post the report to your own server.
+///
+/// ## Discussion
+/// The app sends `POST` with a JSON object of `app`, `version` and `report`. Any answer from 200 to 299
+/// means you have it. After another answer, or none, the next launch asks again.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `url` | `String` | Required | An HTTPS address. Plain HTTP works for this computer only. |
+///
+/// ## Return value
+/// The value for `run`'s `crashes` argument.
+///
+/// ## See also
+/// - `toEmail`
+/// - `toGitHub`
+public function toUrl(url : String) : CrashReports = CrashReports(url, false)
+
+// A message id that no handler has: Ui.on hands out even ones.
+const SENT : Int = 2147483629
+// GitHub and mail programs refuse longer addresses.
+const LONGEST_LINK : Int = 6500
+
+package class Crashes {
+    private var target : CrashReports
+    private var info : AppInfo
+    private var file : String
+    private var request : Int
+
+    new(target : CrashReports, info : AppInfo) {
+        this.target = target
+        this.info = info
+        this.file = ""
+        this.request = 0
+    }
+
+    // From here until close, a crash leaves a report.
+    package mut function open() : void with Effects {
+        // A build that was never packaged has no identity, and its developer reads the terminal.
+        if this.target.url == "" || this.info.id == "" { return }
+        let folder := match host.cacheDirectory(this.info.id) { Error(_) => "", path => path }
+        if folder != "" && host.crashWatch(folder, f"{this.info.title} {this.info.version}") { this.file = folder + "crash.txt" }
+    }
+
+    // Once the window shows, asks about the report of an earlier run.
+    package mut function offer(app : host.AppRef) : void or Error with Effects {
+        if this.file == "" { return }
+        let text := match fs.readFile(this.file) { Error(_) => "", saved => tidy(saved, home()) }
+        if text == "" { return }
+        let title := f"{this.info.title} closed unexpectedly last time"
+        let mut answer := dialogs.alert(app, title,
+            "Do you want to send a report to the developer? It holds the version of the app and of your system, and the app's last messages.",
+            ["Send Report", "Show Report", "Don't Send"])?
+        if answer == 1 {
+            answer = if dialogs.alert(app, "Report", text.substring(0, text.length().min(1500)), ["Send Report", "Don't Send"])? == 0 then 0 else 2
+        }
+        if answer != 0 { let _ := fs.remove(this.file); return }
+        if this.target.byHand {
+            if host.openUrl(app, link(this.target.url, f"{this.info.title} {this.info.version} closed unexpectedly", text)) {
+                let _ := fs.remove(this.file)
+            }
+            return
+        }
+        let body := stringify(Json.JObject([("app", Json.JString(this.info.id)), ("version", Json.JString(this.info.version)),
+            ("report", Json.JString(text))]))
+        this.request = host.httpRequest(app, "POST", this.target.url, headers = "Content-Type: application/json", body = body, msg = SENT)?
+    }
+
+    package function busy() : Bool = this.request != 0
+
+    // Headless frames pass faster than an answer comes back.
+    package function step(app : host.AppRef) : void with Effects { if this.busy() && host.headless(app) { clock.sleep(0.005) } }
+
+    package mut function handle(app : host.AppRef) : Bool or Error with Effects {
+        if this.request == 0 || !host.eventIs(app, host.EventKind.Worker) || host.eventMsg(app) != SENT { return false }
+        let code := host.httpStatus(app, this.request)?
+        this.request = 0
+        if code >= 200 && code < 300 { let _ := fs.remove(this.file) }
+        true
+    }
+
+    // The app ended as it should.
+    package mut function close() : void with Effects { host.crashDone() }
+}
+
+function home() : String with Effects = process.env("HOME") ?? process.env("USERPROFILE") ?? ""
+
+// The heading, the last messages and the stack, without the name of the person's home folder.
+package function tidy(report : String, home : String) : String {
+    let text := if home.length() > 1 then report.split(home).join("~") else report
+    let lines := text.split("\r\n").join("\n").split("\n")
+    if lines.length() <= 110 { return text }
+    let kept : Array[String] = Array.empty()
+    for (i in range(lines.length())) {
+        if i < 4 || i >= lines.length() - 100 { kept.append(lines[i]) }
+        else if i == 4 { kept.append("…") }
+    }
+    kept.toList().join("\n")
+}
+
+// The address with a title and text filled in, cut where the address would grow too long.
+package function link(url : String, title : String, text : String) : String {
+    let mail := url.startsWith("mailto:")
+    let start := url + (if mail then "?subject=" else "?title=") + encoded(title, 400) + "&body="
+    start + encoded(if mail then text else f"What were you doing?\n\n\n```\n{text}\n```\n", LONGEST_LINK - start.length())
+}
+
+function encoded(text : String, most : Int) : String {
+    let parts : Array[String] = Array.empty()
+    let mut size := 0
+    for (character in text) {
+        let part := percentEncode(character)
+        size += part.length()
+        if size > most { break }
+        parts.append(part)
+    }
+    parts.toList().join("")
+}

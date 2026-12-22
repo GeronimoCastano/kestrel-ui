@@ -50,6 +50,12 @@ double kk_http_length(double app, double id) {
     return (double)kui_http_length(c_app, c_id);
 }
 
+double kk_http_received(double app, double id) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_id = kkimpl_int_in(id);
+    return kui_http_received(c_app, c_id);
+}
+
 double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, double msg) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_msg = kkimpl_int_in(msg);

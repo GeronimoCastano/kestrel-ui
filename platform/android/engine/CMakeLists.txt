@@ -31,6 +31,7 @@ add_library(kui STATIC
     ../../../engine/src/platform/text_fallback_stub.c
     ../../../engine/src/platform/chrome_android.c
     ../../../engine/src/platform/instrument_synth.c
+    ../../../engine/src/platform/secret_android.c
 )
 
 target_include_directories(kui

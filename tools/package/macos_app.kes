@@ -183,6 +183,12 @@ function main() : void or Error with Effects {
         "build-version" => parsed.optionOr("build-version","1"),
         "minimum-os" => parsed.optionOr("minimum-os","13.0")),executable,iconName))?
 
+    // kui.updates and an About page read the app's name and version here.
+    fs.writeFile(path.join(resources,"app.json"),json.pretty(json.Json.JObject([
+        ("id",json.Json.JString(bundleID)),("name",json.Json.JString(executable)),("title",json.Json.JString(name)),
+        ("version",json.Json.JString(parsed.optionOr("version","1.0.0"))),
+    ])) + "\n")?
+
     let exe := path.join(macos,executable)
     let (bundler, _) := process.run("command -v dylibbundler >/dev/null 2>&1")?
     if bundler == 0 {

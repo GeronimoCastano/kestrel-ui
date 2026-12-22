@@ -16,6 +16,9 @@ The [packaging reference](../reference/packaging.md) lists the variables each sc
 lists app assets by following the app's imports; `copy_assets.sh` copies them.
 The build does not ship other apps' art or fonts.
 
+To let installed copies update themselves to your next version, follow
+[Updating your app](../guides/updates.md).
+
 The Linux script packages programs that are already built: set `BIN` to their
 folder. Set `WINDOWS_APPS`, `ANDROID_APPS`, `LINUX_APPS` or `IOS_SOURCE` to select an app. The `apps/`
 directory holds Tempo, Kestrel Music and Chat. Benchmarks use the same Tempo

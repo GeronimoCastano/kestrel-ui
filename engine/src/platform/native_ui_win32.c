@@ -18,6 +18,13 @@ static HRESULT kui_task_dialog(const TASKDIALOGCONFIG *config, int *button,
     return call != NULL ? call(config, button, radio, verification) : E_FAIL;
 }
 
+/* The title of the app's window, or NULL, which makes Windows show the program's file name. */
+static const wchar_t *app_title(void) {
+    static wchar_t title[256];
+    HWND window = GetActiveWindow();
+    return window != NULL && GetWindowTextW(window, title, 256) > 0 ? title : NULL;
+}
+
 bool kui_native_platform_available(KuiAppRec *app, int control) {
     (void)app;
     return control == KUI_NATIVE_ALERT || control == KUI_NATIVE_PICKER ||
@@ -55,7 +62,7 @@ static int native_choice(const char *title, const char *items, int initial) {
     }
     TASKDIALOGCONFIG config = {0};
     config.cbSize = sizeof(config);
-    config.pszWindowTitle = L"Kestrel";
+    config.pszWindowTitle = app_title();
     config.pszMainInstruction = wide_title;
     config.dwCommonButtons = TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON;
     config.cRadioButtons = (UINT)index;
@@ -100,7 +107,7 @@ int kui_native_platform_toggle(KuiAppRec *app, const char *title, const char *me
     BOOL checked = initial != 0 ? TRUE : FALSE;
     TASKDIALOGCONFIG config = {0};
     config.cbSize = sizeof(config);
-    config.pszWindowTitle = L"Kestrel";
+    config.pszWindowTitle = app_title();
     config.pszMainInstruction = wide_title;
     config.pszContent = wide_message;
     config.dwCommonButtons = TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON;
@@ -164,23 +171,7 @@ int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y) {
 
 int kui_native_platform_alert(KuiAppRec *app, const char *title, const char *message,
                               const char *buttons) {
-    (void)app;
-    wchar_t wide_title[256] = L"";
-    wchar_t wide_message[1024] = L"";
-    MultiByteToWideChar(CP_UTF8, 0, title != NULL ? title : "", -1, wide_title, 256);
-    MultiByteToWideChar(CP_UTF8, 0, message != NULL ? message : "", -1, wide_message, 1024);
-    UINT flags = MB_ICONINFORMATION;
-    int count = 0;
-    for (const char *cursor = buttons != NULL ? buttons : "OK"; *cursor != '\0'; cursor++) {
-        if (*cursor == '|') count++;
-    }
-    count++;
-    if (count >= 2) flags |= MB_OKCANCEL;
-    else flags |= MB_OK;
-    int result = MessageBoxW(NULL, wide_message, wide_title, flags);
-    if (result == IDOK) return 0;
-    if (result == IDCANCEL) return 1;
-    return -1;
+    return kui_message_box(app, title, message, buttons);
 }
 
 bool kui_native_platform_tabbar_show(KuiAppRec *app, const char *items, int selected) {

@@ -86,6 +86,8 @@ class NativeMacOSApp(unittest.TestCase):
         self.assertEqual(info["CFBundleShortVersionString"], "0.2.0")
         self.assertEqual(info["CFBundleVersion"], "1")
         self.assertTrue(info["NSHighResolutionCapable"])
+        self.assertEqual(json.loads((app / "Contents/Resources/app.json").read_text(encoding="utf-8")),
+                         {"id": "com.example.testapp", "name": "testapp", "title": "Test App", "version": "0.2.0"})
         self.assertEqual(sorted(path.name for path in self.out.iterdir()), ["Test App.app"])
         called = self.log.read_text(encoding="utf-8")
         self.assertIn("dylibbundler -od -b -x", called)

@@ -38,6 +38,7 @@ add_library(kui STATIC
     ../../engine/src/platform/text_fallback_apple.m
     ../../engine/src/platform/system_font_apple.m
     ../../engine/src/platform/chrome_apple.m
+    ../../engine/src/platform/secret_apple.c
     ../../engine/src/kestrel_abi_platform_services_macos.c
     ../../engine/src/platform/services_macos.m
     ../../engine/src/platform/instrument_macos.m
@@ -62,7 +63,7 @@ target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DI
 target_compile_definitions(kui PRIVATE _GNU_SOURCE)
 target_compile_options(kui PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(kui PUBLIC SDL3::SDL3 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype kui_quickjs)
-target_link_libraries(kui PRIVATE "-framework AppKit"
+target_link_libraries(kui PRIVATE "-framework AppKit" "-framework Security"
     ${VCPKG_PREFIX}/lib/libfribidi.a
     ${VCPKG_PREFIX}/lib/libunibreak.a
     ${VCPKG_PREFIX}/lib/libsqlite3.a
