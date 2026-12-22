@@ -1,0 +1,52 @@
+import kui.app.{runMessages, Ui}
+import kui.ui.{Node, column, row, text, button}
+
+// Everything a click can mean in this app.
+enum Msg {
+    Open(String)
+    Archive(String)
+    Undo
+}
+
+class Inbox {
+    public var names : List[String] = ["Ada", "Grace", "Linus"]
+    public var open : String = "nobody"
+    public var archived : List[String] = []
+    new() {}
+}
+
+const INK : Int = 0xF4F4F5FF
+const PANEL : Int = 0x1C1C22FF
+
+function person(name : String, mut send : (Msg) -> Int) : Node =
+    row(key = f"row-{name}", gap = 8.0, children = [
+        button(name, send(Open(name)), key = f"open-{name}", width = 180.0, height = 40.0,
+               radius = 10.0, fillColor = PANEL, textColor = INK),
+        button("Archive", send(Archive(name)), key = f"archive-{name}", width = 92.0, height = 40.0,
+               radius = 10.0, fillColor = PANEL, textColor = 0xA1A1AAFF),
+    ])
+
+function view(s : Inbox, mut ui : Ui[Inbox], mut send : (Msg) -> Int) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, padding = 20.0, gap = 8.0,
+           fillColor = 0x0C0C11FF, children = [
+        text(f"Talking to {s.open}", key = "title", size = 20.0, textColor = INK),
+        column(key = "people", gap = 8.0, children = [person(name, send) for name in s.names]),
+        button("Undo", send(Undo), key = "undo", width = 92.0, height = 40.0, radius = 10.0,
+               fillColor = 0xD0FF5AFF, textColor = 0x0C0C11FF, disabled = s.archived.length() == 0),
+    ])
+
+function update(mut s : Inbox, message : Msg) : void or Error with Effects {
+    match message {
+        Open(name) => { s.open = name },
+        Archive(name) => {
+            s.names = s.names.filter(other => other != name).toList()
+            s.archived = s.archived + [name]
+        },
+        Undo => {
+            s.names = s.names + [s.archived.at(s.archived.length() - 1)]
+            s.archived = s.archived[:-1]
+        },
+    }
+}
+
+runMessages("Inbox", 340, 280, Inbox(), view, update, barColor = 0x0C0C11FF)?

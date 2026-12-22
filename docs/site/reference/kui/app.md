@@ -618,3 +618,52 @@ Propagates errors from `beginSession`, `setChrome`, `nativeWindowMaterial`, `onS
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+## `runMessages`
+
+```kestrel
+public function runMessages[S, M : Equals + Copy](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, update : (mut state : S, message : M) -> void or Error with Effects, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}) : void or Error with Effects
+```
+
+Opens a window and runs an app whose controls send values of an enum you write.
+
+## Discussion
+`send(message)` gives a control its message id; the id has no meaning of its own. Activating the control
+calls `update` with that same value, even when a list changed order in between. `update`
+matches on the enum, so the compiler reports a message that you forgot to handle. Equal
+messages share one id. `ui.on` still works beside `send`, for a handler that belongs to one
+control.
+
+Build rows with a list comprehension: `[person(name, send) for name in s.names]`. The App
+structure guide shows a complete app, `docs/site/examples/ui/messages/inbox.kes`. `list.map` refuses a function that
+changes what it captured, and `send` records each message.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `title` | `String` | Required | Window title shown in the title bar. |
+| `width` | `Int` | Required | Initial window width in logical points; must fit a signed 32-bit Int. |
+| `height` | `Int` | Required | Initial window height in logical points; must fit a signed 32-bit Int. |
+| `state` | `S` | Required | Mutable application state passed to the view, `update` and handlers. |
+| `view` | `(state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error` | Required | Builds the scene for the current state; an `Error` ends the loop. |
+| `update` | `(mut state : S, message : M) -> void or Error with Effects` | Required | Changes the state for one message; an `Error` ends the loop. |
+| `barColor` | `Int` | `0` | System bar colour in `0xRRGGBBAA`; `0` leaves the platform chrome unchanged. |
+| `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
+| `mode` | `Int` | `0` | Window mode flags, as in `run`. |
+| `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event before `update`, as in `run`. |
+| `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS. |
+| `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`. |
+
+## Return value
+`void` when the window closes, or the first `Error`.
+
+## Errors
+The errors of `run`, those of `update`, and `RuntimeError.Arithmetic` when an app has sent more
+than a billion different messages.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.run`
+- `kui.actions.Actions`

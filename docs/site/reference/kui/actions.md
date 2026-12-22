@@ -9,6 +9,8 @@ public class Actions[A : Equals + Copy] {
     new()
     public mut function beginScene() : void
     public mut function register(action : A) : Int or Error
+    public mut function id(action : A) : Int
+    public function full() : Bool
     public mut function endScene() : void
     public function resolve(id : Int) : Option[A]
 }
@@ -110,12 +112,12 @@ registered again. `endScene` retires registrations not seen since the last `begi
 | `action` | `A` | required | Action value to look up or allocate. Compared by `Equals`; equal values share one ID while live. |
 
 ## Return value
-A positive odd `Int` message ID in the range `1` through `2147483647`, or an `Error` when
+A positive odd `Int` message ID in the range `1` through `2147483643`, or an `Error` when
 the ID space is exhausted.
 
 ## Errors
 `RuntimeError.Arithmetic` with message `"UI action ID space exhausted"` when the next ID
-would exceed `2147483647`. No mapping or seen entry is changed in that case.
+would exceed `2147483643`. No mapping or seen entry is changed in that case.
 
 ## Availability
 All supported platforms: macOS, Windows, Linux, iOS, and Android.
@@ -124,6 +126,55 @@ All supported platforms: macOS, Windows, Linux, iOS, and Android.
 - `kui.actions.Actions.endScene`
 - `kui.actions.Actions.resolve`
 - `kui.actions.actionButton`
+
+### `id`
+
+```kestrel
+public mut function id(action : A) : Int
+```
+
+`id` is `register` for a view: it returns the ID itself, with no `Error` to handle.
+
+## Discussion
+Use it where a node takes a message, as in `msg = actions.id(Open(chat.id))`. When the ID
+space is exhausted it returns `0`, which means "no message", and `full` returns `true`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `action` | `A` | required | Action value to look up or allocate. Equal values share one ID while live. |
+
+## Return value
+A positive odd message ID, or `0` when no ID is left.
+
+## Availability
+All supported platforms: macOS, Windows, Linux, iOS, and Android.
+
+## See also
+- `kui.actions.Actions.register`
+- `kui.actions.Actions.full`
+- `kui.app.runMessages`
+
+### `full`
+
+```kestrel
+public function full() : Bool
+```
+
+`full` tells whether `id` has run out of message IDs.
+
+## Discussion
+An app reaches this after more than a billion different actions. `runMessages` checks it
+after each view and stops with an `Error`; check it yourself when you own the event loop.
+
+## Return value
+`true` once `id` has returned `0`.
+
+## Availability
+All supported platforms: macOS, Windows, Linux, iOS, and Android.
+
+## See also
+- `kui.actions.Actions.id`
 
 ### `endScene`
 
