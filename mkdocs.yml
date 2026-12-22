@@ -93,6 +93,7 @@ nav:
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
       - Live preview in VS Code: guides/live-preview.md
+      - Hot reload in development: guides/hot-reload.md
       - Testing headless: guides/testing.md
       - Performance: guides/performance.md
       - What each platform ships: guides/platform-shipping.md

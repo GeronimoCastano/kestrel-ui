@@ -93,6 +93,7 @@ Traces go to standard error unless the entry says otherwise.
 | Variable | Value | Effect |
 |---|---|---|
 | `KUI_READY_FILE` | file | Write `ready` to this file after the first presented frame |
+| `KESTREL_HOT_WINDOW` | file | Development only (`make dev` sets it). Open the window where this file's position and size say, and write them back when the window closes. SIGINT and SIGTERM end the run as a window close does |
 | `KUI_HOLD_MS` | milliseconds | Sleep once after the first frame, so a tool can inspect the process |
 | `KUI_FRAME_METRICS` | set | Print layout, render and GPU wait times of each frame as JSON on standard output. Waits for the GPU |
 | `KUI_REDRAW` | set | Draw every frame, including those that match what the window already shows. Compares and measures drawing |
