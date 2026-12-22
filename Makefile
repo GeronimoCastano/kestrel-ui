@@ -14,7 +14,7 @@ KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME)
 KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
 KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
 
-.PHONY: all engine test test.kui test.tools test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run verify clean docs.build docs.check docs.coverage docs.reference docs.examples
+.PHONY: all engine test test.kui test.tools test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run dev verify clean docs.build docs.check docs.coverage docs.reference docs.examples
 
 all: engine
 
@@ -57,6 +57,7 @@ test.kui: engine
 	KUI_HEADLESS=1 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/routing.script ./$(BUILD)/test-routing
 	$(KESTREL_APP) tests/kui/startup.kes -o $(BUILD)/test-startup
 	KUI_HEADLESS=1 KUI_FRAMES=3 ./$(BUILD)/test-startup
+	KESTREL_BIN="$(KESTREL_BIN)" $(PYTHON) -m unittest discover -s tests/tools -p test_hot_state.py -q
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q
@@ -87,6 +88,11 @@ apps.mac: app.chat app.kmusic
 
 run: counter
 	./$(BUILD)/counter
+
+# Development only: rebuilds APP on each save and keeps its state and window (docs/site/guides/hot-reload.md).
+dev: engine
+	@test -n "$(APP)" || { echo 'usage: make dev APP=path/to/app.kes' >&2; exit 2; }
+	$(PYTHON) tools/dev.py --compiler "$(KESTREL_BIN)" --build-dir $(BUILD) "$(APP)"
 
 verify: test test.kui
 
