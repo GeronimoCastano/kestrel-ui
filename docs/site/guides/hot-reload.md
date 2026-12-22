@@ -13,7 +13,7 @@ make dev APP=docs/site/examples/getting-started/counter.kes
 Two things must be in place first:
 
 - The engine is built. Run `make engine` once, and again after you change the engine.
-- `KESTREL_BIN` names a Kestrel compiler that accepts `--hot`. The Homebrew 0.9.0 compiler does not. The terminal says so, and no window opens.
+- `KESTREL_BIN` names a Kestrel compiler that accepts `--hot`, which is 0.10.0 or later. With an older one the terminal says so, and no window opens.
 
 Leave the command running. Each save rebuilds the app. Ctrl-C ends the session.
 

@@ -17,6 +17,23 @@ validate their inputs. The raw `kui.ui` constructors take `double` and
 `Int` directly and do less validation. Use the raw constructors in generated
 scenes; use the typed helpers for an app.
 
+## Themes for controls
+
+The controls in `kui.widgets` take a `theme`. `W_DARK` is the default, `W_LIGHT` is
+its light counterpart, and `update` makes your own from either one:
+
+```kestrel
+import kui.widgets.{W_DARK, W_LIGHT, slider}
+
+let brand := W_LIGHT.update(accent = 0x0A7D4FFF, accentHover = 0x086B43FF,
+                            accentPress = 0x065A38FF, glow = 0x0A7D4F40)
+slider(0.4, "Volume", 1, key = "volume", theme = brand)
+```
+
+A new `accent` needs its own `accentHover`, `accentPress` and `glow`.
+
+## Transitions and states
+
 Transitions use milliseconds and cubic Bezier control points:
 
 ```kestrel

@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 - 2026-12-22
+
+This release targets Kestrel 0.10.0.
 
 - `make dev APP=path/to/app.kes` rebuilds an app on each save and reopens its
   window in the same place with its state. Fields that have no JSON form, such as
-  functions and handles, start fresh, and the terminal names them. It needs a
-  Kestrel compiler with `kestrel build --hot`, which 0.9.0 lacks. Tested on macOS.
+  functions and handles, start fresh, and the terminal names them. Tested on macOS.
 - `runMessages` starts an app whose controls send values of an enum you write, as in
   `button(name, send(Open(name)))`, and passes them to your `update` function. An
   app with its own event loop can use `Actions.id` for the same purpose, and

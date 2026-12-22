@@ -49,7 +49,7 @@ Markdown sections, in this order. A declaration gets the sections that apply.
 /// macOS, Windows, Linux, iOS, Android. Note any platform-only behaviour.
 ///
 /// ## Example
-/// [Press a button](../../site/examples/ui/button/press.kes)
+/// [Press a button](../../examples/ui/button/press.kes)
 ///
 /// ## See also
 /// - `kui.ui.column`

@@ -565,7 +565,7 @@ public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or
 Asks "Save changes?" before the app closes, for a scene whose state holds unsaved work.
 
 ## Example
-[Ask before closing](../../site/examples/documents/editor.kes)
+[Ask before closing](../../examples/documents/editor.kes)
 
 ## Discussion
 Call it while building the view, only when there is something to save. Closing the window,

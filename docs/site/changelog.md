@@ -2,53 +2,27 @@
 
 The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCastano/kestrel-ui/blob/main/CHANGELOG.md).
 
-## Unreleased
+## 1.4.0 - 2026-12-22
 
-- Saved preferences work on Windows and Linux. `kui.preferences` keeps them in a
-  small SQLite file in the user's data folder; macOS still uses its defaults
-  system. Set `KUI_PREFERENCES_DB` to use another file.
-- `kui.audio` instrument notes play on every platform. Windows uses the system
-  synthesizer. Linux, iOS and Android use a built-in synthesizer with 16 voices,
-  which is also the fallback on Windows.
-- `kui.keyboard` labels and characters follow the active system layout on Windows
-  and Linux, and `keyboard.changed` reports a layout switch there. Choosing a
-  layout that is not active stays a macOS feature.
-- `keyboard.shortcutLabel("V")` writes a shortcut the way the platform shows it:
-  `⌘V` on Apple systems and `Ctrl+V` elsewhere.
-- `tools/package/app.sh macos` builds a universal app for macOS 13 and later with
-  a disk image. The Linux target adds a `.deb` and an optional AppImage, and the
-  Windows target adds an installer when `makensis` is available. All three take a
-  title, version, icon and license folder.
-- A frame that matches the one on screen is no longer drawn or presented. A still
-  macOS window then keeps one frame buffer: on an M2 Max the Chat demo settles at
-  51 MB instead of 79 MB, and Music at 42 MB instead of 61 MB. iOS still draws
-  every frame. `KUI_REDRAW=1` turns this off to compare.
-- The macOS accessibility tree updates the elements that changed and leaves the
-  others alone.
-- The platform builds share one source list in `engine/sources.cmake`.
-  `tests/tools/test_portability.py` checks that each function Kestrel code can
-  call links on each platform.
-- Text that wraps is shaped once per paragraph instead of once per line and
-  width. A window with 40 changing paragraphs builds and draws in 4.4 ms of CPU
-  time on an M2 Max, down from 24 ms, with the same pixels.
-- An app that keeps showing new text no longer slows down. The cache of shaped
-  text filled up after 1,024 strings and every later string searched all of it.
-- `hoverScope`, `focusScope` and `activeScope` find their element through an
-  index. A view with 900 scoped elements draws in half the time.
-- A frame holds 8,192 elements, up from 2,048. A view with more returns an error
-  that says so and names the element it stopped at.
-- `kui.list.visibleRows` tells a view which rows of a long list are on screen, so
-  a row can hold anything. `virtualRows` and `virtualList` draw rows as tall as
-  `rowHeight`; they were always 40 points tall.
-- Builders use every parameter they accept. `text` ignored 50, among them
-  `hoverOpacity`, `hoverWidth` and `hoverShadowColor`. `column`, `button` and
-  `svg` ignored `focusScope` and the focus transforms, `input` ignored
-  `maxWidth`, and `row` ignored `boxSizing`.
-- Two keys that share their first 63 bytes stay two keys.
-- A screen reader reads a text of more than 159 bytes to its end. The engine
-  reports text, labels, tooltips and image paths that it has to cut.
-- Headless runs work on a machine without a display. An unknown event in a
-  `KUI_SCRIPT` file and a `KUI_FRAMES` value that is not a number are reported.
+This release targets Kestrel 0.10.0.
+
+- Apps can [update themselves](guides/updates.md) and [send crash reports](guides/crash-reports.md)
+  on macOS, Windows and Linux.
+- `make dev` [rebuilds an app on each save](guides/hot-reload.md) and keeps its state.
+- `kui.chart` draws [bar, line and area charts](guides/charts.md).
+- `runMessages` sends [values of your own enum](guides/app-structure.md) to one `update` function.
+- Apps [open their own links and files](guides/documents.md), show the system's file
+  dialogs and ask about unsaved work.
+- `kui.secrets` keeps tokens in the system's store, and `migrateDatabase` runs
+  [numbered schema steps](guides/persistence.md).
+- `ui.list` and `visibleRows` show [long lists](guides/lists-and-scrolling.md) by building
+  only the rows on screen.
+- The controls in `kui.widgets` take a [theme](guides/styling.md#themes-for-controls).
+- Preferences, instrument notes and keyboard layouts work on Windows and Linux.
+- A frame holds 8,192 elements, a text can have any length, and views take less time
+  to build and draw.
+- **Breaking:** code that reads rare `Node` settings reads them from the part that
+  holds them, such as `node.painting`. Views that only build elements need no change.
 
 ## 1.3.0 - 2026-12-21
 
