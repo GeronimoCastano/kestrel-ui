@@ -324,6 +324,85 @@ KuiDb kui_db_from_value(int64_t value) { return (KuiDb)value; }
 int64_t kui_db_value(KuiDb db) { return (int64_t)db; }
 int64_t kui_node_value(KuiNode node) { return (int64_t)node; }
 
+/* Hot reload. A development build (kestrel build --hot) runs with KESTREL_HOT_WINDOW set to a file.
+ * The window opens where that file says, at the size it says; when the window closes, its position
+ * and size are written back to the file. Without the variable none of this runs. */
+static bool hot_window_read(const char *path, int *x, int *y, int *width, int *height) {
+    FILE *file = fopen(path, "r");
+    if (file == NULL) return false;
+    char text[256];
+    size_t length = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    text[length] = '\0';
+    const char *fx = strstr(text, "\"x\":");
+    const char *fy = strstr(text, "\"y\":");
+    const char *fw = strstr(text, "\"width\":");
+    const char *fh = strstr(text, "\"height\":");
+    if (fx == NULL || fy == NULL || fw == NULL || fh == NULL) return false;
+    *x = atoi(fx + 4);
+    *y = atoi(fy + 4);
+    *width = atoi(fw + 8);
+    *height = atoi(fh + 9);
+    return *width > 0 && *height > 0 && *width <= 100000 && *height <= 100000;
+}
+
+/* The window's own position and size, as SDL reports them, so a resize by the user counts and the
+ * render scale (KUI_WINDOW_SCALE) does not compound from one session to the next. */
+static void hot_window_write(KuiAppRec *app) {
+    int x = 0, y = 0, width = 0, height = 0;
+    if (!SDL_GetWindowPosition(app->window, &x, &y) || !SDL_GetWindowSize(app->window, &width, &height)) return;
+    if (width <= 0 || height <= 0) return;
+    FILE *file = fopen(app->hot_window_path, "w");
+    if (file == NULL) return;
+    fprintf(file, "{\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}\n", x, y, width, height);
+    fclose(file);
+}
+
+/* A stop request (SIGTERM or SIGINT) ends the session as a window close does, so the Kestrel state is
+ * written and the window's place is saved. The signal handler only writes a byte to a pipe; a thread
+ * reads it and wakes the event loop. */
+#if !defined(_WIN32)
+static int hot_stop_pipe[2] = {-1, -1};
+static KuiApp hot_stop_app = 0;
+
+static void hot_stop_signal(int signal_number) {
+    (void)signal_number;
+    char byte = 1;
+    ssize_t written = write(hot_stop_pipe[1], &byte, 1);
+    (void)written;
+}
+
+static int hot_stop_watch(void *data) {
+    (void)data;
+    char byte = 0;
+    if (read(hot_stop_pipe[0], &byte, 1) == 1) {
+        kui_app_stop(hot_stop_app);
+        kui_wake(hot_stop_app);
+    }
+    return 0;
+}
+
+static void hot_stop_forget(KuiApp handle) {
+    if (handle == hot_stop_app) hot_stop_app = 0;
+}
+
+static void hot_stop_install(KuiApp handle) {
+    if (hot_stop_pipe[0] >= 0 || pipe(hot_stop_pipe) != 0) return;
+    hot_stop_app = handle;
+    struct sigaction action;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = hot_stop_signal;
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGINT, &action, NULL);
+    sigaction(SIGTERM, &action, NULL);
+    SDL_Thread *thread = SDL_CreateThread(hot_stop_watch, "kui-hot-stop", NULL);
+    if (thread != NULL) SDL_DetachThread(thread);
+}
+#else
+static void hot_stop_install(KuiApp handle) { (void)handle; }
+static void hot_stop_forget(KuiApp handle) { (void)handle; }
+#endif
+
 KuiApp kui_app_create_with_font(const char *title, int width, int height, int flags, const char *font) {
     if (width <= 0 || height <= 0) {
         return 0;
@@ -400,6 +479,16 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         return 0;
     }
     kui_reduced_motion_refresh(app);
+    const char *hot_window = getenv("KESTREL_HOT_WINDOW");
+    if (hot_window != NULL && hot_window[0] != '\0' && !app->headless && !app->agent) {
+        SDL_strlcpy(app->hot_window_path, hot_window, sizeof(app->hot_window_path));
+        int hot_width = 0, hot_height = 0;
+        if (hot_window_read(hot_window, &app->hot_x, &app->hot_y, &hot_width, &hot_height)) {
+            app->hot_place = true;
+            app->width = hot_width;
+            app->height = hot_height;
+        }
+    }
     double phase_start = (double)SDL_GetTicksNS() / 1e6;
     if (!kui_platform_open(app, title, app->width, app->height, flags)) {
         kui_live_close(app);
@@ -408,6 +497,11 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         free(app->nodes);
         free(app);
         return 0;
+    }
+    if (app->hot_place) {
+        /* The saved place applies only while a display still holds the window. */
+        SDL_Rect frame = {app->hot_x, app->hot_y, app->width, app->height};
+        if (SDL_GetDisplayForRect(&frame) != 0) SDL_SetWindowPosition(app->window, app->hot_x, app->hot_y);
     }
     if (getenv("KUI_START_TRACE") != NULL)
         fprintf(stderr, "start: platform %.1f ms\n", (double)SDL_GetTicksNS() / 1e6 - phase_start);
@@ -468,6 +562,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         free(app);
         return 0;
     }
+    if (app->hot_window_path[0] != '\0') hot_stop_install(handle);
     return handle;
 }
 
@@ -1874,6 +1969,10 @@ void kui_app_destroy(KuiApp handle) {
         return;
     }
     if (app->headless && app->headless_dump_pending) headless_dump(app);
+    if (app->hot_window_path[0] != '\0') {
+        if (!app->headless && app->window != NULL) hot_window_write(app);
+        hot_stop_forget(handle);
+    }
     kui_live_close(app);
     kui_http_shutdown(handle);
     const char *metrics_path = getenv("KUI_INPUT_METRICS");
@@ -6715,6 +6814,12 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
         }
     }
     kui_platform_present(app);
+    if (app->hot_window_path[0] != '\0' && !app->hot_first_frame_reported) {
+        /* The development tool times a save from this line to the first frame the window shows. */
+        app->hot_first_frame_reported = true;
+        fprintf(stderr, "kestrel hot: first frame\n");
+        fflush(stderr);
+    }
     /* All visible textures have now been marked, including cache hits. */
     if (app->image_budget_pending) kui_image_trim(app, KUI_IMAGE_BUDGET);
     app->frame_present_counter = SDL_GetPerformanceCounter();

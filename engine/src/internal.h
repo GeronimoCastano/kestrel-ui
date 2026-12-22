@@ -1183,6 +1183,13 @@ typedef struct KuiAppRec {
     Uint64 frame_present_counter;
     Uint64 frame_start_counter;
     bool ready_written;
+    /* Hot reload (KESTREL_HOT_WINDOW): the file the window restores its place from and writes it to
+     * when it closes, the place read from it, and whether the first frame was reported. */
+    char hot_window_path[1024];
+    bool hot_place;
+    int hot_x;
+    int hot_y;
+    bool hot_first_frame_reported;
     bool hold_done;
     bool reduced_motion;
     bool reduced_motion_set; /* the app or KUI_REDUCED_MOTION chose it, so the system setting does not */
