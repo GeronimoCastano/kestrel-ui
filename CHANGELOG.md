@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `kui.chart` draws bar, line and area charts with a legend, hover tooltips and
+  keyboard access. `barChart`, `lineChart` and `areaChart` take a list of
+  categories and a list of `chartSeries`; `chartStyle` sets the colours, the
+  value axis and the labels.
 - Saved preferences work on Windows and Linux. `kui.preferences` keeps them in a
   small SQLite file in the user's data folder; macOS still uses its defaults
   system. Set `KUI_PREFERENCES_DB` to use another file.
