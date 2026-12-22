@@ -34,6 +34,7 @@ typedef struct KuiImageEntry {
     int height;
     int target_width;
     int target_height;
+    bool themed; /* drawn in the light theme's colours */
     SDL_GPUTexture *texture;
     Uint64 retry_at; /* a failed decode is tried again after this tick */
     unsigned long long last_used; /* last frame that drew it, for the LRU cap */
@@ -99,13 +100,13 @@ static void forget_intrinsic(const char *path) {
 }
 
 static KuiImageEntry *find_image(KuiAppRec *app, const char *path, int target_width,
-                                 int target_height) {
+                                 int target_height, bool themed) {
     /* Every image - an SVG or a raster cover - is cached at the display size it was drawn
      * for, so a 48 pt row avatar never shares a 640 px photo's texture with a full card. */
     for (int i = 0; i < app->image_count; i++) {
         if (strcmp(app->images[i].path, path) == 0 &&
             app->images[i].target_width == target_width &&
-            app->images[i].target_height == target_height) {
+            app->images[i].target_height == target_height && app->images[i].themed == themed) {
             return &app->images[i];
         }
     }
@@ -113,7 +114,7 @@ static KuiImageEntry *find_image(KuiAppRec *app, const char *path, int target_wi
 }
 
 static bool store_image(KuiAppRec *app, const char *path, int width, int height,
-                        int target_width, int target_height, SDL_GPUTexture *texture) {
+                        int target_width, int target_height, bool themed, SDL_GPUTexture *texture) {
     if (app->image_count == app->image_capacity) {
         int capacity = app->image_capacity > 0 ? app->image_capacity * 2 : 32;
         KuiImageEntry *images = realloc(app->images, (size_t)capacity * sizeof(KuiImageEntry));
@@ -130,6 +131,7 @@ static bool store_image(KuiAppRec *app, const char *path, int width, int height,
     entry->height = height;
     entry->target_width = target_width;
     entry->target_height = target_height;
+    entry->themed = themed;
     entry->texture = texture;
     entry->retry_at = 0;
     entry->last_used = app->frame;
@@ -867,7 +869,8 @@ static bool finish_lookup_upload(KuiAppRec *app, KuiLookup *p) {
 /* A failed decode is remembered, so a missing icon costs one probe rather than
  * one per frame. The first failure for a path is reported on stderr. */
 static void remember_missing_image(KuiAppRec *app, const char *path, const char *asset,
-                                   KuiImageEntry *cached, int target_width, int target_height) {
+                                   KuiImageEntry *cached, int target_width, int target_height,
+                                   bool themed) {
     Uint64 retry_at = SDL_GetTicks() + KUI_IMAGE_RETRY_MS;
     if (cached != NULL) {
         cached->retry_at = retry_at;
@@ -884,7 +887,7 @@ static void remember_missing_image(KuiAppRec *app, const char *path, const char 
             fprintf(stderr, "kui: image could not be decoded: %s\n", path);
         }
     }
-    if (store_image(app, path, 0, 0, target_width, target_height, NULL)) {
+    if (store_image(app, path, 0, 0, target_width, target_height, themed, NULL)) {
         app->images[app->image_count - 1].retry_at = retry_at;
     }
 }
@@ -978,8 +981,25 @@ bool kui_image_lookup(KuiApp handle, int slot, const double *values, int count) 
     return true;
 }
 
+/* Gives drawn art the theme's colours. Neighbouring pixels mostly repeat, so one remembered colour
+ * saves nearly all the conversions. */
+static void theme_pixels(unsigned char *pixels, int width, int height) {
+    uint32_t last = 0, shown = 0;
+    for (size_t i = 0; i < (size_t)width * (size_t)height * 4; i += 4) {
+        if (pixels[i + 3] == 0) continue;
+        uint32_t color = (uint32_t)pixels[i] << 24 | (uint32_t)pixels[i + 1] << 16 | (uint32_t)pixels[i + 2] << 8 | 0xFFu;
+        if (color != last) {
+            last = color;
+            shown = kui_theme_color(color);
+        }
+        pixels[i] = (unsigned char)(shown >> 24);
+        pixels[i + 1] = (unsigned char)(shown >> 16);
+        pixels[i + 2] = (unsigned char)(shown >> 8);
+    }
+}
+
 SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const char *path, int target_width,
-                              int target_height, bool exact, int *width, int *height) {
+                              int target_height, bool exact, bool themed, int *width, int *height) {
     *width = 0;
     *height = 0;
     if (!exact) {
@@ -997,7 +1017,8 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         SDL_snprintf(variant, sizeof(variant), "%s#s%016llx", path, (unsigned long long)svg_part_hash(app, first));
         path = variant;
     }
-    KuiImageEntry *cached = find_image(app, path, target_width, target_height);
+    themed = themed && (inline_svg_hash(path) != 0 || strncmp(path, "paint:", 6) == 0 || svg_path(path));
+    KuiImageEntry *cached = find_image(app, path, target_width, target_height, themed);
     if (cached != NULL && (cached->texture != NULL || SDL_GetTicks() < cached->retry_at)) {
         cached->last_used = app->frame;
         *width = cached->width;
@@ -1015,6 +1036,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
             KuiPaint *paint = kui_paint_find(app, (uint64_t)hash);
             unsigned char *pixels = kui_paint_pixels(paint, pw, ph);
             if (pixels == NULL) return NULL;
+            if (themed) theme_pixels(pixels, pw, ph);
             /* Interpolate coverage with colour. Straight RGBA would blend
              * transparent black into the edge of moving white paint. */
             for (size_t i = 0; i < (size_t)pw * ph * 4; i += 4) {
@@ -1027,7 +1049,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
             SDL_GPUTexture *texture = create_rgba_texture(app, pixels, w, h);
             free(pixels);
             if (texture == NULL) return NULL;
-            if (!store_image(app, path, w, h, target_width, target_height, texture)) {
+            if (!store_image(app, path, w, h, target_width, target_height, themed, texture)) {
                 release_texture(app, texture);
                 return NULL;
             }
@@ -1091,15 +1113,18 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
             if (pixels != NULL) halve_to(pixels, &w, &h, wanted);
         }
     }
+    /* An SVG that only wraps a bitmap is a photo too. */
+    bool adapts = themed && !(document != NULL && ((NSVGimage *)document->image)->shapes == NULL);
     if (animated) nsvgDelete(animated);
     if (pixels == NULL || w <= 0 || h <= 0) {
         if (pixels != NULL) {
             if (svg) free(pixels);
             else stbi_image_free(pixels);
         }
-        if (document == NULL) remember_missing_image(app, path, asset, cached, target_width, target_height);
+        if (document == NULL) remember_missing_image(app, path, asset, cached, target_width, target_height, themed);
         return NULL;
     }
+    if (adapts) theme_pixels(pixels, w, h);
     app->texture_epoch++;
     if (soft_images(app)) {
         SDL_GPUTexture *image = soft_image(pixels, w, h);
@@ -1112,7 +1137,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
             cached->texture = image;
             cached->last_used = app->frame;
             app->image_budget_pending = true;
-        } else if (!store_image(app, path, w, h, target_width, target_height, image)) {
+        } else if (!store_image(app, path, w, h, target_width, target_height, themed, image)) {
             release_texture(app, image);
             return NULL;
         }
@@ -1183,7 +1208,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         cached->texture = texture;
         cached->last_used = app->frame;
         app->image_budget_pending = true;
-    } else if (!store_image(app, path, w, h, target_width, target_height, texture)) {
+    } else if (!store_image(app, path, w, h, target_width, target_height, themed, texture)) {
         SDL_ReleaseGPUTexture(app->gpu, texture);
         return NULL;
     }

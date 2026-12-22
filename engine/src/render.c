@@ -49,8 +49,8 @@ uint32_t kui_theme_color(uint32_t color) {
     return light_color(color);
 }
 
-static void set_color(float out[4], uint32_t color, double opacity) {
-    color = light_color(color);
+/* Stores a colour as it is, for a tint that must not follow the theme. */
+static void set_exact_color(float out[4], uint32_t color, double opacity) {
     out[0] = channel(color, 24);
     out[1] = channel(color, 16);
     out[2] = channel(color, 8);
@@ -62,6 +62,10 @@ static void set_color(float out[4], uint32_t color, double opacity) {
         alpha = 255.0;
     }
     out[3] = (float)(alpha / 255.0);
+}
+
+static void set_color(float out[4], uint32_t color, double opacity) {
+    set_exact_color(out, light_color(color), opacity);
 }
 
 static bool reserve_quads(KuiAppRec *app, int extra) {
@@ -471,7 +475,7 @@ static void add_paint(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
     char key[128];
     SDL_snprintf(key, sizeof(key), "paint:%016llx:%dx%d", (unsigned long long)paint->hash, pixel_w, pixel_h);
     int iw = 0, ih = 0;
-    SDL_GPUTexture *texture = kui_image_get(app, NULL, key, pixel_w, pixel_h, false, &iw, &ih);
+    SDL_GPUTexture *texture = kui_image_get(app, NULL, key, pixel_w, pixel_h, false, g_light_theme, &iw, &ih);
     if (texture == NULL) return;
     KuiQuad *quad = next_quad(app, clip);
     if (quad == NULL) return;
@@ -495,7 +499,7 @@ static void add_paint(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
         quad->v1 = 1.0f;
     }
     quad->texture = texture;
-    set_color(quad->color, 0xFFFFFFFFu, opacity);
+    set_exact_color(quad->color, 0xFFFFFFFFu, opacity);
     double saved_radius[4] = {node->style.radius[0], node->style.radius[1],
                               node->style.radius[2], node->style.radius[3]};
     clamp_corner_radii(node);
@@ -2146,8 +2150,12 @@ static void add_image(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
                     (image_state->image_target_w != target_width || image_state->image_target_h != target_height);
     image_state->image_target_w = target_width;
     image_state->image_target_h = target_height;
+    /* A white tint means the picture's own colours. The light theme then adapts the art itself, where
+     * the cache draws it, and leaves a photo alone. Any other tint adapts as a text colour does. */
+    uint32_t tint = node->style.text_color != 0 ? node->style.text_color : 0xFFFFFFFFu;
+    bool own_colors = (tint >> 8) == 0xFFFFFFu;
     SDL_GPUTexture *texture = kui_image_get(app, node->image_document ? node : NULL, image_key, target_width,
-                                            target_height, !resizing, &iw, &ih);
+                                            target_height, !resizing, g_light_theme && own_colors, &iw, &ih);
     if (texture == NULL || iw <= 0 || ih <= 0) {
         /* Missing or undecodable assets paint a stable placeholder rather
          * than disappearing without a trace. */
@@ -2289,7 +2297,8 @@ static void add_image(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
     quad->u1 = u1;
     quad->v1 = v1;
     quad->texture = texture;
-    set_color(quad->color, node->style.text_color != 0 ? node->style.text_color : 0xFFFFFFFFu, opacity);
+    if (own_colors) set_exact_color(quad->color, tint, opacity);
+    else set_color(quad->color, tint, opacity);
     for (int channel = 0; channel < 3; channel++)
         quad->color[channel] *= (float)node->style.image_brightness;
     double saved_radius[4] = {node->style.radius[0], node->style.radius[1],

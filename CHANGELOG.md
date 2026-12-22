@@ -10,6 +10,9 @@
   keyboard access. `barChart`, `lineChart` and `areaChart` take a list of
   categories and a list of `chartSeries`; `chartStyle` sets the colours, the
   value axis and the labels.
+- The light theme (`KUI_LIGHT`) no longer turns SVGs, photos and painted
+  backgrounds nearly black. SVG art and painted backgrounds change colour by the
+  same rule as boxes, so a chart line matches its legend. Photos keep their colours.
 - Saved preferences work on Windows and Linux. `kui.preferences` keeps them in a
   small SQLite file in the user's data folder; macOS still uses its defaults
   system. Set `KUI_PREFERENCES_DB` to use another file.

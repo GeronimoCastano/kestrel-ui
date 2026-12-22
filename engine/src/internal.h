@@ -1857,9 +1857,10 @@ void kui_paint_shutdown(KuiAppRec *app);
 int kui_svg_filter_register(KuiAppRec *app, uint64_t hash, const char *markup);
 KuiSvgFilter *kui_svg_filter_get(KuiAppRec *app, int id);
 void kui_svg_filter_shutdown(KuiAppRec *app);
-/* exact: rasterise at the target size itself rather than on the coarse ladder a resizing image uses. */
+/* exact: rasterise at the target size itself rather than on the coarse ladder a resizing image uses.
+ * themed: SVG art and paints take the theme's colours. A photo ignores it. */
 SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const char *path, int target_width,
-                              int target_height, bool exact, int *width, int *height);
+                              int target_height, bool exact, bool themed, int *width, int *height);
 void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *height);
 void kui_image_invalidate(KuiAppRec *app, const char *path);
 #define KUI_IMAGE_BUDGET ((size_t)8 * 1024 * 1024)
