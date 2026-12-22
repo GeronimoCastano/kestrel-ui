@@ -57,7 +57,7 @@ Creates a text binding with an empty undo history around the initial value.
 | --- | --- | --- | --- |
 | `key` | `String` | Required | Stable, nonempty node key. |
 | `label` | `String` | Required | Accessible label shown for the field. |
-| `value` | `String` | `""` | Initial committed text; truncated at a grapheme boundary to the default 1023-byte buffer limit. |
+| `value` | `String` | `""` | Initial committed text, of any length. |
 | `secure` | `Bool` | `false` | When `true`, the buffer disables copying, undo and redo. |
 
 ## Availability

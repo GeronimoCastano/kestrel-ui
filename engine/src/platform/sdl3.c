@@ -68,9 +68,8 @@ static void set_event_base(KuiAppRec *app, int kind) {
     app->event_repeat = false;
     app->event_mods = 0;
     app->event_pointer_id = 0;
-    app->event_text_len = 0;
     app->event_preedit_caret = 0;
-    app->event_text[0] = '\0';
+    kui_event_text_set(app, "");
     app->event_wheel = (KuiWheel){0};
     app->event_timer = 0;
     app->event_missed = 0;
@@ -909,8 +908,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
             if (!app->window || SDL_GetWindowID(app->window) != event->user.windowID) return false;
             SDL_PropertiesID props = SDL_GetWindowProperties(app->window);
             set_event_base(app, KUI_EVENT_DROP_FILES);
-            SDL_strlcpy(app->event_text, SDL_GetStringProperty(props, KUI_CHOSEN_PATH, ""), sizeof(app->event_text));
-            app->event_text_len = (int)strlen(app->event_text);
+            kui_event_text_set(app, SDL_GetStringProperty(props, KUI_CHOSEN_PATH, ""));
             SDL_ClearProperty(props, KUI_CHOSEN_PATH);
             return true;
         }
@@ -1203,15 +1201,13 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         return false;
     case SDL_EVENT_TEXT_INPUT: {
         set_event_base(app, KUI_EVENT_TEXT);
-        SDL_utf8strlcpy(app->event_text, event->text.text, sizeof(app->event_text));
-        app->event_text_len = (int)strlen(app->event_text);
+        kui_event_text_set(app, event->text.text);
         app->event_node = app->focused;
         return true;
     }
     case SDL_EVENT_TEXT_EDITING: {
         set_event_base(app, KUI_EVENT_IME_PREEDIT);
-        SDL_utf8strlcpy(app->event_text, event->edit.text, sizeof(app->event_text));
-        app->event_text_len = (int)strlen(app->event_text);
+        kui_event_text_set(app, event->edit.text);
         int characters = 0;
         int offset = 0;
         while (offset < app->event_text_len && characters < event->edit.start) {
@@ -1226,10 +1222,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     }
     case SDL_EVENT_DROP_FILE:
         set_event_base(app, KUI_EVENT_DROP_FILES);
-        if (event->drop.data != NULL) {
-            SDL_strlcpy(app->event_text, event->drop.data, sizeof(app->event_text));
-            app->event_text_len = (int)strlen(app->event_text);
-        }
+        if (event->drop.data != NULL) kui_event_text_set(app, event->drop.data);
         return true;
     default:
         return false;
@@ -1343,13 +1336,11 @@ bool kui_platform_script(KuiAppRec *app) {
         return true;
     case KUI_EVENT_TEXT:
         if (app->route_events) app->event_node = app->focused;
-        SDL_utf8strlcpy(app->event_text, scripted->text, sizeof(app->event_text));
-        app->event_text_len = (int)strlen(app->event_text);
+        kui_event_text_set(app, scripted->text);
         return true;
     case KUI_EVENT_IME_PREEDIT:
     case KUI_EVENT_IME_COMMIT:
-        SDL_utf8strlcpy(app->event_text, scripted->text, sizeof(app->event_text));
-        app->event_text_len = (int)strlen(app->event_text);
+        kui_event_text_set(app, scripted->text);
         app->event_preedit_caret = scripted->key;
         app->event_node = app->focused;
         return true;
@@ -1576,11 +1567,18 @@ void kui_accessibility_shutdown(KuiAppRec *app) {
 
 
 #if !KUI_APPKIT_PROTOTYPE
-static char clipboard_fallback[4096];
+/* What was last copied or read, for a caller that keeps the pointer until the next call. */
+static char *clipboard_fallback;
+
+static void keep_clipboard(const char *text) {
+    char *kept = SDL_strdup(text);
+    SDL_free(clipboard_fallback);
+    clipboard_fallback = kept;
+}
 
 bool kui_clipboard_set(const char *text) {
-    snprintf(clipboard_fallback, sizeof(clipboard_fallback), "%s", text != NULL ? text : "");
-    if (SDL_WasInit(SDL_INIT_VIDEO)) SDL_SetClipboardText(clipboard_fallback);
+    keep_clipboard(text != NULL ? text : "");
+    if (SDL_WasInit(SDL_INIT_VIDEO)) SDL_SetClipboardText(text != NULL ? text : "");
     return true;
 }
 
@@ -1588,11 +1586,10 @@ const char *kui_clipboard_get(void) {
     if (SDL_WasInit(SDL_INIT_VIDEO)) {
         char *text = SDL_GetClipboardText();
         if (text != NULL) {
-            snprintf(clipboard_fallback, sizeof(clipboard_fallback), "%s", text);
-            SDL_free(text);
-            return clipboard_fallback;
+            SDL_free(clipboard_fallback);
+            clipboard_fallback = text;
         }
     }
-    return clipboard_fallback;
+    return clipboard_fallback != NULL ? clipboard_fallback : "";
 }
 #endif

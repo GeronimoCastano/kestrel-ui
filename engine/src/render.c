@@ -82,11 +82,50 @@ static bool reserve_quads(KuiAppRec *app, int extra) {
     return true;
 }
 
-/* The most quads one drawing of a text can take: a glyph per byte and its decorations, with room for
- * the carets, rules and selections of an empty one. */
+/* The quads one drawing of a text starts with: a glyph per byte and its decorations, with room for the
+ * carets, rules and selections of an empty one. A longer text asks for more when it fills these. */
 static int text_quads(size_t bytes) {
     size_t most = (bytes + 64) * 3;
-    return (int)(most < KUI_TEXT_CAP * 3 ? most : KUI_TEXT_CAP * 3);
+    return (int)(most < KUI_LONG_TEXT * 3 ? most : KUI_LONG_TEXT * 3);
+}
+
+/* The part of the node's own space that `clip` shows, for a long text to draw its visible lines only.
+ * Anything drawn outside its line, such as a shadow or a blur, needs `reach` more pixels. */
+static void open_text_window(KuiAppRec *app, const KuiNodeRec *node, const float clip[4], double reach) {
+    app->text_windowed = false;
+    if (strnlen(node->text, KUI_LONG_TEXT) < KUI_LONG_TEXT || node->style.vertical_lr) return;
+    KuiTransform t = node->transform;
+    double det = t.a * t.d - t.b * t.c;
+    if (t.px != 0.0 || t.py != 0.0 || fabs(det) < 1e-9) return;
+    double *w = app->text_window;
+    w[0] = w[1] = INFINITY;
+    w[2] = w[3] = -INFINITY;
+    for (int i = 0; i < 4; i++) {
+        double x = clip[i & 1 ? 2 : 0] - t.tx, y = clip[i & 2 ? 3 : 1] - t.ty;
+        double lx = (t.d * x - t.c * y) / det, ly = (t.a * y - t.b * x) / det;
+        w[0] = fmin(w[0], lx);
+        w[1] = fmin(w[1], ly);
+        w[2] = fmax(w[2], lx);
+        w[3] = fmax(w[3], ly);
+    }
+    double margin = reach + 4.0 * node->style.font_size;
+    for (int i = 0; i < 2; i++) {
+        w[i] -= margin;
+        w[i + 2] += margin;
+    }
+    app->text_windowed = true;
+}
+
+/* Emits a node's text at the end of the quads, growing them until all of it fits. The caller adds the
+ * returned count. */
+static int emit_node_text(KuiAppRec *app, const KuiNodeRec *node, uint32_t color) {
+    for (int room = text_quads(strlen(node->text) + strlen(node->preedit)); reserve_quads(app, room); room *= 2) {
+        int free_quads = app->quad_capacity - app->quad_count;
+        int count = kui_text_node_emit(app, node, color, app->quads + app->quad_count, free_quads);
+        if (count < free_quads || room > INT_MAX / 8) return count;
+        room = free_quads;
+    }
+    return 0;
 }
 
 /* The system accent, read once per app. KUI_ACCENT=RRGGBB stands in for it in tests. */
@@ -2007,13 +2046,15 @@ static void add_text(KuiAppRec *app, const char *text, int size, double x, doubl
         alpha = 255.0;
     }
     uint32_t rgba = (color & 0xFFFFFF00u) | (uint32_t)llround(alpha);
-    if (!reserve_quads(app, text_quads(strlen(text)))) return;
-    int start = app->quad_count;
-    int produced = max_width > 0.0
-                       ? kui_text_emit_wrapped(app, text, size, x, y, max_width, rgba,
-                                               app->quads + start, app->quad_capacity - start)
-                       : kui_text_emit(app, text, size, x, y, rgba, app->quads + start,
-                                       app->quad_capacity - start);
+    int start = app->quad_count, produced = 0;
+    for (int room = text_quads(strlen(text)); reserve_quads(app, room); room *= 2) {
+        int free_quads = app->quad_capacity - start;
+        produced = max_width > 0.0
+                       ? kui_text_emit_wrapped(app, text, size, x, y, max_width, rgba, app->quads + start, free_quads)
+                       : kui_text_emit(app, text, size, x, y, rgba, app->quads + start, free_quads);
+        if (produced < free_quads || free_quads > INT_MAX / 8) break;
+        room = free_quads;
+    }
     for (int i = 0; i < produced; i++) {
         memcpy(app->quads[start + i].clip, clip, sizeof(app->quads[start + i].clip));
         app->quads[start + i].clip_chain = app->active_clip_chain;
@@ -2991,6 +3032,9 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
                            (double[4]){node->x + pad_left, node->y,
                                        fmax(node->w - pad_left - pad_right, 1.0), node->h});
         }
+        double reach = fmax(fabs(style->text_shadow_x), fabs(style->text_shadow_y)) + 3.0 * fmax(0.0, style->text_shadow_blur) +
+                       fmax(fabs(style->text_shadow2_x), fabs(style->text_shadow2_y)) + 3.0 * fmax(0.0, style->text_shadow2_blur);
+        open_text_window(app, node, text_clip, reach + style->text_stroke_width);
         int sel_start = 0, sel_end = 0;
         int rectangles = node->preedit[0] == '\0' && kui_text_selection_range(app, node, &sel_start, &sel_end)
                              ? kui_text_node_ranges(app, node, sel_start, sel_end) : 0;
@@ -3080,14 +3124,12 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             app->text_face = saved_face;
         }
         /* The second shadow paints first, behind the first, as a CSS `text-shadow: a, b` list does. */
-        if ((style->text_shadow2_color & 0xFFu) != 0 &&
-            reserve_quads(app, text_quads(strlen(node->text) + strlen(node->preedit)))) {
+        if ((style->text_shadow2_color & 0xFFu) != 0) {
             uint32_t shadow_rgba = (style->text_shadow2_color & 0xFFFFFF00u) |
                                    (uint32_t)llround((style->text_shadow2_color & 0xFF) * opacity);
             int shadow_start = app->quad_count;
             app->text_blur_q = (int)lround(fmax(0.0, style->text_shadow2_blur) * 4.0);
-            int shadow_count = kui_text_node_emit(app, node, shadow_rgba, app->quads + shadow_start,
-                                                  app->quad_capacity - shadow_start);
+            int shadow_count = emit_node_text(app, node, shadow_rgba);
             app->text_blur_q = 0;
             for (int i = 0; i < shadow_count; i++) {
                 KuiQuad *shadow = &app->quads[shadow_start + i];
@@ -3103,15 +3145,13 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             }
             app->quad_count += shadow_count;
         }
-        if ((style->text_shadow_color & 0xFFu) != 0 &&
-            reserve_quads(app, text_quads(strlen(node->text) + strlen(node->preedit)))) {
+        if ((style->text_shadow_color & 0xFFu) != 0) {
             uint32_t shadow_rgba = (style->text_shadow_color & 0xFFFFFF00u) |
                                    (uint32_t)llround((style->text_shadow_color & 0xFF) * opacity);
             int shadow_start = app->quad_count;
             /* A blurred shadow draws pre-blurred glyph masks, cached in the atlas like any glyph. */
             app->text_blur_q = (int)lround(fmax(0.0, style->text_shadow_blur) * 4.0);
-            int shadow_count = kui_text_node_emit(app, node, shadow_rgba, app->quads + shadow_start,
-                                                  app->quad_capacity - shadow_start);
+            int shadow_count = emit_node_text(app, node, shadow_rgba);
             app->text_blur_q = 0;
             for (int i = 0; i < shadow_count; i++) {
                 KuiQuad *shadow = &app->quads[shadow_start + i];
@@ -3137,10 +3177,9 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
                 set_color(gutter->color, style->gutter_fill, opacity);
             }
         }
-        if (reserve_quads(app, text_quads(strlen(node->text) + strlen(node->preedit)))) {
+        {
             int start = app->quad_count;
-            int count = kui_text_node_emit(app, node, rgba, app->quads + start,
-                                           app->quad_capacity - start);
+            int count = emit_node_text(app, node, rgba);
             for (int i = 0; i < count; i++) {
                 KuiQuad *quad = &app->quads[start + i];
                 memcpy(quad->clip, text_clip, sizeof(text_clip));
@@ -3177,6 +3216,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
                 kui_paint_glyphs(kui_paint_find(app, node->paint), app->quads + start, count, node->x + style->text_paint_x);
             app->quad_count += count;
         }
+        app->text_windowed = false;
         app->text_raster_boost = 1.0;
         if (style->text_decoration != 0 && node->text[0] != '\0') {
             double tw = 0.0, th = 0.0;

@@ -60,7 +60,7 @@ static void check_cut_lines(KuiAppRec *app) {
     for (int variant = 0; variant < 12; variant++)
     for (size_t t = 0; t < sizeof(texts) / sizeof(texts[0]); t++)
     for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
-        strcpy(node.text, texts[t]);
+        node.text = texts[t];
         memset(&node.style, 0, sizeof(node.style));
         node.style.white_space = modes[m];
         node.style.font_size = variant % 2 ? 13.0 : 22.0;
@@ -130,7 +130,7 @@ int main(void) {
     node.h = 400.0;
     node.style.font_size = 20.0;
     node.style.line_height = 1.5;
-    strcpy(node.text, "Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu");
+    node.text = "Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu";
 
     double starts[MAX_LINES], tops[MAX_LINES];
     int plain = line_starts(app, &node, starts, tops);

@@ -553,6 +553,8 @@ bool kui_text_init(KuiAppRec *app) {
     return true;
 }
 
+static void paragraphs_drop(KuiAppRec *app, int frames);
+
 void kui_text_shutdown(KuiAppRec *app) {
     if (app == NULL) {
         return;
@@ -578,7 +580,13 @@ void kui_text_shutdown(KuiAppRec *app) {
     free(app->system_fallback);
     app->system_fallback = NULL;
     app->system_fallback_count = app->system_fallback_capacity = 0;
+    for (int i = 0; i < app->measure_capacity; i++) free(app->measure_cache[i].text);
     free(app->measure_cache);
+    paragraphs_drop(app, -1);
+    kui_scratch_free(app);
+    free(app->range_rects);
+    app->range_rects = NULL;
+    app->range_rect_count = app->range_rect_capacity = 0;
     app->measure_cache = NULL;
     app->measure_capacity = 0;
     app->measure_next = 0;
@@ -1043,6 +1051,7 @@ bool kui_text_font_load(KuiAppRec *app, int slot, const char *path, int weight, 
     atlas_reset(app);
     /* Measured widths were taken from the old face, and the cache keys on the slot, not the file. */
     for (int i = 0; i < app->measure_capacity; i++) app->measure_cache[i].used = false;
+    paragraphs_drop(app, -1);
     return true;
 }
 
@@ -1461,17 +1470,15 @@ static KuiGlyph *glyph_get(KuiAppRec *app, int size, int face_index, unsigned in
 
 /* Resolve the complete paragraph before shaping a visual line. Byte offsets
  * stay in logical UTF-8 order; only the run traversal is reordered. */
-#define KUI_SHAPE_CAP (KUI_TEXT_CAP + KUI_EVENT_TEXT_CAP)
-/* Each password code point expands to three UTF-8 bytes. */
-#define KUI_DISPLAY_BYTES (3 * KUI_SHAPE_CAP)
 typedef struct TextCluster {
     int start, end;
     double left, right;
     bool rtl;
 } TextCluster;
 
+/* The clusters live in the scratch memory of whoever asked for them. */
 typedef struct TextGeometry {
-    TextCluster clusters[KUI_SHAPE_CAP];
+    TextCluster *clusters;
     int count;
     double width;
 } TextGeometry;
@@ -1482,6 +1489,62 @@ typedef struct TextRun {
     FriBidiLevel level;
     int span, size64;
 } TextRun;
+
+/* Working memory for one text operation: blocks that never move, released in the order they were taken.
+ * A caller marks where it starts and releases back to the mark. */
+struct KuiScratchBlock {
+    KuiScratchBlock *below;
+    size_t size;
+    size_t used;
+};
+#define KUI_SCRATCH_KEEP ((size_t)256 * 1024)
+
+void *kui_scratch(KuiAppRec *app, size_t bytes) {
+    bytes = (bytes + 15u) & ~(size_t)15u;
+    KuiScratchBlock *top = app->scratch;
+    size_t head = (sizeof(KuiScratchBlock) + 15u) & ~(size_t)15u;
+    if (top == NULL || top->size - top->used < bytes) {
+        size_t size = top != NULL ? top->size * 2 : app->scratch_size > 0 ? app->scratch_size : 16 * 1024;
+        if (size > KUI_SCRATCH_KEEP) size = KUI_SCRATCH_KEEP;
+        if (size < bytes) size = bytes;
+        KuiScratchBlock *block = malloc(head + size);
+        if (block == NULL) return NULL;
+        *block = (KuiScratchBlock){.below = top, .size = size, .used = 0};
+        app->scratch = top = block;
+    }
+    void *at = (char *)top + head + top->used;
+    top->used += bytes;
+    return at;
+}
+
+KuiScratchMark kui_scratch_mark(const KuiAppRec *app) {
+    return (KuiScratchMark){app->scratch, app->scratch != NULL ? app->scratch->used : 0};
+}
+
+void kui_scratch_release(KuiAppRec *app, KuiScratchMark mark) {
+    while (app->scratch != mark.block) {
+        KuiScratchBlock *top = app->scratch;
+        /* The bottom block stays for the next text. A longer one is made at the size this text needed. */
+        if (mark.block == NULL && top->below == NULL && top->size <= KUI_SCRATCH_KEEP && top->size >= app->scratch_size) {
+            app->scratch_size = top->size;
+            top->used = 0;
+            return;
+        }
+        if (top->size <= KUI_SCRATCH_KEEP && top->size > app->scratch_size) app->scratch_size = top->size;
+        app->scratch = top->below;
+        free(top);
+    }
+    if (app->scratch != NULL) app->scratch->used = mark.used;
+}
+
+void kui_scratch_free(KuiAppRec *app) {
+    while (app->scratch != NULL) {
+        KuiScratchBlock *top = app->scratch;
+        app->scratch = top->below;
+        free(top);
+    }
+    app->scratch_size = 0;
+}
 
 static double tab_width(KuiAppRec *app, int size) {
     double space = kui_text_caret_offset(app, " ", size, 1);
@@ -1615,30 +1678,35 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
     /* Face 8 is the platform UI face, faces 15 and 16 the platform monospace faces, and the rounded
      * face the platform rounded UI face. kui_text_init_fonts loads them all. */
     if ((face != 8 && face != 15 && face != KUI_FACE_MONO_BOLD && face != KUI_FACE_SYSTEM_ROUNDED) ||
-        app->face_path[face][0] == '\0' || count <= 0 || count > KUI_SHAPE_CAP) {
-        return;
-    }
-    uint32_t glyphs[KUI_SHAPE_CAP];
-    double advances[KUI_SHAPE_CAP];
-    for (int g = 0; g < count; g++) glyphs[g] = info[g].codepoint;
-    if (!kui_platform_glyph_advances(app->face_path[face], app->face_file_index[face], size64, font_weight(app),
-                                     glyphs, count, advances)) {
+        app->face_path[face][0] == '\0') {
         return;
     }
     hb_font_t *font = (hb_font_t *)app->hb_fonts[face];
-    for (int g = 0; g < count; g++) {
-        if (pos[g].x_advance == 0) continue;
-        hb_position_t nominal = hb_font_get_glyph_h_advance(font, info[g].codepoint);
-        pos[g].x_advance = (hb_position_t)lround(advances[g] * 64.0) + (pos[g].x_advance - nominal);
+    enum { PART = 512 };
+    for (int from = 0; from < count; from += PART) {
+        uint32_t glyphs[PART];
+        double advances[PART];
+        int part = count - from < PART ? count - from : PART;
+        for (int g = 0; g < part; g++) glyphs[g] = info[from + g].codepoint;
+        if (!kui_platform_glyph_advances(app->face_path[face], app->face_file_index[face], size64, font_weight(app),
+                                         glyphs, part, advances)) {
+            return;
+        }
+        for (int g = 0; g < part; g++) {
+            hb_glyph_position_t *at = &pos[from + g];
+            if (at->x_advance == 0) continue;
+            hb_position_t nominal = hb_font_get_glyph_h_advance(font, glyphs[g]);
+            at->x_advance = (hb_position_t)lround(advances[g] * 64.0) + (at->x_advance - nominal);
+        }
     }
 }
 
 /* Where one shaped left-to-right text can be cut, by byte offset. At a cut, shaping each side by
  * itself gives the glyphs and advances of the whole, so a line's width is a difference of pens. */
 typedef struct {
-    double pen[KUI_TEXT_CAP];
-    int scripted[KUI_TEXT_CAP]; /* characters before the offset that have a script of their own */
-    bool cut[KUI_TEXT_CAP];
+    double *pen;
+    int *scripted; /* characters before the offset that have a script of their own */
+    bool *cut;
     bool one_script;
     bool exact; /* pens are sums of 1/64ths, which a double holds without rounding */
     bool valid;
@@ -1653,6 +1721,77 @@ static bool needs_bidi(FriBidiCharType type) {
     return FRIBIDI_IS_RTL(type) || FRIBIDI_IS_ARABIC(type) || FRIBIDI_IS_EXPLICIT(type) || FRIBIDI_IS_ISOLATE(type);
 }
 
+/* The bytes at `at` that end a paragraph, reading backwards: 0 when none do. */
+static int separator_before(const char *text, int at) {
+    unsigned char c = (unsigned char)text[at - 1];
+    if (c == '\n' || c == '\r' || (c >= 0x1C && c <= 0x1E)) return 1;
+    if (c == 0x85 && at >= 2 && (unsigned char)text[at - 2] == 0xC2) return 2;
+    if (c == 0xA9 && at >= 3 && (unsigned char)text[at - 2] == 0x80 && (unsigned char)text[at - 3] == 0xE2) return 3;
+    return 0;
+}
+
+static int previous_utf8_offset(const char *text, int offset, int floor) {
+    if (offset <= floor) return floor;
+    offset--;
+    while (offset > floor && ((unsigned char)text[offset] & 0xC0) == 0x80) offset--;
+    return offset;
+}
+
+/* A paragraph longer than this is analysed around the line being shaped instead of whole. */
+#define KUI_WHOLE_PARAGRAPH 2048
+
+/* The part of the text that decides how text[start, end) is shaped: its paragraphs with the separator
+ * before them. In a long paragraph without right-to-left text it narrows to the characters that give
+ * the line its scripts and its joining context. */
+static void shaping_window(KuiAppRec *app, const char *text, int start, int end, int *from, int *to) {
+    int low = start, high = end;
+    KuiPlainParagraph *plain = &app->text_plain;
+    if (plain->text == text && start >= plain->from && end <= plain->to) {
+        low = plain->from;
+        high = plain->to;
+    } else {
+        while (low > 0) {
+            int separator = separator_before(text, low);
+            low -= separator > 0 ? separator : 1;
+            if (separator > 0) break;
+        }
+        while (text[high] != '\0' && separator_before(text, high + 1) == 0) high++;
+        if (text[high] != '\0') high++;
+        *from = low;
+        *to = high;
+        if (high - low <= KUI_WHOLE_PARAGRAPH) return;
+        /* Every character that needs reordering starts with a byte from 0xD6 on. */
+        for (int i = low; i < high; i++) {
+            if ((unsigned char)text[i] < 0xD6) continue;
+            const char *cursor = text + i;
+            if (needs_bidi(fribidi_get_bidi_type((FriBidiChar)next_codepoint(&cursor)))) return;
+        }
+        /* The lines of one drawing share the answer. */
+        if (app->text_drawing) *plain = (KuiPlainParagraph){text, low, high};
+    }
+    hb_unicode_funcs_t *unicode = hb_unicode_funcs_get_default();
+    int left = start, right = end;
+    while (left > low) {
+        left = previous_utf8_offset(text, left, low);
+        const char *cursor = text + left;
+        if (own_script(hb_unicode_script(unicode, next_codepoint(&cursor)))) break;
+    }
+    for (int i = 0; i < 8; i++) left = previous_utf8_offset(text, left, low);
+    while (right < high) {
+        const char *cursor = text + right;
+        uint32_t cp = next_codepoint(&cursor);
+        right = (int)(cursor - text);
+        if (own_script(hb_unicode_script(unicode, cp))) break;
+    }
+    for (int i = 0; i < 8 && right < high; i++) {
+        const char *cursor = text + right;
+        next_codepoint(&cursor);
+        right = (int)(cursor - text);
+    }
+    *from = left;
+    *to = right < high ? right : high;
+}
+
 /* Shapes text[start, end). Writes quads to `out`, clusters to `geometry`, the advance to `width` and
  * the places a line can end to `cuts`; each may be NULL. */
 static int shape_text(KuiAppRec *app, const char *text, int start, int end, int size,
@@ -1664,57 +1803,75 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
     }
     if (width != NULL) *width = 0.0;
     app->text_span_box_count = 0;
-    int length = (int)strlen(text);
-    if (length >= KUI_DISPLAY_BYTES || start >= end || !set_size(app, size)) return 0;
-    FriBidiChar chars[KUI_SHAPE_CAP];
-    FriBidiCharType types[KUI_SHAPE_CAP];
-    FriBidiBracketType brackets[KUI_SHAPE_CAP];
-    FriBidiLevel levels[KUI_SHAPE_CAP];
-    FriBidiStrIndex visual[KUI_SHAPE_CAP];
-    int offsets[KUI_SHAPE_CAP], faces[KUI_SHAPE_CAP], run_ids[KUI_SHAPE_CAP], span_of[KUI_SHAPE_CAP];
-    hb_script_t scripts[KUI_SHAPE_CAP];
-    bool joined[KUI_SHAPE_CAP];
-    char normalized[KUI_DISPLAY_BYTES];
-    char graphemes[KUI_DISPLAY_BYTES];
-    if (geometry != NULL) set_graphemebreaks_utf8((const utf8_t *)text, (size_t)length, NULL, graphemes);
-    memcpy(normalized, text, (size_t)length + 1);
-    for (int i = 0; i < length; i++) if (normalized[i] == '\t') normalized[i] = ' ';
+    if (start >= end || !set_size(app, size)) return 0;
+    /* Offsets below stay offsets into `text`; `base` is where the part read here starts. */
+    int base, length;
+    shaping_window(app, text, start, end, &base, &length);
+    size_t room = (size_t)(length - base) + 1;
+    if (geometry != NULL) {
+        geometry->clusters = kui_scratch(app, room * sizeof(TextCluster));
+        if (geometry->clusters == NULL) return 0;
+    }
+    KuiScratchMark mark = kui_scratch_mark(app);
+    int produced = 0;
+    typedef struct {
+        FriBidiChar character;
+        int offset, face, run, span;
+        hb_script_t script;
+        bool joined;
+    } TextChar;
+    TextChar *items = kui_scratch(app, room * sizeof(*items));
+    FriBidiChar *chars = kui_scratch(app, room * sizeof(*chars));
+    FriBidiCharType *types = kui_scratch(app, room * sizeof(*types));
+    FriBidiBracketType *brackets = kui_scratch(app, room * sizeof(*brackets));
+    FriBidiLevel *levels = kui_scratch(app, room * sizeof(*levels));
+    FriBidiStrIndex *visual = kui_scratch(app, room * sizeof(*visual));
+    char *normalized = kui_scratch(app, room);
+    char *graphemes = geometry != NULL ? kui_scratch(app, room) : normalized;
+    if (items == NULL || chars == NULL || types == NULL || brackets == NULL || levels == NULL ||
+        visual == NULL || normalized == NULL || graphemes == NULL) goto done;
+    if (geometry != NULL)
+        set_graphemebreaks_utf8((const utf8_t *)text + base, (size_t)(length - base), NULL, graphemes);
+    memcpy(normalized, text + base, room - 1);
+    normalized[room - 1] = '\0';
+    for (int i = 0; i < length - base; i++) if (normalized[i] == '\t') normalized[i] = ' ';
     int count = 0, first = 0, last = 0;
     if (cuts != NULL) {
         memset(cuts->cut, 0, (size_t)length + 1);
+        /* An offset inside a ligature has no pen of its own. */
+        for (int i = 0; i <= length; i++) cuts->pen[i] = NAN;
         cuts->one_script = true;
     }
     int scripted = 0;
     hb_script_t only_script = HB_SCRIPT_COMMON;
-    const char *cursor = text;
-    while (*cursor) {
-        if (count >= KUI_SHAPE_CAP - 1) return 0;
-        offsets[count] = (int)(cursor - text);
+    const char *cursor = text + base;
+    while (cursor < text + length) {
+        items[count].offset = (int)(cursor - text);
         chars[count] = next_codepoint(&cursor);
-        span_of[count] = span_at(app, offsets[count]);
+        items[count].span = span_at(app, items[count].offset);
         /* Mono bold is chosen by weight, so a span's own weight decides it. */
         int node_weight = app->text_font_weight;
-        if (span_of[count] >= 0 && app->text_spans[span_of[count]].weight > 0)
-            app->text_font_weight = app->text_spans[span_of[count]].weight;
-        faces[count] = face_for_preferred(app,
-            span_of[count] >= 0 ? span_face(app, span_of[count]) : app->text_face, chars[count]);
+        if (items[count].span >= 0 && app->text_spans[items[count].span].weight > 0)
+            app->text_font_weight = app->text_spans[items[count].span].weight;
+        items[count].face = face_for_preferred(app,
+            items[count].span >= 0 ? span_face(app, items[count].span) : app->text_face, chars[count]);
         app->text_font_weight = node_weight;
-        scripts[count] = hb_unicode_script(hb_unicode_funcs_get_default(), chars[count]);
+        items[count].script = hb_unicode_script(hb_unicode_funcs_get_default(), chars[count]);
         if (cuts != NULL) {
-            cuts->scripted[offsets[count]] = scripted;
-            if (own_script(scripts[count])) {
-                if (scripted++ > 0 && scripts[count] != only_script) cuts->one_script = false;
-                only_script = scripts[count];
+            cuts->scripted[items[count].offset] = scripted;
+            if (own_script(items[count].script)) {
+                if (scripted++ > 0 && items[count].script != only_script) cuts->one_script = false;
+                only_script = items[count].script;
             }
         }
         visual[count] = count;
         levels[count] = 0;
-        if (offsets[count] < start) first++;
-        if (offsets[count] < end) last++;
+        if (items[count].offset < start) first++;
+        if (items[count].offset < end) last++;
         count++;
     }
-    offsets[count] = length;
-    if (first >= last) return 0;
+    items[count].offset = length;
+    if (first >= last) goto done;
     fribidi_get_bidi_types(chars, count, types);
     /* Without a right-to-left character or a direction control, every level is 0 in reading order. */
     bool bidi = false;
@@ -1723,14 +1880,14 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
     for (int paragraph = 0; bidi && paragraph < count;) {
         int limit = paragraph;
         while (limit < count && types[limit] != FRIBIDI_TYPE_BS) limit++;
-        FriBidiParType base = FRIBIDI_PAR_ON;
+        FriBidiParType direction = FRIBIDI_PAR_ON;
         if (limit > paragraph) {
             if (!fribidi_get_par_embedding_levels_ex(types + paragraph, brackets + paragraph,
-                    limit - paragraph, &base, levels + paragraph)) return 0;
+                    limit - paragraph, &direction, levels + paragraph)) goto done;
             int from = first > paragraph ? first : paragraph;
             int to = last < limit ? last : limit;
             if (from < to && !fribidi_reorder_line(0, types + paragraph, to - from,
-                    from - paragraph, base, levels + paragraph, NULL, visual + paragraph)) return 0;
+                    from - paragraph, direction, levels + paragraph, NULL, visual + paragraph)) goto done;
         }
         paragraph = limit + 1;
     }
@@ -1738,38 +1895,39 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
      * and join controls with their base font whenever that font supports them. */
     hb_script_t previous = HB_SCRIPT_COMMON;
     for (int i = 0; i < count; i++) {
-        bool inherited = scripts[i] == HB_SCRIPT_INHERITED;
-        if (scripts[i] == HB_SCRIPT_COMMON || inherited) scripts[i] = previous;
-        else previous = scripts[i];
+        bool inherited = items[i].script == HB_SCRIPT_INHERITED;
+        if (items[i].script == HB_SCRIPT_COMMON || inherited) items[i].script = previous;
+        else previous = items[i].script;
         /* U+FE0F asks for the colour form of the symbol before it, such as a red heart. */
         int color = i > 0 && chars[i] == 0xFE0F ? color_emoji_face(app) : -1;
-        if (color > 0 && FT_Get_Char_Index(app->faces[color], chars[i - 1]) != 0) faces[i - 1] = color;
+        if (color > 0 && FT_Get_Char_Index(app->faces[color], chars[i - 1]) != 0) items[i - 1].face = color;
         if (i > 0 && (inherited || chars[i] == 0x200C || chars[i] == 0x200D) &&
-            (FT_Get_Char_Index(app->faces[faces[i - 1]], chars[i]) != 0 ||
-             chars[i] == 0x200C || chars[i] == 0x200D)) faces[i] = faces[i - 1];
+            (FT_Get_Char_Index(app->faces[items[i - 1].face], chars[i]) != 0 ||
+             chars[i] == 0x200C || chars[i] == 0x200D)) items[i].face = items[i - 1].face;
         /* These change or follow the character before them, so no line starts here. */
-        joined[i] = inherited || chars[i] == 0xFE0F || chars[i] == 0x200C || chars[i] == 0x200D;
+        items[i].joined = inherited || chars[i] == 0xFE0F || chars[i] == 0x200C || chars[i] == 0x200D;
         if (types[i] == FRIBIDI_TYPE_BS) previous = HB_SCRIPT_COMMON;
     }
     hb_script_t following = HB_SCRIPT_COMMON;
     for (int i = count - 1; i >= 0; i--) {
-        if (scripts[i] == HB_SCRIPT_COMMON) scripts[i] = following;
-        else following = scripts[i];
+        if (items[i].script == HB_SCRIPT_COMMON) items[i].script = following;
+        else following = items[i].script;
         if (types[i] == FRIBIDI_TYPE_BS) following = HB_SCRIPT_COMMON;
     }
-    TextRun runs[KUI_SHAPE_CAP];
+    TextRun *runs = kui_scratch(app, (size_t)(last - first) * sizeof(*runs));
+    if (runs == NULL) goto done;
     int run_count = 0;
     for (int i = first; i < last; i++) {
-        if (i == first || faces[i] != faces[i - 1] || scripts[i] != scripts[i - 1] ||
-            levels[i] != levels[i - 1] || span_of[i] != span_of[i - 1]) {
-            runs[run_count++] = (TextRun){offsets[i], offsets[i + 1], faces[i], scripts[i], levels[i],
-                                          span_of[i], span_size64(app, span_of[i], size)};
-        } else runs[run_count - 1].end = offsets[i + 1];
-        run_ids[i] = run_count - 1;
+        if (i == first || items[i].face != items[i - 1].face || items[i].script != items[i - 1].script ||
+            levels[i] != levels[i - 1] || items[i].span != items[i - 1].span) {
+            runs[run_count++] = (TextRun){items[i].offset, items[i + 1].offset, items[i].face, items[i].script, levels[i],
+                                          items[i].span, span_size64(app, items[i].span, size)};
+        } else runs[run_count - 1].end = items[i + 1].offset;
+        items[i].run = run_count - 1;
     }
     double pen = 0.0;
-    double tab = strchr(text, '\t') != NULL ? tab_width(app, size) : 0.0;
-    int produced = 0, previous_run = -1;
+    double tab = memchr(text + base, '\t', (size_t)(length - base)) != NULL ? tab_width(app, size) : 0.0;
+    int previous_run = -1;
     double baseline = y + baseline_offset(app, size);
     /* Each run takes the italic, weight and shift of its span; the node's own apply to the rest. */
     int base_italic = app->text_italic, base_weight = app->text_font_weight;
@@ -1777,7 +1935,7 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
     double open_left = 0.0, open_text_left = 0.0, open_baseline = baseline;
     uint32_t open_color = color;
     for (int v = first; v < last; v++) {
-        int r = run_ids[visual[v]];
+        int r = items[visual[v]].run;
         if (r == previous_run) continue;
         previous_run = r;
         TextRun *run = &runs[r];
@@ -1822,7 +1980,7 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
         set_size64(app, run->size64);
         double run_baseline = baseline - run_shift;
         hb_buffer_t *buffer = hb_buffer_create();
-        hb_buffer_add_utf8(buffer, normalized, length, (unsigned int)run->start, run->end - run->start);
+        hb_buffer_add_utf8(buffer, normalized, length - base, (unsigned int)(run->start - base), run->end - run->start);
         bool rtl = (run->level & 1) != 0;
         hb_buffer_set_direction(buffer, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
         hb_buffer_set_script(buffer, run->script);
@@ -1839,6 +1997,7 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
         hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &glyph_count);
         hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buffer, NULL);
         if (!hb_buffer_allocation_successful(buffer)) { hb_buffer_destroy(buffer); cuts = NULL; continue; }
+        for (unsigned g = 0; base > 0 && g < glyph_count; g++) info[g].cluster += (uint32_t)base;
         apply_platform_advances(app, run->face, run->size64, info, pos, (int)glyph_count);
         /* HarfBuzz's FT backend returns fixed bitmap metrics at the selected strike.
          * Use CSS pixels for advances and offsets, as for the bitmap bearings below. */
@@ -1866,7 +2025,9 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                 cuts->cut[cluster_start] = safe;
             }
             for (unsigned int g = i; g < next; g++) {
-                if (out != NULL && produced < capacity) {
+                double glyph_x = x + pen;
+                if (out != NULL && produced < capacity &&
+                    (!app->text_cull || (glyph_x > app->text_window[0] && glyph_x < app->text_window[2]))) {
                     double density = face_density(app, app->faces[run->face]);
                     double px = (x + pen + (double)pos[g].x_offset / 64.0) * density;
                     double quarter = floor(px * 8.0 + 0.5);
@@ -1925,16 +2086,25 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                        fabs((double)pos[g].x_advance / 64.0);
             }
             pen += app->text_letter_spacing;
-            if (cluster_start < length && normalized[cluster_start] == ' ')
+            if (cluster_start < length && normalized[cluster_start - base] == ' ')
                 pen += app->text_word_spacing;
-            if (geometry != NULL && geometry->count < KUI_SHAPE_CAP) {
-                int boundaries[KUI_SHAPE_CAP];
+            if (geometry != NULL) {
+                KuiScratchMark cell_mark = kui_scratch_mark(app);
+                int few_boundaries[32];
+                hb_position_t few_carets[32];
+                int *boundaries = few_boundaries;
+                hb_position_t *carets = few_carets;
+                size_t bytes = (size_t)(cluster_end - cluster_start) + 2;
+                if (bytes > 32) {
+                    boundaries = kui_scratch(app, bytes * sizeof(*boundaries));
+                    carets = kui_scratch(app, bytes * sizeof(*carets));
+                    if (boundaries == NULL || carets == NULL) { kui_scratch_release(app, cell_mark); break; }
+                }
                 int cells = 1;
                 boundaries[0] = cluster_start;
                 for (int b = cluster_start + 1; b < cluster_end; b++)
-                    if (graphemes[b - 1] == GRAPHEMEBREAK_BREAK) boundaries[cells++] = b;
+                    if (graphemes[b - 1 - base] == GRAPHEMEBREAK_BREAK) boundaries[cells++] = b;
                 boundaries[cells] = cluster_end;
-                hb_position_t carets[KUI_SHAPE_CAP];
                 unsigned int caret_count = (unsigned int)(cells - 1);
                 unsigned int available = 0;
                 if (cells > 1 && next == i + 1)
@@ -1944,12 +2114,13 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                 for (unsigned int c = 0; font_carets && c < caret_count; c++)
                     if (carets[c] <= 0 || carets[c] / 64.0 >= pen - left ||
                         (c > 0 && carets[c] <= carets[c - 1])) font_carets = false;
-                for (int c = 0; c < cells && geometry->count < KUI_SHAPE_CAP; c++) {
+                for (int c = 0; c < cells && geometry->count < (int)room; c++) {
                     int logical = rtl ? cells - c - 1 : c;
                     double x0 = c == 0 ? left : font_carets ? left + carets[c - 1] / 64.0 : left + (pen - left) * c / cells;
                     double x1 = c + 1 == cells ? pen : font_carets ? left + carets[c] / 64.0 : left + (pen - left) * (c + 1) / cells;
                     geometry->clusters[geometry->count++] = (TextCluster){boundaries[logical], boundaries[logical + 1], x0, x1, rtl};
                 }
+                kui_scratch_release(app, cell_mark);
             }
             if (rtl) cluster_end = cluster_start;
             i = next;
@@ -1969,13 +2140,15 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
     if (geometry != NULL) geometry->width = pen;
     if (width != NULL) *width = pen;
     if (cuts != NULL) {
-        for (int i = 1; i < count; i++) if (joined[i]) cuts->cut[offsets[i]] = false;
+        for (int i = 1; i < count; i++) if (items[i].joined) cuts->cut[items[i].offset] = false;
         cuts->pen[length] = pen;
         cuts->cut[length] = true;
         cuts->scripted[length] = scripted;
         cuts->exact = app->text_span_count == 0 && app->text_letter_spacing == 0.0 && app->text_word_spacing == 0.0;
         cuts->valid = !bidi && tab == 0.0;
     }
+done:
+    kui_scratch_release(app, mark);
     return produced;
 }
 
@@ -2054,12 +2227,15 @@ static int emit_line(KuiAppRec *app, const char *text, int start, int end, int s
 
 static double measure_cuts(KuiAppRec *app, const char *text, int length, int size, TextCuts *cuts) {
     if (cuts != NULL) cuts->valid = false;
-    if (length <= 0 || length >= KUI_TEXT_CAP) return 0.0;
-    char buffer[KUI_TEXT_CAP];
+    if (length <= 0) return 0.0;
+    KuiScratchMark mark = kui_scratch_mark(app);
+    char *buffer = kui_scratch(app, (size_t)length + 1);
+    if (buffer == NULL) return 0.0;
     memcpy(buffer, text, (size_t)length);
     buffer[length] = '\0';
     double width;
     shape_text(app, buffer, 0, length, size, 0, 0, 0, NULL, 0, NULL, cuts, &width);
+    kui_scratch_release(app, mark);
     return width;
 }
 
@@ -2099,24 +2275,34 @@ static int compare_int_asc(const void *left, const void *right) {
 static int ellipsis_prefix(KuiAppRec *app, const char *text, int end, int size,
                            double max_width, double *prefix_width) {
     if (end <= 0 || max_width <= 0.0) return -1;
+    /* Text far past the edge cannot change where the cut falls, so a long line is read only that far. */
+    for (int near = 1024; near < end; near *= 2) {
+        int whole = near;
+        while (whole > 0 && ((unsigned char)text[whole] & 0xC0) == 0x80) whole--;
+        if (measure_range(app, text, whole, size) > max_width + size * 4.0) {
+            end = whole;
+            break;
+        }
+    }
+    KuiScratchMark mark = kui_scratch_mark(app);
+    int best = -1;
     TextGeometry geometry;
     shape_line(app, text, 0, end, size, 0, 0, 0, NULL, 0, &geometry);
-    if (geometry.count <= 0) return -1;
-    if (geometry.width <= max_width) return -1;
+    if (geometry.count <= 0 || geometry.width <= max_width) goto done;
     double ellipsis = measure_range(app, KUI_ELLIPSIS_UTF8, 3, size);
-    int cuts[KUI_SHAPE_CAP];
+    int *cuts = kui_scratch(app, (size_t)geometry.count * sizeof(*cuts));
+    if (cuts == NULL) goto done;
     int cut_count = 0;
     for (int i = 0; i < geometry.count; i++) {
         int cut = geometry.clusters[i].end;
         if (cut > 0 && cut <= end) cuts[cut_count++] = cut;
     }
-    if (cut_count == 0) return -1;
+    if (cut_count == 0) goto done;
     qsort(cuts, (size_t)cut_count, sizeof(cuts[0]), compare_int_asc);
     int unique = 1;
     for (int i = 1; i < cut_count; i++)
         if (cuts[i] != cuts[unique - 1]) cuts[unique++] = cuts[i];
     cut_count = unique;
-    int best = -1;
     double best_width = 0.0;
     int lo = 0;
     int hi = cut_count - 1;
@@ -2133,11 +2319,13 @@ static int ellipsis_prefix(KuiAppRec *app, const char *text, int end, int size,
         }
     }
     if (best < 0) {
-        if (ellipsis > max_width) return -1;
+        if (ellipsis > max_width) goto done;
         best = 0;
         best_width = 0.0;
     }
     *prefix_width = best_width;
+done:
+    kui_scratch_release(app, mark);
     return best;
 }
 
@@ -2177,17 +2365,15 @@ static int next_utf8_offset(const char *text, int offset, int length) {
     return next > offset ? next : offset + 1;
 }
 
+static bool collapses_whitespace(int mode) {
+    return mode == KUI_WHITE_SPACE_NORMAL || mode == KUI_WHITE_SPACE_NOWRAP || mode == KUI_WHITE_SPACE_PRE_LINE;
+}
+
+/* Writes the text as CSS collapses it, never longer than the source, and the source offset of each byte.
+ * A mode that keeps white space draws the source itself. */
 static int normalize_whitespace(const char *source, int mode, char *text, int *map) {
-    bool collapse = mode == KUI_WHITE_SPACE_NORMAL || mode == KUI_WHITE_SPACE_NOWRAP ||
-                    mode == KUI_WHITE_SPACE_PRE_LINE;
-    if (!collapse) {
-        SDL_utf8strlcpy(text, source, KUI_TEXT_CAP);
-        int length = (int)strlen(text);
-        if (map != NULL) for (int i = 0; i <= length; i++) map[i] = i;
-        return length;
-    }
     int at = 0, out = 0, pending = -1;
-    while (source[at] && out < KUI_TEXT_CAP - 1) {
+    while (source[at]) {
         int start = at;
         const char *cursor = source + at;
         uint32_t cp = next_codepoint(&cursor);
@@ -2210,7 +2396,6 @@ static int normalize_whitespace(const char *source, int mode, char *text, int *m
         }
         pending = -1;
         int bytes = at - start;
-        if (out + bytes >= KUI_TEXT_CAP) break;
         for (int i = 0; i < bytes; i++) {
             if (map != NULL) map[out] = start + i;
             text[out++] = source[start + i];
@@ -2263,13 +2448,16 @@ static uint32_t lb_base_before(const uint32_t *cps, int i) {
 
 void kui_text_line_breaks(const char *text, int length, char *breaks) {
     if (text == NULL || breaks == NULL || length <= 0) return;
-    if (length > KUI_TEXT_CAP - 1) length = KUI_TEXT_CAP - 1;
     set_linebreaks_utf8((const utf8_t *)text, (size_t)length, "en", breaks);
-    uint32_t cps[KUI_TEXT_CAP];
-    int ends[KUI_TEXT_CAP];
+    uint32_t few_cps[256];
+    int few_ends[256];
+    void *many = length > 256 ? malloc((size_t)length * (sizeof(uint32_t) + sizeof(int))) : NULL;
+    if (length > 256 && many == NULL) return;
+    uint32_t *cps = many != NULL ? many : few_cps;
+    int *ends = many != NULL ? (int *)(cps + length) : few_ends;
     int count = 0;
     const char *cursor = text;
-    while ((int)(cursor - text) < length && count < KUI_TEXT_CAP) {
+    while ((int)(cursor - text) < length && count < length) {
         uint32_t cp = next_codepoint(&cursor);
         if (cp == 0 && cursor == text + count) cursor++;
         cps[count] = cp;
@@ -2316,6 +2504,7 @@ void kui_text_line_breaks(const char *text, int length, char *breaks) {
         if (prev == 0x20 && next == 0x2013) allow = true;
         breaks[ends[i] - 1] = allow ? LINEBREAK_ALLOWBREAK : LINEBREAK_NOBREAK;
     }
+    free(many);
 }
 
 static uint32_t codepoint_before(const char *text, int offset) {
@@ -2332,8 +2521,10 @@ static bool is_cjk_codepoint(uint32_t codepoint) {
            (codepoint >= 0x3040 && codepoint <= 0x30FF);
 }
 
-/* The first normalized offset whose source offset is at or past the given source offset. */
+/* The first normalized offset whose source offset is at or past the given source offset. Text drawn as
+ * it was given has no map. */
 static int normalized_offset(const int *source, int length, int offset) {
+    if (source == NULL) return offset < 0 ? 0 : offset < length ? offset : length;
     int low = 0, high = length;
     while (low < high) {
         int middle = (low + high) / 2;
@@ -2390,13 +2581,13 @@ bool kui_text_shape_each_line = false;
 
 /* A paragraph shaped once, for the widths of the lines it is broken into. */
 typedef struct {
-    int from;
+    int from, to;
     TextCuts cuts;
 } ParagraphShape;
 
 /* Shapes text[start, limit) unless the shape at hand can be cut at `start`. */
 static void paragraph_line(KuiAppRec *app, ParagraphShape *shape, const char *text, int start, int limit, int size) {
-    if (shape->from >= 0) {
+    if (shape->from >= 0 && shape->to == limit) {
         const TextCuts *cuts = &shape->cuts;
         int at = start - shape->from;
         if (!cuts->valid) return;
@@ -2405,41 +2596,352 @@ static void paragraph_line(KuiAppRec *app, ParagraphShape *shape, const char *te
         if (cuts->cut[at] && (cuts->one_script || cuts->scripted[after] > cuts->scripted[at])) return;
     }
     shape->from = start;
+    shape->to = limit;
     measure_span(app, text, start, limit, size, &shape->cuts);
+}
+
+/* Whether text[start, end) is so far from `limit` pixels that joining or kerning at its ends cannot change
+ * the answer: 1 when it is wider, -1 when it fits, 0 when only its own shape can tell. */
+static int plainly_fits(const ParagraphShape *shape, int start, int end, int size, double limit) {
+    if (shape->from < 0 || !shape->cuts.valid || !shape->cuts.exact || kui_text_shape_each_line || end <= start) return 0;
+    double width = shape->cuts.pen[end - shape->from] - shape->cuts.pen[start - shape->from];
+    double doubt = 2.0 * size;
+    return width > limit + doubt ? 1 : width < limit - doubt ? -1 : 0;
 }
 
 /* Width of text[start, end), from the paragraph's shape where it holds and from a shape of its own
  * where it does not. `exact` asks for the bits that shaping the line by itself gives. */
 static double line_width(KuiAppRec *app, const ParagraphShape *shape, const char *text, int start, int end,
-                         int limit, int size, bool exact) {
+                         int size, bool exact) {
     const TextCuts *cuts = &shape->cuts;
     if (end <= start) return 0.0;
-    if (shape->from >= 0 && cuts->valid && (cuts->exact || !exact) && !kui_text_shape_each_line) {
+    if (shape->from >= 0 && end <= shape->to && cuts->valid && (cuts->exact || !exact) && !kui_text_shape_each_line) {
         int from = start - shape->from, to = end - shape->from;
-        bool scripted = cuts->scripted[to] > cuts->scripted[from] || cuts->scripted[limit - shape->from] == 0;
+        bool scripted = cuts->scripted[to] > cuts->scripted[from] || cuts->scripted[shape->to - shape->from] == 0;
         if (cuts->cut[to] && scripted) return cuts->pen[to] - cuts->pen[from];
     }
     return measure_span(app, text, start, end, size, NULL);
 }
 
-static int break_lines(KuiAppRec *app, const char *text, int size, double max_width, int mode,
-                       int *starts, int *ends, double *widths, int capacity, const KuiWrap *wrap) {
+/* Lines as byte ranges with their widths. */
+typedef struct {
+    int *starts, *ends;
+    double *widths;
+    int count;
+} TextLines;
+
+/* Every line takes a byte or follows a separator, so a text has at most one line more than bytes. */
+static bool lines_reserve(KuiAppRec *app, TextLines *lines, int length) {
+    size_t most = (size_t)length + 1;
+    lines->count = 0;
+    lines->widths = kui_scratch(app, most * sizeof(*lines->widths));
+    lines->starts = kui_scratch(app, most * sizeof(*lines->starts));
+    lines->ends = kui_scratch(app, most * sizeof(*lines->ends));
+    return lines->widths != NULL && lines->starts != NULL && lines->ends != NULL;
+}
+
+/* The lines of the paragraphs of long texts, by content and style, so an edit lays out the paragraph it
+ * touches and finds the others. */
+struct KuiParagraph {
+    KuiParagraph *next;
+    uint64_t hash, check;
+    unsigned long long frame;
+    int length, count;
+    double widths[]; /* then the starts and the ends */
+};
+
+/* Past this, only what the last frames used stays. */
+#define KUI_PARAGRAPH_BYTES ((size_t)4 * 1024 * 1024)
+
+/* What besides its characters decides how a paragraph breaks. */
+typedef struct {
+    double max_width, letter_spacing, word_spacing, density, indent;
+    int size, mode, weight, face, italic, tabular, overflow_wrap, word_break;
+} ParagraphStyle;
+
+static size_t paragraph_bytes(int count) {
+    return sizeof(KuiParagraph) + (size_t)count * (sizeof(double) + 2 * sizeof(int));
+}
+
+/* Drops the paragraphs no text used in the last `frames` frames; -1 drops them all. */
+static void paragraphs_drop(KuiAppRec *app, int frames) {
+    for (int b = 0; b < app->paragraph_buckets; b++) {
+        KuiParagraph **link = &app->paragraphs[b];
+        while (*link != NULL) {
+            KuiParagraph *entry = *link;
+            if (frames >= 0 && app->frame - entry->frame <= (unsigned long long)frames) {
+                link = &entry->next;
+                continue;
+            }
+            *link = entry->next;
+            app->paragraph_bytes -= paragraph_bytes(entry->count);
+            app->paragraph_count--;
+            free(entry);
+        }
+    }
+    if (frames >= 0) return;
+    free(app->paragraphs);
+    app->paragraphs = NULL;
+    app->paragraph_buckets = 0;
+}
+
+static KuiParagraph *paragraph_find(KuiAppRec *app, uint64_t hash, uint64_t check, int length) {
+    if (app->paragraph_buckets == 0) return NULL;
+    KuiParagraph *entry = app->paragraphs[hash & (uint64_t)(app->paragraph_buckets - 1)];
+    while (entry != NULL && (entry->hash != hash || entry->check != check || entry->length != length))
+        entry = entry->next;
+    if (entry != NULL) entry->frame = app->frame;
+    return entry;
+}
+
+/* Keeps the lines from `first` on as the lines of the paragraph that starts at `from`. */
+static void paragraph_store(KuiAppRec *app, uint64_t hash, uint64_t check, int from, int length,
+                            const TextLines *lines, int first) {
+    if (app->paragraph_bytes > KUI_PARAGRAPH_BYTES && app->paragraph_swept != app->frame) {
+        app->paragraph_swept = app->frame;
+        paragraphs_drop(app, 1);
+    }
+    if (app->paragraph_count >= app->paragraph_buckets) {
+        paragraphs_drop(app, KUI_TEXT_EMIT_FRAMES);
+        if (app->paragraph_count * 2 >= app->paragraph_buckets) {
+            int buckets = app->paragraph_buckets > 0 ? app->paragraph_buckets * 2 : 64;
+            KuiParagraph **table = calloc((size_t)buckets, sizeof(*table));
+            if (table == NULL) return;
+            for (int b = 0; b < app->paragraph_buckets; b++) {
+                for (KuiParagraph *entry = app->paragraphs[b], *next; entry != NULL; entry = next) {
+                    next = entry->next;
+                    KuiParagraph **slot = &table[entry->hash & (uint64_t)(buckets - 1)];
+                    entry->next = *slot;
+                    *slot = entry;
+                }
+            }
+            free(app->paragraphs);
+            app->paragraphs = table;
+            app->paragraph_buckets = buckets;
+        }
+    }
+    int count = lines->count - first;
+    KuiParagraph *entry = malloc(paragraph_bytes(count));
+    if (entry == NULL) return;
+    KuiParagraph **slot = &app->paragraphs[hash & (uint64_t)(app->paragraph_buckets - 1)];
+    *entry = (KuiParagraph){.next = *slot, .hash = hash, .check = check, .frame = app->frame, .length = length, .count = count};
+    int *starts = (int *)(entry->widths + count), *ends = starts + count;
+    for (int i = 0; i < count; i++) {
+        entry->widths[i] = lines->widths[first + i];
+        starts[i] = lines->starts[first + i] - from;
+        ends[i] = lines->ends[first + i] - from;
+    }
+    *slot = entry;
+    app->paragraph_count++;
+    app->paragraph_bytes += paragraph_bytes(count);
+}
+
+static void paragraph_hash(const ParagraphStyle *style, const char *text, int length, uint64_t *hash, uint64_t *check) {
+    *hash = kui_hash_block(kui_hash_block(1469598103934665603ull, style, sizeof(*style)), text, (size_t)length);
+    *check = kui_hash_block(kui_hash_block(0x9E3779B97F4A7C15ull, text, (size_t)length), style, sizeof(*style));
+}
+
+static ParagraphStyle paragraph_style(KuiAppRec *app, int size, double max_width, int mode) {
+    ParagraphStyle style;
+    memset(&style, 0, sizeof(style));
+    style.max_width = max_width;
+    style.letter_spacing = app->text_letter_spacing;
+    style.word_spacing = app->text_word_spacing;
+    style.density = layout_density(app);
+    style.size = size;
+    style.mode = mode;
+    style.weight = font_weight(app);
+    style.face = app->text_face;
+    style.italic = app->text_italic;
+    style.tabular = app->text_tabular_nums;
+    style.overflow_wrap = app->text_overflow_wrap;
+    style.word_break = app->text_word_break;
+    return style;
+}
+
+static void line_hash(const ParagraphStyle *style, const char *text, const char *breaks, int length,
+                      uint64_t *hash, uint64_t *check) {
+    paragraph_hash(style, text, length, hash, check);
+    *hash = kui_hash_block(*hash, breaks, (size_t)length);
+    *check = kui_hash_block(*check, breaks, (size_t)length);
+}
+
+/* Where to stop shaping a long paragraph for the line at `start`: the end of the part already shaped while
+ * the line may well fit in it, or a new part, twice as long when the line has read past the last one. */
+static int shape_part(const char *text, const ParagraphShape *shape, int start, int limit, int reached) {
+    int at = shape->from >= 0 ? shape->to : 0;
+    if (reached == 0 && (at == limit || at - start > KUI_WHOLE_PARAGRAPH / 2)) return at;
+    at = reached == 0 ? start + 2 * KUI_WHOLE_PARAGRAPH : start + 2 * (reached - start) + KUI_WHOLE_PARAGRAPH;
+    if (at >= limit) return limit;
+    while (((unsigned char)text[at] & 0xC0) == 0x80) at--;
+    return at;
+}
+
+/* Breaks the paragraph text[start, limit) and appends its lines. `breaks` holds the opportunities from
+ * text[breaks_from] on. */
+static void break_paragraph(KuiAppRec *app, const char *text, int start, int limit, const char *breaks,
+                            int breaks_from, int size, double max_width, int mode, double line_h,
+                            const KuiWrap *wrap, TextLines *lines) {
     bool preserve = mode == KUI_WHITE_SPACE_PRE || mode == KUI_WHITE_SPACE_PRE_WRAP ||
                     mode == KUI_WHITE_SPACE_BREAK_SPACES;
     bool hang = mode == KUI_WHITE_SPACE_PRE_WRAP;
+    KuiScratchMark mark = kui_scratch_mark(app);
+    /* A paragraph longer than this is shaped a part at a time, and each of its lines is kept: an edit then
+     * breaks the lines around it and finds the others. */
+    bool parts = limit - start > KUI_WHOLE_PARAGRAPH && app->text_span_count == 0 && max_width > 0.0;
+    bool keep = parts && wrap == NULL && !kui_text_shape_each_line;
+    ParagraphStyle style;
+    int look = 0;
+    if (keep) {
+        /* A line is decided by the characters it could hold and the few after it. */
+        style = paragraph_style(app, size, max_width, mode | 256);
+        look = 128 + (int)fmin(4.0 * max_width / size, 4096.0);
+    }
+    size_t room = (size_t)(limit - start) + 1;
+    ParagraphShape shape = {.from = -1};
+    shape.cuts.pen = kui_scratch(app, room * sizeof(*shape.cuts.pen));
+    shape.cuts.scripted = kui_scratch(app, room * sizeof(*shape.cuts.scripted));
+    shape.cuts.cut = kui_scratch(app, room * sizeof(*shape.cuts.cut));
+    if (shape.cuts.pen == NULL || shape.cuts.scripted == NULL || shape.cuts.cut == NULL) {
+        kui_scratch_release(app, mark);
+        return;
+    }
+    do {
+        int best = start;
+        int cursor = start;
+        uint64_t hash = 0, check = 0;
+        int window = keep && limit - start > look ? look : 0;
+        if (window > 0) {
+            style.indent = lines->count == 0 ? app->text_indent : 0.0;
+            line_hash(&style, text + start, breaks + start - breaks_from, window, &hash, &check);
+            const KuiParagraph *known = paragraph_find(app, hash, check, window);
+            if (known != NULL) {
+                const int *next = (const int *)(known->widths + 1);
+                lines->widths[lines->count] = known->widths[0];
+                lines->starts[lines->count] = start;
+                lines->ends[lines->count++] = start + next[1];
+                start += next[0];
+                continue;
+            }
+        }
+        int line_start = start, part = parts ? shape_part(text, &shape, start, limit, 0) : limit;
+        if (start < limit) paragraph_line(app, &shape, text, start, part, size);
+        /* Without a width to fit, the line runs to the end of the paragraph. */
+        if (max_width <= 0.0) best = cursor = limit;
+        /* word-break: break-all makes every character boundary a break; overflow-wrap only
+         * allows one inside a word when the line has no other break (CSS Text 3, 5.5). */
+        bool break_all = app->text_word_break == 1;
+        bool break_anywhere = app->text_overflow_wrap > 0 || break_all;
+        while (cursor < limit) {
+            int previous = cursor;
+            cursor = next_utf8_offset(text, cursor, limit);
+            /* libunibreak marks the final byte BEFORE a legal break. */
+            char opportunity = breaks[cursor - 1 - breaks_from];
+            bool space_break = mode == KUI_WHITE_SPACE_BREAK_SPACES &&
+                               (text[cursor - 1] == ' ' || text[cursor - 1] == '\t');
+            bool legal = cursor == limit || space_break || opportunity == LINEBREAK_ALLOWBREAK ||
+                         opportunity == LINEBREAK_MUSTBREAK;
+            if (legal && cursor != limit && !space_break && app->text_word_break == 2) {
+                const char *next = text + cursor;
+                if (is_cjk_codepoint(codepoint_before(text, cursor)) ||
+                    is_cjk_codepoint(next_codepoint(&next)))
+                    legal = false;
+            }
+            if (!legal && !break_anywhere) continue;
+            int trimmed = !preserve || hang ? trim_line_end(text, start, cursor) : cursor;
+            if (cursor > part) {
+                part = shape_part(text, &shape, start, limit, cursor);
+                paragraph_line(app, &shape, text, start, part, size);
+            }
+            double wrap_left = 0.0;
+            double wrap_right = 0.0;
+            line_wrap(wrap, max_width, (double)lines->count * line_h, &wrap_left, &wrap_right);
+            double line_limit = max_width > 0.0
+                                    ? max_width - wrap_left - wrap_right - (lines->count == 0 ? app->text_indent : 0.0)
+                                    : 0.0;
+            /* Layout keeps box widths in float, so a line measured to fit its own max-content
+             * width can come back a few millionths of a pixel short; that must not wrap. */
+            bool wide = false;
+            if (line_limit > 0.0) {
+                int plain = plainly_fits(&shape, start, trimmed, size, line_limit);
+                wide = plain != 0 ? plain > 0
+                                  : line_width(app, &shape, text, start, trimmed, size, false) > line_limit + 1e-3;
+            }
+            if (wide) {
+                if (best > start) break;
+                if (break_anywhere) {
+                    best = previous > start ? previous : cursor;
+                    break;
+                }
+                /* overflow-wrap: normal leaves the long word intact and
+                 * lets it overflow until a legal break appears. */
+                continue;
+            }
+            if (legal || break_all) best = cursor;
+        }
+        if (best <= start && start < limit) best = limit;
+        int end = preserve ? best : trim_line_end(text, start, best);
+        int measured_end = hang ? trim_line_end(text, start, end) : end;
+        double width = line_width(app, &shape, text, start, measured_end, size, true);
+        if (lines->count == 0) width += app->text_indent;
+        lines->starts[lines->count] = start;
+        lines->ends[lines->count] = end;
+        lines->widths[lines->count++] = width;
+        start = best;
+        if (!preserve)
+            while (start < limit && (text[start] == ' ' || text[start] == '\t')) start++;
+        /* `cursor` is as far as the line read. */
+        if (window > 0 && cursor - line_start + 32 < window && start - line_start < window) {
+            int next = start - line_start, shown = end - line_start;
+            paragraph_store(app, hash, check, 0, window, &(TextLines){&next, &shown, &width, 1}, 0);
+        }
+    } while (start < limit);
+    kui_scratch_release(app, mark);
+}
+
+/* Appends the kept lines of the paragraph at `from`, when there are any. */
+static bool known_lines(KuiAppRec *app, uint64_t hash, uint64_t check, int length, int from, TextLines *lines) {
+    const KuiParagraph *known = paragraph_find(app, hash, check, length);
+    if (known == NULL) return false;
+    const int *starts = (const int *)(known->widths + known->count), *ends = starts + known->count;
+    memcpy(lines->widths + lines->count, known->widths, (size_t)known->count * sizeof(*known->widths));
+    for (int i = 0; i < known->count; i++) {
+        lines->starts[lines->count] = from + starts[i];
+        lines->ends[lines->count++] = from + ends[i];
+    }
+    return true;
+}
+
+/* Breaks a text into `lines`, which holds room for them. */
+static void break_lines(KuiAppRec *app, const char *text, int length, int size, double max_width, int mode,
+                        const KuiWrap *wrap, TextLines *lines) {
     if (mode == KUI_WHITE_SPACE_PRE || mode == KUI_WHITE_SPACE_NOWRAP) max_width = 0.0;
-    int length = (int)strlen(text);
-    if (length >= KUI_TEXT_CAP) length = KUI_TEXT_CAP - 1;
-    if (capacity <= 0) return 0;
     double line_h = wrap != NULL ? line_height(app, size) : 0.0;
-    char breaks[KUI_TEXT_CAP];
-    kui_text_line_breaks(text, length, breaks);
-    int count = 0;
+    KuiScratchMark mark = kui_scratch_mark(app);
+    /* Spans and floats tie a paragraph to its place in the text, so those texts are broken whole. */
+    bool keep = length >= KUI_LONG_TEXT && app->text_span_count == 0 && wrap == NULL;
+    ParagraphStyle style;
+    char *breaks = NULL;
+    uint64_t whole_hash = 0, whole_check = 0;
+    if (keep) {
+        /* A frame lays the same text out to measure, place the caret and draw. */
+        style = paragraph_style(app, size, max_width, mode | 512);
+        style.indent = app->text_indent;
+        paragraph_hash(&style, text, length, &whole_hash, &whole_check);
+        if (known_lines(app, whole_hash, whole_check, length, 0, lines)) return;
+        style.mode = mode;
+    } else {
+        breaks = kui_scratch(app, (size_t)length + 1);
+        if (breaks == NULL) return;
+        kui_text_line_breaks(text, length, breaks);
+    }
     int paragraph = 0;
     do {
         int limit = paragraph;
         int separator_end = length;
         while (limit < length) {
+            unsigned char lead = (unsigned char)text[limit];
+            if (lead < 0x80 && lead != '\n' && lead != '\r') { limit++; continue; }
             const char *cursor = text + limit;
             uint32_t cp = next_codepoint(&cursor);
             if (cp == '\n' || cp == '\r' || cp == 0x2028 || cp == 0x2029) {
@@ -2450,73 +2952,42 @@ static int break_lines(KuiAppRec *app, const char *text, int size, double max_wi
             }
             limit = (int)(cursor - text);
         }
-        int start = paragraph;
-        ParagraphShape shape;
-        shape.from = -1;
-        do {
-            int best = start;
-            int cursor = start;
-            if (start < limit) paragraph_line(app, &shape, text, start, limit, size);
-            /* Without a width to fit, the line runs to the end of the paragraph. */
-            if (max_width <= 0.0) best = cursor = limit;
-            /* word-break: break-all makes every character boundary a break; overflow-wrap only
-             * allows one inside a word when the line has no other break (CSS Text 3, 5.5). */
-            bool break_all = app->text_word_break == 1;
-            bool break_anywhere = app->text_overflow_wrap > 0 || break_all;
-            while (cursor < limit) {
-                int previous = cursor;
-                cursor = next_utf8_offset(text, cursor, limit);
-                /* libunibreak marks the final byte BEFORE a legal break. */
-                bool space_break = mode == KUI_WHITE_SPACE_BREAK_SPACES &&
-                                   (text[cursor - 1] == ' ' || text[cursor - 1] == '\t');
-                bool legal = cursor == limit || space_break ||
-                             breaks[cursor - 1] == LINEBREAK_ALLOWBREAK ||
-                             breaks[cursor - 1] == LINEBREAK_MUSTBREAK;
-                if (legal && cursor != limit && !space_break && app->text_word_break == 2) {
-                    const char *next = text + cursor;
-                    if (is_cjk_codepoint(codepoint_before(text, cursor)) ||
-                        is_cjk_codepoint(next_codepoint(&next)))
-                        legal = false;
-                }
-                if (!legal && !break_anywhere) continue;
-                int trimmed = !preserve || hang ? trim_line_end(text, start, cursor) : cursor;
-                double width = line_width(app, &shape, text, start, trimmed, limit, size, false);
-                double wrap_left = 0.0;
-                double wrap_right = 0.0;
-                line_wrap(wrap, max_width, (double)count * line_h, &wrap_left, &wrap_right);
-                double line_limit = max_width > 0.0
-                                        ? max_width - wrap_left - wrap_right - (count == 0 ? app->text_indent : 0.0)
-                                        : 0.0;
-                /* Layout keeps box widths in float, so a line measured to fit its own max-content
-                 * width can come back a few millionths of a pixel short; that must not wrap. */
-                if (line_limit > 0.0 && width > line_limit + 1e-3) {
-                    if (best > start) break;
-                    if (break_anywhere) {
-                        best = previous > start ? previous : cursor;
-                        break;
-                    }
-                    /* overflow-wrap: normal leaves the long word intact and
-                     * lets it overflow until a legal break appears. */
-                    continue;
-                }
-                if (legal || break_all) best = cursor;
+        if (!keep) {
+            break_paragraph(app, text, paragraph, limit, breaks, 0, size, max_width, mode, line_h, wrap, lines);
+        } else {
+            int bytes = limit - paragraph, first = lines->count;
+            uint64_t hash, check;
+            style.indent = first == 0 ? app->text_indent : 0.0;
+            paragraph_hash(&style, text + paragraph, bytes, &hash, &check);
+            if (!known_lines(app, hash, check, bytes, paragraph, lines)) {
+                KuiScratchMark own = kui_scratch_mark(app);
+                breaks = kui_scratch(app, (size_t)bytes + 1);
+                if (breaks == NULL) break;
+                kui_text_line_breaks(text + paragraph, bytes, breaks);
+                break_paragraph(app, text, paragraph, limit, breaks, paragraph, size, max_width, mode, line_h, NULL, lines);
+                kui_scratch_release(app, own);
+                if (lines->count > first) paragraph_store(app, hash, check, paragraph, bytes, lines, first);
             }
-            if (best <= start && start < limit) best = limit;
-            int end = preserve ? best : trim_line_end(text, start, best);
-            starts[count] = start;
-            ends[count] = end;
-            int measured_end = hang ? trim_line_end(text, start, end) : end;
-            widths[count] = line_width(app, &shape, text, start, measured_end, limit, size, true);
-            if (count == 0) widths[count] += app->text_indent;
-            if (++count == capacity) return count;
-            start = best;
-            if (!preserve)
-                while (start < limit && (text[start] == ' ' || text[start] == '\t')) start++;
-        } while (start < limit);
+        }
         if (limit == length) break;
         paragraph = separator_end;
     } while (paragraph <= length);
-    return count;
+    if (keep && lines->count > 0) paragraph_store(app, whole_hash, whole_check, 0, length, lines, 0);
+    kui_scratch_release(app, mark);
+}
+
+/* The width of a text on one line. A long one is kept like a paragraph. */
+static double single_line_width(KuiAppRec *app, const char *text, int length, int size) {
+    if (length < KUI_LONG_TEXT || app->text_span_count > 0) return measure_range(app, text, length, size);
+    ParagraphStyle style = paragraph_style(app, size, -1.0, -1);
+    uint64_t hash, check;
+    paragraph_hash(&style, text, length, &hash, &check);
+    const KuiParagraph *known = paragraph_find(app, hash, check, length);
+    if (known != NULL) return known->widths[0];
+    int start = 0, end = length;
+    double width = measure_range(app, text, length, size);
+    paragraph_store(app, hash, check, 0, length, &(TextLines){&start, &end, &width, 1}, 0);
+    return width;
 }
 
 static bool measure_cached(KuiAppRec *app, const char *text, int size, double max_width, int mode,
@@ -2549,13 +3020,15 @@ static void measure_store(KuiAppRec *app, const char *text, int size, double max
                           double width, double height) {
     if (app->text_span_count > 0) return;
     size_t length = strlen(text);
-    if (length >= KUI_TEXT_CAP) return;
+    char *kept = malloc(length + 1);
+    if (kept == NULL) return;
+    memcpy(kept, text, length + 1);
     /* The ring's storage grows as the ring reaches it; the slots past it are the unused ones. */
     if (app->measure_next >= app->measure_capacity) {
         int capacity = app->measure_capacity > 0 ? app->measure_capacity * 2 : 16;
         if (capacity > KUI_MEASURE_CACHE_SLOTS) capacity = KUI_MEASURE_CACHE_SLOTS;
         KuiMeasureCache *grown = realloc(app->measure_cache, (size_t)capacity * sizeof(*grown));
-        if (grown == NULL) return;
+        if (grown == NULL) { free(kept); return; }
         memset(grown + app->measure_capacity, 0, (size_t)(capacity - app->measure_capacity) * sizeof(*grown));
         app->measure_cache = grown;
         app->measure_capacity = capacity;
@@ -2578,7 +3051,10 @@ static void measure_store(KuiAppRec *app, const char *text, int size, double max
     entry->overflow_wrap = app->text_overflow_wrap;
     entry->word_break = app->text_word_break;
     entry->scale = layout_density(app);
-    memcpy(entry->text, text, length + 1);
+    app->measure_text_bytes += length + 1;
+    if (entry->text != NULL) app->measure_text_bytes -= strlen(entry->text) + 1;
+    free(entry->text);
+    entry->text = kept;
     entry->width = width;
     entry->height = height;
 }
@@ -2589,24 +3065,34 @@ static void measure_width_mode(KuiAppRec *app, const char *text, int size, doubl
     if (max_width <= 0.0) max_width = 0.0;
     /* Floats change the lines of a node, so a node with floats is measured fresh and not cached. */
     bool floated = wrap != NULL && (wrap->left > 0.0f || wrap->right > 0.0f);
-    if (!floated && measure_cached(app, text, size, max_width, mode, width, height)) return;
-    double lines_width[KUI_MAX_LINES];
-    int starts[KUI_MAX_LINES];
-    int ends[KUI_MAX_LINES];
+    int length = (int)strlen(text);
+    /* A long text keeps its paragraphs instead of one entry for each of its versions. */
+    bool kept = !floated && length < KUI_LONG_TEXT;
+    if (kept && measure_cached(app, text, size, max_width, mode, width, height)) return;
+    KuiScratchMark mark = kui_scratch_mark(app);
     double max_line = 0.0;
     int count = 0;
+    TextLines lines;
     if (set_size(app, size)) {
-        char normalized[KUI_TEXT_CAP];
-        normalize_whitespace(text, mode, normalized, NULL);
-        count = break_lines(app, normalized, size, max_width, mode, starts, ends, lines_width, KUI_MAX_LINES,
-                            floated ? wrap : NULL);
+        const char *shown = text;
+        if (collapses_whitespace(mode)) {
+            char *normalized = kui_scratch(app, (size_t)length + 1);
+            if (normalized != NULL) length = normalize_whitespace(text, mode, normalized, NULL);
+            else length = 0;
+            shown = normalized != NULL ? normalized : "";
+        }
+        if (lines_reserve(app, &lines, length)) {
+            break_lines(app, shown, length, size, max_width, mode, floated ? wrap : NULL, &lines);
+            count = lines.count;
+        }
         for (int i = 0; i < count; i++) {
-            if (lines_width[i] > max_line) max_line = lines_width[i];
+            if (lines.widths[i] > max_line) max_line = lines.widths[i];
         }
     }
+    kui_scratch_release(app, mark);
     *width = max_line;
     *height = (double)((count > 0 ? count : 1) * line_height(app, size));
-    if (!floated) measure_store(app, text, size, max_width, mode, *width, *height);
+    if (kept) measure_store(app, text, size, max_width, mode, *width, *height);
 }
 
 void kui_text_measure_width(KuiAppRec *app, const char *text, int size, double max_width,
@@ -2640,9 +3126,15 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
         *width = line_height(app, (int)node->style.font_size);
         *height = measure_range(app, node->text, (int)strlen(node->text), (int)node->style.font_size);
     } else if (node->span_count > 0 && !node->secure) {
-        int map[KUI_TEXT_CAP];
-        char normalized[KUI_TEXT_CAP];
-        int length = normalize_whitespace(node->text, node->style.white_space, normalized, map);
+        int length = (int)strlen(node->text);
+        int *map = NULL;
+        KuiScratchMark mark = kui_scratch_mark(app);
+        if (collapses_whitespace(node->style.white_space)) {
+            char *normalized = kui_scratch(app, (size_t)length + 1);
+            map = kui_scratch(app, ((size_t)length + 1) * sizeof(*map));
+            if (normalized != NULL && map != NULL)
+                length = normalize_whitespace(node->text, node->style.white_space, normalized, map);
+        }
         KuiTextSpan spans[KUI_TEXT_SPAN_CAP];
         app->text_span_count = map_node_spans(app, node, map, length, spans);
         app->text_spans = spans;
@@ -2650,6 +3142,7 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
                            node->style.white_space, &node->style.wrap, width, height);
         app->text_spans = NULL;
         app->text_span_count = 0;
+        kui_scratch_release(app, mark);
     } else {
         measure_width_mode(app, node->text, (int)node->style.font_size, max_width,
                            node->style.white_space, &node->style.wrap, width, height);
@@ -2699,26 +3192,28 @@ double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int fam
 
 int kui_text_emit_wrapped(KuiAppRec *app, const char *text, int size, double x, double y,
                           double max_width, uint32_t color, KuiQuad *out, int max_quads) {
-    int starts[KUI_MAX_LINES];
-    int ends[KUI_MAX_LINES];
-    double widths[KUI_MAX_LINES];
-    int count = break_lines(app, text, size, max_width, KUI_WHITE_SPACE_NATIVE, starts, ends, widths, KUI_MAX_LINES,
-                            NULL);
+    KuiScratchMark mark = kui_scratch_mark(app);
+    int length = (int)strlen(text);
+    TextLines lines;
     int produced = 0;
-    for (int i = 0; i < count && produced < max_quads; i++) {
-        produced += shape_line(app, text, starts[i], ends[i], size, x,
+    if (lines_reserve(app, &lines, length))
+        break_lines(app, text, length, size, max_width, KUI_WHITE_SPACE_NATIVE, NULL, &lines);
+    for (int i = 0; i < lines.count && produced < max_quads; i++) {
+        produced += shape_line(app, text, lines.starts[i], lines.ends[i], size, x,
                                y + (double)(i * line_height(app, size)), color,
                                out + produced, max_quads - produced, NULL);
     }
+    kui_scratch_release(app, mark);
     return produced;
 }
 
 void kui_text_measure(KuiAppRec *app, const char *text, int size, double *width, double *height) {
     if (text == NULL) text = "";
-    if (measure_cached(app, text, size, -1.0, KUI_WHITE_SPACE_NATIVE, width, height)) return;
-    *width = measure_range(app, text, (int)strlen(text), size);
+    int length = (int)strlen(text);
+    if (length < KUI_LONG_TEXT && measure_cached(app, text, size, -1.0, KUI_WHITE_SPACE_NATIVE, width, height)) return;
+    *width = single_line_width(app, text, length, size);
     *height = (double)line_height(app, size);
-    measure_store(app, text, size, -1.0, KUI_WHITE_SPACE_NATIVE, *width, *height);
+    if (length < KUI_LONG_TEXT) measure_store(app, text, size, -1.0, KUI_WHITE_SPACE_NATIVE, *width, *height);
 }
 
 static float color_component(uint32_t rgba, int shift) {
@@ -2726,27 +3221,31 @@ static float color_component(uint32_t rgba, int shift) {
 }
 
 bool kui_text_is_rtl(const char *text) {
-    FriBidiChar unicode[KUI_TEXT_CAP];
-    int length = 0;
+    /* Only a character that needs reordering can make a text right to left. */
     const char *cursor = text;
-    while (*cursor != '\0' && length < KUI_TEXT_CAP - 1) {
+    bool possible = false;
+    while (*cursor != '\0' && !possible) {
+        if ((unsigned char)*cursor < 0xD6) cursor++;
+        else possible = needs_bidi(fribidi_get_bidi_type((FriBidiChar)next_codepoint(&cursor)));
+    }
+    if (!possible) return false;
+    size_t room = strlen(text);
+    FriBidiChar *unicode = malloc(room * (sizeof(FriBidiChar) + sizeof(FriBidiCharType) + sizeof(FriBidiLevel)));
+    if (unicode == NULL) return false;
+    FriBidiCharType *types = (FriBidiCharType *)(unicode + room);
+    FriBidiLevel *levels = (FriBidiLevel *)(types + room);
+    int length = 0;
+    cursor = text;
+    while (*cursor != '\0') {
         uint32_t cp = next_codepoint(&cursor);
-        if (cp == 0) {
-            break;
-        }
+        if (cp == 0) break;
         unicode[length++] = (FriBidiChar)cp;
     }
-    if (length == 0) {
-        return false;
-    }
-    FriBidiCharType types[KUI_TEXT_CAP];
-    FriBidiLevel levels[KUI_TEXT_CAP];
     fribidi_get_bidi_types(unicode, length, types);
     FriBidiParType base = FRIBIDI_PAR_ON;
-    if (fribidi_get_par_embedding_levels(types, length, &base, levels) == 0) {
-        return false;
-    }
-    return FRIBIDI_IS_RTL(base) != 0;
+    bool resolved = length > 0 && fribidi_get_par_embedding_levels(types, length, &base, levels) != 0;
+    free(unicode);
+    return resolved && FRIBIDI_IS_RTL(base) != 0;
 }
 
 int kui_text_emit(KuiAppRec *app, const char *text, int size, double x, double y, uint32_t color,
@@ -2816,27 +3315,31 @@ double kui_text_caret_offset(KuiAppRec *app, const char *text, int size, int ind
     if (index < 0) index = 0;
     if (index > length) index = length;
     while (index > 0 && ((unsigned char)text[index] & 0xC0) == 0x80) index--;
+    KuiScratchMark mark = kui_scratch_mark(app);
     TextGeometry geometry;
     shape_line(app, text, 0, length, size, 0, 0, 0, NULL, 0, &geometry);
-    return geometry_caret(&geometry, index);
+    double offset = geometry_caret(&geometry, index);
+    kui_scratch_release(app, mark);
+    return offset;
 }
 
 int kui_text_index_at_offset(KuiAppRec *app, const char *text, int size, double x) {
     if (text == NULL) return 0;
+    KuiScratchMark mark = kui_scratch_mark(app);
     TextGeometry geometry;
     shape_line(app, text, 0, (int)strlen(text), size, 0, 0, 0, NULL, 0, &geometry);
-    return geometry_index(&geometry, x);
+    int index = geometry_index(&geometry, x);
+    kui_scratch_release(app, mark);
+    return index;
 }
 
 /* Measurement, painting and the editing oracle share these line boundaries.
- * Indices crossing the ABI are UTF-8 byte offsets in the original text. */
+ * Indices crossing the ABI are UTF-8 byte offsets in the original text. The arrays are scratch memory:
+ * whoever lays a node out marks first and releases when done. */
 typedef struct NodeTextLayout {
-    char text[KUI_DISPLAY_BYTES];
-    int source[3 * KUI_TEXT_CAP];
-    int starts[KUI_MAX_LINES];
-    int ends[KUI_MAX_LINES];
-    double widths[KUI_MAX_LINES];
-    int count;
+    const char *text;
+    const int *source; /* the source offset of each byte, or NULL when they are the same */
+    TextLines lines;
     int size;
     int length;
     double x;
@@ -2850,31 +3353,46 @@ typedef struct NodeTextLayout {
 static int display_index(const NodeTextLayout *layout, int source);
 
 static void layout_lines(KuiAppRec *app, const KuiNodeRec *node, NodeTextLayout *layout) {
+    if (!lines_reserve(app, &layout->lines, layout->length)) return;
     if (node->kind == KUI_INPUT && !node->multiline) {
-        layout->count = 1;
-        layout->starts[0] = 0;
-        layout->ends[0] = layout->length;
-        layout->widths[0] = measure_range(app, layout->text, layout->length, layout->size);
+        layout->lines.count = 1;
+        layout->lines.starts[0] = 0;
+        layout->lines.ends[0] = layout->length;
+        layout->lines.widths[0] = single_line_width(app, layout->text, layout->length, layout->size);
     } else {
         int mode = node->kind == KUI_INPUT ? KUI_WHITE_SPACE_PRE_WRAP : node->style.white_space;
         int saved_wrap = app->text_overflow_wrap;
         int saved_break = app->text_word_break;
         app->text_overflow_wrap = node->style.overflow_wrap;
         app->text_word_break = node->style.word_break;
-        layout->count = break_lines(app, layout->text, layout->size, layout->width, mode,
-                                    layout->starts, layout->ends, layout->widths, KUI_MAX_LINES,
-                                    node->kind == KUI_INPUT ? NULL : &node->style.wrap);
+        const KuiWrap *wrap = &node->style.wrap;
+        bool floated = node->kind != KUI_INPUT && (wrap->left > 0.0f || wrap->right > 0.0f);
+        break_lines(app, layout->text, layout->length, layout->size, layout->width, mode,
+                    floated ? wrap : NULL, &layout->lines);
         app->text_overflow_wrap = saved_wrap;
         app->text_word_break = saved_break;
     }
 }
 
 /* Painting, pointer hits, selections and the IME rectangle use the same viewport. */
+static double field_top(const KuiNodeRec *node) {
+    return node->style.gutter_width > 0.0 ? 4.0 : 10.0;
+}
+
 static void layout_follow_caret(const KuiNodeRec *node, NodeTextLayout *layout, int caret) {
-    if (node->kind != KUI_INPUT || !node->multiline) return;
+    if (node->kind != KUI_INPUT) return;
+    if (!node->multiline) {
+        layout->x = node->x + kui_input_inset(&node->style, 0) - node->text_scroll_x;
+        return;
+    }
+    double top = field_top(node);
+    if (node->text_scroll_held) {
+        layout->y = node->y + top - node->text_scroll_y;
+        return;
+    }
+    /* Outside a frame no offset is held, so the caret's line decides. */
     int line = 0;
-    while (line + 1 < layout->count && caret >= layout->starts[line + 1]) line++;
-    double top = node->style.gutter_width > 0.0 ? 4.0 : 10.0;
+    while (line + 1 < layout->lines.count && caret >= layout->lines.starts[line + 1]) line++;
     double viewport = fmax(layout->height, node->h - 2.0 * top);
     double shift = fmax(0.0, (line + 1) * layout->height - viewport);
     layout->y = node->y + top - shift;
@@ -2886,21 +3404,38 @@ static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLay
     layout->size = (int)node->style.font_size;
     layout->height = (double)line_height(app, layout->size);
     layout->length = 0;
+    layout->text = "";
+    layout->source = NULL;
+    size_t room = strlen(node->text) + 1;
     if (node->secure) {
-        const char *cursor = node->text;
-        while (*cursor && layout->length + 3 < 3 * KUI_TEXT_CAP) {
-            for (int i = 0; i < 3; i++) {
-                layout->source[layout->length] = (int)(cursor - node->text);
-                layout->text[layout->length++] = "•"[i];
+        /* Each code point shows as a bullet, three bytes of UTF-8. */
+        char *text = kui_scratch(app, 3 * room);
+        int *source = kui_scratch(app, 3 * room * sizeof(*source));
+        if (text != NULL && source != NULL) {
+            const char *cursor = node->text;
+            while (*cursor) {
+                for (int i = 0; i < 3; i++) {
+                    source[layout->length] = (int)(cursor - node->text);
+                    text[layout->length++] = "•"[i];
+                }
+                next_codepoint(&cursor);
             }
-            next_codepoint(&cursor);
+            source[layout->length] = (int)(cursor - node->text);
+            text[layout->length] = '\0';
+            layout->text = text;
+            layout->source = source;
         }
-        layout->source[layout->length] = (int)(cursor - node->text);
-        layout->text[layout->length] = '\0';
+    } else if (collapses_whitespace(mode)) {
+        char *text = kui_scratch(app, room);
+        int *source = kui_scratch(app, room * sizeof(*source));
+        if (text != NULL && source != NULL) {
+            layout->length = normalize_whitespace(node->text, mode, text, source);
+            layout->text = text;
+            layout->source = source;
+        }
     } else {
-        layout->length = normalize_whitespace(node->text,
-            mode,
-            layout->text, layout->source);
+        layout->text = node->text;
+        layout->length = (int)room - 1;
     }
     layout->x = node->x + node->style.padding[0];
     layout->y = node->y + node->style.padding[1];
@@ -2940,7 +3475,7 @@ static double node_line_x(const KuiNodeRec *node, const NodeTextLayout *layout, 
     double right = 0.0;
     line_wrap(&node->style.wrap, layout->width, (double)line * layout->height, &left, &right);
     double available = fmax(0.0, layout->width - left - right);
-    double extra = fmax(0.0, available - layout->widths[line]);
+    double extra = fmax(0.0, available - layout->lines.widths[line]);
     if (node->style.text_align == 1) return layout->x + left + extra * 0.5;
     if (node->style.text_align == 2) return layout->x + left + extra;
     return layout->x + left;
@@ -2953,19 +3488,32 @@ static double node_line_indent_x(const KuiAppRec *app, const KuiNodeRec *node,
 
 static int display_index(const NodeTextLayout *layout, int source) {
     int index = 0;
-    while (index < layout->length && layout->source[index + 1] <= source) index++;
+    if (layout->source == NULL) {
+        index = source < 0 ? 0 : source < layout->length ? source : layout->length;
+    } else {
+        /* The last byte that comes from `source` or from before it. */
+        int high = layout->length;
+        while (index < high) {
+            int middle = index + (high - index + 1) / 2;
+            if (layout->source[middle] <= source) index = middle;
+            else high = middle - 1;
+        }
+    }
     while (index > 0 && ((unsigned char)layout->text[index] & 0xC0) == 0x80) index--;
     return index;
 }
 
 static double line_offset(KuiAppRec *app, const NodeTextLayout *layout, int line, int index) {
-    int start = layout->starts[line];
-    int end = layout->ends[line];
+    int start = layout->lines.starts[line];
+    int end = layout->lines.ends[line];
     if (index < start) index = start;
     if (index > end) index = end;
+    KuiScratchMark mark = kui_scratch_mark(app);
     TextGeometry geometry;
     shape_line(app, layout->text, start, end, layout->size, 0, 0, 0, NULL, 0, &geometry);
-    return geometry_caret(&geometry, index);
+    double offset = geometry_caret(&geometry, index);
+    kui_scratch_release(app, mark);
+    return offset;
 }
 
 void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
@@ -2986,15 +3534,17 @@ void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
     app->text_indent = node->style.text_indent;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
+    KuiScratchMark mark = kui_scratch_mark(app);
     NodeTextLayout layout;
     node_text_layout(app, node, &layout);
     int display = display_index(&layout, index);
     int line = 0;
-    while (line + 1 < layout.count && display >= layout.starts[line + 1]) line++;
+    while (line + 1 < layout.lines.count && display >= layout.lines.starts[line + 1]) line++;
     *x = node_line_indent_x(app, node, &layout, line) + line_offset(app, &layout, line, display);
     *y = layout.y + line * layout.height;
     *height = layout.height;
     text_strut_leave(app, strut);
+    kui_scratch_release(app, mark);
     app->text_line_height = saved;
     app->text_tabular_nums = saved_tabular;
     app->text_letter_spacing = saved_spacing;
@@ -3021,16 +3571,18 @@ int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double
     app->text_indent = node->style.text_indent;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
+    KuiScratchMark mark = kui_scratch_mark(app);
     NodeTextLayout layout;
     node_text_layout(app, node, &layout);
     double row = floor((y - layout.y) / layout.height);
-    int line = row <= 0.0 ? 0 : row >= layout.count - 1 ? layout.count - 1 : (int)row;
+    int line = row <= 0.0 ? 0 : row >= layout.lines.count - 1 ? layout.lines.count - 1 : (int)row;
     TextGeometry geometry;
-    shape_line(app, layout.text, layout.starts[line], layout.ends[line], layout.size,
+    shape_line(app, layout.text, layout.lines.starts[line], layout.lines.ends[line], layout.size,
                0, 0, 0, NULL, 0, &geometry);
-    int index = geometry.count ? geometry_index(&geometry, x - node_line_indent_x(app, node, &layout, line)) : layout.starts[line];
-    int source = layout.source[index];
+    int index = geometry.count ? geometry_index(&geometry, x - node_line_indent_x(app, node, &layout, line)) : layout.lines.starts[line];
+    int source = layout.source != NULL ? layout.source[index] : index;
     text_strut_leave(app, strut);
+    kui_scratch_release(app, mark);
     app->text_line_height = saved;
     app->text_tabular_nums = saved_tabular;
     app->text_letter_spacing = saved_spacing;
@@ -3041,15 +3593,29 @@ int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double
     return source;
 }
 
+static float *range_rect_push(KuiAppRec *app) {
+    if (app->range_rect_count == app->range_rect_capacity) {
+        int capacity = app->range_rect_capacity > 0 ? app->range_rect_capacity * 2 : 16;
+        void *grown = realloc(app->range_rects, (size_t)capacity * sizeof(*app->range_rects));
+        if (grown == NULL) return NULL;
+        app->range_rects = grown;
+        app->range_rect_capacity = capacity;
+    }
+    return app->range_rects[app->range_rect_count++];
+}
+
 static int layout_ranges(KuiAppRec *app, const KuiNodeRec *node, const NodeTextLayout *layout,
                          int start, int end) {
     app->range_rect_count = 0;
-    for (int i = 0; i < layout->count && start < end; i++) {
-        int from = start > layout->starts[i] ? start : layout->starts[i];
-        int to = end < layout->ends[i] ? end : layout->ends[i];
+    for (int i = 0; i < layout->lines.count && start < end; i++) {
+        int from = start > layout->lines.starts[i] ? start : layout->lines.starts[i];
+        int to = end < layout->lines.ends[i] ? end : layout->lines.ends[i];
         if (to <= from) continue;
+        double top = layout->y + i * layout->height;
+        if (app->text_windowed && (top + layout->height < app->text_window[1] || top > app->text_window[3])) continue;
+        KuiScratchMark mark = kui_scratch_mark(app);
         TextGeometry geometry;
-        shape_line(app, layout->text, layout->starts[i], layout->ends[i], layout->size,
+        shape_line(app, layout->text, layout->lines.starts[i], layout->lines.ends[i], layout->size,
                    0, 0, 0, NULL, 0, &geometry);
         float *rect = NULL;
         for (int c = 0; c < geometry.count; c++) {
@@ -3061,14 +3627,14 @@ static int layout_ranges(KuiAppRec *app, const KuiNodeRec *node, const NodeTextL
             double left = node_line_indent_x(app, node, layout, i) + cluster->left;
             if (rect != NULL && fabs(rect[0] + rect[2] - left) < 0.01) {
                 rect[2] = (float)(node_line_indent_x(app, node, layout, i) + cluster->right - rect[0]);
-            } else if (app->range_rect_count < KUI_MAX_LINES) {
-                rect = app->range_rects[app->range_rect_count++];
+            } else if ((rect = range_rect_push(app)) != NULL) {
                 rect[0] = (float)left;
                 rect[1] = (float)(layout->y + i * layout->height);
                 rect[2] = (float)(cluster->right - cluster->left);
                 rect[3] = (float)layout->height;
             }
         }
+        kui_scratch_release(app, mark);
     }
     return app->range_rect_count;
 }
@@ -3090,10 +3656,12 @@ int kui_text_node_ranges(KuiAppRec *app, const KuiNodeRec *node, int start, int 
     app->text_indent = node->style.text_indent;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
+    KuiScratchMark mark = kui_scratch_mark(app);
     NodeTextLayout layout;
     node_text_layout(app, node, &layout);
     layout_ranges(app, node, &layout, display_index(&layout, start), display_index(&layout, end));
     text_strut_leave(app, strut);
+    kui_scratch_release(app, mark);
     app->text_line_height = saved;
     app->text_tabular_nums = saved_tabular;
     app->text_letter_spacing = saved_spacing;
@@ -3128,14 +3696,72 @@ static void preedit_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLayou
         length += bytes;
         if (cursor - node->preedit <= node->preedit_caret) cursor_index = length;
     }
-    memmove(layout->text + from + length, layout->text + to, (size_t)(layout->length - to + 1));
-    memcpy(layout->text + from, preedit, (size_t)length);
+    char *composed = kui_scratch(app, (size_t)layout->length + (size_t)length + 1);
+    if (composed != NULL) {
+        memcpy(composed, layout->text, (size_t)from);
+        memcpy(composed + from, preedit, (size_t)length);
+        memcpy(composed + from + length, layout->text + to, (size_t)(layout->length - to + 1));
+        layout->text = composed;
+    } else length = cursor_index = to = from;
     layout->length += length - (to - from);
     *start = from;
     *end = from + length;
     *caret = from + cursor_index;
     layout_lines(app, node, layout);
     layout_follow_caret(node, layout, *caret);
+}
+
+void kui_text_field_view(KuiAppRec *app, const KuiNodeRec *node, KuiFieldView *view) {
+    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
+    double saved = app->text_line_height;
+    int saved_weight = app->text_font_weight;
+    int saved_italic = app->text_italic;
+    bool saved_tabular = app->text_tabular_nums;
+    double saved_spacing = app->text_letter_spacing;
+    double saved_word_spacing = app->text_word_spacing;
+    double saved_text_indent = app->text_indent;
+    app->text_line_height = node->style.line_height;
+    TextStrut strut = text_strut_enter(app, node);
+    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_letter_spacing = node->style.letter_spacing;
+    app->text_word_spacing = node->style.word_spacing;
+    app->text_indent = node->style.text_indent;
+    app->text_font_weight = node->style.font_weight;
+    app->text_italic = node->style.italic;
+    KuiScratchMark mark = kui_scratch_mark(app);
+    NodeTextLayout layout;
+    int start, end, caret;
+    if (node->preedit[0] != '\0') {
+        preedit_layout(app, node, &layout, &start, &end, &caret);
+    } else {
+        node_text_layout(app, node, &layout);
+        caret = display_index(&layout, node->caret_index);
+    }
+    memset(view, 0, sizeof(*view));
+    view->caret_h = layout.height;
+    if (layout.lines.count > 0) {
+        view->view_w = layout.width;
+        view->view_h = fmax(layout.height, node->h - 2.0 * field_top(node));
+        if (node->multiline) {
+            int line = 0;
+            while (line + 1 < layout.lines.count && caret >= layout.lines.starts[line + 1]) line++;
+            view->caret_y = line * layout.height;
+            view->range_y = fmax(0.0, layout.lines.count * layout.height - view->view_h);
+        } else if (layout.lines.widths[0] > layout.width) {
+            /* The caret after the last character needs room of its own. */
+            view->caret_x = app->text_indent + line_offset(app, &layout, 0, caret);
+            view->range_x = layout.lines.widths[0] + app->text_indent + 1.5 - layout.width;
+        }
+    }
+    text_strut_leave(app, strut);
+    kui_scratch_release(app, mark);
+    app->text_line_height = saved;
+    app->text_tabular_nums = saved_tabular;
+    app->text_letter_spacing = saved_spacing;
+    app->text_word_spacing = saved_word_spacing;
+    app->text_indent = saved_text_indent;
+    app->text_font_weight = saved_weight;
+    app->text_italic = saved_italic;
 }
 
 int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
@@ -3155,13 +3781,14 @@ int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
     app->text_indent = node->style.text_indent;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
+    KuiScratchMark mark = kui_scratch_mark(app);
     NodeTextLayout layout;
     int start, end, caret;
     preedit_layout(app, node, &layout, &start, &end, &caret);
     int line = 0;
-    while (line + 1 < layout.count && caret >= layout.starts[line + 1]) line++;
+    while (line + 1 < layout.lines.count && caret >= layout.lines.starts[line + 1]) line++;
     TextGeometry geometry;
-    shape_line(app, layout.text, layout.starts[line], layout.ends[line], layout.size, 0, 0, 0, NULL, 0, &geometry);
+    shape_line(app, layout.text, layout.lines.starts[line], layout.lines.ends[line], layout.size, 0, 0, 0, NULL, 0, &geometry);
     double offset = geometry_caret(&geometry, caret);
     if (caret == end && start < end) {
         for (int i = 0; i < geometry.count; i++) {
@@ -3177,6 +3804,7 @@ int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
     *height = layout.height;
     layout_ranges(app, node, &layout, start, end);
     text_strut_leave(app, strut);
+    kui_scratch_release(app, mark);
     app->text_line_height = saved;
     app->text_tabular_nums = saved_tabular;
     app->text_letter_spacing = saved_spacing;
@@ -3335,10 +3963,13 @@ static int emit_gutter_numbers(KuiAppRec *app, const KuiNodeRec *node, const Nod
     uint32_t number_color = (node->style.gutter_text & 0xFFFFFF00u) | (color & 0xFFu);
     int produced = 0;
     int number = 0;
-    for (int line = 0; line < layout->count && produced < capacity; line++) {
-        int start = layout->starts[line];
+    for (int line = 0; line < layout->lines.count && produced < capacity; line++) {
+        int start = layout->lines.starts[line];
         if (start > 0 && layout->text[start - 1] != '\n') continue;
         number++;
+        double line_y = layout->y + line * layout->height;
+        if (app->text_windowed && (line_y + 2.0 * layout->height < app->text_window[1] ||
+                                   line_y - layout->height > app->text_window[3])) continue;
         char digits[16];
         snprintf(digits, sizeof(digits), "%d", number);
         int length = (int)strlen(digits);
@@ -3370,6 +4001,17 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     app->text_italic = node->style.italic;
     app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     unsigned long long cache_hash = text_emit_hash(app, node, color);
+    /* A long text draws the lines near its window, in steps, so scrolling a little finds the same ones. */
+    int first_line = 0, last_line = INT_MAX;
+    if (app->text_windowed) {
+        double height = (double)line_height(app, (int)node->style.font_size);
+        double top = node->y + node->style.padding[1];
+        first_line = (int)fmax(0.0, floor((app->text_window[1] - top) / height / 8.0) * 8.0 - 8.0);
+        last_line = (int)fmin(1e9, fmax(0.0, ceil((app->text_window[3] - top) / height / 8.0) * 8.0 + 8.0));
+        int window[] = {first_line, last_line};
+        cache_hash = kui_hash_block(cache_hash, window, sizeof(window));
+    }
+    bool culled = false;
     bool cacheable = !node->style.vertical_lr && node->kind == KUI_TEXT && node->preedit[0] == '\0';
     KuiTextEmitCache *cached = out != NULL && cacheable
         ? text_emit_lookup(app, node, color, cache_hash) : NULL;
@@ -3394,6 +4036,7 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     app->text_italic = saved_italic;
         return copied;
     }
+    KuiScratchMark mark = kui_scratch_mark(app);
     NodeTextLayout layout;
     int produced = 0;
     if (node->style.vertical_lr) {
@@ -3409,13 +4052,22 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     } else node_text_layout(app, node, &layout);
     bool ellipsis = node->style.text_overflow == KUI_TEXT_OVERFLOW_ELLIPSIS &&
                     node->style.white_space == KUI_WHITE_SPACE_NOWRAP &&
-                    layout.count == 1 && layout.starts[0] == 0 && app->text_span_count == 0 &&
+                    layout.lines.count == 1 && layout.lines.starts[0] == 0 && app->text_span_count == 0 &&
                     !kui_text_is_rtl(layout.text);
-    for (int line = 0; line < layout.count && produced < capacity; line++) {
-        int start = layout.starts[line];
-        int end = layout.ends[line];
+    /* A field scrolls inside its own box, so its lines are chosen by where they are. */
+    if (node->kind == KUI_INPUT && app->text_windowed) {
+        first_line = (int)fmax(0.0, floor((app->text_window[1] - layout.y) / layout.height) - 2.0);
+        last_line = (int)fmin(1e9, fmax(0.0, ceil((app->text_window[3] - layout.y) / layout.height) + 2.0));
+    }
+    app->text_drawing = true;
+    for (int line = first_line; line < layout.lines.count && line < last_line && produced < capacity; line++) {
+        int start = layout.lines.starts[line];
+        int end = layout.lines.ends[line];
         double line_x = node_line_indent_x(app, node, &layout, line);
         double line_y = layout.y + line * layout.height;
+        /* A line far wider than the window draws the glyphs near it. */
+        app->text_cull = app->text_windowed && end - start > KUI_LONG_TEXT;
+        culled |= app->text_cull;
         if (ellipsis) {
             double available = layout.width - (line == 0 ? app->text_indent : 0.0);
             double prefix_width = 0.0;
@@ -3435,10 +4087,13 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
         produced += emit_line(app, layout.text, start, end, layout.size,
                               line_x, line_y, color, out + produced, capacity - produced);
     }
+    app->text_cull = app->text_drawing = false;
+    app->text_plain.text = NULL;
     if (node->kind == KUI_INPUT && node->multiline && node->style.gutter_width > 0.0 && produced < capacity)
         produced += emit_gutter_numbers(app, node, &layout, color, out + produced, capacity - produced);
 done:
     text_strut_leave(app, strut);
+    kui_scratch_release(app, mark);
     app->text_line_height = saved;
     app->text_tabular_nums = saved_tabular;
     app->text_letter_spacing = saved_spacing;
@@ -3446,7 +4101,8 @@ done:
     app->text_indent = saved_text_indent;
     app->text_font_weight = saved_weight;
     app->text_italic = saved_italic;
-    if (cacheable && out != NULL && produced <= capacity)
+    /* A full buffer may have cut a long text short; its caller asks again with more room. */
+    if (cacheable && out != NULL && !culled && (!app->text_windowed || produced < capacity))
         text_emit_store(app, node, color, cache_hash, out, produced);
     return produced;
 }

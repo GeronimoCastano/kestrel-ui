@@ -9,7 +9,7 @@ static int failures;
 
 static void measure(KuiAppRec *app, KuiNodeRec *node, const char *text, int mode,
                     double width, double *w, double *h) {
-    SDL_strlcpy(node->text, text, sizeof(node->text));
+    node->text = text;
     node->style.white_space = mode;
     node->w = width;
     kui_text_measure_node_width(app, node, width, w, h);

@@ -9,7 +9,8 @@
 #include FT_FREETYPE_H
 
 #define KUI_MAX_NODES 8192 /* native_key_slots holds 16-bit indices, so at most 16384 */
-#define KUI_TEXT_CAP 1024
+/* A text from this many bytes on keeps the lines of each paragraph and draws only what shows. */
+#define KUI_LONG_TEXT 1024
 #define KUI_KEY_CAP 64
 #define KUI_ROLE_CAP 32
 /* Font face slots. 5 mono, 6 sans, 7 serif, 8 platform UI, 9 serif italic, 10 sans italic,
@@ -32,7 +33,6 @@
 #define KUI_LABEL_CAP 160
 #define KUI_EVENT_TEXT_CAP 256
 #define KUI_TEXT_CACHE_CAP 512
-#define KUI_MAX_LINES KUI_TEXT_CAP
 
 /* Floats beside a text node. Each side has the width of the float's margin box and the bottom of
  * that box, measured from the top of the text node. Zero means no float on that side. */
@@ -562,7 +562,7 @@ typedef struct KuiNodeRec {
     int msg;
     int class_id;
     char key[KUI_KEY_CAP];
-    char text[KUI_TEXT_CAP];
+    const char *text; /* in the frame's text memory, never NULL for a node in use */
     char tooltip[128];
     char role[KUI_ROLE_CAP];
     char label[KUI_LABEL_CAP];
@@ -590,6 +590,10 @@ typedef struct KuiNodeRec {
      * back, since a pinned box does not change where the content ends. */
     double sticky_dy;
     KuiStyle style;
+    /* How far a text field scrolled its text, once the frame has decided it. */
+    double text_scroll_x;
+    double text_scroll_y;
+    bool text_scroll_held;
     double x;
     double y;
     double w;
@@ -621,6 +625,20 @@ typedef struct KuiNodeRec {
     int span_count;
 } KuiNodeRec;
 
+typedef struct KuiParagraph KuiParagraph;
+typedef struct KuiScratchBlock KuiScratchBlock;
+typedef struct KuiTextStore KuiTextStore;
+typedef struct {
+    KuiScratchBlock *block;
+    size_t used;
+} KuiScratchMark;
+
+/* A long paragraph of a text being drawn that holds no right-to-left character. */
+typedef struct {
+    const char *text;
+    int from, to;
+} KuiPlainParagraph;
+
 typedef struct KuiMeasureCache {
     bool used;
     unsigned long long hash;
@@ -631,7 +649,7 @@ typedef struct KuiMeasureCache {
     double word_spacing;
     double text_indent;
     double text_end_reserve;
-    char text[KUI_TEXT_CAP];
+    char *text;
     double max_width;
     double line_height;
     double strut_size;
@@ -738,7 +756,19 @@ typedef struct KuiScrollEntry {
     unsigned long long seen; /* the last frame that laid the container out */
     KuiGlide glide_x;
     KuiGlide glide_y;
+    /* A text field scrolls its own text: how far it can, and the caret and text length it last showed. */
+    double range_x;
+    double range_y;
+    int field_caret;
+    size_t field_length;
 } KuiScrollEntry;
+
+/* What a text field shows of its text, in points from where the text starts. */
+typedef struct KuiFieldView {
+    double range_x, range_y;
+    double view_w, view_h;
+    double caret_x, caret_y, caret_h;
+} KuiFieldView;
 
 typedef struct KuiScriptEvent {
     int kind;
@@ -1326,6 +1356,21 @@ typedef struct KuiAppRec {
     /* Shaped text by hash, open addressing over text_emit_capacity slots (a power of two). The
      * table doubles, rehashing, once half full; from KUI_TEXT_EMIT_SLOTS on it drops stale text. */
     KuiTextEmitCache *text_emit_cache;
+    size_t measure_text_bytes;
+    KuiParagraph **paragraphs; /* a power of two buckets */
+    int paragraph_buckets;
+    int paragraph_count;
+    size_t paragraph_bytes;
+    unsigned long long paragraph_swept;
+    KuiScratchBlock *scratch;
+    size_t scratch_size; /* what the next bottom block holds */
+    KuiTextStore *node_texts; /* the text of this frame's nodes */
+    /* What shows of the long text being drawn, in its own coordinates: left, top, right, bottom. */
+    double text_window[4];
+    bool text_windowed;
+    bool text_cull;
+    bool text_drawing;
+    KuiPlainParagraph text_plain;
     int text_emit_capacity;
     int text_emit_count;
     int text_emit_next;
@@ -1482,14 +1527,16 @@ typedef struct KuiAppRec {
     double raw_sy[10];
     int raw_down[10];
     bool raw_moved[10];
-    char event_text[KUI_EVENT_TEXT_CAP];
+    char *event_text; /* never NULL */
     int event_text_len;
+    size_t event_text_size;
     int event_preedit_caret;
 
     int text_result;
-    float range_rects[KUI_MAX_LINES][4];
+    float (*range_rects)[4];
     int range_rect_count;
-    char clipboard[4096];
+    int range_rect_capacity;
+    char *clipboard;
     int clipboard_len;
     double rect_x;
     double rect_y;
@@ -1570,7 +1617,7 @@ typedef struct KuiAppRec {
     int text_sel_unit_start;
     int text_sel_unit_end;
     bool text_sel_dragging;
-    char text_sel_copied[KUI_TEXT_CAP];
+    char *text_sel_copied;
     int pointer_clicks;
     int event_clicks;
     bool headless_dump_pending;
@@ -1796,6 +1843,17 @@ int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double
 int kui_text_node_ranges(KuiAppRec *app, const KuiNodeRec *node, int start, int end);
 int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
                                    double *x, double *y, double *height);
+/* Working memory for text: take, then release back to a mark. */
+void *kui_scratch(KuiAppRec *app, size_t bytes);
+KuiScratchMark kui_scratch_mark(const KuiAppRec *app);
+void kui_scratch_release(KuiAppRec *app, KuiScratchMark mark);
+void kui_scratch_free(KuiAppRec *app);
+/* Makes a copy of `text` the current event's text. */
+void kui_event_text_set(KuiAppRec *app, const char *text);
+/* Lays out a field without its scroll offset. */
+void kui_text_field_view(KuiAppRec *app, const KuiNodeRec *node, KuiFieldView *view);
+/* Whether the text inside a DOM node reads `text`. */
+bool kui_dom_text_equals(KuiDomNode *node, const char *text);
 int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
                        KuiQuad *out, int capacity);
 

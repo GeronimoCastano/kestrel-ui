@@ -69,9 +69,7 @@ static void long_text(KuiApp app, KuiAppRec *state) {
     /* A screen reader reads the whole paragraph. */
     CHECK(strcmp(kui_accessibility_name(state, 1), paragraph) == 0);
     CHECK(strcmp(kui_accessibility_name(state, 3), "Name") == 0);
-    size_t kept = strlen(state->nodes[2].text);
-    CHECK(kept == KUI_TEXT_CAP - 2); /* 1,023 bytes would split a character */
-    CHECK(memcmp(state->nodes[2].text, book, kept) == 0);
+    CHECK(strcmp(state->nodes[2].text, book) == 0);
 }
 
 static void full_frame(KuiApp app) {

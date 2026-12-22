@@ -37,7 +37,7 @@ struct KuiDomNode {
     int index;
     bool is_text;
     char tag[KUI_DOM_NAME];
-    char text[KUI_DOM_VALUE];
+    char *text; /* a text node's own, or NULL when empty */
     KuiDomAttr attrs[KUI_DOM_MAX_ATTRS];
     int attr_count;
     KuiDomDecl inline_decls[KUI_DOM_MAX_DECLS];
@@ -72,6 +72,19 @@ static void touch(KuiDom *dom) {
     dom->version++;
 }
 
+static bool text_replace(KuiDomNode *node, const char *text) {
+    char *kept = NULL;
+    if (text != NULL && text[0] != '\0') {
+        size_t size = strlen(text) + 1;
+        kept = malloc(size);
+        if (kept == NULL) return false;
+        memcpy(kept, text, size);
+    }
+    free(node->text);
+    node->text = kept;
+    return true;
+}
+
 static KuiDomNode *alloc_node(KuiDom *dom) {
     if (dom == NULL || dom->node_count >= KUI_DOM_MAX_NODES) return NULL;
     int block = dom->node_count / KUI_DOM_BLOCK_NODES;
@@ -94,6 +107,7 @@ KuiDom *kui_dom_create(void) {
 
 void kui_dom_destroy(KuiDom *dom) {
     if (dom == NULL) return;
+    for (int i = 0; i < dom->node_count; i++) free(dom->blocks[i / KUI_DOM_BLOCK_NODES][i % KUI_DOM_BLOCK_NODES].text);
     for (int i = 0; i * KUI_DOM_BLOCK_NODES < dom->node_count; i++) free(dom->blocks[i]);
     free(dom->key_slots);
     free(dom);
@@ -167,8 +181,7 @@ KuiDomNode *kui_dom_text(KuiDom *dom, const char *text) {
     KuiDomNode *node = alloc_node(dom);
     if (node == NULL) return NULL;
     node->is_text = true;
-    strncpy(node->text, text != NULL ? text : "", sizeof(node->text) - 1);
-    return node;
+    return text_replace(node, text) ? node : NULL;
 }
 
 static void detach(KuiDomNode *child) {
@@ -432,7 +445,7 @@ bool kui_dom_class_toggle(KuiDom *dom, KuiDomNode *node, const char *name) {
 bool kui_dom_set_text(KuiDom *dom, KuiDomNode *node, const char *text) {
     if (dom == NULL || node == NULL || node->owner != dom) return false;
     if (node->is_text) {
-        strncpy(node->text, text != NULL ? text : "", sizeof(node->text) - 1);
+        if (!text_replace(node, text)) return false;
         touch(dom);
         notify_mutation(dom, node, 2, NULL, NULL, false);
         return true;
@@ -456,7 +469,7 @@ bool kui_dom_set_text(KuiDom *dom, KuiDomNode *node, const char *text) {
 }
 
 const char *kui_dom_text_value(KuiDomNode *node) {
-    return node != NULL ? node->text : "";
+    return node != NULL && node->text != NULL ? node->text : "";
 }
 
 size_t kui_dom_copy_text(KuiDomNode *node, char *buffer, size_t capacity) {
@@ -465,9 +478,13 @@ size_t kui_dom_copy_text(KuiDomNode *node, char *buffer, size_t capacity) {
     if (node == NULL) return 0;
     size_t used = 0;
     if (node->is_text) {
-        size_t length = strlen(node->text);
-        if (length >= capacity) length = capacity - 1;
-        memcpy(buffer, node->text, length);
+        const char *text = kui_dom_text_value(node);
+        size_t length = strlen(text);
+        if (length >= capacity) {
+            length = capacity - 1;
+            while (length > 0 && ((unsigned char)text[length] & 0xC0) == 0x80) length--;
+        }
+        memcpy(buffer, text, length);
         buffer[length] = '\0';
         return length;
     }
@@ -528,8 +545,27 @@ static bool computed_into(KuiDom *dom, KuiDomNode *node, const char *property,
 }
 
 size_t kui_dom_text_length(KuiDomNode *node) {
-    char buffer[KUI_DOM_VALUE];
-    return kui_dom_copy_text(node, buffer, sizeof(buffer));
+    if (node == NULL) return 0;
+    if (node->is_text) return strlen(kui_dom_text_value(node));
+    size_t length = 0;
+    for (KuiDomNode *child = node->first_child; child != NULL; child = child->next_sibling)
+        length += kui_dom_text_length(child);
+    return length;
+}
+
+static const char *text_after(KuiDomNode *node, const char *text) {
+    if (node->is_text) {
+        size_t length = strlen(kui_dom_text_value(node));
+        return strncmp(kui_dom_text_value(node), text, length) == 0 ? text + length : NULL;
+    }
+    for (KuiDomNode *child = node->first_child; child != NULL && text != NULL; child = child->next_sibling)
+        text = text_after(child, text);
+    return text;
+}
+
+bool kui_dom_text_equals(KuiDomNode *node, const char *text) {
+    const char *rest = node != NULL ? text_after(node, text) : text;
+    return rest != NULL && rest[0] == '\0';
 }
 
 bool kui_dom_append_text(KuiDom *dom, KuiDomNode *node, const char *utf8) {
@@ -540,11 +576,12 @@ bool kui_dom_append_text(KuiDom *dom, KuiDomNode *node, const char *utf8) {
         if (text == NULL || !kui_dom_append(dom, node, text)) return false;
         last = text;
     }
-    size_t used = strlen(last->text);
+    size_t used = strlen(kui_dom_text_value(last));
     size_t add = strlen(utf8);
-    if (used + add >= sizeof(last->text)) add = sizeof(last->text) - used - 1;
-    memcpy(last->text + used, utf8, add);
-    last->text[used + add] = '\0';
+    char *grown = realloc(last->text, used + add + 1);
+    if (grown == NULL) return false;
+    memcpy(grown + used, utf8, add + 1);
+    last->text = grown;
     touch(dom);
     return add > 0;
 }
@@ -552,7 +589,7 @@ bool kui_dom_append_text(KuiDom *dom, KuiDomNode *node, const char *utf8) {
 bool kui_dom_backspace(KuiDom *dom, KuiDomNode *node) {
     if (dom == NULL || node == NULL || node->is_text) return false;
     KuiDomNode *last = node->last_child;
-    if (last == NULL || !last->is_text || last->text[0] == '\0') return false;
+    if (last == NULL || !last->is_text || kui_dom_text_value(last)[0] == '\0') return false;
     size_t length = strlen(last->text);
     while (length > 0 && ((unsigned char)last->text[length - 1] & 0xC0) == 0x80) length--;
     if (length > 0) length--;

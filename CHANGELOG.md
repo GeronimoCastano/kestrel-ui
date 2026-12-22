@@ -44,7 +44,16 @@
   `maxWidth`, and `row` ignored `boxSizing`.
 - Two keys that share their first 63 bytes stay two keys.
 - A screen reader reads a text of more than 159 bytes to its end. The engine
-  reports text, labels, tooltips and image paths that it has to cut.
+  reports labels, tooltips and image paths that it has to cut.
+- A text, a text field and the clipboard hold a text of any length. They used to
+  stop at 1,023 bytes, and at 4 KB for the clipboard. A key press in a field with
+  1 MB of text takes about 9 ms of CPU time on an M2 Max.
+- Wrapped text is measured with about half the work, with the same pixels.
+- A text field scrolls to its caret and with the wheel. A one-line field did not
+  show the end of a value wider than itself, and a click in a multiline field
+  could move the text under the pointer.
+- `TextBuffer.maxBytes` has no limit by default. Undo steps hold the characters
+  that changed, so `undoText` and `redoText` no longer hold whole texts.
 - Headless runs work on a machine without a display. An unknown event in a
   `KUI_SCRIPT` file and a `KUI_FRAMES` value that is not a number are reported.
 

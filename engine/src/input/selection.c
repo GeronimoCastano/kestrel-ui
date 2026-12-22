@@ -204,13 +204,14 @@ bool kui_text_selection_key(KuiAppRec *app, int key, bool primary) {
     int to = app->text_sel_anchor > app->text_sel_caret ? app->text_sel_anchor : app->text_sel_caret;
     if (from < 0) from = 0;
     if (to > length) to = length;
-    char copy[KUI_TEXT_CAP];
     int bytes = to - from;
     if (bytes <= 0) return false;
-    if (bytes >= (int)sizeof(copy)) bytes = (int)sizeof(copy) - 1;
+    char *copy = malloc((size_t)bytes + 1);
+    if (copy == NULL) return false;
     memcpy(copy, text + from, (size_t)bytes);
     copy[bytes] = '\0';
-    SDL_strlcpy(app->text_sel_copied, copy, sizeof(app->text_sel_copied));
+    free(app->text_sel_copied);
+    app->text_sel_copied = copy;
     if (!app->headless) SDL_SetClipboardText(copy);
     return true;
 }

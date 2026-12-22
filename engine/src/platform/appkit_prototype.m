@@ -38,7 +38,7 @@ static KuiAppKitView *g_view;
 static KuiAppKitDelegate *g_delegate;
 static CGColorSpaceRef g_colorspace;
 static NSCursor *g_last_cursor;
-static char g_clipboard[4096];
+static char *g_clipboard;
 /* The software target lives in IOSurface memory unless KUI_PROTO_CGIMAGE is set. */
 static IOSurfaceRef g_iosurface;
 static bool g_iosurface_target;
@@ -275,9 +275,8 @@ static void prototype_event_base(KuiAppRec *app, int kind) {
     app->event_scancode = 0;
     app->event_repeat = false;
     app->event_mods = 0;
-    app->event_text_len = 0;
     app->event_preedit_caret = 0;
-    app->event_text[0] = '\0';
+    kui_event_text_set(app, "");
 }
 
 static double now_ms(void) {
@@ -613,16 +612,24 @@ void kui_platform_sync_cursor(KuiAppRec *app) {
     }
 }
 
+static void clipboard_copy(const char *text) {
+    char *copy = strdup(text != NULL ? text : "");
+    if (copy == NULL) return;
+    free(g_clipboard);
+    g_clipboard = copy;
+}
+
 bool kui_clipboard_set(const char *text) {
-    snprintf(g_clipboard, sizeof(g_clipboard), "%s", text != NULL ? text : "");
+    clipboard_copy(text);
+    NSString *value = g_clipboard != NULL ? [NSString stringWithUTF8String:g_clipboard] : nil;
+    if (value == nil) return false;
     NSPasteboard *board = [NSPasteboard generalPasteboard];
     [board clearContents];
-    [board setString:[NSString stringWithUTF8String:g_clipboard] forType:NSPasteboardTypeString];
-    return true;
+    return [board setString:value forType:NSPasteboardTypeString];
 }
 
 const char *kui_clipboard_get(void) {
     NSString *value = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
-    if (value != nil) snprintf(g_clipboard, sizeof(g_clipboard), "%s", [value UTF8String]);
-    return g_clipboard;
+    if (value != nil) clipboard_copy([value UTF8String]);
+    return g_clipboard != NULL ? g_clipboard : "";
 }

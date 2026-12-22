@@ -347,6 +347,8 @@ KuiApp kui_app_create_agent(const char *name) {
     return kui_app_create_with_font(name != NULL ? name : "kestrel-agent", 1, 1, KUI_APP_AGENT, NULL);
 }
 
+static void app_memory_free(KuiAppRec *app);
+
 KuiApp kui_app_from_value(int64_t value) { return (KuiApp)value; }
 KuiNode kui_node_from_value(int64_t value) { return (KuiNode)value; }
 KuiDb kui_db_from_value(int64_t value) { return (KuiDb)value; }
@@ -424,7 +426,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     const char *live = getenv("KUI_LIVE");
     if (app->headless && live != NULL && atoi(live) > 0 && !kui_live_open(app, atoi(live))) {
         SDL_DestroyMutex(app->post_lock);
-        free(app->nodes);
+        app_memory_free(app);
         free(app);
         return 0;
     }
@@ -434,7 +436,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         kui_live_close(app);
         kui_platform_close(app);
         SDL_DestroyMutex(app->post_lock);
-        free(app->nodes);
+        app_memory_free(app);
         free(app);
         return 0;
     }
@@ -447,7 +449,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         kui_live_close(app);
         kui_platform_close(app);
         SDL_DestroyMutex(app->post_lock);
-        free(app->nodes);
+        app_memory_free(app);
         free(app);
         return 0;
     }
@@ -492,7 +494,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         kui_platform_close(app);
         kui_text_shutdown(app);
         SDL_DestroyMutex(app->post_lock);
-        free(app->nodes);
+        app_memory_free(app);
         free(app);
         return 0;
     }
@@ -558,6 +560,75 @@ void kui_node_box_release(KuiAppRec *app, int index) {
     state->entered = false;
 }
 
+/* The texts of one frame's nodes, in blocks that never move. The next frame starts over in one block that
+ * holds what this one used. */
+struct KuiTextStore {
+    KuiTextStore *next;
+    size_t size;
+    size_t used;
+    char bytes[];
+};
+#define KUI_TEXT_STORE_FIRST ((size_t)4096)
+
+/* Room for `length` bytes and a NUL, holding `text` when there is one. */
+static char *node_text_store(KuiAppRec *app, const char *text, size_t length) {
+    KuiTextStore *store = app->node_texts;
+    if (store == NULL || store->size - store->used <= length) {
+        size_t size = store != NULL ? store->size : KUI_TEXT_STORE_FIRST;
+        if (size <= length) size = length + 1;
+        KuiTextStore *added = malloc(sizeof(*added) + size);
+        if (added == NULL) return NULL;
+        *added = (KuiTextStore){.next = store, .size = size};
+        app->node_texts = store = added;
+    }
+    char *out = store->bytes + store->used;
+    if (text != NULL) memcpy(out, text, length);
+    out[length] = '\0';
+    store->used += length + 1;
+    return out;
+}
+
+static void node_texts_free(KuiAppRec *app) {
+    while (app->node_texts != NULL) {
+        KuiTextStore *next = app->node_texts->next;
+        free(app->node_texts);
+        app->node_texts = next;
+    }
+}
+
+static void node_texts_reset(KuiAppRec *app) {
+    KuiTextStore *store = app->node_texts;
+    if (store == NULL) return;
+    size_t used = 0;
+    for (const KuiTextStore *each = store; each != NULL; each = each->next) used += each->used;
+    size_t size = KUI_TEXT_STORE_FIRST;
+    while (size < used) size += size / 2;
+    if (store->next == NULL && store->size <= size * 4) {
+        store->used = 0;
+        return;
+    }
+    node_texts_free(app);
+    store = malloc(sizeof(*store) + size);
+    if (store == NULL) return;
+    *store = (KuiTextStore){.size = size};
+    app->node_texts = store;
+}
+
+static void app_memory_free(KuiAppRec *app) {
+    free(app->nodes);
+    app->nodes = NULL;
+    node_texts_free(app);
+    free(app->event_text);
+    app->event_text = NULL;
+    app->event_text_len = 0;
+    app->event_text_size = 0;
+    free(app->clipboard);
+    app->clipboard = NULL;
+    app->clipboard_len = 0;
+    free(app->text_sel_copied);
+    app->text_sel_copied = NULL;
+}
+
 size_t kui_app_footprint(const KuiAppRec *app) {
     if (app == NULL) return 0;
     size_t bytes = sizeof(*app);
@@ -578,7 +649,11 @@ size_t kui_app_footprint(const KuiAppRec *app) {
     bytes += (size_t)app->dom_binding_capacity * sizeof(KuiDomTextBinding);
     bytes += (size_t)app->dom_style_binding_capacity * sizeof(KuiDomStyleBinding);
     bytes += (size_t)app->measure_capacity * sizeof(KuiMeasureCache);
+    bytes += app->measure_text_bytes;
+    bytes += (size_t)app->paragraph_buckets * sizeof(*app->paragraphs) + app->paragraph_bytes;
     bytes += (size_t)app->text_emit_capacity * sizeof(KuiTextEmitCache);
+    for (const KuiTextStore *store = app->node_texts; store != NULL; store = store->next)
+        bytes += sizeof(*store) + store->size;
     return bytes;
 }
 
@@ -1943,9 +2018,8 @@ void kui_app_destroy(KuiApp handle) {
     free(app->scroll_store);
     app->scroll_store = NULL;
     app->scroll_store_capacity = 0;
-    free(app->nodes);
+    app_memory_free(app);
     free(app->native_key_slots);
-    app->nodes = NULL;
     free(app->glyphs);
     app->glyphs = NULL;
     app->atlas_pixels = NULL;
@@ -2236,6 +2310,7 @@ void kui_frame_begin(KuiApp handle) {
     }
     app->was_sparse = sparse;
     app->node_count = 0;
+    node_texts_reset(app);
     app->path_count = 0;
     app->text_span_arena_count = 0;
     app->shadow_arena_count = 0;
@@ -2269,6 +2344,7 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
     KuiNodeRec *node = &app->nodes[index];
     /* Initialize only records this frame uses, immediately before filling them. */
     clear_node_record(node);
+    node->text = "";
     node->used = true;
     node->generation = 1;
     node->kind = kind;
@@ -3672,8 +3748,8 @@ void kui_node_color(KuiApp handle, KuiNode node_handle, int prop, uint32_t rgba)
     }
 }
 
-/* Copies text a node holds, on whole characters. Text past the room for it is dropped, and the first few
- * times the developer hears which node lost its end. */
+/* Copies a hint or label a node holds, on whole characters. Text past the room for it is dropped, and the
+ * first few times the developer hears which node lost its end. */
 static void copy_node_text(const KuiNodeRec *node, const char *what, char *out, size_t size, const char *text) {
     size_t kept = SDL_utf8strlcpy(out, text, size);
     if (text[kept] == '\0') return;
@@ -3690,10 +3766,13 @@ void kui_node_text(KuiApp handle, KuiNode node_handle, const char *utf8) {
         return;
     }
     KuiNodeRec *n = &app->nodes[index];
-    copy_node_text(n, "text", n->text, sizeof(n->text), utf8);
-    if (n->kind == KUI_TEXT && n->style.text_transform) {
+    /* Editing hands a field its own text on every event, so a text it already holds stays where it is. */
+    if (n->kind == KUI_INPUT && strcmp(n->text, utf8) == 0) return;
+    char *text = node_text_store(app, utf8, strlen(utf8));
+    n->text = text != NULL ? text : "";
+    if (text != NULL && n->kind == KUI_TEXT && n->style.text_transform) {
         bool initial = true;
-        for (char *p = n->text; *p; p++) {
+        for (char *p = text; *p; p++) {
             unsigned char c = (unsigned char)*p;
             if (c < 128) {
                 if (n->style.text_transform == 1 || (n->style.text_transform == 3 && initial))
@@ -4398,6 +4477,50 @@ static bool scroll_clamp(KuiAppRec *app) {
     return moved;
 }
 
+/* After layout, each text field decides what it shows of its text. The view moves only when the caret or the
+ * text changed, and only as far as the caret needs, so a wheel can look elsewhere and a click does not jump. */
+static void scroll_fields(KuiAppRec *app) {
+    for (int index = 0; index < app->node_count; index++) {
+        KuiNodeRec *node = &app->nodes[index];
+        if (node->kind != KUI_INPUT || node->hidden) continue;
+        uint64_t identity = kui_node_identity(app, index);
+        if (identity == 0) continue;
+        KuiFieldView view;
+        kui_text_field_view(app, node, &view);
+        node->text_scroll_held = true;
+        node->text_scroll_x = node->text_scroll_y = 0.0;
+        KuiScrollEntry *entry = scroll_find(app, identity);
+        if (view.range_x <= 0.0 && view.range_y <= 0.0) {
+            if (entry != NULL) entry->x = entry->y = entry->range_x = entry->range_y = 0.0;
+            continue;
+        }
+        size_t length = strlen(node->text);
+        bool fresh = entry == NULL;
+        if (fresh) entry = scroll_entry(app, identity, 0.0, 0.0);
+        kui_glide_step(&entry->glide_x, app->time_ms, &entry->x);
+        kui_glide_step(&entry->glide_y, app->time_ms, &entry->y);
+        if (fresh || entry->field_caret != node->caret_index || entry->field_length != length || node->preedit[0] != '\0') {
+            if (view.caret_y + view.caret_h > entry->y + view.view_h) entry->y = view.caret_y + view.caret_h - view.view_h;
+            if (view.caret_y < entry->y) entry->y = view.caret_y;
+            if (view.caret_x + 1.5 > entry->x + view.view_w) entry->x = view.caret_x + 1.5 - view.view_w;
+            if (view.caret_x < entry->x) entry->x = view.caret_x;
+            entry->glide_x.active = entry->glide_y.active = false;
+        }
+        /* A one-line field that loses the keyboard shows its start again. */
+        if (!node->multiline && !node->caret_visible) entry->x = 0.0;
+        if (entry->glide_x.active || entry->glide_y.active) app->scroll_gliding = true;
+        entry->range_x = view.range_x;
+        entry->range_y = view.range_y;
+        entry->x = clamp_scroll(entry->x, view.range_x);
+        entry->y = clamp_scroll(entry->y, view.range_y);
+        entry->field_caret = node->caret_index;
+        entry->field_length = length;
+        entry->seen = app->frame;
+        node->text_scroll_x = entry->x;
+        node->text_scroll_y = entry->y;
+    }
+}
+
 /* Moves one axis by a delta. Notches add up: a second one aims past where the first one ends. */
 static bool scroll_axis(KuiAppRec *app, double *at, KuiGlide *glide, double delta, double range, bool smooth) {
     double base = smooth && glide->active ? glide->to : *at;
@@ -4419,6 +4542,15 @@ static bool scroll_axis(KuiAppRec *app, double *at, KuiGlide *glide, double delt
 static void scroll_chain(KuiAppRec *app, int hit, double dx, double dy, bool smooth) {
     for (int index = hit; index >= 0 && index < app->node_count; index = app->nodes[index].parent) {
         KuiNodeRec *node = &app->nodes[index];
+        if (node->kind == KUI_INPUT && !node->hidden) {
+            /* Only a field whose text does not fit has an entry with a range. */
+            KuiScrollEntry *field = scroll_find(app, kui_node_identity(app, index));
+            if (field == NULL) continue;
+            bool across = scroll_axis(app, &field->x, &field->glide_x, dx, field->range_x, smooth);
+            bool down = scroll_axis(app, &field->y, &field->glide_y, dy, field->range_y, smooth);
+            if (across || down) return;
+            continue;
+        }
         uint64_t identity = node->kind == KUI_SCROLL && !node->hidden ? kui_node_identity(app, index) : 0;
         if (identity == 0) continue;
         KuiScrollEntry *entry = scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
@@ -4695,21 +4827,6 @@ static int dom_kind(KuiDom *dom, KuiDomNode *node) {
     return KUI_BOX;
 }
 
-static void dom_text_content(KuiDomNode *node, char *out, size_t capacity) {
-    if (node == NULL || capacity == 0) return;
-    for (KuiDomNode *child = kui_dom_first_child(node); child != NULL;
-         child = kui_dom_next_sibling(child)) {
-        if (kui_dom_is_text(child)) {
-            size_t used = strlen(out);
-            if (used + 1 < capacity) {
-                SDL_strlcpy(out + used, kui_dom_text_value(child), capacity - used);
-            }
-        } else {
-            dom_text_content(child, out, capacity);
-        }
-    }
-}
-
 static KuiNode dom_create_native(KuiAppRec *app, KuiDom *dom, KuiDomNode *node,
                                  KuiNode parent, const char *key) {
     KuiNode native = kui_node(app->handle, dom_kind(dom, node), parent, key);
@@ -4819,17 +4936,19 @@ static KuiNode dom_create_native(KuiAppRec *app, KuiDom *dom, KuiDomNode *node,
     if (border_color) kui_node_color(app->handle, native, KUI_PROP_BORDER_COLOR, border_color);
     const char *placeholder = kui_dom_attribute(node, "placeholder");
     const char *value = kui_dom_attribute(node, "value");
-    char content[KUI_TEXT_CAP] = {0};
-    dom_text_content(node, content, sizeof(content));
-    const char *text = content[0] != '\0' ? content : kui_dom_text_value(node);
+    size_t length = kui_dom_text_length(node);
+    char *content = malloc(length + 1);
+    if (content != NULL) kui_dom_copy_text(node, content, length + 1);
+    const char *text = content != NULL ? content : "";
     if (value != NULL && value[0] != '\0') kui_node_text(app->handle, native, value);
-    else if (text != NULL && text[0] != '\0') kui_node_text(app->handle, native, text);
+    else if (text[0] != '\0') kui_node_text(app->handle, native, text);
     else if (placeholder != NULL && placeholder[0] != '\0') kui_node_text(app->handle, native, placeholder);
     const char *role = kui_dom_attribute(node, "role");
     if (role != NULL && role[0] != '\0') kui_node_role(app->handle, native, role);
     const char *aria_label = kui_dom_attribute(node, "aria-label");
     if (aria_label != NULL && aria_label[0] != '\0') kui_node_label(app->handle, native, aria_label);
-    else if (text != NULL && text[0] != '\0') kui_node_label(app->handle, native, text);
+    else if (text[0] != '\0') kui_node_label(app->handle, native, text);
+    free(content);
     return native;
 }
 
@@ -5569,7 +5688,14 @@ static void apply_dom_bindings(KuiAppRec *app) {
         for (int i = first; i < limit; i++) {
             KuiNodeRec *node = &app->nodes[i];
             if (!node->used || strcmp(node->key, binding->key) != 0) continue;
-            kui_dom_copy_text(binding->node, node->text, KUI_TEXT_CAP);
+            /* A layout can run again without a new frame, so text that did not change keeps its place. */
+            size_t length = kui_dom_text_length(binding->node);
+            if (length == strlen(node->text) && kui_dom_text_equals(binding->node, node->text)) break;
+            char *text = node_text_store(app, NULL, length);
+            if (text != NULL) {
+                kui_dom_copy_text(binding->node, text, length + 1);
+                node->text = text;
+            }
             break;
         }
     }
@@ -6598,6 +6724,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     if (!app->headless && app->native_scrolls != NULL) kui_native_platform_scroll_prelayout(app);
     hold_exiting_nodes(app);
     layout_for_pointer(app);
+    scroll_fields(app);
     if (app->headless && app->pointer_delay_frames > 0 &&
         app->frame >= (unsigned long long)app->pointer_delay_frames)
         app->pointer_present = true;
@@ -7515,6 +7642,29 @@ int kui_event_mods(KuiApp handle) {
     return app != NULL ? app->event_mods : 0;
 }
 
+void kui_event_text_set(KuiAppRec *app, const char *text) {
+    size_t length = strlen(text);
+    if (length >= app->event_text_size) {
+        size_t size = length < 64 ? 64 : length + 1;
+        char *grown = length < INT_MAX ? realloc(app->event_text, size) : NULL;
+        if (grown == NULL) {
+            app->event_text_len = 0;
+            return;
+        }
+        app->event_text = grown;
+        app->event_text_size = size;
+    } else if (app->event_text_size > 65536 && length < 1024) {
+        /* A large paste or dictation is over: give its memory back. */
+        char *smaller = realloc(app->event_text, 1024);
+        if (smaller != NULL) {
+            app->event_text = smaller;
+            app->event_text_size = 1024;
+        }
+    }
+    memcpy(app->event_text, text, length + 1);
+    app->event_text_len = (int)length;
+}
+
 int kui_event_text_len(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     return app != NULL ? app->event_text_len : 0;
@@ -7622,13 +7772,21 @@ double kui_text_range_rect_h(KuiApp handle, int index) {
     return app->range_rects[index][3];
 }
 
+static void clipboard_keep(KuiAppRec *app, const char *text) {
+    size_t length = strlen(text);
+    char *kept = length < INT_MAX ? malloc(length + 1) : NULL;
+    if (kept != NULL) memcpy(kept, text, length + 1);
+    free(app->clipboard);
+    app->clipboard = kept;
+    app->clipboard_len = kept != NULL ? (int)length : 0;
+}
+
 int kui_clipboard_set_text(KuiApp handle, const char *text) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || text == NULL) {
         return 0;
     }
-    SDL_utf8strlcpy(app->clipboard, text, sizeof(app->clipboard));
-    app->clipboard_len = (int)strlen(app->clipboard);
+    clipboard_keep(app, text);
     return SDL_SetClipboardText(text) ? app->clipboard_len : 0;
 }
 
@@ -7638,13 +7796,7 @@ int kui_clipboard_get_text(KuiApp handle) {
         return 0;
     }
     char *text = SDL_GetClipboardText();
-    if (text == NULL) {
-        app->clipboard[0] = '\0';
-        app->clipboard_len = 0;
-        return 0;
-    }
-    SDL_utf8strlcpy(app->clipboard, text, sizeof(app->clipboard));
-    app->clipboard_len = (int)strlen(app->clipboard);
+    clipboard_keep(app, text != NULL ? text : "");
     SDL_free(text);
     return app->clipboard_len;
 }

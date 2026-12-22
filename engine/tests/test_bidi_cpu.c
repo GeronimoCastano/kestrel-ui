@@ -77,7 +77,7 @@ int main(void) {
     node.style.font_size = 24;
     node.style.line_height = 1.5;
     node.x = 20; node.y = 30; node.w = 400; node.h = 300;
-    strcpy(node.text, mixed);
+    node.text = mixed;
     /* Logical abc + first Hebrew letter occupies two disjoint visual areas. */
     CHECK(kui_text_node_ranges(app, &node, 0, 6) == 2);
     CHECK(app->range_rects[0][0] < app->range_rects[1][0]);
@@ -85,39 +85,39 @@ int main(void) {
     CHECK(kui_text_node_ranges(app, &node, 0, (int)strlen(node.text)) == 1);
 
     /* A wrapped Latin-only line keeps the full RTL paragraph's base level. */
-    strcpy(node.text, "אבג ABC DEF GHI");
+    node.text = "אבג ABC DEF GHI";
     node.w = 65;
     double x, y, h, x2, y2, h2;
     kui_text_node_caret(app, &node, 7, &x, &y, &h);
     kui_text_node_caret(app, &node, 8, &x2, &y2, &h2);
     CHECK(y > node.y && y == y2 && x < x2);
     CHECK(kui_text_node_index(app, &node, x2, y2 + 1) == 8);
-    strcpy(node.text, "אבג\nABC\n");
+    node.text = "אבג\nABC\n";
     node.w = 400;
     kui_text_node_caret(app, &node, 7, &x, &y, &h);
     CHECK(x == node.x && y == node.y + 36);
     CHECK(kui_text_node_index(app, &node, node.x, node.y + 73) == 11);
 
-    KuiQuad *quads = calloc(KUI_TEXT_CAP * 3, sizeof(*quads));
+    KuiQuad *quads = calloc(3000, sizeof(*quads));
     CHECK(quads != NULL);
     if (quads) {
-        char alternating[KUI_TEXT_CAP] = "";
+        char alternating[1024] = "";
         for (int i = 0; i < 100; i++) strcat(alternating, "aא");
-        int count = kui_text_emit(app, alternating, 24, 0, 0, 0xFFFFFFFFu, quads, KUI_TEXT_CAP * 3);
+        int count = kui_text_emit(app, alternating, 24, 0, 0, 0xFFFFFFFFu, quads, 3000);
         CHECK(count == 200); /* No old 64-run truncation. */
         CHECK(quads[count - 1].x > quads[0].x + 500);
-        strcpy(node.text, "مرحبا 123 بالعالم");
+        node.text = "مرحبا 123 بالعالم";
         int length = (int)strlen(node.text);
         CHECK(kui_text_node_ranges(app, &node, 0, length) == 1);
         double width = app->range_rects[0][2];
-        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, quads, KUI_TEXT_CAP * 3);
+        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, quads, 3000);
         CHECK(count >= 10);
         for (int i = 0; i < count; i++) CHECK(quads[i].x >= node.x - 5 && quads[i].x < node.x + width + 5);
 
         /* IME geometry uses the composed paragraph, including an RTL number run. */
         node.kind = KUI_INPUT;
         node.style.text_align = 2;
-        strcpy(node.text, "אבג");
+        node.text = "אבג";
         strcpy(node.preedit, "12");
         node.caret_index = 0;
         node.preedit_caret = 2;
@@ -129,14 +129,16 @@ int main(void) {
         CHECK(x2 < x && fabs(x2 - app->range_rects[0][0]) < 0.01);
 
         /* Full committed buffer plus full preedit must fit without truncation. */
-        memset(node.text, 'a', sizeof(node.text) - 1);
-        node.text[sizeof(node.text) - 1] = '\0';
+        char full[2000];
+        memset(full, 'a', sizeof(full) - 1);
+        full[sizeof(full) - 1] = '\0';
+        node.text = full;
         memset(node.preedit, 'b', sizeof(node.preedit) - 1);
         node.preedit[sizeof(node.preedit) - 1] = '\0';
-        node.caret_index = KUI_TEXT_CAP - 1;
+        node.caret_index = (int)sizeof(full) - 1;
         node.preedit_caret = KUI_EVENT_TEXT_CAP - 1;
-        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, quads, KUI_TEXT_CAP * 3);
-        CHECK(count == KUI_TEXT_CAP + KUI_EVENT_TEXT_CAP - 2);
+        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, quads, 3000);
+        CHECK(count == (int)sizeof(full) + KUI_EVENT_TEXT_CAP - 2);
         CHECK(kui_text_node_preedit_geometry(app, &node, &x, &y, &h) == 1);
         CHECK(isfinite(x) && app->range_rects[0][2] > 0);
         free(quads);

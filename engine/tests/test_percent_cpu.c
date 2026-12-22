@@ -18,6 +18,7 @@ int main(void) {
     app->height = 600;
     for (int i = 0; i < 5; ++i) {
         app->nodes[i].used = true;
+        app->nodes[i].text = "";
         app->nodes[i].kind = KUI_COLUMN;
         app->nodes[i].parent = i - 1;
         app->nodes[i].first_child = i < 4 ? i + 1 : -1;

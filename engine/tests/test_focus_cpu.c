@@ -11,6 +11,7 @@ static int node(KuiAppRec *app, int parent, int kind, const char *key) {
     KuiNodeRec *n = &app->nodes[index];
     memset(n, 0, sizeof(*n));
     n->used = true;
+    n->text = "";
     n->generation = 1;
     n->kind = kind;
     n->parent = parent;

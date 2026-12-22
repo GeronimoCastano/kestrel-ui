@@ -73,7 +73,7 @@ int main(void) {
     node.h = 200.0;
     node.style.font_size = 20.0;
     node.style.line_height = 1.5;
-    strcpy(node.text, "Alpha\nBeta\n");
+    node.text = "Alpha\nBeta\n";
     double cx, cy, ch;
     kui_text_node_caret(app, &node, 6, &cx, &cy, &ch);
     CHECK(cx == 30.0 && cy == 70.0 && ch == 30.0);
@@ -87,7 +87,7 @@ int main(void) {
     CHECK(app->range_rects[0][2] > 0 && app->range_rects[1][2] > 0);
     CHECK(kui_text_node_ranges(app, &node, 9, 1) == 2);
 
-    strcpy(node.text, "Alpha Beta Gamma Delta");
+    node.text = "Alpha Beta Gamma Delta";
     node.w = 80.0;
     kui_text_node_caret(app, &node, 6, &cx, &cy, &ch);
     CHECK(cx == node.x && cy > node.y);
@@ -104,7 +104,7 @@ int main(void) {
     node.style.text_align = 0;
     node.style.line_height = 0;
     node.secure = true;
-    strcpy(node.text, "é中x");
+    node.text = "é中x";
     kui_text_node_caret(app, &node, 2, &cx, &cy, &ch);
     kui_text_node_caret(app, &node, 5, &end_x, &end_y, &end_h);
     double star = kui_text_caret_offset(app, "•••", 20, 3);
@@ -122,7 +122,7 @@ int main(void) {
     node.w = 150.0;
     node.h = 80.0;
     node.style.line_height = 1.5;
-    strcpy(node.text, "Alpha\né中\nBeta\nGamma\n");
+    node.text = "Alpha\né中\nBeta\nGamma\n";
     node.caret_index = (int)strlen(node.text);
     kui_text_node_caret(app, &node, node.caret_index, &cx, &cy, &ch);
     CHECK(cx == node.x + 10 && cy + ch <= node.y + node.h - 10 + 0.01);
@@ -132,13 +132,13 @@ int main(void) {
     CHECK(cy == node.y + 40.0 && ch == 30.0);
     CHECK(kui_text_node_index(app, &node, cx, cy + 1) == 8);
     CHECK(kui_text_node_ranges(app, &node, 0, 16) >= 3);
-    strcpy(node.text, "Alpha Beta Gamma Delta");
+    node.text = "Alpha Beta Gamma Delta";
     node.caret_index = 0;
     kui_text_node_caret(app, &node, 11, &cx, &cy, &ch);
     CHECK(cy > node.y + 10);
     CHECK(kui_text_node_index(app, &node, cx, cy + 1) == 11);
 
-    strcpy(node.text, "abTAIL");
+    node.text = "abTAIL";
     node.caret_index = 2;
     node.selection_start = 2;
     node.selection_end = 6;
@@ -147,7 +147,7 @@ int main(void) {
     int ranges = kui_text_node_preedit_geometry(app, &node, &cx, &cy, &ch);
     CHECK(ranges == 3 && cy + ch <= node.y + node.h - 10 + 0.01);
     KuiNodeRec composed = node;
-    strcpy(composed.text, "ab界\nline\nlast");
+    composed.text = "ab界\nline\nlast";
     composed.preedit[0] = '\0';
     composed.caret_index = (int)strlen(composed.text);
     kui_text_node_caret(app, &composed, composed.caret_index, &end_x, &end_y, &end_h);
@@ -163,48 +163,51 @@ int main(void) {
     node.preedit[0] = '\0';
     node.selection_start = node.selection_end = 0;
 
-    strcpy(node.text, "Alpha\r\nBeta");
+    node.text = "Alpha\r\nBeta";
     node.kind = KUI_TEXT;
     node.secure = false;
     node.style.line_height = 1.5;
     kui_text_node_caret(app, &node, 7, &cx, &cy, &ch);
     CHECK(cx == node.x && cy == node.y + 30.0);
 
-    memset(node.text, '\n', sizeof(node.text) - 1);
-    node.text[sizeof(node.text) - 1] = '\0';
-    kui_text_node_caret(app, &node, KUI_TEXT_CAP - 1, &cx, &cy, &ch);
-    CHECK(cy == node.y + (KUI_TEXT_CAP - 1) * 30.0);
+    char filled[4000];
+    memset(filled, '\n', sizeof(filled) - 1);
+    filled[sizeof(filled) - 1] = '\0';
+    node.text = filled;
+    kui_text_node_caret(app, &node, (int)sizeof(filled) - 1, &cx, &cy, &ch);
+    CHECK(cy == node.y + (sizeof(filled) - 1) * 30.0);
 
-    KuiQuad *glyphs = calloc(KUI_TEXT_CAP * 3, sizeof(*glyphs));
+    KuiQuad *glyphs = calloc(3000, sizeof(*glyphs));
     CHECK(glyphs != NULL);
     if (glyphs != NULL) {
-        strcpy(node.text, "Alpha\nBeta");
-        int count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, KUI_TEXT_CAP * 3);
+        node.text = "Alpha\nBeta";
+        int count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, 3000);
         CHECK(count == 9);
         CHECK(glyphs[5].y > glyphs[0].y + 20.0f);
-        memset(node.text, 'x', 600);
-        node.text[600] = '\0';
+        memset(filled, 'x', 600);
+        filled[600] = '\0';
+        node.text = filled;
         node.kind = KUI_INPUT;
-        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, KUI_TEXT_CAP * 3);
+        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, 3000);
         CHECK(count == 600);
         node.secure = true;
-        strcpy(node.text, "é中x");
-        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, KUI_TEXT_CAP * 3);
+        node.text = "é中x";
+        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, 3000);
         CHECK(count == 3);
         node.secure = false;
-        strcpy(node.text, "abcd");
+        node.text = "abcd";
         strcpy(node.preedit, "XY");
         node.caret_index = 2;
-        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, KUI_TEXT_CAP * 3);
+        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, 3000);
         CHECK(count == 6); /* ab + XY + cd: suffix moves after the composition. */
         for (int i = 1; i < count; i++) CHECK(glyphs[i].x > glyphs[i - 1].x);
         node.selection_start = 1;
         node.selection_end = 3;
-        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, KUI_TEXT_CAP * 3);
+        count = kui_text_node_emit(app, &node, 0xFFFFFFFFu, glyphs, 3000);
         CHECK(count == 4); /* a + XY + d: composition replaces the selection. */
         node.preedit[0] = '\0';
         node.secure = true;
-        strcpy(node.text, "é中x");
+        node.text = "é中x";
         free(glyphs);
     }
 
@@ -301,7 +304,7 @@ int main(void) {
     shadowed.w = 200.0;
     shadowed.h = 40.0;
     shadowed.style.font_size = 20.0;
-    strcpy(shadowed.text, "I");
+    shadowed.text = "I";
     KuiQuad sharp[4], soft[4];
     int sharp_count = kui_text_node_emit(app, &shadowed, 0xFFFFFFFF, sharp, 4);
     app->text_blur_q = 32; /* text-shadow blur 8px: sigma 4px, padded 12px a side */
@@ -318,7 +321,7 @@ int main(void) {
      * the atlas pixels, so the stretched quad stays sharp (tooltips-4's panel). */
     KuiQuad boosted[4];
     /* A wide glyph, so the rasteriser's one-pixel antialiased edge does not dominate the ratio. */
-    strcpy(shadowed.text, "W");
+    shadowed.text = "W";
     sharp_count = kui_text_node_emit(app, &shadowed, 0xFFFFFFFF, sharp, 4);
     app->text_raster_boost = 2.0;
     int boosted_count = kui_text_node_emit(app, &shadowed, 0xFFFFFFFF, boosted, 4);

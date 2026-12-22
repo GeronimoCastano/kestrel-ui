@@ -1,9 +1,23 @@
 // The app owns committed text and undo history. Positions use UTF-8 byte
 // offsets, matching the engine oracle; cursor movement uses Unicode graphemes.
 
+// A grapheme boundary at or before `position`, found without reading the text from its start: one always
+// follows a newline, and one lies between two ASCII characters other than CR and LF.
+function nearBoundary(text : String, position : Int) : Int {
+    let mut at := position.min(text.byteLength() - 1)
+    while at > 0 {
+        let before := text.byteAt(at - 1)
+        if before == 10 || (before < 128 && before != 13 && text.byteAt(at) < 128) { return at }
+        at = at - 1
+    }
+    0
+}
+
 function boundary(text : String, requested : Int) : Int {
-    let target := requested.max(0).min(text.byteLength())
-    let mut at := 0
+    let length := text.byteLength()
+    let target := requested.max(0).min(length)
+    if target == length { return length }
+    let mut at := nearBoundary(text, target)
     while at < target {
         let next := text.nextGraphemeBoundary(at)
         if next > target { return at }
@@ -13,8 +27,8 @@ function boundary(text : String, requested : Int) : Int {
 }
 
 function previousBoundary(text : String, position : Int) : Int {
-    let mut previous := 0
-    let mut at := 0
+    let mut previous := nearBoundary(text, position - 1)
+    let mut at := previous
     while at < position {
         previous = at
         at = text.nextGraphemeBoundary(at)
@@ -28,8 +42,8 @@ function previousBoundary(text : String, position : Int) : Int {
 /// Positions are UTF-8 byte offsets, matching the engine oracle. Cursor motion and
 /// `select` snap to Unicode grapheme boundaries; the word and paragraph helpers
 /// also work in byte offsets, and the paragraph helpers use a newline byte (10)
-/// as the separator. The buffer keeps at most `maxBytes` UTF-8 bytes and at most
-/// 64 undo snapshots. A `secure` buffer disables copying and undo/redo.
+/// as the separator. The buffer holds text of any length unless `maxBytes` limits it,
+/// and at most 64 undo steps. A step holds the characters it changed, not the whole text. A `secure` buffer disables copying and undo/redo.
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -48,43 +62,53 @@ public class TextBuffer {
     public var dragging : Bool
     /// Whether the buffer is secure, disabling copying, undo and redo.
     public final secure : Bool
-    /// The maximum UTF-8 byte length of `value`, clamped to `0...1023` at construction.
+    /// The maximum UTF-8 byte length of `value`, at least 0 and, by default, 1,073,741,823.
     public final maxBytes : Int
-    /// The number of snapshots currently on the undo stack, at most 64.
+    /// The number of steps currently on the undo stack, at most 64.
     public var undoCount : Int
-    /// The number of snapshots currently on the redo stack, at most 64.
+    /// The number of steps currently on the redo stack, at most 64.
     public var redoCount : Int
-    /// The text snapshots on the undo stack, indexed from oldest to newest.
+    /// The text each undo step puts back, indexed from oldest to newest.
     public var undoText : Array[String]
+    /// Where the text each undo step replaces starts, as a UTF-8 byte offset, paired with `undoText`.
+    public var undoStart : Array[Int]
+    /// Where the text each undo step replaces ends, paired with `undoText`.
+    public var undoEnd : Array[Int]
     /// The selection anchors paired with `undoText`.
     public var undoAnchor : Array[Int]
     /// The selection carets paired with `undoText`.
     public var undoCaret : Array[Int]
-    /// The text snapshots on the redo stack, indexed from oldest to newest.
+    /// The text each redo step puts back, indexed from oldest to newest.
     public var redoText : Array[String]
+    /// Where the text each redo step replaces starts, as a UTF-8 byte offset, paired with `redoText`.
+    public var redoStart : Array[Int]
+    /// Where the text each redo step replaces ends, paired with `redoText`.
+    public var redoEnd : Array[Int]
     /// The selection anchors paired with `redoText`.
     public var redoAnchor : Array[Int]
     /// The selection carets paired with `redoText`.
     public var redoCaret : Array[Int]
+    // The text the last step left, to notice a `value` the app assigned itself.
+    package var stepped : String
 
     /// Creates a buffer holding the initial text, with the caret at the end and empty history.
     ///
     /// ## Discussion
     /// The initial text is truncated at a grapheme boundary so it fits `maxBytes`;
-    /// `anchor` and `caret` start at its byte length. `maxBytes` is clamped to
-    /// `0...1023`.
+    /// `anchor` and `caret` start at its byte length. A negative `maxBytes`
+    /// counts as 0.
     ///
     /// ## Parameters
     /// | Name | Type | Default | Unit and edge cases |
     /// | --- | --- | --- | --- |
     /// | `initial` | `String` | Required | Initial committed text; cut at a grapheme boundary to fit `maxBytes`. |
     /// | `secure` | `Bool` | `false` | When `true`, copying, undo and redo stay disabled. |
-    /// | `maxBytes` | `Int` | `1023` | Maximum size of `value` in UTF-8 bytes; clamped to `0...1023`. |
+    /// | `maxBytes` | `Int` | `1073741823` | Maximum size of `value` in UTF-8 bytes; clamped to `0...1073741823`. The default is no limit in practice. |
     ///
     /// ## Availability
     /// macOS, Windows, Linux, iOS and Android.
-    new(initial : String, secure : Bool = false, maxBytes : Int = 1023) {
-        this.maxBytes = maxBytes.max(0).min(1023)
+    new(initial : String, secure : Bool = false, maxBytes : Int = 1073741823) {
+        this.maxBytes = maxBytes.max(0).min(1073741823)
         this.value = initial.byteSlice(0, boundary(initial, this.maxBytes))
         this.anchor = this.value.byteLength()
         this.caret = this.anchor
@@ -95,11 +119,16 @@ public class TextBuffer {
         this.undoCount = 0
         this.redoCount = 0
         this.undoText = Array(64, "")
+        this.undoStart = Array(64, 0)
+        this.undoEnd = Array(64, 0)
         this.undoAnchor = Array(64, 0)
         this.undoCaret = Array(64, 0)
         this.redoText = Array(64, "")
+        this.redoStart = Array(64, 0)
+        this.redoEnd = Array(64, 0)
         this.redoAnchor = Array(64, 0)
         this.redoCaret = Array(64, 0)
+        this.stepped = this.value
     }
 }
 
@@ -209,12 +238,14 @@ public function copySelection(buffer : TextBuffer) : String =
     if buffer.secure then ""
     else buffer.value.byteSlice(buffer.anchor.min(buffer.caret), buffer.anchor.max(buffer.caret))
 
-function saveUndo(mut buffer : TextBuffer) : void {
-    if buffer.secure { return }
+// Adds a step that puts `text` back in place of value[start, end).
+function pushUndo(mut buffer : TextBuffer, start : Int, end : Int, text : String, anchor : Int, caret : Int) : void {
     if buffer.undoCount == 64 {
         let mut i := 0
         while i < 63 {
             buffer.undoText[i] = buffer.undoText[i + 1]
+            buffer.undoStart[i] = buffer.undoStart[i + 1]
+            buffer.undoEnd[i] = buffer.undoEnd[i + 1]
             buffer.undoAnchor[i] = buffer.undoAnchor[i + 1]
             buffer.undoCaret[i] = buffer.undoCaret[i + 1]
             i = i + 1
@@ -222,22 +253,46 @@ function saveUndo(mut buffer : TextBuffer) : void {
         buffer.undoCount = 63
     }
     let at := buffer.undoCount
-    buffer.undoText[at] = buffer.value
-    buffer.undoAnchor[at] = buffer.anchor
-    buffer.undoCaret[at] = buffer.caret
+    buffer.undoText[at] = text
+    buffer.undoStart[at] = start
+    buffer.undoEnd[at] = end
+    buffer.undoAnchor[at] = anchor
+    buffer.undoCaret[at] = caret
     buffer.undoCount = at + 1
+}
+
+function clearRedo(mut buffer : TextBuffer) : void {
+    for (i in range(buffer.redoCount)) { buffer.redoText[i] = "" }
+    buffer.redoCount = 0
+}
+
+// Steps hold offsets into the text they changed. When the app assigned `value` itself, that assignment
+// becomes a step of its own, so the ones before it still apply.
+function noteAssigned(mut buffer : TextBuffer) : void {
+    if buffer.value == buffer.stepped { return }
+    if !buffer.secure {
+        let caret := buffer.stepped.byteLength()
+        let text := buffer.stepped.byteSlice(0, caret)
+        pushUndo(buffer, 0, buffer.value.byteLength(), text, caret, caret)
+        clearRedo(buffer)
+    }
+    buffer.stepped = buffer.value
 }
 
 function replaceSpan(mut buffer : TextBuffer, start : Int, end : Int, text : String) : Bool {
     let remaining := buffer.value.byteLength() - (end - start)
     if text.byteLength() > buffer.maxBytes - remaining { return false }
+    noteAssigned(buffer)
     let next := buffer.value.byteSlice(0, start) + text +
                 buffer.value.byteSlice(end, buffer.value.byteLength())
     if next != buffer.value {
-        saveUndo(buffer)
-        for (i in range(buffer.redoCount)) { buffer.redoText[i] = "" }
-        buffer.redoCount = 0
+        if !buffer.secure {
+            pushUndo(buffer, start, start + text.byteLength(), buffer.value.byteSlice(start, end),
+                     buffer.anchor, buffer.caret)
+            clearRedo(buffer)
+        }
         buffer.value = next
+        buffer.stepped = next
     }
     // Inserting a combining mark can join the following character. Snap to a
     // valid grapheme boundary in the result before accepting another command.
@@ -322,11 +377,12 @@ public function deleteForward(mut buffer : TextBuffer) : void {
     }
 }
 
-/// Restores the most recent undo snapshot and moves the current state onto the redo stack.
+/// Reverts the most recent edit and moves it onto the redo stack.
 ///
 /// ## Discussion
 /// Cancels preedit first. Does nothing when the buffer is secure or the undo stack
-/// is empty. The snapshot restores `value`, `anchor` and `caret` together.
+/// is empty. The step restores `value`, `anchor` and `caret` together. A `value` that the
+/// app assigned itself counts as one edit.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -340,26 +396,34 @@ public function deleteForward(mut buffer : TextBuffer) : void {
 /// macOS, Windows, Linux, iOS and Android.
 public function undo(mut buffer : TextBuffer) : void {
     cancelPreedit(buffer)
+    noteAssigned(buffer)
     if buffer.secure || buffer.undoCount == 0 { return }
+    let from := buffer.undoCount - 1
+    let start := buffer.undoStart[from]
+    let end := buffer.undoEnd[from]
+    let text := buffer.undoText[from]
     let at := buffer.redoCount
-    buffer.redoText[at] = buffer.value
+    buffer.redoText[at] = buffer.value.byteSlice(start, end)
+    buffer.redoStart[at] = start
+    buffer.redoEnd[at] = start + text.byteLength()
     buffer.redoAnchor[at] = buffer.anchor
     buffer.redoCaret[at] = buffer.caret
     buffer.redoCount = at + 1
-    buffer.undoCount = buffer.undoCount - 1
-    let from := buffer.undoCount
-    buffer.value = buffer.undoText[from]
+    buffer.undoCount = from
+    buffer.undoText[from] = ""
+    buffer.value = buffer.value.byteSlice(0, start) + text +
+                   buffer.value.byteSlice(end, buffer.value.byteLength())
+    buffer.stepped = buffer.value
     buffer.anchor = buffer.undoAnchor[from]
     buffer.caret = buffer.undoCaret[from]
-    buffer.undoText[from] = ""
 }
 
-/// Restores the newest redo snapshot after saving the current state for undo.
+/// Applies the most recently undone edit again and puts it back on the undo stack.
 ///
 /// ## Discussion
 /// Cancels preedit first. Does nothing when the buffer is secure or the redo stack
 /// is empty. The current `value`, `anchor` and `caret` are saved to the undo stack
-/// before the redo snapshot is restored.
+/// before the step is applied.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -373,14 +437,21 @@ public function undo(mut buffer : TextBuffer) : void {
 /// macOS, Windows, Linux, iOS and Android.
 public function redo(mut buffer : TextBuffer) : void {
     cancelPreedit(buffer)
+    noteAssigned(buffer)
     if buffer.secure || buffer.redoCount == 0 { return }
-    saveUndo(buffer)
-    buffer.redoCount = buffer.redoCount - 1
-    let from := buffer.redoCount
-    buffer.value = buffer.redoText[from]
+    let from := buffer.redoCount - 1
+    let start := buffer.redoStart[from]
+    let end := buffer.redoEnd[from]
+    let text := buffer.redoText[from]
+    pushUndo(buffer, start, start + text.byteLength(), buffer.value.byteSlice(start, end),
+             buffer.anchor, buffer.caret)
+    buffer.redoCount = from
+    buffer.redoText[from] = ""
+    buffer.value = buffer.value.byteSlice(0, start) + text +
+                   buffer.value.byteSlice(end, buffer.value.byteLength())
+    buffer.stepped = buffer.value
     buffer.anchor = buffer.redoAnchor[from]
     buffer.caret = buffer.redoCaret[from]
-    buffer.redoText[from] = ""
 }
 
 /// Replaces the IME composition text and its caret.

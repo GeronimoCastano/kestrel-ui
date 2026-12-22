@@ -9,12 +9,13 @@ points, `textAlign` is `0` start, `1` center or `2` end.
 Text wraps at its own width or its parent's. `textOverflow` and
 `textEndReserve` control truncation; `whiteSpace` selects the CSS-like policy.
 
-One text node holds up to 1,023 bytes of UTF-8. The engine cuts a longer value
-and names the node on standard error. Give each paragraph of a long document its
-own `text`.
+A text or a text field holds a text of any length. After an edit the engine lays
+out the paragraph that changed and draws the lines on screen. For a long
+document that people only read, one `text` per paragraph still costs less memory.
+Pass `maxBytes` to `TextBuffer` to limit what someone can type.
 
-A text field has the same limit. `TextBinding` and `TextBuffer` cut a longer
-starting value, so check the length before you let someone edit saved text.
+A field shows its caret. When its text does not fit, the mouse wheel and the
+trackpad scroll it.
 
 On macOS text has the fuller strokes of a native app. Pass
 `fontSmoothing = false` to `run` for the thin strokes of a web page that sets

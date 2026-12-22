@@ -17,12 +17,16 @@ public class TextBuffer {
     public var undoCount : Int
     public var redoCount : Int
     public var undoText : Array[String]
+    public var undoStart : Array[Int]
+    public var undoEnd : Array[Int]
     public var undoAnchor : Array[Int]
     public var undoCaret : Array[Int]
     public var redoText : Array[String]
+    public var redoStart : Array[Int]
+    public var redoEnd : Array[Int]
     public var redoAnchor : Array[Int]
     public var redoCaret : Array[Int]
-    new(initial : String, secure : Bool = false, maxBytes : Int = 1023)
+    new(initial : String, secure : Bool = false, maxBytes : Int = 1073741823)
 }
 ```
 
@@ -32,8 +36,8 @@ A mutable UTF-8 text model with a selection, IME preedit, undo/redo history and 
 Positions are UTF-8 byte offsets, matching the engine oracle. Cursor motion and
 `select` snap to Unicode grapheme boundaries; the word and paragraph helpers
 also work in byte offsets, and the paragraph helpers use a newline byte (10)
-as the separator. The buffer keeps at most `maxBytes` UTF-8 bytes and at most
-64 undo snapshots. A `secure` buffer disables copying and undo/redo.
+as the separator. The buffer holds text of any length unless `maxBytes` limits it,
+and at most 64 undo steps. A step holds the characters it changed, not the whole text. A `secure` buffer disables copying and undo/redo.
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
@@ -100,7 +104,7 @@ Whether the buffer is secure, disabling copying, undo and redo.
 public final maxBytes : Int
 ```
 
-The maximum UTF-8 byte length of `value`, clamped to `0...1023` at construction.
+The maximum UTF-8 byte length of `value`, at least 0 and, by default, 1,073,741,823.
 
 ### `undoCount`
 
@@ -108,7 +112,7 @@ The maximum UTF-8 byte length of `value`, clamped to `0...1023` at construction.
 public var undoCount : Int
 ```
 
-The number of snapshots currently on the undo stack, at most 64.
+The number of steps currently on the undo stack, at most 64.
 
 ### `redoCount`
 
@@ -116,7 +120,7 @@ The number of snapshots currently on the undo stack, at most 64.
 public var redoCount : Int
 ```
 
-The number of snapshots currently on the redo stack, at most 64.
+The number of steps currently on the redo stack, at most 64.
 
 ### `undoText`
 
@@ -124,7 +128,23 @@ The number of snapshots currently on the redo stack, at most 64.
 public var undoText : Array[String]
 ```
 
-The text snapshots on the undo stack, indexed from oldest to newest.
+The text each undo step puts back, indexed from oldest to newest.
+
+### `undoStart`
+
+```kestrel
+public var undoStart : Array[Int]
+```
+
+Where the text each undo step replaces starts, as a UTF-8 byte offset, paired with `undoText`.
+
+### `undoEnd`
+
+```kestrel
+public var undoEnd : Array[Int]
+```
+
+Where the text each undo step replaces ends, paired with `undoText`.
 
 ### `undoAnchor`
 
@@ -148,7 +168,23 @@ The selection carets paired with `undoText`.
 public var redoText : Array[String]
 ```
 
-The text snapshots on the redo stack, indexed from oldest to newest.
+The text each redo step puts back, indexed from oldest to newest.
+
+### `redoStart`
+
+```kestrel
+public var redoStart : Array[Int]
+```
+
+Where the text each redo step replaces starts, as a UTF-8 byte offset, paired with `redoText`.
+
+### `redoEnd`
+
+```kestrel
+public var redoEnd : Array[Int]
+```
+
+Where the text each redo step replaces ends, paired with `redoText`.
 
 ### `redoAnchor`
 
@@ -169,22 +205,22 @@ The selection carets paired with `redoText`.
 ### `new`
 
 ```kestrel
-new(initial : String, secure : Bool = false, maxBytes : Int = 1023)
+new(initial : String, secure : Bool = false, maxBytes : Int = 1073741823)
 ```
 
 Creates a buffer holding the initial text, with the caret at the end and empty history.
 
 ## Discussion
 The initial text is truncated at a grapheme boundary so it fits `maxBytes`;
-`anchor` and `caret` start at its byte length. `maxBytes` is clamped to
-`0...1023`.
+`anchor` and `caret` start at its byte length. A negative `maxBytes`
+counts as 0.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `initial` | `String` | Required | Initial committed text; cut at a grapheme boundary to fit `maxBytes`. |
 | `secure` | `Bool` | `false` | When `true`, copying, undo and redo stay disabled. |
-| `maxBytes` | `Int` | `1023` | Maximum size of `value` in UTF-8 bytes; clamped to `0...1023`. |
+| `maxBytes` | `Int` | `1073741823` | Maximum size of `value` in UTF-8 bytes; clamped to `0...1073741823`. The default is no limit in practice. |
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
@@ -383,11 +419,12 @@ macOS, Windows, Linux, iOS and Android.
 public function undo(mut buffer : TextBuffer) : void
 ```
 
-Restores the most recent undo snapshot and moves the current state onto the redo stack.
+Reverts the most recent edit and moves it onto the redo stack.
 
 ## Discussion
 Cancels preedit first. Does nothing when the buffer is secure or the undo stack
-is empty. The snapshot restores `value`, `anchor` and `caret` together.
+is empty. The step restores `value`, `anchor` and `caret` together. A `value` that the
+app assigned itself counts as one edit.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -406,12 +443,12 @@ macOS, Windows, Linux, iOS and Android.
 public function redo(mut buffer : TextBuffer) : void
 ```
 
-Restores the newest redo snapshot after saving the current state for undo.
+Applies the most recently undone edit again and puts it back on the undo stack.
 
 ## Discussion
 Cancels preedit first. Does nothing when the buffer is secure or the redo stack
 is empty. The current `value`, `anchor` and `caret` are saved to the undo stack
-before the redo snapshot is restored.
+before the step is applied.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |

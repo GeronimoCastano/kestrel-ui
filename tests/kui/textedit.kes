@@ -82,6 +82,54 @@ assertEq(bounded.value.byteLength(), 36)
 for (i in range(64)) { redo(bounded) }
 assertEq(bounded.value.byteLength(), 100)
 
+// A field holds a text of any length, and an edit in the middle of it can be undone.
+let long := TextBuffer("Zoë wrote 中文 here.\n" * 50000)
+let whole := long.value
+assertEq(long.caret, whole.byteLength())
+let middle := 25000 * 24
+select(long, middle, middle)
+assertEq(long.caret, middle)
+assertEq(insert(long, "né"), true)
+assertEq(long.caret, middle + 3)
+backspace(long)
+assertEq(long.value.byteLength(), whole.byteLength() + 1)
+moveLeft(long)
+assertEq(long.caret, middle)
+undo(long)
+undo(long)
+assertEq(long.value == whole, true)
+assertEq(long.caret, middle)
+redo(long)
+assertEq(long.value.byteLength(), whole.byteLength() + 3)
+select(long, 0, long.value.byteLength())
+assertEq(insert(long, whole + whole), true)
+undo(long)
+assertEq(long.value.byteLength(), whole.byteLength() + 3)
+
+// Carets never stop inside CR LF or a combined character.
+let edges := TextBuffer("ab\r\ncd e\u0301f")
+select(edges, 3, 3)
+assertEq(edges.caret, 2)
+select(edges, 9, 9)
+assertEq(edges.caret, 7)
+moveRight(edges)
+assertEq(edges.caret, 10)
+moveLeft(edges)
+moveLeft(edges)
+assertEq(edges.caret, 6)
+
+// An app may assign the text itself between edits. That counts as one step.
+let assigned := TextBuffer("one")
+insert(assigned, " two")
+assigned.value = "x"
+undo(assigned)
+assertEq(assigned.value, "one two")
+undo(assigned)
+assertEq(assigned.value, "one")
+redo(assigned)
+redo(assigned)
+assertEq(assigned.value, "x")
+
 let keyboard := TextBuffer("hello")
 assertEq(handleKey(keyboard, 97, primary = true), true)
 assertEq(copySelection(keyboard), "hello")

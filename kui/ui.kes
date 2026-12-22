@@ -3329,7 +3329,7 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
-/// | `value` | `String` | required | The text to show, up to 1,023 bytes of UTF-8. The engine cuts a longer value and names the node on standard error. |
+/// | `value` | `String` | required | The UTF-8 text to show, of any length. |
 /// | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
 /// | `size` | `double` | `0.0` | The font size in points; `0.0` uses the engine default of 16 points. |
 /// | `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |

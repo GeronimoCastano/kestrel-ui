@@ -61,15 +61,17 @@ int main(void) {
     kui_platform_map_event(app, &event);
     CHECK(app->event_preedit_caret == 0);
 
-    char long_text[300];
-    memset(long_text, 'a', 254);
-    memcpy(long_text + 254, "界", 4);
+    /* A dictated sentence can be far longer than one key press. */
+    char long_text[6000];
+    memset(long_text, 'a', sizeof(long_text));
+    memcpy(long_text + sizeof(long_text) - 4, "界", 4);
+    int long_length = (int)sizeof(long_text) - 1;
     event.edit.text = long_text;
-    event.edit.start = 999;
+    event.edit.start = 9999;
     kui_platform_map_event(app, &event);
-    CHECK(app->event_text_len == 254);
-    CHECK(app->event_preedit_caret == 254);
-    CHECK(app->event_text[254] == '\0');
+    CHECK(app->event_text_len == long_length);
+    CHECK(app->event_preedit_caret == long_length);
+    CHECK(strcmp(app->event_text, long_text) == 0);
 
     event.type = SDL_EVENT_KEY_DOWN;
     event.key.key = SDLK_SPACE;

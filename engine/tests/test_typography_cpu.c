@@ -36,7 +36,7 @@ int main(void) {
     node.kind = KUI_TEXT;
     node.w = 400; node.h = 80;
     node.style.font_size = 32;
-    strcpy(node.text, "Weight and width");
+    node.text = "Weight and width";
     double regular, bold, height, regular2;
     node.style.font_weight = 400;
     kui_text_measure_node_width(app, &node, 0, &regular, &height);
@@ -86,7 +86,7 @@ int main(void) {
                 probe.kind = KUI_TEXT;
                 probe.style.font_size = 22;
                 probe.style.font_family = normal[i].family;
-                strcpy(probe.text, "Hx");
+                probe.text = "Hx";
                 double w, h;
                 app->render_scale = dpr;
                 kui_text_measure_node_width(app, &probe, 0, &w, &h);
@@ -160,7 +160,7 @@ int main(void) {
         node.style.font_family = 0;
         node.style.font_weight = 400;
         node.style.font_size = 32;
-        strcpy(node.text, "H");
+        node.text = "H";
         FT_Face face = app->faces[0];
         unsigned int gid = FT_Get_Char_Index(face, 'H');
         const uint32_t inks[2] = {0x101418FF, 0xFFFFFFFF};
@@ -217,12 +217,12 @@ int main(void) {
             CHECK(raw > 0 && ink[pass] > 0 && fabs(ry / raw - cy[pass] / ink[pass]) < 0.05);
             CHECK(found[pass] != NULL && found[pass]->advance == raw_advance);
         }
-        strcpy(node.text, "Weight and width");
+        node.text = "Weight and width";
     }
 
     /* Variable fallback fonts must use the requested weight, not their file's
      * default (the bundled Hebrew face defaults to weight 100). */
-    strcpy(node.text, "שלום");
+    node.text = "שלום";
     node.style.font_weight = 400;
     kui_text_node_emit(app, &node, 0xFFFFFFFF, quads, 128);
     bool variable_hebrew = false;
@@ -249,7 +249,7 @@ int main(void) {
         mono.w = 400; mono.h = 80;
         mono.style.font_family = 5; /* the platform monospace face */
         mono.style.font_size = 32;
-        strcpy(mono.text, "lll");
+        mono.text = "lll";
         double regular_width, bold_width, mono_height;
         mono.style.font_weight = 400;
         kui_text_measure_node_width(app, &mono, 0, &regular_width, &mono_height);

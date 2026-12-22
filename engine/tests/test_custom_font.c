@@ -62,7 +62,7 @@ int main(void) {
     node.w = 800;
     node.h = 80;
     node.style.font_size = 20;
-    strcpy(node.text, "abcdefghij");
+    node.text = "abcdefghij";
     double custom = measure(app, &node, KUI_FONT_FAMILY_CUSTOM + 17, 400);
     double sans = measure(app, &node, 3, 400);
     CHECK(fabs(custom - 120.0) < 1.0);
