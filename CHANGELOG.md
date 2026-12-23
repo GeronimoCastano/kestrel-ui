@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 - 2026-12-23
 
-- Each job has one module, so these duplicates are gone:
+This release targets Kestrel 0.11.0.
+
+- Each job has one module, so these duplicates are gone. This breaks code that uses them:
 
   | Removed | Write |
   |---|---|

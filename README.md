@@ -17,7 +17,7 @@ https://github.com/user-attachments/assets/9f8f12a8-42c9-4e25-9088-bcdb4f445049
 ## Run the counter
 
 With [Kestrel and the UI libraries installed](docs/site/getting-started/install.md),
-save this as `counter.kes`. Kestrel UI 1.4.0 targets Kestrel 0.10.0.
+save this as `counter.kes`. Kestrel UI 1.5.0 targets Kestrel 0.11.0.
 
 ```kestrel
 import kui.app.{run, Ui, ALIGN, JUSTIFY}

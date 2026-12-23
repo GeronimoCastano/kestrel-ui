@@ -1,6 +1,6 @@
 # Install Kestrel UI
 
-Kestrel UI 1.4.0 targets Kestrel 0.10.0. The combined installation includes
+Kestrel UI 1.5.0 targets Kestrel 0.11.0. The combined installation includes
 the compiler and UI libraries. With both installed, `kestrel run` compiles
 and opens a window from a single `.kes` file.
 

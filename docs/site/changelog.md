@@ -2,6 +2,21 @@
 
 The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCastano/kestrel-ui/blob/main/CHANGELOG.md).
 
+## 1.5.0 - 2026-12-23
+
+This release targets Kestrel 0.11.0.
+
+- `kui.db` holds the whole [SQLite interface](guides/persistence.md).
+- **Breaking:** these duplicates are gone:
+
+  | Removed | Write |
+  |---|---|
+  | `kui.callbacks` | `ui.on(handler)` |
+  | `kui.widgetslight` | `kui.widgets` with `theme = widgets.W_LIGHT` |
+  | `kui.render.emit` | `kui.session.emitRaw` |
+  | `kui.ui.replaceAll` | `text.replace(old, new)` |
+  | the database functions of `kui.session` | the functions of `kui.db` |
+
 ## 1.4.0 - 2026-12-23
 
 This release targets Kestrel 0.10.0.
