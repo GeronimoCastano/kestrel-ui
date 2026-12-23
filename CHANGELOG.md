@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0 - 2026-12-22
+## 1.4.0 - 2026-12-23
 
 This release targets Kestrel 0.10.0.
 

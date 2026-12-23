@@ -2,7 +2,7 @@
 
 The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCastano/kestrel-ui/blob/main/CHANGELOG.md).
 
-## 1.4.0 - 2026-12-22
+## 1.4.0 - 2026-12-23
 
 This release targets Kestrel 0.10.0.
 
