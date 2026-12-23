@@ -1,7 +1,7 @@
 boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
 import std.math.{PI}
-import kui.ui.{Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT}
+import kui.ui.{Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
 
 import kui.textedit.input.{handleKey, handlePointer}
 import kui.textedit.buffer.{TextBuffer, insert, select, setPreedit, commitPreedit, copySelection,
@@ -589,13 +589,13 @@ public function setTargetHz(app : AppRef, hz : Int) : Bool with Effects = kk_app
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
 /// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-/// | `seconds` | `double` | Required | Milliseconds added to the animation clock (the name is a legacy misnomer; the value is passed to the engine's `dt_ms`). Negative values are ignored. |
+/// | `deltaMs` | `double` | Required | Milliseconds added to the animation clock. Negative values are ignored. |
 ///
 /// ## See also
 /// - `time`
 /// - `waitFrame`
 /// - `animating`
-public function tick(app : AppRef, seconds : double) : void with Effects {  kk_app_tick(app.toDouble(), seconds)  }
+public function tick(app : AppRef, deltaMs : double) : void with Effects {  kk_app_tick(app.toDouble(), deltaMs)  }
 /// Destroys the session and releases its window, rendering state, helpers and native surfaces.
 ///
 /// ## Discussion
@@ -3629,6 +3629,7 @@ function emitStates(app : double, handle : double, node : Node, states : NodeSta
     if states.hoverShadowSpread != 0.0 {  kk_node_f32(app, handle, 134, states.hoverShadowSpread)  }
     if states.activeShadowSpread != 0.0 {  kk_node_f32(app, handle, 135, states.activeShadowSpread)  }
     if states.labelFor != "" { kk_node_label_for(app, handle, states.labelFor) }
+    if states.valueText != "" { kk_node_value_text(app, handle, states.valueText) }
     if states.hoverExcept != "" {  kk_node_hover_except(app, handle, states.hoverExcept)  }
     if states.focusScope != "" {  kk_node_focus_scope(app, handle, states.focusScope)  }
     if states.hasFocusRotate {  kk_node_f32(app, handle, 394, states.focusRotate * PI / 180.0)  }
@@ -3931,7 +3932,7 @@ function emitPainting(app : double, handle : double, node : Node, painting : Nod
     if painting.shadow3Blur != 0.0 {  kk_node_f32(app, handle, 235, painting.shadow3Blur)  }
     if painting.shadow3Spread != 0.0 {  kk_node_f32(app, handle, 236, painting.shadow3Spread)  }
     if painting.shadow3Inset {  kk_node_f32(app, handle, 237, 1.0)  }
-    if node.kind == 12 {
+    if node.kind == KIND_SHAPE && painting.path.length() > 0 {
         if painting.path.length() % 4 != 0 { return RuntimeError.Io("Path requires pairs of endpoints") }
         for (i in range(painting.path.length() / 4)) {
             let at := i * 4
@@ -4224,6 +4225,13 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     }
     if node.clip {
          kk_node_flag(app, handle, 5, true) 
+    }
+    if node.kind == KIND_SHAPE {
+        let line := if let Some(painting) := node.painting { painting.strokeWidth } else { 1.8 }
+        if node.borderColor != 0 {  kk_node_color(app, handle, 42, nativeUInt(palette(node.borderColor))?)  }
+        if !kk_node_shape(app, handle, node.text, line) {
+            return RuntimeError.Io(f"the shape \"{node.key}\" needs SVG path data that starts with a move, such as M0 0L10 10")
+        }
     }
     if node.kind == 6 {
         // Markup starts with an angle bracket; a file path never does.
@@ -4888,7 +4896,7 @@ public function setFontSmoothing(app : AppRef, enabled : Bool) : void with Effec
 /// | --- | --- | --- | --- |
 /// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 /// | `slot` | `Int` | Required | Custom face slot in the inclusive range `17` to `39`; out-of-range slots return `false`. |
-/// | `path` | `String` | Required | Filesystem path to a `.ttf`, `.otf` or `.ttc` font file; unreadable or invalid fonts return `false` and leave fallback text on the sans face. |
+/// | `path` | `String` | Required | Filesystem path to a `.ttf`, `.otf`, `.ttc`, `.woff` or `.woff2` font file; unreadable or invalid fonts return `false` and leave fallback text on the sans face. |
 /// | `weight` | `Int` | Required | Declared face weight in `1` to `1000`; values outside that range fall back to `400`. |
 /// | `italic` | `Bool` | Required | Whether this file declares the italic face; default is whatever the caller passes. |
 ///

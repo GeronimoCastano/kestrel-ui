@@ -10,7 +10,7 @@ layout(location=7) in vec4 f_params;
 layout(location=8) in vec4 f_points0;
 layout(location=9) in vec4 f_points1;
 layout(location=10) in vec4 f_xform;
-layout(location=11) in vec2 f_screen_pos;
+layout(location=11) noperspective in vec2 f_screen_pos;
 layout(location=12) in vec4 f_mask0;
 layout(location=13) in vec4 f_mask1;
 layout(set=2, binding=0) uniform sampler2D atlas;
@@ -434,6 +434,12 @@ vec4 quadColor(Varyings v) {
       a = hi - lo;
     }
     return vec4(ink, color.a * a);
+  } else if (kind == 7 && v.params.z > 0.5) {
+    // A slab of a shape: a sloping top and bottom, each with its own ramp, and the share of the
+    // pixel column that it covers (shape.c).
+    float top = clamp(0.5 + (v.local.y - v.points0.x - v.points0.y * v.local.x) / v.points1.x, 0.0, 1.0);
+    float bottom = clamp(0.5 + (v.points0.z + v.points0.w * v.local.x - v.local.y) / v.points1.y, 0.0, 1.0);
+    return vec4(color.rgb, color.a * max(top + bottom - 1.0, 0.0) * v.points1.z);
   } else if (kind == 7) {
     vec2 a = v.points0.xy;
     vec2 b = v.points0.zw;
@@ -467,10 +473,12 @@ vec4 quadColor(Varyings v) {
     color = gradientColor(v, t);
     color.rgb = color.a > 0.0 ? color.rgb / color.a : vec3(0.0);
   } else if (kind == 9) {
-    float spread = max(v.border.x, 0.0);
+    // A negative spread widens the hole past the box, and its corners grow with it.
+    float spread = v.border.x;
+    vec4 hole = v.radii + step(vec4(0.0001), v.radii) * max(-spread, 0.0);
     vec2 offset = vec2(v.params.z, v.params.w);
     vec2 inner_half = max(half_size - spread, vec2(0.0));
-    float d2 = elliptical ? sdRoundBoxEllipse(v.local - half_size - offset, inner_half, max(v.points0.xy - spread, vec2(0.0))) : sdRoundBox(v.local - half_size - offset, inner_half, v.radii);
+    float d2 = elliptical ? sdRoundBoxEllipse(v.local - half_size - offset, inner_half, max(v.points0.xy - spread, vec2(0.0))) : sdRoundBox(v.local - half_size - offset, inner_half, hole);
     float sharp_shade = clamp(0.5 + d2 / max(fwidth(d2), 0.001), 0.0, 1.0);
     // Chromium widens an inset shadow faster than linearly with its blur: sigma is about
     // blur/2 up to 40, 0.72*blur at 90 and 1.27*blur at 180. The squared term below fits

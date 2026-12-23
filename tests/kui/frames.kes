@@ -1,0 +1,48 @@
+// onFrame is called before each view while it returns true, with the time since the last frame, and
+// a click after a rest starts it again from zero. tests/kui/clock.script clicks after 30 idle frames.
+import kui.app.{run, Ui}
+import kui.session.{AppRef, EventKind, eventIs, textWidth}
+import kui.ui.{Node, box, shape, smoothPath, ZERO_SIZE}
+import std.test.{assertEq}
+
+class Film {
+    public var playing : Bool
+    public var steps : List[double]
+    public var starts : Int
+    public var spaces : List[double]
+    new() { this.playing = true; this.steps = []; this.starts = 0; this.spaces = [] }
+}
+
+function advance(mut s : Film, app : AppRef, elapsedMs : double) : Bool or Error with Effects {
+    if s.spaces.length() == 0 {
+        for (sample in [" ", "a", "a ", " a", ""]) { s.spaces = s.spaces + [textWidth(app, sample, 20, 0, 400, false)] }
+    }
+    if !s.playing { return false }
+    if elapsedMs == 0.0 { s.starts = s.starts + 1 }
+    s.steps = s.steps + [elapsedMs]
+    if s.steps.length() % 10 == 0 { s.playing = false }
+    s.playing
+}
+
+function press(mut s : Film, app : AppRef) : Bool or Error with Effects {
+    if eventIs(app, EventKind.PointerDown) { s.playing = true }
+    false
+}
+
+let mut film := Film()
+run("frames", 100, 100, film, (s, mut ui) => box(width = 100.0, height = 100.0, children = [
+    box(width = ZERO_SIZE, height = 10.0, fillColor = 0xFF0000FF),
+    shape(smoothPath([0.0, 0.0, s.steps.length().toDouble(), 20.0]), stroke = 0xFF)]),
+    onEvent = press, onFrame = advance)?
+assertEq(film.steps.length(), 20)
+assertEq(film.starts, 2)
+assertEq(film.steps.filter(ms => ms == 16.0).toList().length(), 18)
+// Spaces count, at either end and alone.
+assertEq(film.spaces.at(0) > 3.0, true)
+assertEq((film.spaces.at(2) - film.spaces.at(1) - film.spaces.at(0)).abs() < 0.5, true)
+assertEq((film.spaces.at(3) - film.spaces.at(2)).abs() < 0.5, true)
+assertEq(film.spaces.at(4), 0.0)
+assertEq(smoothPath([1.0, 2.0]), "")
+assertEq(smoothPath([0.0, 0.0, 6.0, 0.0]), "M0.000 0.000C1.000 0.000 5.000 0.000 6.000 0.000")
+assertEq(smoothPath([0.0, 0.0, 6.0, 0.0, 6.0, 6.0], closed = true).endsWith("Z"), true)
+print("frames passed")

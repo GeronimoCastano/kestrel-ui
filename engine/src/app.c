@@ -732,6 +732,7 @@ size_t kui_app_footprint(const KuiAppRec *app) {
     bytes += (size_t)app->shadow_arena_capacity * sizeof(KuiShadowLayer);
     bytes += (size_t)app->pending_scope_capacity * sizeof(KuiPendingScope);
     bytes += (size_t)app->path_capacity * sizeof(KuiPathLine);
+    bytes += (size_t)app->shape_data_capacity * sizeof(float);
     bytes += (size_t)app->dom_binding_capacity * sizeof(KuiDomTextBinding);
     bytes += (size_t)app->dom_style_binding_capacity * sizeof(KuiDomStyleBinding);
     bytes += (size_t)app->measure_capacity * (sizeof(KuiMeasureCache) + sizeof(uint64_t));
@@ -2157,6 +2158,8 @@ void kui_app_destroy(KuiApp handle) {
     app->shadow_arena = NULL;
     free(app->pending_scopes);
     app->pending_scopes = NULL;
+    free(app->shape_data);
+    app->shape_data = NULL;
     free(app->path_lines);
     app->path_lines = NULL;
     free(app->label_fors);
@@ -2463,6 +2466,7 @@ void kui_frame_begin(KuiApp handle) {
     app->node_count = 0;
     node_texts_reset(app);
     app->path_count = 0;
+    app->shape_data_count = 0;
     app->text_span_arena_count = 0;
     app->shadow_arena_count = 0;
     app->pending_scope_count = 0;
@@ -2504,7 +2508,7 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
     node->first_child = -1;
     node->last_child = -1;
     node->next_sibling = -1;
-    node->transform = (KuiTransform){1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0};
+    node->transform = (KuiTransform){1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
     style_defaults(&node->style);
     default_role(kind, node->role);
     if (key != NULL) {
@@ -4136,6 +4140,32 @@ bool kui_node_path_line(KuiApp handle, KuiNode node_handle, double x0, double y0
     return true;
 }
 
+bool kui_node_shape(KuiApp handle, KuiNode node_handle, const char *data, double stroke_width) {
+    KuiAppRec *app = app_from(handle);
+    int index = index_of(app, node_handle);
+    if (index < 0 || data == NULL || app->nodes[index].kind != KUI_PATH || !isfinite(stroke_width)) return false;
+    KuiNodeRec *node = &app->nodes[index];
+    node->shape_count = 0;
+    char first = data[strspn(data, " \t\r\n")];
+    if (first == '\0') return true;
+    if (first != 'M' && first != 'm') return false;
+    int count = 0;
+    float *shape = NULL;
+    if (!kui_shape_parse(data, &shape, &count)) return false;
+    if (count == 0) return true; /* only moves: nothing to draw yet */
+    bool fits = grow_table((void **)&app->shape_data, &app->shape_data_capacity, app->shape_data_count + count, 256,
+                           KUI_MAX_SHAPE_DATA, sizeof(float));
+    if (fits) {
+        memcpy(app->shape_data + app->shape_data_count, shape, sizeof(float) * (size_t)count);
+        node->shape_first = app->shape_data_count;
+        node->shape_count = count;
+        node->shape_stroke = fmax(stroke_width, 0.0);
+        app->shape_data_count += count;
+    }
+    free(shape);
+    return fits;
+}
+
 void kui_node_triangle(KuiApp handle, KuiNode node_handle, double x0, double y0, double x1,
                        double y1, double x2, double y2) {
     KuiAppRec *app = app_from(handle);
@@ -4259,6 +4289,15 @@ void kui_node_label(KuiApp handle, KuiNode node_handle, const char *label) {
     if (index >= 0 && label != NULL) {
         KuiNodeRec *node = &app->nodes[index];
         copy_node_text(node, "label", node->label, sizeof(node->label), label);
+    }
+}
+
+void kui_node_value_text(KuiApp handle, KuiNode node_handle, const char *value) {
+    KuiAppRec *app = app_from(handle);
+    int index = index_of(app, node_handle);
+    if (index >= 0 && value != NULL) {
+        KuiNodeRec *node = &app->nodes[index];
+        copy_node_text(node, "value text", node->value_text, sizeof(node->value_text), value);
     }
 }
 
@@ -6146,6 +6185,7 @@ void kui_apply_box_transitions(KuiAppRec *app) {
     if (!rotate_trace_read) rotate_trace = getenv("KUI_ROTATE_TRACE");
     rotate_trace_read = true;
     box_values_held = false;
+    app->turned_y = false;
     /* Nodes past the end of this frame's tree left it: they enter again when they come back. */
     for (int index = app->node_count; index < app->transition_extent; index++) {
         kui_node_box_release(app, index);
@@ -6621,6 +6661,7 @@ void kui_apply_box_transitions(KuiAppRec *app) {
             }
         }
         s->rotate_y_now = ry;
+        if (ry != 0.0) app->turned_y = true;
         if (!s->rotate_y_projected && !in_3d) s->scale_x *= cos(ry);
         s->backface_culled = s->backface_hidden && !in_3d && cos(ry) <= 1e-8;
         bool anim_scale = (s->animation_applies & ANIM_SCALE) != 0;
@@ -6945,8 +6986,8 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
        the values they produce for this frame. */
     kui_apply_box_transitions(app);
     if (app->hovered != previous_hovered || app->press_node != previous_pressed ||
-        box_values_held || box_transitions_running(app) || app->space3d_active) {
-        /* 3D planes read this frame's rotateY from the step above; the layout itself is cached,
+        box_values_held || box_transitions_running(app) || app->space3d_active || app->turned_y) {
+        /* Turned boxes read this frame's rotateY from the step above; the layout itself is cached,
          * so only the transform pass runs again. */
         kui_layout(app);
     }
@@ -7997,9 +8038,8 @@ double kui_text_caret_h(KuiApp handle, KuiNode node_handle, int index) {
     if (node_index < 0) return 0.0;
     double x, y, height;
     kui_text_node_caret(app, &app->nodes[node_index], index, &x, &y, &height);
-    /* The caret grows with the transform's linear scale, the square root of its determinant. */
-    KuiTransform t = app->nodes[node_index].transform;
-    return sqrt(fabs(t.a * t.d - t.b * t.c)) * height;
+    /* The caret grows with the transform's linear scale where it stands. */
+    return kui_transform_scale_at(app->nodes[node_index].transform, x, y) * height;
 }
 
 int kui_script(KuiApp handle, const char *path) {

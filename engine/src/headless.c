@@ -141,6 +141,10 @@ static void kui_tree_write_node(FILE *out, KuiAppRec *app, int index, int depth)
         fprintf(out, ",\"text\":");
         json_string(out, text);
     }
+    if (node->value_text[0] != '\0' && !node->secure) {
+        fprintf(out, ",\"value\":");
+        json_string(out, node->value_text);
+    }
     if (node->msg != 0) {
         fprintf(out, ",\"msg\":%d", node->msg);
     }
@@ -230,7 +234,7 @@ static void write_a11y(FILE *out, KuiAppRec *app, int index, bool *first) {
         json_string(out, node->secure ? "Secure field" :
                     node->label[0] == '\0' && node->kind == KUI_TEXT ? node->text : node->label);
         fprintf(out, ",\"value\":");
-        json_string(out, node->secure ? "" : node->text);
+        json_string(out, node->secure ? "" : node->value_text[0] != '\0' ? node->value_text : node->text);
         write_frame_bounds(out, node);
     if (app->focused >= 0 && node == &app->nodes[app->focused]) {
         fprintf(out, ",\"focused\":true");

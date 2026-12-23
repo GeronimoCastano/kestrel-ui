@@ -520,7 +520,7 @@ fraction.
 The column has `slider` role, a 6-point gap, a 13-point label and value heading, and an
 8-point-tall rail with 4-point corners. The accent fill covers the `value` fraction of the rail
 and follows `value` at once, so it stays under the pointer during a drag. The heading shows
-`value` to two decimals. Keyboard focus outlines the rail. `W_LOADING` shows `Loading` in place
+`value` to two decimals, and a screen reader says it as a percentage. Keyboard focus outlines the rail. `W_LOADING` shows `Loading` in place
 of the number, `W_ERROR` paints the fill red, and `W_DISABLED` disables the column and dims it
 to 0.55 opacity.
 

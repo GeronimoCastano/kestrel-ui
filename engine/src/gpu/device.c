@@ -47,7 +47,7 @@ static const char *kVertexMSL =
     "  float4 points0 [[user(locn8)]];\n"
     "  float4 points1 [[user(locn9)]];\n"
     "  float4 xform [[user(locn10)]];\n"
-    "  float2 screen_pos [[user(locn11)]];\n"
+    "  float2 screen_pos [[user(locn11), center_no_perspective]];\n"
     "  float4 mask0 [[user(locn12)]];\n"
     "  float4 mask1 [[user(locn13)]];\n"
     "};\n"
@@ -99,7 +99,7 @@ static const char *kFragmentMSL =
     "  float4 points0 [[user(locn8)]];\n"
     "  float4 points1 [[user(locn9)]];\n"
     "  float4 xform [[user(locn10)]];\n"
-    "  float2 screen_pos [[user(locn11)]];\n"
+    "  float2 screen_pos [[user(locn11), center_no_perspective]];\n"
     "  float4 mask0 [[user(locn12)]];\n"
     "  float4 mask1 [[user(locn13)]];\n"
     "};\n"
@@ -506,6 +506,12 @@ static const char *kFragmentMSL =
     "      a = hi - lo;\n"
     "    }\n"
     "    return float4(ink, color.a * a);\n"
+    "  } else if (kind == 7 && in.params.z > 0.5) {\n"
+    "    // A slab of a shape: a sloping top and bottom, each with its own ramp, and the share of the\n"
+    "    // pixel column that it covers (shape.c).\n"
+    "    float top = clamp(0.5 + (in.local.y - in.points0.x - in.points0.y * in.local.x) / in.points1.x, 0.0, 1.0);\n"
+    "    float bottom = clamp(0.5 + (in.points0.z + in.points0.w * in.local.x - in.local.y) / in.points1.y, 0.0, 1.0);\n"
+    "    return float4(color.rgb, color.a * max(top + bottom - 1.0, 0.0) * in.points1.z);\n"
     "  } else if (kind == 7) {\n"
     "    float2 a = in.points0.xy;\n"
     "    float2 b = in.points0.zw;\n"
@@ -539,10 +545,12 @@ static const char *kFragmentMSL =
     "    color = gradientColor(in, t);\n"
     "    color.rgb = color.a > 0.0 ? color.rgb / color.a : float3(0.0);\n"
     "  } else if (kind == 9) {\n"
-    "    float spread = max(in.border.x, 0.0);\n"
+    "    // A negative spread widens the hole past the box, and its corners grow with it.\n"
+    "    float spread = in.border.x;\n"
+    "    float4 hole = in.radii + step(float4(0.0001), in.radii) * max(-spread, 0.0);\n"
     "    float2 offset = float2(in.params.z, in.params.w);\n"
     "    float2 inner_half = max(half_size - spread, float2(0.0));\n"
-    "    float d2 = elliptical ? sdRoundBoxEllipse(in.local - half_size - offset, inner_half, max(in.points0.xy - spread, float2(0.0))) : sdRoundBox(in.local - half_size - offset, inner_half, in.radii);\n"
+    "    float d2 = elliptical ? sdRoundBoxEllipse(in.local - half_size - offset, inner_half, max(in.points0.xy - spread, float2(0.0))) : sdRoundBox(in.local - half_size - offset, inner_half, hole);\n"
     "    float sharp_shade = clamp(0.5 + d2 / max(fwidth(d2), 0.001), 0.0, 1.0);\n"
     "    // Chromium widens an inset shadow faster than linearly with its blur: sigma is about\n"
     "    // blur/2 up to 40, 0.72*blur at 90 and 1.27*blur at 180. The squared term below fits\n"
@@ -1341,10 +1349,16 @@ bool kui_gpu_begin(KuiAppRec *app, SDL_GPUCommandBuffer **out_command) {
 }
 
 static void pack_quad(float *out, const KuiQuad *quad) {
-    out[0] = quad->x;
-    out[1] = quad->y;
-    out[2] = quad->w;
-    out[3] = quad->h;
+    /* Under perspective the shader gets the quad measured from one of its own points, where the
+     * divisor is 1. The page's origin may lie behind the viewer. */
+    KuiTransform t = {quad->xform[0], quad->xform[1], quad->xform[2], quad->xform[3], quad->xform2[0],
+                      quad->xform2[1], quad->xform2[2], quad->xform2[3], quad->xform_w};
+    double from[2];
+    bool shown = kui_transform_recenter(&t, (double[4]){quad->x, quad->y, quad->w, quad->h}, from);
+    out[0] = (float)(quad->x - from[0]);
+    out[1] = (float)(quad->y - from[1]);
+    out[2] = shown ? quad->w : 0.0f;
+    out[3] = shown ? quad->h : 0.0f;
     for (int i = 0; i < 4; i++) {
         out[4 + i] = quad->color[i];
         out[8 + i] = quad->radii[i];
@@ -1364,9 +1378,11 @@ static void pack_quad(float *out, const KuiQuad *quad) {
     for (int i = 0; i < 8; i++) {
         out[28 + i] = quad->points[i];
     }
-    for (int i = 0; i < 4; i++) out[36 + i] = quad->xform[i];
+    float linear[4] = {(float)t.a, (float)t.b, (float)t.c, (float)t.d};
+    float rest[4] = {(float)t.tx, (float)t.ty, (float)t.px, (float)t.py};
+    memcpy(out + 36, linear, sizeof(linear));
     for (int i = 0; i < 8; i++) out[40 + i] = quad->mask[i];
-    for (int i = 0; i < 4; i++) out[48 + i] = quad->xform2[i];
+    memcpy(out + 48, rest, sizeof(rest));
 }
 
 /* Backdrop filters. A marker quad (KUI_QUAD_BACKDROP_FILTER) sits between its node's shadow and
@@ -1832,7 +1848,13 @@ static bool filter_content_bounds(const KuiQuad *quads, int first, int end, floa
             float px = corner_x[c];
             float py = corner_y[c];
             if (moved) {
-                float w = quad->xform2[2] * px + quad->xform2[3] * py + 1.0f;
+                float w = quad->xform2[2] * px + quad->xform2[3] * py + 1.0f + quad->xform_w;
+                if (w <= 1e-6f) {
+                    /* The quad passes the viewer here, so it has no edge on this side. */
+                    x0 = y0 = -1e5f;
+                    x1 = y1 = 1e5f;
+                    continue;
+                }
                 float tx = (quad->xform[0] * px + quad->xform[2] * py + quad->xform2[0]) / w;
                 float ty = (quad->xform[1] * px + quad->xform[3] * py + quad->xform2[1]) / w;
                 px = tx;

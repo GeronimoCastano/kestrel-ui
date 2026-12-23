@@ -8,7 +8,7 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #c); failures++; } } while (0)
 
 static KuiNode saveNode, modalNode;
-static const char *saveLabel = "Save changes", *insertedText = "Inserted before existing controls";
+static const char *saveLabel = "Save changes", *insertedText = "Inserted before existing controls", *volumeText = "40%";
 static bool saveDisabled;
 
 static KuiNode button(KuiApp app, KuiNode root, const char *key, const char *label, int msg) {
@@ -40,6 +40,9 @@ static void render(KuiApp app, BOOL insert, BOOL modal, BOOL trap) {
     kui_node_preedit(app, secure, "never-expose-this-preedit", 0);
     kui_node_f32(app, secure, KUI_PROP_WIDTH, 240);
     kui_node_f32(app, secure, KUI_PROP_HEIGHT, 44);
+    KuiNode volume = button(app, root, "volume", "Volume", 14);
+    kui_node_role(app, volume, "slider");
+    kui_node_value_text(app, volume, volumeText);
     KuiNode disabled = kui_node(app, KUI_COLUMN, root, "disabled-group");
     kui_node_flag(app, disabled, KUI_FLAG_DISABLED, true);
     button(app, disabled, "disabled", "Disabled child", 10);
@@ -91,6 +94,9 @@ int main(void) {
         CHECK(find(view, @"never-expose-this-password") == nil);
         CHECK(find(view, @"Hidden child") == nil);
         NSAccessibilityElement *card = find(view, @"Open the album");
+        NSAccessibilityElement *volume = find(view, @"Volume");
+        CHECK([volume.accessibilityRole isEqualToString:NSAccessibilitySliderRole]);
+        CHECK([volume.accessibilityValue isEqual:@"40%"]);
         CHECK(card != nil && [card.accessibilityRole isEqualToString:NSAccessibilityButtonRole]);
         CHECK(disabled != nil && !disabled.accessibilityEnabled);
         CHECK(![disabled accessibilityPerformPress]);
@@ -111,12 +117,14 @@ int main(void) {
         /* An element keeps its attributes between frames, so each kind of change must reach it. */
         saveLabel = "Saved";
         insertedText = "Updated text";
+        volumeText = "45%";
         saveDisabled = true;
         SDL_Delay(110);
         render(app, YES, NO, NO);
         CHECK(find(view, @"Save changes") == nil);
         CHECK(find(view, @"Saved") == save && !save.accessibilityEnabled);
         CHECK([find(view, @"Updated text").accessibilityValue isEqual:@"Updated text"]);
+        CHECK([find(view, @"Volume").accessibilityValue isEqual:@"45%"]);
         CHECK(find(view, @"Updated text").accessibilityParent == view);
         saveLabel = "Save changes";
         saveDisabled = false;

@@ -542,13 +542,18 @@ static void apply_translate(KuiAppRec *app) {
     }
 }
 
+/* The homogeneous divisor at a point of the node's own plane; positive in front of the viewer. */
+double kui_transform_w(KuiTransform t, double x, double y) {
+    return t.px * x + t.py * y + 1.0 + t.pw;
+}
+
 void kui_transform_point(KuiTransform t, double *x, double *y) {
     if (kui_transform_is_identity(t)) return;
     double px = *x, py = *y;
     double X = t.a * px + t.c * py + t.tx;
     double Y = t.b * px + t.d * py + t.ty;
-    if (t.px != 0.0 || t.py != 0.0) {
-        double w = t.px * px + t.py * py + 1.0;
+    double w = kui_transform_w(t, px, py);
+    if (w != 1.0) {
         if (fabs(w) < 1e-12) return;
         X /= w;
         Y /= w;
@@ -557,56 +562,101 @@ void kui_transform_point(KuiTransform t, double *x, double *y) {
     *y = Y;
 }
 
-/* The inverse maps (X, Y, 1) through the adjugate of the 3x3 matrix; the scale of the adjugate
- * cancels in the perspective divide, so the determinant is not needed. */
+static double transform_det(KuiTransform t) {
+    double h = 1.0 + t.pw;
+    return t.a * (t.d * h - t.ty * t.py) - t.c * (t.b * h - t.ty * t.px) + t.tx * (t.b * t.py - t.d * t.px);
+}
+
+/* How much a small shape at a point of the node's plane grows on screen, as a length. */
+double kui_transform_scale_at(KuiTransform t, double x, double y) {
+    if (kui_transform_is_identity(t)) return 1.0;
+    double w = fabs(kui_transform_w(t, x, y));
+    return w == 1.0 ? sqrt(fabs(t.a * t.d - t.b * t.c)) : sqrt(fabs(transform_det(t)) / fmax(w * w * w, 1e-12));
+}
+
+/* The most that the plane is stretched along either of its own axes at a point. A card squeezed to its
+ * edge as it turns over keeps its height, so this holds still where the area does not. */
+double kui_transform_stretch_at(KuiTransform t, double x, double y) {
+    if (kui_transform_is_identity(t)) return 1.0;
+    double w = kui_transform_w(t, x, y);
+    if (fabs(w) < 1e-9) return 1.0;
+    double X = x, Y = y;
+    kui_transform_point(t, &X, &Y);
+    return fmax(hypot(t.a - X * t.px, t.b - Y * t.px), hypot(t.c - X * t.py, t.d - Y * t.py)) / fabs(w);
+}
+
+/* The inverse of the 3x3 matrix, from its adjugate. Its own divisor is the reciprocal of the forward
+ * one, so a point of the screen that only a part behind the viewer would project to has none. */
 bool kui_transform_inverse(KuiTransform t, double *x, double *y) {
     if (kui_transform_is_identity(t)) return true;
-    double X = *x, Y = *y;
-    double a00 = t.d - t.ty * t.py, a01 = t.tx * t.py - t.c, a02 = t.c * t.ty - t.tx * t.d;
-    double a10 = t.ty * t.px - t.b, a11 = t.a - t.tx * t.px, a12 = t.tx * t.b - t.a * t.ty;
+    double X = *x, Y = *y, h = 1.0 + t.pw;
+    double a00 = t.d * h - t.ty * t.py, a01 = t.tx * t.py - t.c * h, a02 = t.c * t.ty - t.tx * t.d;
+    double a10 = t.ty * t.px - t.b * h, a11 = t.a * h - t.tx * t.px, a12 = t.tx * t.b - t.a * t.ty;
     double a20 = t.b * t.py - t.d * t.px, a21 = t.c * t.px - t.a * t.py, a22 = t.a * t.d - t.c * t.b;
     double w = a20 * X + a21 * Y + a22;
-    if (!isfinite(w) || fabs(w) < 1e-12) return false;
+    if (!isfinite(w) || fabs(w) < 1e-12 || w * transform_det(t) <= 0.0) return false;
     *x = (a00 * X + a01 * Y + a02) / w;
     *y = (a10 * X + a11 * Y + a12) / w;
     return true;
 }
 
-/* The bounding box of the four transformed corners, in the same rect form. */
+/* The bounding box of the four transformed corners, in the same rect form. A box wholly behind the
+ * viewer covers nothing, and one that passes the viewer has no far edge. */
 void kui_transform_rect(KuiTransform t, double rect[4]) {
     if (kui_transform_is_identity(t)) return;
     double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+    int behind = 0;
     for (int k = 0; k < 4; k++) {
         double x = rect[0] + ((k & 1) ? rect[2] : 0.0);
         double y = rect[1] + ((k & 2) ? rect[3] : 0.0);
+        if (kui_transform_w(t, x, y) <= 1e-9) behind++;
         kui_transform_point(t, &x, &y);
         if (k == 0 || x < x0) x0 = x;
         if (k == 0 || x > x1) x1 = x;
         if (k == 0 || y < y0) y0 = y;
         if (k == 0 || y > y1) y1 = y;
     }
+    if (behind == 4) x1 = x0, y1 = y0;
+    else if (behind > 0) x0 = y0 = -1e6, x1 = y1 = 1e6;
     rect[0] = x0;
     rect[1] = y0;
     rect[2] = x1 - x0;
     rect[3] = y1 - y0;
 }
 
+/* Measures a perspective transform from a point of `rect` in front of the viewer, the centre when it
+ * is one, and scales the record so its divisor is 1 there. The caller subtracts `origin` from the
+ * plane's coordinates. Flat transforms stay as they are, with a zero origin. False when the whole
+ * rect is behind the viewer. */
+bool kui_transform_recenter(KuiTransform *t, const double rect[4], double origin[2]) {
+    origin[0] = origin[1] = 0.0;
+    if (t->px == 0.0 && t->py == 0.0 && t->pw == 0.0) return true;
+    double x = rect[0] + rect[2] * 0.5, y = rect[1] + rect[3] * 0.5, w = kui_transform_w(*t, x, y);
+    if (w <= 1e-6) {
+        for (int k = 0; k < 4; k++) {
+            double cx = rect[0] + ((k & 1) ? rect[2] : 0.0), cy = rect[1] + ((k & 2) ? rect[3] : 0.0);
+            double cw = kui_transform_w(*t, cx, cy);
+            if (cw > w) x = cx, y = cy, w = cw;
+        }
+        if (w <= 1e-6) return false;
+    }
+    *t = (KuiTransform){t->a / w, t->b / w, t->c / w, t->d / w, (t->a * x + t->c * y + t->tx) / w,
+                        (t->b * x + t->d * y + t->ty) / w, t->px / w, t->py / w, 0.0};
+    origin[0] = x;
+    origin[1] = y;
+    return true;
+}
+
 KuiTransform kui_transform_compose(KuiTransform p, KuiTransform l) {
     if (kui_transform_is_identity(p)) return l;
     if (kui_transform_is_identity(l)) return p;
-    /* Rows of the 3x3 product P*L, then normalised so the lower-right entry is 1. */
-    double m00 = p.a * l.a + p.c * l.b + p.tx * l.px;
-    double m01 = p.a * l.c + p.c * l.d + p.tx * l.py;
-    double m02 = p.a * l.tx + p.c * l.ty + p.tx;
-    double m10 = p.b * l.a + p.d * l.b + p.ty * l.px;
-    double m11 = p.b * l.c + p.d * l.d + p.ty * l.py;
-    double m12 = p.b * l.tx + p.d * l.ty + p.ty;
-    double m20 = p.px * l.a + p.py * l.b + l.px;
-    double m21 = p.px * l.c + p.py * l.d + l.py;
-    double m22 = p.px * l.tx + p.py * l.ty + 1.0;
-    if (fabs(m22) < 1e-12) m22 = m22 < 0.0 ? -1e-12 : 1e-12;
-    return (KuiTransform){m00 / m22, m10 / m22, m01 / m22, m11 / m22, m02 / m22, m12 / m22,
-                          m20 / m22, m21 / m22};
+    /* The 3x3 product P*L. Its scale is kept, because the sign of the divisor carries depth. */
+    double ph = 1.0 + p.pw, lh = 1.0 + l.pw;
+    return (KuiTransform){p.a * l.a + p.c * l.b + p.tx * l.px, p.b * l.a + p.d * l.b + p.ty * l.px,
+                          p.a * l.c + p.c * l.d + p.tx * l.py, p.b * l.c + p.d * l.d + p.ty * l.py,
+                          p.a * l.tx + p.c * l.ty + p.tx * lh, p.b * l.tx + p.d * l.ty + p.ty * lh,
+                          p.px * l.a + p.py * l.b + ph * l.px, p.px * l.c + p.py * l.d + ph * l.py,
+                          p.px * l.tx + p.py * l.ty + ph * lh - 1.0};
 }
 
 static void shift_absolute_subtree(KuiAppRec *app, int index, double dx, double dy) {
@@ -681,10 +731,7 @@ static KuiTransform perspective_rotate_y(const KuiAppRec *app, int index, double
     }
     double ry = node->style.rotate_y_now;
     double co = cos(ry), s = distance > 0.0 ? sin(ry) / distance : 0.0;
-    double k = 1.0 - s * ox;
-    if (fabs(k) < 1e-9) k = k < 0.0 ? -1e-9 : 1e-9;
-    return (KuiTransform){(px * s + co) / k, py * s / k, 0.0, 1.0 / k,
-                          (ox - ox * co - px * s * ox) / k, -py * s * ox / k, s / k, 0.0};
+    return (KuiTransform){px * s + co, py * s, 0.0, 1.0, ox - ox * co - px * s * ox, -py * s * ox, s, 0.0, -s * ox};
 }
 
 
@@ -709,13 +756,12 @@ static void m4_identity(double *m) {
 static void m4_from_transform(KuiTransform t, double *m) {
     bool zero = t.a == 0.0 && t.b == 0.0 && t.c == 0.0 && t.d == 0.0;
     if (zero) t.a = t.d = 1.0;
-    double v[16] = {t.a, t.c, 0.0, t.tx,  t.b, t.d, 0.0, t.ty,  0.0, 0.0, 1.0, 0.0,  t.px, t.py, 0.0, 1.0};
+    double v[16] = {t.a, t.c, 0.0, t.tx,  t.b, t.d, 0.0, t.ty,  0.0, 0.0, 1.0, 0.0,  t.px, t.py, 0.0, 1.0 + t.pw};
     memcpy(m, v, sizeof(v));
 }
 
 static KuiTransform m4_plane(const double *m) {
-    double w = fabs(m[15]) > 1e-12 ? m[15] : 1e-12;
-    return (KuiTransform){m[0] / w, m[4] / w, m[1] / w, m[5] / w, m[3] / w, m[7] / w, m[12] / w, m[13] / w};
+    return (KuiTransform){m[0], m[4], m[1], m[5], m[3], m[7], m[12], m[13], m[15] - 1.0};
 }
 
 static bool uses_3d(const KuiAppRec *app) {
@@ -732,13 +778,51 @@ static bool node_in_3d(const KuiAppRec *app, const KuiNodeRec *node) {
            (node->parent >= 0 && app->nodes[node->parent].style.preserve_3d);
 }
 
+static KuiTransform style_matrix(const KuiStyle *s) {
+    const double *m = s->matrix;
+    return (KuiTransform){m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], 0.0};
+}
+
+/* A node's own transform about (cx, cy) outside a 3D context, and whether it collapses the node. */
+static KuiTransform flat_local(KuiAppRec *app, int index, double cx, double cy) {
+    KuiNodeRec *node = &app->nodes[index];
+    node->transform_collapsed = false;
+    KuiTransform matrix = style_matrix(&node->style);
+    if (!kui_transform_is_identity(matrix)) {
+        /* matrix() and perspective() are about the transform origin: T(o) * M * T(-o). A node
+         * with a matrix takes it in place of rotate and scale, since the converter never sets both. */
+        KuiTransform to_origin = {1.0, 0.0, 0.0, 1.0, cx, cy, 0.0, 0.0, 0.0};
+        KuiTransform from_origin = {1.0, 0.0, 0.0, 1.0, -cx, -cy, 0.0, 0.0, 0.0};
+        return kui_transform_compose(to_origin, kui_transform_compose(matrix, from_origin));
+    }
+    double scale = node->style.visual_scale >= 0.0 ? node->style.visual_scale : 1.0;
+    double sx = node->style.scale_x * scale, sy = node->style.scale_y * scale;
+    /* An explicit scale(0) covers nothing. The all-zero matrix is
+     * reserved for an absent transform in scene and GPU records. */
+    node->transform_collapsed = sx == 0.0 && sy == 0.0;
+    double angle = node->style.rotate;
+    double shear = node->style.skew_x != 0.0 ? tan(node->style.skew_x) : 0.0;
+    /* R * S: a horizontal squash of sx with a vertical squash of sy, then the rotation. A
+     * negative sx mirrors the node, which is how a rotateY past ninety degrees reads. */
+    double co = cos(angle), sn = sin(angle);
+    double a = co * sx, b = sn * sx, c = (co * shear - sn) * sy, d = (co + sn * shear) * sy;
+    KuiTransform local = {a, b, c, d, cx - a * cx - c * cy, cy - b * cx - d * cy, 0.0, 0.0, 0.0};
+    if (node->style.rotate_y_projected && node->style.rotate_y_now != 0.0)
+        local = kui_transform_compose(perspective_rotate_y(app, index, cx, cy), local);
+    return local;
+}
+
 /* T(o) * Rz * Ry * Rx * Tz * skew * S * T(-o): the order the CSS functions read in the designs that
- * combine them (rotateZ(..) rotateY(..), rotateX(..) translateZ(..)). */
-static void node_local_3d(const KuiNodeRec *node, double cx, double cy, bool turn_y, double *out) {
+ * combine them (rotateZ(..) rotateY(..), rotateX(..) translateZ(..)). matrix() takes the place of the
+ * flat parts, rotate, skew and scale, as it does outside a 3D context. */
+static void node_local_3d(const KuiNodeRec *node, double cx, double cy, double *out) {
     const KuiStyle *s = &node->style;
     double scale = s->visual_scale >= 0.0 ? s->visual_scale : 1.0;
     double sx = s->scale_x * scale, sy = s->scale_y * scale;
-    double z = s->rotate, y = turn_y ? s->rotate_y_now : 0.0, x = s->rotate_x, shear = tan(s->skew_x);
+    double z = s->rotate, y = s->rotate_y_now, x = s->rotate_x, shear = tan(s->skew_x);
+    KuiTransform matrix = style_matrix(s);
+    bool flat_matrix = !kui_transform_is_identity(matrix);
+    if (flat_matrix) z = 0.0;
     double t1[16] = {1, 0, 0, cx,  0, 1, 0, cy,  0, 0, 1, 0,  0, 0, 0, 1};
     double rz[16] = {cos(z), -sin(z), 0, 0,  sin(z), cos(z), 0, 0,  0, 0, 1, 0,  0, 0, 0, 1};
     double ry[16] = {cos(y), 0, sin(y), 0,  0, 1, 0, 0,  -sin(y), 0, cos(y), 0,  0, 0, 0, 1};
@@ -746,6 +830,7 @@ static void node_local_3d(const KuiNodeRec *node, double cx, double cy, bool tur
     double tz[16] = {1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, s->translate_z,  0, 0, 0, 1};
     double sk[16] = {sx, shear * sy, 0, 0,  0, sy, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1};
     double t2[16] = {1, 0, 0, -cx,  0, 1, 0, -cy,  0, 0, 1, 0,  0, 0, 0, 1};
+    if (flat_matrix) m4_from_transform(matrix, sk);
     m4_mul(t1, rz, out);
     if (s->translate_z_first) m4_mul(out, tz, out);
     m4_mul(out, s->rotate_x_first ? rx : ry, out);
@@ -777,8 +862,7 @@ static void project_3d(KuiAppRec *app) {
         double cy = !isnan(node->style.transform_origin_y_px) ? node->y + node->style.transform_origin_y_px
                                                              : node->y + node->h * node->style.transform_origin_y;
         bool in_3d = node_in_3d(app, node);
-        /* A 2D node under one the pass moved is rebuilt from its parent's new plane; its own
-         * rotateY was already folded into its scale by the frame step, so it is not turned again. */
+        /* A 2D node under one the pass moved takes its own flat transform on its parent's new plane. */
         bool moved = in_3d || (node->parent >= 0 && app->space3d[node->parent].moved);
         space->moved = moved;
         if (!moved) {
@@ -803,15 +887,15 @@ static void project_3d(KuiAppRec *app) {
             m4_mul(parent, p, parent);
         }
         double local[16];
-        node_local_3d(node, cx, cy, in_3d, local);
+        if (in_3d) node_local_3d(node, cx, cy, local);
+        else m4_from_transform(flat_local(app, i, cx, cy), local);
         m4_mul(parent, local, space->m);
         const double *m = space->m;
         double mx = node->x + node->w * 0.5, my = node->y + node->h * 0.5;
         double w = m[12] * mx + m[13] * my + m[15];
         space->depth = (m[8] * mx + m[9] * my + m[11]) / (fabs(w) > 1e-12 ? w : 1e-12);
         node->transform = m4_plane(m);
-        KuiTransform t = node->transform;
-        node->style.backface_culled = node->style.backface_hidden && (t.a * t.d - t.b * t.c) <= 1e-9;
+        node->style.backface_culled = node->style.backface_hidden && transform_det(node->transform) <= 1e-9;
     }
 }
 
@@ -822,42 +906,16 @@ static void project_layout(KuiAppRec *app) {
     for (int i = app->root; i >= 0; i = next_in_tree(app, i)) {
         KuiNodeRec *node = &app->nodes[i];
         KuiTransform parent = node->parent >= 0 ? app->nodes[node->parent].transform
-                                                : (KuiTransform){1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0};
+                                                : (KuiTransform){1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
         node->transform = parent;
-        node->transform_collapsed = false;
         double cx = !isnan(node->style.transform_origin_x_px)
             ? node->x + node->style.transform_origin_x_px
             : node->x + node->w * node->style.transform_origin_x;
         double cy = !isnan(node->style.transform_origin_y_px)
             ? node->y + node->style.transform_origin_y_px
             : node->y + node->h * node->style.transform_origin_y;
-        const double *m = node->style.matrix;
-        KuiTransform matrix = {m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7]};
-        KuiTransform local;
-        if (!kui_transform_is_identity(matrix)) {
-            /* matrix() and perspective() are about the transform origin: T(o) * M * T(-o). A node
-             * with a matrix takes it in place of rotate and scale, since the converter never sets both. */
-            KuiTransform to_origin = {1.0, 0.0, 0.0, 1.0, cx, cy, 0.0, 0.0};
-            KuiTransform from_origin = {1.0, 0.0, 0.0, 1.0, -cx, -cy, 0.0, 0.0};
-            local = kui_transform_compose(to_origin, kui_transform_compose(matrix, from_origin));
-        } else {
-            double scale = node->style.visual_scale >= 0.0 ? node->style.visual_scale : 1.0;
-            double sx = node->style.scale_x * scale, sy = node->style.scale_y * scale;
-            /* An explicit scale(0) covers nothing. The all-zero matrix is
-             * reserved for an absent transform in scene and GPU records. */
-            node->transform_collapsed = sx == 0.0 && sy == 0.0;
-            double angle = node->style.rotate;
-            double shear = node->style.skew_x != 0.0 ? tan(node->style.skew_x) : 0.0;
-            bool projected = node->style.rotate_y_projected && node->style.rotate_y_now != 0.0;
-            if (sx == 1.0 && sy == 1.0 && angle == 0.0 && shear == 0.0 && !projected) continue;
-            /* R * S: a horizontal squash of sx with a vertical squash of sy, then the rotation. A
-             * negative sx mirrors the node, which is how a rotateY past ninety degrees reads. */
-            double co = cos(angle), sn = sin(angle);
-            double a = co * sx, b = sn * sx, c = (co * shear - sn) * sy, d = (co + sn * shear) * sy;
-            double tx = cx - a * cx - c * cy, ty = cy - b * cx - d * cy;
-            local = (KuiTransform){a, b, c, d, tx, ty, 0.0, 0.0};
-            if (projected) local = kui_transform_compose(perspective_rotate_y(app, i, cx, cy), local);
-        }
+        KuiTransform local = flat_local(app, i, cx, cy);
+        if (kui_transform_is_identity(local)) continue;
         node->transform = kui_transform_compose(parent, local);
     }
     project_3d(app);

@@ -1187,6 +1187,12 @@ void kk_node_selection(double app, double node, double start, double end) {
     kui_node_selection(c_app, c_node, c_start, c_end);
 }
 
+bool kk_node_shape(double app, double node, const char *data, double stroke_width) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    return kui_node_shape(c_app, c_node, data, stroke_width);
+}
+
 void kk_node_svg(double app, double node, const char *markup, double fit) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);
@@ -1270,6 +1276,12 @@ void kk_node_triangle(double app, double node, double x0, double y0, double x1, 
 double kk_node_under(double app, double x, double y) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kkimpl_node_out(kui_node_under(c_app, x, y));
+}
+
+void kk_node_value_text(double app, double node, const char *value) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    kui_node_value_text(c_app, c_node, value);
 }
 
 void kk_node_vector(double app, double node, double x0, double y0, double x1, double y1, double radius) {

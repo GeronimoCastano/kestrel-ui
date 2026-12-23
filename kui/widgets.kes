@@ -500,7 +500,7 @@ public function radio(label : String, selected : Bool, msg : Int, key : String =
 /// The column has `slider` role, a 6-point gap, a 13-point label and value heading, and an
 /// 8-point-tall rail with 4-point corners. The accent fill covers the `value` fraction of the rail
 /// and follows `value` at once, so it stays under the pointer during a drag. The heading shows
-/// `value` to two decimals. Keyboard focus outlines the rail. `W_LOADING` shows `Loading` in place
+/// `value` to two decimals, and a screen reader says it as a percentage. Keyboard focus outlines the rail. `W_LOADING` shows `Loading` in place
 /// of the number, `W_ERROR` paints the fill red, and `W_DISABLED` disables the column and dims it
 /// to 0.55 opacity.
 ///
@@ -525,7 +525,8 @@ public function radio(label : String, selected : Bool, msg : Int, key : String =
 /// - `kui.widgets.textInput`
 public function slider(value : double, label : String, msg : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
     let part := value.max(0.0).min(1.0)
-    column(key = key, gap = 6.0, role = "slider", label = label, disabled = state == W_DISABLED,
+    column(key = key, gap = 6.0, role = "slider", label = label,
+           valueText = if state == W_LOADING then "Loading" else f"{(100.0 * part).round()}%", disabled = state == W_DISABLED,
            msg = msg, opacity = dim(state), noFocusRing = key != "", children = [
         row(key = f"{key}-head", gap = 8.0, children = [
             text(label, key = f"{key}-label", size = 13.0, lineHeight = 16.0 / 13.0, textColor = theme.text),

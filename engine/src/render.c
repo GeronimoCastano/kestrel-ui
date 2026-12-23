@@ -100,7 +100,7 @@ static void open_text_window(KuiAppRec *app, const KuiNodeRec *node, const float
     if (strnlen(node->text, KUI_LONG_TEXT) < KUI_LONG_TEXT || node->style.vertical_lr) return;
     KuiTransform t = node->transform;
     double det = t.a * t.d - t.b * t.c;
-    if (t.px != 0.0 || t.py != 0.0 || fabs(det) < 1e-9) return;
+    if (t.px != 0.0 || t.py != 0.0 || t.pw != 0.0 || fabs(det) < 1e-9) return;
     double *w = app->text_window;
     w[0] = w[1] = INFINITY;
     w[2] = w[3] = -INFINITY;
@@ -154,6 +154,8 @@ static KuiQuad *next_quad(KuiAppRec *app, const float clip[4]) {
     quad->mask[5] = app->quad_grayscale;
     return quad;
 }
+
+KuiQuad *kui_next_quad(KuiAppRec *app, const float clip[4]) { return next_quad(app, clip); }
 
 /* Blink paints box backgrounds and borders on the pixel-snapped border box:
  * each edge rounds to the nearest device pixel, so a 1px border at y=163.1
@@ -312,15 +314,18 @@ static int push_clip_chain(KuiAppRec *app, const KuiNodeRec *node, const double 
         memmove(chain->xform2[0], chain->xform2[1], sizeof(chain->xform2[0]) * (KUI_MAX_CLIP_DEPTH - 1));
         count--;
     }
-    chain->rect[count][0] = (float)box[0];
-    chain->rect[count][1] = (float)box[1];
-    chain->rect[count][2] = (float)(box[0] + box[2]);
-    chain->rect[count][3] = (float)(box[1] + box[3]);
+    KuiTransform t = kui_transform_is_identity(node->transform)
+        ? (KuiTransform){1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0} : node->transform;
+    /* A box behind the viewer shows nothing: an empty rect clips all of it. */
+    double from[2];
+    bool shown = kui_transform_recenter(&t, box, from);
+    chain->rect[count][0] = (float)(box[0] - from[0]);
+    chain->rect[count][1] = (float)(box[1] - from[1]);
+    chain->rect[count][2] = shown ? (float)(box[0] + box[2] - from[0]) : chain->rect[count][0];
+    chain->rect[count][3] = shown ? (float)(box[1] + box[3] - from[1]) : chain->rect[count][1];
     memcpy(chain->radii[count], radii, sizeof(chain->radii[count]));
     /* The clip test maps a device point back into the node's space, so the chain stores the inverse
      * of the linear part and the forward translation. For perspective, invert A - translation * perspective before dividing in the shader. */
-    KuiTransform t = kui_transform_is_identity(node->transform)
-        ? (KuiTransform){1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0} : node->transform;
     t.a -= t.tx * t.px;
     t.c -= t.tx * t.py;
     t.b -= t.ty * t.px;
@@ -377,7 +382,7 @@ static void add_shadow_layer(KuiAppRec *app, KuiNodeRec *node, double opacity,
         quad->softness = (float)fmax(blur_amount, 0.0);
         quad->gradient[0] = (float)x_offset;
         quad->gradient[1] = (float)y_offset;
-        quad->border[0] = (float)fmax(spread, 0.0);
+        quad->border[0] = (float)spread;
     } else {
         double blur = fmax(blur_amount * 1.5, 1.0);
         quad->x = (float)(node->x + x_offset - spread - blur);
@@ -919,7 +924,7 @@ static bool add_filter_begin_values(KuiAppRec *app, KuiNodeRec *node, double opa
      * Carry uniform scaling through to the filter's CSS blur radius. */
     KuiTransform t = node->transform;
     double sx = hypot(t.a, t.b), sy = hypot(t.c, t.d);
-    if (t.px == 0 && t.py == 0 && sx > 0 && fabs(sx - sy) < 1e-6 &&
+    if (t.px == 0 && t.py == 0 && t.pw == 0 && sx > 0 && fabs(sx - sy) < 1e-6 &&
         fabs(t.a * t.c + t.b * t.d) < 1e-6) blur *= sx;
     quad->softness = (float)blur;
     quad->points[0] = (float)shadow_x;
@@ -2094,6 +2099,8 @@ static void image_repeat_axes(int mode, int *x, int *y) {
 
 /* How far past the visible area, in points, a picture is made ready for a scroll to reach it. */
 #define KUI_IMAGE_AHEAD 160.0
+/* The most that a scaled box sharpens the drawings inside it. */
+#define KUI_SVG_MAX_STRETCH 4.0
 
 static void add_image(KuiAppRec *app, KuiNodeRec *node, double opacity, const float clip[4],
                       uint32_t backdrop, double group) {
@@ -2164,6 +2171,20 @@ static void add_image(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
         target_width = (int)ceil(natural_w * app->render_scale);
         target_height = (int)ceil(natural_h * app->render_scale);
     }
+    int layout_width = target_width, layout_height = target_height;
+    /* A drawing in a scaled box is drawn at the size it shows at, as its text is, so it is sharp when
+     * enlarged and smooth when reduced. While the scale moves, quarter steps make a handful of rasters
+     * rather than one per frame; a stretch under a twentieth does not show. */
+    if (node->image_document || kui_image_vector(image_key)) {
+        KuiNodeState *state = kui_node_state(app, (int)(node - app->nodes));
+        double stretch = kui_transform_stretch_at(node->transform, node->x + node->w * 0.5, node->y + node->h * 0.5);
+        stretch = fmin(fmax(stretch, 0.05), KUI_SVG_MAX_STRETCH);
+        bool moving = state->image_stretch > 0.0f && fabs(state->image_stretch - stretch) > 1e-4;
+        state->image_stretch = (float)stretch;
+        if (moving) stretch = fmin(fmax(ceil((stretch - 0.05) * 4.0) / 4.0, 0.25), KUI_SVG_MAX_STRETCH);
+        target_width = (int)ceil(target_width * stretch - 1e-6);
+        target_height = (int)ceil(target_height * stretch - 1e-6);
+    }
     if (target_width < 1) target_width = 1;
     if (target_height < 1) target_height = 1;
     /* Only the raster cache depends on dash phase. Bound the number of variants
@@ -2190,9 +2211,9 @@ static void add_image(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
      * that is new or holds its size gets a raster of its own size. */
     KuiNodeState *image_state = kui_node_state(app, (int)(node - app->nodes));
     bool resizing = image_state->image_target_w > 0 &&
-                    (image_state->image_target_w != target_width || image_state->image_target_h != target_height);
-    image_state->image_target_w = target_width;
-    image_state->image_target_h = target_height;
+                    (image_state->image_target_w != layout_width || image_state->image_target_h != layout_height);
+    image_state->image_target_w = layout_width;
+    image_state->image_target_h = layout_height;
     /* A white tint means the picture's own colours. The light theme then adapts the art itself, where
      * the cache draws it, and leaves a photo alone. Any other tint adapts as a text colour does. */
     uint32_t tint = node->style.text_color != 0 ? node->style.text_color : 0xFFFFFFFFu;
@@ -2400,13 +2421,15 @@ static void transform_quads(KuiAppRec *app, int first, KuiTransform transform) {
     for (int i = first; i < app->quad_count; i++) {
         KuiQuad *g = &app->quads[i];
         if (g->kind == 6 && g->xform[1] == 1 && g->xform[2] == -1) {
-            KuiTransform composed = kui_transform_compose(transform, (KuiTransform){0,1,-1,0,g->xform2[0],g->xform2[1],0,0});
+            KuiTransform composed = kui_transform_compose(transform, (KuiTransform){0,1,-1,0,g->xform2[0],g->xform2[1],0,0,0});
             memcpy(g->xform, (float[]){composed.a,composed.b,composed.c,composed.d}, sizeof(packed));
             memcpy(g->xform2, (float[]){composed.tx,composed.ty,composed.px,composed.py}, sizeof(packed2));
+            g->xform_w = (float)composed.pw;
             continue;
         }
         memcpy(app->quads[i].xform, packed, sizeof(packed));
         memcpy(app->quads[i].xform2, packed2, sizeof(packed2));
+        app->quads[i].xform_w = (float)transform.pw;
     }
 }
 
@@ -2477,7 +2500,12 @@ static void paint_depth_slice(KuiAppRec *app, const KuiNodeRec *plane, const Kui
     /* Include visible overflow (e.g. labels outside the plane). */
     for (int corner = 0; corner < 4; corner++) {
         double x = corner & 1 ? app->width : 0, y = corner & 2 ? app->height : 0;
-        if (!kui_transform_inverse(plane->transform, &x, &y)) continue;
+        if (!kui_transform_inverse(plane->transform, &x, &y)) {
+            /* The plane recedes past its horizon before this corner, so it has no edge there. */
+            left -= app->width; right += app->width;
+            top -= app->height; bottom += app->height;
+            continue;
+        }
         left = fmin(left, x); right = fmax(right, x);
         top = fmin(top, y); bottom = fmax(bottom, y);
     }
@@ -2869,8 +2897,10 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
     bool plain_fill = node->kind == KUI_BOX && node->first_child < 0 && !node->paint &&
                       !shadowed && !style->gradient_mode && alone &&
                       !style->border[0] && !style->border[1] && !style->border[2] && !style->border[3];
-    bool preblend = group_factor < 0.9999 && !plain_fill && !plain_label && !plain_image && !plain_blur;
-    if ((plain_fill || plain_label || plain_image || plain_blur) && parent_opacity < 0.9999) opacity = group_factor;
+    /* A shape leaves most of its box open, so it blends with what is there. */
+    bool plain_shape = node->kind == KUI_PATH && node->shape_count > 0 && node->first_child < 0;
+    bool preblend = group_factor < 0.9999 && !plain_fill && !plain_label && !plain_image && !plain_blur && !plain_shape;
+    if ((plain_fill || plain_label || plain_image || plain_blur || plain_shape) && parent_opacity < 0.9999) opacity = group_factor;
     /* A node's colours blend with what is visible beneath it in its layer. An opaque node
        inside a translucent group covers that layer, and the group is composed over its own
        backdrop, so such a node blends with the group's backdrop instead. */
@@ -3100,7 +3130,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
          * as the browser re-rasterises a scaled layer; stretching a 1x atlas glyph 2x blurs it. The
          * boost rounds up to quarter steps, so an animating scale makes a handful of glyph sizes
          * rather than one per frame, and stops at 3x. */
-        double shown = sqrt(fabs(node->transform.a * node->transform.d - node->transform.b * node->transform.c));
+        double shown = kui_transform_scale_at(node->transform, node->x + node->w * 0.5, node->y + node->h * 0.5);
         app->text_raster_boost = !kui_transform_is_identity(node->transform) && shown > 1.05
                                      ? fmin(3.0, ceil(shown * 4.0 - 1e-6) / 4.0) : 1.0;
         uint32_t text_color = node->style.text_color;
@@ -3303,6 +3333,14 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         }
     }
     transform_quads(app, first_quad, node->transform);
+    if (node->kind == KUI_PATH && node->shape_count > 0) {
+        float fill[4], stroke[4];
+        uint32_t line = style->border_color;
+        if (state_border_color(app, node, &line)) line = preblend ? preblend_color(line, own_backdrop, group_factor) : line;
+        set_color(fill, style->fill, opacity);
+        set_color(stroke, line, opacity);
+        kui_shape_draw(app, node, clip, fill, stroke);
+    }
     style->fill = saved_fill;
     style->hover_fill = saved_hover_fill;
     style->active_fill = saved_active_fill;

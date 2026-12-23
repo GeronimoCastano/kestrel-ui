@@ -1,0 +1,30 @@
+import std.math.{sin}
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.bindings.{SliderBinding}
+import kui.session.{AppRef}
+import kui.ui.{Node, box, column, shape, smoothPath, text}
+
+class Sea {
+    public var height : SliderBinding
+    new() { this.height = SliderBinding("height", "Wave height", 0.5) }
+}
+
+function moved(mut s : Sea, app : AppRef) : Bool or Error with Effects = s.height.applyEvent(app, 1)
+
+function view(s : Sea, mut ui : Ui[Sea]) : Node or Error {
+    let crest := smoothPath([v for i in range(17) for v in
+        [i.toDouble() * 20.0, 60.0 - 40.0 * s.height.value() * sin(i.toDouble() * 0.8)]])
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 20.0,
+           fillColor = 0x0D0C11FF, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [
+        text("Wave height", size = 22.0, fontWeight = 600.0, textColor = 0xFFFFFFFF),
+        box(width = 320.0, height = 120.0, radius = 20.0, position = 3, clip = true, fillColor = 0xBFE6FFFF, children = [
+            shape(crest + "V120H0Z", fill = 0x2C93E6FF, position = 1, left = 0.0, top = 0.0),
+            shape(crest, key = "crest", stroke = 0xFFFFFFFF, strokeWidth = 6.0, position = 1, left = 0.0, top = 0.0),
+        ]),
+        s.height.input(1),
+    ])
+}
+
+run("KUI shape", 480, 300, Sea(), view, barColor = 0x0D0C11FF, textColor = 0xFFFFFFFF,
+    onEvent = moved, fontSmoothing = false)?

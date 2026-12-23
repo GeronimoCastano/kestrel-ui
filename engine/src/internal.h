@@ -31,6 +31,7 @@
 #define KUI_SYSTEM_FACE_BASE 11
 #define KUI_SYSTEM_FACE_COUNT 4
 #define KUI_LABEL_CAP 160
+#define KUI_VALUE_CAP 48
 #define KUI_EVENT_TEXT_CAP 256
 #define KUI_TEXT_CACHE_CAP 512
 
@@ -538,18 +539,20 @@ typedef struct KuiAppRec KuiAppRec;
 
 /* A rotation and uniform scale, followed by a translation. */
 /* A two-dimensional projective transform of a node's plane:
- *   x' = (a*x + c*y + tx) / w,   y' = (b*x + d*y + ty) / w,   w = px*x + py*y + 1.
- * Affine transforms (translate, rotate, scale, skew, matrix()) have px = py = 0. Perspective
- * transforms (perspective() with rotateX/rotateY) set the row. A zeroed record is the identity,
- * the state before layout and for a node that never received a matrix. */
+ *   x' = (a*x + c*y + tx) / w,   y' = (b*x + d*y + ty) / w,   w = px*x + py*y + 1 + pw.
+ * Affine transforms (translate, rotate, scale, skew, matrix()) have px = py = pw = 0. Perspective
+ * transforms (perspective() with rotateX/rotateY) set the row, and w is positive in front of the
+ * viewer. Dividing the record through to drop pw would lose that sign once the page's origin falls
+ * behind the viewer. A zeroed record is the identity, the state before layout and for a node that
+ * never received a matrix. */
 typedef struct KuiTransform {
-    double a, b, c, d, tx, ty, px, py;
+    double a, b, c, d, tx, ty, px, py, pw;
 } KuiTransform;
 
 static inline bool kui_transform_is_identity(KuiTransform t) {
     bool linear = (t.a == 1.0 && t.d == 1.0 && t.b == 0.0 && t.c == 0.0) ||
                   (t.a == 0.0 && t.b == 0.0 && t.c == 0.0 && t.d == 0.0);
-    return linear && t.tx == 0.0 && t.ty == 0.0 && t.px == 0.0 && t.py == 0.0;
+    return linear && t.tx == 0.0 && t.ty == 0.0 && t.px == 0.0 && t.py == 0.0 && t.pw == 0.0;
 }
 
 typedef struct KuiNodeRec {
@@ -569,6 +572,7 @@ typedef struct KuiNodeRec {
     char tooltip[128];
     char role[KUI_ROLE_CAP];
     char label[KUI_LABEL_CAP];
+    char value_text[KUI_VALUE_CAP];
     char hint[KUI_LABEL_CAP];
     float render_clip[4];
     int render_clip_chain;
@@ -586,6 +590,10 @@ typedef struct KuiNodeRec {
     int path_first;
     int path_last;
     int path_count;
+    /* Path data from kui_node_shape: a run of app->shape_data, and the stroke width. */
+    int shape_first;
+    int shape_count;
+    double shape_stroke;
     /* x/y are viewport coordinates. Adding these restores layout coordinates. */
     double ancestor_scroll_x;
     double ancestor_scroll_y;
@@ -925,6 +933,8 @@ typedef struct KuiNodeState {
     bool exiting;      /* the node at this index is animating out after being hidden */
     /* The node was painted since it took this index, so its @starting-style opacity has run. */
     bool entered;
+    /* How much its box's transforms enlarged an SVG last frame; a change means they are moving. */
+    float image_stretch;
     /* The image raster size the node asked for last frame; a change means it is resizing. */
     int image_target_w, image_target_h;
     /* KUI_BOX_TRANSITION_SLOTS box transitions, allocated the first time the node steps one: a
@@ -1007,6 +1017,7 @@ typedef struct KuiQuad {
     float points[8];
     float xform[4];  /* a, b, c, d of the node's transform; all zero when it has none */
     float xform2[4]; /* tx, ty, px, py */
+    float xform_w;   /* pw */
     float mask[8]; /* dir.xy, start, peak | end; zero dir means no mask */
     int clip_chain;
     int svg_filter;  /* filter-begin markers: 1-based registered filter id */
@@ -1059,8 +1070,9 @@ typedef struct KuiClipChain {
     float count[4];
     float rect[KUI_MAX_CLIP_DEPTH][4];
     float radii[KUI_MAX_CLIP_DEPTH][4];
+    /* Under perspective the box and its transform are measured from a point of the box, so w is 1 there. */
     float xform[KUI_MAX_CLIP_DEPTH][4];  /* inverse of the linear part: a', b', c', d' */
-    float xform2[KUI_MAX_CLIP_DEPTH][4]; /* translation of the forward transform: tx, ty */
+    float xform2[KUI_MAX_CLIP_DEPTH][4]; /* the forward transform's tx, ty, px, py */
 } KuiClipChain;
 
 /* An image on the software path, which has no GPU device: the image cache holds one where it
@@ -1086,6 +1098,9 @@ typedef struct KuiPathLine {
     float points[5];
     int next;
 } KuiPathLine;
+
+/* Shapes of a frame: for each subpath its point count, whether it closes, then its cubic points. */
+#define KUI_MAX_SHAPE_DATA (1 << 21)
 
 #define KUI_TEXT_SPAN_BOX_CAP (KUI_TEXT_SPAN_CAP * 4)
 #define KUI_TEXT_SPAN_ARENA_CAP 8192
@@ -1382,6 +1397,7 @@ typedef struct KuiAppRec {
     double text_window[4];
     bool text_windowed;
     bool text_cull;
+    struct KuiOutlineSink *text_sink; /* collects glyph outlines in place of quads while set */
     bool text_drawing;
     KuiPlainParagraph text_plain;
     int text_emit_capacity;
@@ -1430,10 +1446,14 @@ typedef struct KuiAppRec {
     float quad_grayscale;
     int space3d_capacity;
     bool space3d_active;
+    bool turned_y; /* some node of this frame has a rotateY, resolved after the first layout */
     int root;
     KuiPathLine *path_lines; /* grown on demand up to KUI_MAX_PATH_LINES */
     int path_count;
     int path_capacity;
+    float *shape_data; /* grown on demand up to KUI_MAX_SHAPE_DATA */
+    int shape_data_count;
+    int shape_data_capacity;
     int hovered;
     bool hovered_link; /* the pointer is over a span of a text node that carries a message */
     int transition_extent; /* one past the highest node index that held transition state */
@@ -1599,6 +1619,7 @@ typedef struct KuiAppRec {
     struct KuiTintedMarkupRec *tinted_markups;
     int tinted_count, tinted_capacity;
     int svg_document_count;
+    unsigned long long svg_rasters; /* drawings rasterised since the app started */
     int svg_document_capacity;
     /* Background paints, by content hash. */
     KuiPaint *paints;
@@ -1904,6 +1925,17 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
                                  double *width, double *height);
 int kui_text_emit_wrapped(KuiAppRec *app, const char *text, int size, double x, double y,
                           double max_width, uint32_t color, KuiQuad *out, int max_quads);
+/* The outline of one line of text, for a drawing that paints letters as shapes. `points` is a list of
+ * commands: the operation, the letter it belongs to counted from the left, then one point (move, line) or
+ * three (curve), with y downwards from the baseline. The caller frees it. */
+enum { KUI_OUTLINE_MOVE, KUI_OUTLINE_LINE, KUI_OUTLINE_CURVE };
+typedef struct KuiTextOutline {
+    float *points;
+    int count, letters;
+    float width, ascent, descent, x_height;
+} KuiTextOutline;
+KuiTextOutline kui_text_outline(KuiAppRec *app, const char *text, double size, const char *families, int weight,
+                                bool italic, double letter_spacing);
 double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int family, int weight, bool italic);
 bool kui_text_is_rtl(const char *text);
 bool kui_text_flush(KuiAppRec *app, SDL_GPUCommandBuffer *command);
@@ -1936,6 +1968,10 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
 void kui_layout(KuiAppRec *app);
 void kui_transform_point(KuiTransform transform, double *x, double *y);
 bool kui_transform_inverse(KuiTransform transform, double *x, double *y);
+double kui_transform_w(KuiTransform transform, double x, double y);
+double kui_transform_scale_at(KuiTransform transform, double x, double y);
+double kui_transform_stretch_at(KuiTransform transform, double x, double y);
+bool kui_transform_recenter(KuiTransform *transform, const double rect[4], double origin[2]);
 void kui_transform_rect(KuiTransform transform, double rect[4]);
 /* The transform that applies `local` first and then `parent`. */
 KuiTransform kui_transform_compose(KuiTransform parent, KuiTransform local);
@@ -2030,7 +2066,16 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
 void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *height);
 void kui_image_invalidate(KuiAppRec *app, const char *path);
 #define KUI_IMAGE_BUDGET ((size_t)8 * 1024 * 1024)
+#define KUI_IMAGE_RECENT ((size_t)8 * 1024 * 1024)
 void kui_image_trim(KuiAppRec *app, size_t budget);
+/* The subpaths of SVG path data as floats the caller frees (see KUI_MAX_SHAPE_DATA). */
+bool kui_shape_parse(const char *data, float **out, int *count);
+KuiQuad *kui_next_quad(KuiAppRec *app, const float clip[4]);
+/* Draws a node's shape in device space, so its quads carry no transform. */
+void kui_shape_draw(KuiAppRec *app, const KuiNodeRec *node, const float clip[4], const float fill[4],
+                    const float stroke[4]);
+/* Whether an image path names an SVG file. */
+bool kui_image_vector(const char *path);
 void kui_image_shutdown(KuiAppRec *app);
 
 /* headless.c */

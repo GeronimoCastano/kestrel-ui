@@ -706,6 +706,7 @@ public class Ui[S] {
 /// | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
 /// | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
+/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. For a value that eases to a goal, `ui.animate` is simpler. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
@@ -728,10 +729,12 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                        onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
                            (mut s : S, a : AppRef, w : String) => {},
                        crashes : CrashReports = CrashReports("", true),
-                       windowsMenu : Bool = true) : void or Error with Effects {
+                       windowsMenu : Bool = true,
+                       onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
+                           (mut s : S, a : AppRef, ms : double) => false) : void or Error with Effects {
     let messages := Actions[Int]()
     openAndLoop(title, width, height, state, (s, mut ui, mut _m) => view(s, ui), messages,
-        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, windowsMenu)
+        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, windowsMenu, onFrame)
 }
 
 /// Opens a window and runs an app whose controls send values of an enum you write.
@@ -766,6 +769,7 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 /// | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
 /// | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
+/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. For a value that eases to a goal, `ui.animate` is simpler. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error`.
@@ -793,11 +797,13 @@ public function runMessages[S, M : Equals + Copy](title : String, width : Int, h
         onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
             (mut s : S, a : AppRef, w : String) => {},
         crashes : CrashReports = CrashReports("", true),
-        windowsMenu : Bool = true) : void or Error with Effects {
+        windowsMenu : Bool = true,
+        onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
+            (mut s : S, a : AppRef, ms : double) => false) : void or Error with Effects {
     let messages := Actions[M]()
     openAndLoop(title, width, height, state,
         (s, mut ui, mut m) => view(s, ui, message => m.id(message)), messages, update,
-        barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, windowsMenu)
+        barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, windowsMenu, onFrame)
 }
 
 // What run and runMessages share: the window, the loop and the cleanup.
@@ -809,7 +815,8 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
         onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
         updates : UpdateSource,
         onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
-        crashes : CrashReports, windowsMenu : Bool) : void or Error with Effects {
+        crashes : CrashReports, windowsMenu : Bool,
+        onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects) : void or Error with Effects {
     // Words that start with a dash are switches for the app itself.
     for (word in process.args) { if !word.startsWith("-") { openArgument(word) } }
     let info := appInfo()
@@ -834,7 +841,7 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
     ui.components.profile = process.env("KUI_PROFILE").isSome()
     ui.events.trace = process.env("KUI_TRACE_EVENTS").isSome()
     listenForOpens(app)
-    let result := startThenLoop(app, state, view, ui, messages, update, onEvent, onStart, onOpen)
+    let result := startThenLoop(app, state, view, ui, messages, update, onEvent, onStart, onOpen, onFrame)
     ui.components.dispose(true)
     savePlace(app, mode)
     releaseInstance()
@@ -854,10 +861,11 @@ function startThenLoop[S, M : Equals + Copy](app : AppRef, mut state : S,
                           update : (mut state : S, message : M) -> void or Error with Effects,
                           onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
                           onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
-                          onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects) : void or Error with Effects {
+                          onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
+                          onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects) : void or Error with Effects {
     onStart(state, app)?
     ui.updates.open(app, windowsMenu = ui.windowsMenu)?
-    loop(app, state, view, ui, messages, update, onEvent, onOpen)
+    loop(app, state, view, ui, messages, update, onEvent, onOpen, onFrame)
 }
 
 const PLACE : String = "kui.window"
@@ -893,12 +901,13 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
                  mut ui : Ui[S], mut messages : Actions[M],
                  update : (mut state : S, message : M) -> void or Error with Effects,
                  onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
-                 onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects) : void or Error with Effects {
+                 onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
+                 onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects) : void or Error with Effects {
     let clock := FrameClock()
     clock.last=time(app)
     clock.tree=process.env("KUI_INSPECT_TREE") ?? ""
     while running(app) {
-        pump(app,state,view,ui,messages,update,onEvent,onOpen,clock,false)?
+        pump(app,state,view,ui,messages,update,onEvent,onOpen,onFrame,clock,false)?
         if !running(app) || clock.redraw || !ui.jobs.pending() { continue }
         let i := ui.jobs.ready(profileClock())
         if i<0 { continue }
@@ -909,7 +918,7 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
         scope {
             let task := async execute(job[0],job[1])
             while !taskReady task {
-                pump(app,state,view,ui,messages,update,onEvent,onOpen,clock,true)?
+                pump(app,state,view,ui,messages,update,onEvent,onOpen,onFrame,clock,true)?
                 if !running(app) || !ui.jobs.current(key,revision) { cancel task; break }
             }
             let result := await task
@@ -924,6 +933,9 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
 class FrameClock {
     public var tree : String = ""
     public var redraw : Bool = true
+    // What onFrame last said: the app wants another frame at once.
+    public var moving : Bool = false
+    public var framed : double = -1.0
     public var last : double = 0.0
     public var settingsAdded : Bool = false
     public var offered : Bool = false
@@ -935,16 +947,21 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
                  update : (mut state : S, message : M) -> void or Error with Effects,
                  onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
                  onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
+                 onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
                  mut clock : FrameClock,busy : Bool) : void or Error with Effects {
     // The engine's clock steps with tick, so engine transitions and ui.animate read the same
     // time (a fixed step in headless runs, which keeps them deterministic). A headless run ticks
     // on idle frames too: its clock follows the frame count, so a clock left behind would start the
     // next transition part way through.
-    if animating(app) || ui.moving() || headless(app) {
+    if animating(app) || ui.moving() || clock.moving || headless(app) {
         tick(app, time(app) - clock.last)
         clock.redraw = true
     }
     clock.last = time(app)
+    let now := frameTimeMs(app)
+    clock.moving = onFrame(state, app, if clock.moving && clock.framed >= 0.0 then now - clock.framed else 0.0)?
+    clock.framed = now
+    if clock.moving { clock.redraw = true }
     if ui.updates.step(app)? { clock.redraw = true }
     ui.crashes.step(app)
     if clock.redraw || ui.moving() || headless(app) {
@@ -954,7 +971,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     }
     if !running(app) { return }
     if !busy && ui.jobs.pending() && ui.jobs.ready(profileClock())>=0 { return }
-    let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
+    let mut wait := if ui.moving() || clock.moving || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
     let routed := ui.events.active()
     routeEvents(app,routed)
     while poll(app, wait) {
@@ -993,7 +1010,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         }
         else if eventMsg(app) == SETTINGS { let _ := ui.dispatch(ui.settingsId(), state)? }
     }
-    if ui.moving() || animating(app) { waitFrame(app) }
+    if ui.moving() || clock.moving || animating(app) { waitFrame(app) }
     return
 }
 

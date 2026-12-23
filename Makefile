@@ -55,6 +55,8 @@ test.kui: engine
 	./$(BUILD)/test-slider
 	$(KESTREL_APP) tests/kui/clock.kes -o $(BUILD)/test-clock
 	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/clock.script ./$(BUILD)/test-clock
+	$(KESTREL_APP) tests/kui/frames.kes -o $(BUILD)/test-frames
+	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=60 KUI_SCRIPT=tests/kui/clock.script ./$(BUILD)/test-frames
 	$(KESTREL_APP) tests/kui/settings.kes -o $(BUILD)/test-settings
 	KUI_HEADLESS=1 KUI_FRAME_MS=16 KUI_FRAMES=40 KUI_SCRIPT=tests/kui/settings.script ./$(BUILD)/test-settings
 	$(KESTREL_APP) tests/kui/closing.kes -o $(BUILD)/test-closing

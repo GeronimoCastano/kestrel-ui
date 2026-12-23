@@ -369,6 +369,12 @@ static void shade(const KuiAppRec *app, const KuiQuad *q, float lx, float ly, fl
         }
         out[0] = ink[0]; out[1] = ink[1]; out[2] = ink[2]; out[3] = color[3] * a;
         return;
+    } else if (kind == 7 && q->gradient[0] > 0.5f) {
+        float top = clampf(0.5f + (ly - q->points[0] - q->points[1] * lx) / q->points[4], 0.0f, 1.0f);
+        float bottom = clampf(0.5f + (q->points[2] + q->points[3] * lx - ly) / q->points[5], 0.0f, 1.0f);
+        out[0] = color[0]; out[1] = color[1]; out[2] = color[2];
+        out[3] = color[3] * maxf(top + bottom - 1.0f, 0.0f) * q->points[6];
+        return;
     } else if (kind == 7) {
         float ax = q->points[0], ay = q->points[1], bx = q->points[2], by = q->points[3];
         float pax = lx - ax, pay = ly - ay, bax = bx - ax, bay = by - ay;
@@ -404,12 +410,15 @@ static void shade(const KuiAppRec *app, const KuiQuad *q, float lx, float ly, fl
         if (periodic > 0.0f) t = periodic_t(t, periodic);
         gradient_color(q, t, color);
     } else if (kind == 9) {
-        float spread = maxf(q->border[0], 0.0f);
+        /* A negative spread widens the hole past the box, and its corners grow with it. */
+        float spread = q->border[0], grow = maxf(-spread, 0.0f);
+        float hole[4];
+        for (int i = 0; i < 4; i++) hole[i] = q->radii[i] > 0.0f ? q->radii[i] + grow : 0.0f;
         float ihx = maxf(hx - spread, 0.0f), ihy = maxf(hy - spread, 0.0f);
         float qx = px - q->gradient[0], qy = py - q->gradient[1];
         float d2 = elliptical ? sd_round_box_ellipse(qx, qy, ihx, ihy, maxf(q->points[0] - spread, 0.0f),
                                                       maxf(q->points[1] - spread, 0.0f))
-                              : sd_round_box(qx, qy, ihx, ihy, q->radii);
+                              : sd_round_box(qx, qy, ihx, ihy, hole);
         float shade_v;
         if (q->softness <= 0.0f) shade_v = clampf(0.5f + d2 / aa, 0.0f, 1.0f);
         else {
@@ -438,7 +447,7 @@ static bool quad_homography(const KuiQuad *q, Homography *forward) {
     if (!has) return false;
     *forward = (Homography){{q->xform[0], q->xform[2], q->xform2[0],
                              q->xform[1], q->xform[3], q->xform2[1],
-                             q->xform2[2], q->xform2[3], 1.0}};
+                             q->xform2[2], q->xform2[3], 1.0 + q->xform_w}};
     return true;
 }
 
@@ -454,12 +463,14 @@ static bool invert(const Homography *h, Homography *out) {
     return true;
 }
 
-static void apply(const Homography *h, double x, double y, double *ox, double *oy) {
+/* Returns the divisor: positive for a point in front of the viewer, through the inverse too. */
+static double apply(const Homography *h, double x, double y, double *ox, double *oy) {
     const double *m = h->m;
     double w = m[6] * x + m[7] * y + m[8];
     if (fabs(w) < 1e-9) w = 1e-9;
     *ox = (m[0] * x + m[1] * y + m[2]) / w;
     *oy = (m[3] * x + m[4] * y + m[5]) / w;
+    return w;
 }
 
 static void raster_quad(KuiAppRec *app, unsigned char *fb, int fw, int fh, float sx, float sy, SDL_Rect scissor,
@@ -470,12 +481,16 @@ static void raster_quad(KuiAppRec *app, unsigned char *fb, int fw, int fh, float
     if (transformed && !invert(&forward, &inverse)) return;
     /* The quad's bounds on screen, in device pixels. */
     double minx = 1e30, miny = 1e30, maxx = -1e30, maxy = -1e30;
+    int behind = 0;
     for (int i = 0; i < 4; i++) {
         double x = q->x + ((i & 1) ? q->w : 0.0f), y = q->y + ((i & 2) ? q->h : 0.0f);
-        if (transformed) apply(&forward, x, y, &x, &y);
+        if (transformed && apply(&forward, x, y, &x, &y) <= 1e-9) behind++;
         minx = fmin(minx, x * sx); maxx = fmax(maxx, x * sx);
         miny = fmin(miny, y * sy); maxy = fmax(maxy, y * sy);
     }
+    if (behind == 4) return;
+    /* A quad that passes the viewer has no far edge on screen. */
+    if (behind > 0) minx = miny = 0.0, maxx = fw, maxy = fh;
     int x0 = (int)floor(minx), y0 = (int)floor(miny), x1 = (int)ceil(maxx), y1 = (int)ceil(maxy);
     if (x0 < scissor.x) x0 = scissor.x;
     if (y0 < scissor.y) y0 = scissor.y;
@@ -489,8 +504,10 @@ static void raster_quad(KuiAppRec *app, unsigned char *fb, int fw, int fh, float
     /* A device pixel's size in the quad's own units: the shader's fwidth for a distance field. */
     double scale = 1.0;
     if (transformed) {
-        double det = fabs(forward.m[0] * forward.m[4] - forward.m[1] * forward.m[3]);
-        scale = det > 1e-12 ? 1.0 / sqrt(det) : 1.0;
+        KuiTransform t = {q->xform[0], q->xform[1], q->xform[2], q->xform[3], q->xform2[0],
+                          q->xform2[1], q->xform2[2], q->xform2[3], q->xform_w};
+        double grows = kui_transform_scale_at(t, q->x + q->w * 0.5, q->y + q->h * 0.5);
+        scale = grows > 1e-6 ? 1.0 / grows : 1.0;
     }
     float aa = (float)fmax(scale / ((sx + sy) * 0.5), 0.001);
     bool padded = q->kind < 5;
@@ -505,7 +522,7 @@ static void raster_quad(KuiAppRec *app, unsigned char *fb, int fw, int fh, float
         for (int ix = x0; ix < x1; ix++) {
             double sxp = (ix + 0.5) / sx, syp = (iy + 0.5) / sy;
             double qx = sxp, qy = syp;
-            if (transformed) apply(&inverse, sxp, syp, &qx, &qy);
+            if (transformed && apply(&inverse, sxp, syp, &qx, &qy) <= 0.0) continue;
             float rx = (float)(qx - q->x), ry = (float)(qy - q->y);
             if (rx < -1.0f || ry < -1.0f || rx > q->w + 1.0f || ry > q->h + 1.0f) continue;
             float u = q->u0 + (q->u1 - q->u0) * rx / q->w;

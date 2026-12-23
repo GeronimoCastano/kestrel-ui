@@ -18,7 +18,7 @@ static bool resolve(JNIEnv *env) {
     if (cls == NULL) return false;
     g_accessibility_class = (jclass)(*env)->NewGlobalRef(env, cls);
     g_accessibility_update = (*env)->GetStaticMethodID(env, g_accessibility_class, "update",
-        "([Ljava/lang/String;[I[F[I)V");
+        "([Ljava/lang/String;[Ljava/lang/String;[I[F[I)V");
     return g_accessibility_update != NULL;
 }
 
@@ -48,9 +48,10 @@ static unsigned long long tree_hash(KuiAppRec *app) {
         for (size_t j = 0; j < sizeof(frame); j++)
             hash = (hash ^ bytes[j]) * 1099511628211ULL;
         hash ^= (unsigned long long)node->msg ^ ((unsigned long long)(node->kind == KUI_BUTTON) << 40);
-        for (const char *cursor = label; *cursor != '\0'; cursor++) {
-            hash ^= (unsigned char)*cursor;
-            hash *= 1099511628211ULL;
+        const char *texts[2] = {label, node->secure ? "" : node->value_text};
+        for (int part = 0; part < 2; part++) {
+            for (const char *cursor = texts[part]; *cursor != '\0'; cursor++)
+                hash = (hash ^ (unsigned char)*cursor) * 1099511628211ULL;
         }
     }
     return hash;
@@ -71,6 +72,7 @@ void kui_accessibility_update(KuiAppRec *app) {
     }
     if (capacity == 0) return;
     jobjectArray labels = (*env)->NewObjectArray(env, capacity, string_class, NULL);
+    jobjectArray values = (*env)->NewObjectArray(env, capacity, string_class, NULL);
     jintArray types = (*env)->NewIntArray(env, capacity);
     jfloatArray bounds = (*env)->NewFloatArray(env, capacity * 4);
     jintArray messages = (*env)->NewIntArray(env, capacity);
@@ -84,6 +86,8 @@ void kui_accessibility_update(KuiAppRec *app) {
         const char *label = kui_accessibility_name(app, i);
         if (label[0] == '\0' && node->msg == 0) continue;
         (*env)->SetObjectArrayElement(env, labels, index, (*env)->NewStringUTF(env, label));
+        (*env)->SetObjectArrayElement(env, values, index,
+                                      (*env)->NewStringUTF(env, node->secure ? "" : node->value_text));
         type_values[index] = node->kind == KUI_INPUT ? 2 :
                              (node->msg != 0 || node->kind == KUI_BUTTON ? 1 : 0);
         visual_bounds(app, node, bound_values + index * 4);
@@ -94,7 +98,7 @@ void kui_accessibility_update(KuiAppRec *app) {
     (*env)->SetFloatArrayRegion(env, bounds, 0, capacity * 4, bound_values);
     (*env)->SetIntArrayRegion(env, messages, 0, capacity, message_values);
     (*env)->CallStaticVoidMethod(env, g_accessibility_class, g_accessibility_update,
-                                 labels, types, bounds, messages);
+                                 labels, values, types, bounds, messages);
     free(type_values);
     free(bound_values);
     free(message_values);

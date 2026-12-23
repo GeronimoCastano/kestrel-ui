@@ -24,6 +24,16 @@ FIELDS = [('vec2', 'local'), ('vec2', 'size'), ('vec4', 'color'), ('vec4', 'colo
           ('vec4', 'mask0'), ('vec4', 'mask1')]
 
 
+# A screen position is already divided through, so the rasteriser must interpolate it across the
+# screen. Perspective correction would divide it twice.
+FLAT = {'screen_pos'}
+
+
+def varying(direction, index, kind, name):
+    flat = 'noperspective ' if name in FLAT else ''
+    return f'layout(location={index}) {flat}{direction} {kind} f_{name};\n'
+
+
 def sources():
     text = (ROOT / 'engine/src/gpu/device.c').read_text()
     def metal(name):
@@ -64,7 +74,7 @@ def sources():
     inputs = ['rect', 'color', 'radii', 'border', 'uv', 'params', 'color2', 'points0', 'points1', 'xform',
           'mask0', 'mask1', 'xform2']
     vertex = '#version 450\n' + ''.join(f'layout(location={i}) in vec4 a_{name};\n' for i,name in enumerate(inputs))
-    vertex += ''.join(f'layout(location={i}) out {kind} f_{name};\n' for i,(kind,name) in enumerate(FIELDS))
+    vertex += ''.join(varying('out', i, kind, name) for i,(kind,name) in enumerate(FIELDS))
     vertex_msl = metal('kVertexMSL').split('constant float4 &view [[buffer(0)]]) {', 1)[1]
     vertex_body = glsl(vertex_msl[:vertex_msl.rindex('}')])
     vertex_body = re.sub(r'vec2 corners\[6\] = \{(.*?)\};',
@@ -77,7 +87,7 @@ def sources():
     # SDL supplies a negative Vulkan viewport height, matching Metal clip Y.
     vertex += 'layout(set=1, binding=0) uniform View { vec4 view; } u;\nvoid main() {\n'
     vertex += vertex_body + '}\n'
-    fragment = '#version 450\n' + ''.join(f'layout(location={i}) in {kind} f_{name};\n' for i,(kind,name) in enumerate(FIELDS))
+    fragment = '#version 450\n' + ''.join(varying('in', i, kind, name) for i,(kind,name) in enumerate(FIELDS))
     fragment += 'layout(set=2, binding=0) uniform sampler2D atlas;\nlayout(set=2, binding=1) uniform sampler2D backdrop;\nlayout(location=0) out vec4 outputColor;\n'
     fragment += 'struct Varyings {\n' + ''.join(f'    {kind} {name};\n' for kind,name in FIELDS) + '};\n'
     fragment += glsl(helper) + 'vec4 shade(Varyings v) {\n' + glsl(body) + '}\nvoid main() {\n'

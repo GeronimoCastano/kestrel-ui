@@ -1010,7 +1010,19 @@ static void nsvg__scanlineSolid(unsigned char* dst, int count, unsigned char* co
 
 		for (i = 0; i < count; i++) {
 			int r,g,b;
-			int a = nsvg__div255((int)cover[0] * ca);
+			int a;
+			// Kestrel: full coverage of an opaque colour replaces the pixel, which the blend below
+			// works out to as well.
+			if (cover[0] == 255 && ca == 255) {
+				dst[0] = (unsigned char)cr;
+				dst[1] = (unsigned char)cg;
+				dst[2] = (unsigned char)cb;
+				dst[3] = 255;
+				cover++;
+				dst += 4;
+				continue;
+			}
+			a = nsvg__div255((int)cover[0] * ca);
 			int ia = 255 - a;
 			// Premultiply
 			r = nsvg__div255(cr * a);
@@ -1133,8 +1145,12 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 	int maxWeight = (255 / NSVG__SUBSAMPLES);  // weight per vertical scanline
 	int xmin, xmax;
 
-	for (y = 0; y < r->height; y++) {
-		memset(r->scanline, 0, r->width);
+	// Kestrel: visit only the rows the edges reach, and clear only the part of a row they touched.
+	if (r->nedges == 0) return;
+	y = (int)nsvg__clampf(r->edges[0].y0 / NSVG__SUBSAMPLES - 1.0f, 0.0f, (float)r->height);
+	memset(r->scanline, 0, r->width);
+	for (; y < r->height; y++) {
+		if (active == NULL && e >= r->nedges) break;
 		xmin = r->width;
 		xmax = 0;
 		for (s = 0; s < NSVG__SUBSAMPLES; ++s) {
@@ -1212,6 +1228,7 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
                     r->scanline[x] = (unsigned char)((r->scanline[x] * r->clipMask[(y*r->width+x)*4+3]+127)/255);
             }
             nsvg__scanlineSolid(&r->bitmap[y * r->stride] + xmin*4, xmax-xmin+1, &r->scanline[xmin], xmin, y, tx,ty, scale, cache);
+			memset(&r->scanline[xmin], 0, xmax-xmin+1);
 		}
 	}
 
@@ -1226,7 +1243,7 @@ static void nsvg__unpremultiplyAlpha(unsigned char* image, int w, int h, int str
 		unsigned char *row = &image[y*stride];
 		for (x = 0; x < w; x++) {
 			int r = row[0], g = row[1], b = row[2], a = row[3];
-			if (a != 0) {
+			if (a != 0 && a != 255) {
 				row[0] = (unsigned char)(r*255/a);
 				row[1] = (unsigned char)(g*255/a);
 				row[2] = (unsigned char)(b*255/a);
@@ -1239,8 +1256,10 @@ static void nsvg__unpremultiplyAlpha(unsigned char* image, int w, int h, int str
 	for (y = 0; y < h; y++) {
 		unsigned char *row = &image[y*stride];
 		for (x = 0; x < w; x++) {
-			int r = 0, g = 0, b = 0, a = row[3], n = 0;
-			if (a == 0) {
+			int r = 0, g = 0, b = 0, n = 0;
+			// Kestrel: most empty pixels have empty neighbours and need nothing.
+			if (row[3] == 0 && ((x > 0 && row[-1] != 0) || (x+1 < w && row[7] != 0) ||
+			                    (y > 0 && row[-stride+3] != 0) || (y+1 < h && row[stride+3] != 0))) {
 				if (x-1 > 0 && row[-1] != 0) {
 					r += row[-4];
 					g += row[-3];
@@ -1414,6 +1433,7 @@ void nsvgRasterize(NSVGrasterizer* r,
             NSVGshape mask = *shape;
             mask.paths = shape->clipPaths;
             mask.clipPaths = NULL;
+            mask.maskShapes = NULL;
             mask.next = NULL;
             mask.opacity = 1;
             mask.stroke.type = NSVG_PAINT_NONE;
@@ -1431,6 +1451,28 @@ void nsvgRasterize(NSVGrasterizer* r,
                 r->clipMask = NULL;
                 continue;
             }
+        }
+        /* Kestrel: a mask lets the shape through by its own brightness times its alpha. */
+        if (shape->maskShapes) {
+            NSVGimage drawing = *image;
+            drawing.shapes = shape->maskShapes;
+            NSVGrasterizer* mr = nsvgCreateRasterizer();
+            unsigned char* seen = (unsigned char*)calloc((size_t)w*h, 4);
+            if (mr && seen) nsvgRasterize(mr, &drawing, tx, ty, scale, seen, w, h, w*4);
+            if (mr) nsvgDeleteRasterizer(mr);
+            if (!mr || !seen) {
+                free(seen);
+                free(r->clipMask);
+                r->clipMask = NULL;
+                continue;
+            }
+            for (size_t at = 0; at < (size_t)w*h*4; at += 4) {
+                float light = (0.2126f*seen[at] + 0.7152f*seen[at+1] + 0.0722f*seen[at+2]) * seen[at+3] / 255.0f;
+                if (r->clipMask) light *= r->clipMask[at+3] / 255.0f;
+                seen[at+3] = (unsigned char)(light + 0.5f);
+            }
+            free(r->clipMask);
+            r->clipMask = seen;
         }
         for (j = 0; j < 3; j++) {
             paintOrder = (shape->paintOrder >> (2 * j)) & 0x03;

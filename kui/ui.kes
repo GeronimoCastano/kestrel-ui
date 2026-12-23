@@ -20,6 +20,14 @@ public const KIND_SCROLL : Int = 7
 // value, including an explicit 0.0, is a real offset.
 /// The sentinel inset and transform-origin value that leaves an offset unset instead of sending one.
 public const INSET_UNSET : double = -1000000000.0
+// A width or height of 0.0 means "not set", so an empty progress bar would fill its track.
+/// The width or height of an empty box, for a size that an app computes: `width = (track * done).max(ZERO_SIZE)`.
+///
+/// ## Discussion
+/// A `width` or `height` of `0.0` leaves the size to the layout, so a bar at nothing would fill its row.
+/// This value is too small to draw a pixel. A percentage needs no such value: `widthPercent = 0.0` is
+/// already empty.
+public const ZERO_SIZE : double = 0.000001
 // CSS `transparent` for a state colour. Zero means "no colour set" (the state keeps the base colour), so a
 // state that clears the fill, as `:focus { background-color: transparent }` does, needs a set colour
 // whose alpha is zero.
@@ -32,6 +40,8 @@ public const NO_HOVER_Z : Int = -1000000
 public const KIND_INPUT : Int = 8
 /// The node kind code for a fixed-height spacer; `spacer` creates one.
 public const KIND_SPACER : Int = 9
+/// The kind code of a node drawn from SVG path data, built with `shape`.
+public const KIND_SHAPE : Int = 12
 
 // CSS mix-blend-mode values, used by box(mixBlendMode = ...).
 /// The CSS `mix-blend-mode: normal` code for `mixBlendMode`.
@@ -560,6 +570,8 @@ public class NodeStates {
     // HTML `<label for>`: a press on this node or inside it focuses the node with this key.
     /// The key of the node this node labels: a press on this node or inside it focuses that node; empty labels nothing.
     public final labelFor : String
+    /// What a screen reader says for this control's current value, such as `40%` on a slider or `3 of 5` on a stepper; empty says none.
+    public final valueText : String
     // Focus-within scope: when the node named here holds focus, focusRotate/focusMs apply, as a
     // CSS :focus-within rule does.
     /// The key of the node whose focus state drives this node's focus values; empty follows the node itself.
@@ -675,7 +687,7 @@ public class NodeStates {
         hoverSelfFillColor : Int, hoverSelfBorderColor : Int, hoverBorderColor : Int, hoverTextColor : Int,
         activeFillColor : Int, focusFillColor : Int, focusBorderColor : Int, focusRadius : double,
         focusVisibleFillColor : Int, focusVisibleBorderColor : Int, focusVisibleRadius : double,
-        hoverTransitionDelayMs : double, activeCursor : Int, labelFor : String, focusScope : String,
+        hoverTransitionDelayMs : double, activeCursor : Int, labelFor : String, valueText : String, focusScope : String,
         focusRotate : double, focusTranslateX : double, focusTranslateY : double, hasFocusTranslateX : Bool,
         hasFocusTranslateY : Bool, focusOpacity : double, focusScale : double, hasFocusScale : Bool,
         hasFocusRotate : Bool, focusMs : double, focusEasing : Int, activeTextColor : Int, activeBorderColor : Int,
@@ -759,6 +771,7 @@ public class NodeStates {
         this.hoverTransitionDelayMs = hoverTransitionDelayMs
         this.activeCursor = activeCursor
         this.labelFor = labelFor
+        this.valueText = valueText
         this.focusScope = focusScope
         this.focusRotate = focusRotate
         this.focusTranslateX = focusTranslateX
@@ -1118,9 +1131,8 @@ public class NodePlacing {
     public final scaleY : double
     // CSS @starting-style: the opacity, scale and offset a node's transitions start from on its first frame.
     // A negative opacity or scale means none; the offsets are relative to where the node rests.
-    // False makes the node itself transparent to the pointer, as CSS pointer-events: none does;
-    // its children still take the pointer.
-    /// Whether this node takes pointer events; false lets the pointer pass through to its children.
+    // CSS pointer-events: none, which children inherit.
+    /// Whether this node and the nodes inside it take pointer events; false lets the pointer through to what is beneath them. A child with `pointerEventsAuto` takes the pointer again.
     public final pointerEvents : Bool
     /// Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible.
     public final visibilityHidden : Bool
@@ -1526,16 +1538,16 @@ public class Node {
     public final kind : Int
     /// The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity.
     public final key : String
-    /// The text content of a text, button or input node, or the path of an image node and the markup of an SVG node.
+    /// The text content of a text, button or input node, or the path of an image node, the markup of an SVG node and the path data of a shape.
     public final text : String
     // The colour an inline SVG tints currentColor with; -1 means the markup carries its own.
     /// The colour an inline SVG tints `currentColor` with; `-1` when the markup carries its own colour.
     public final iconColor : Int
     /// The child nodes this node lays out, in order.
     public final children : List[Node]
-    /// The width in points; `0.0` lets the layout decide the width.
+    /// The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty.
     public final width : double
-    /// The height in points; `0.0` lets the layout decide the height.
+    /// The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty.
     public final height : double
     /// The width as a percentage of the containing block; a negative value leaves the percentage unset.
     public final widthPercent : double
@@ -1711,8 +1723,8 @@ public class Node {
     /// | `text` | `String` | `""` | The text content of a text, button or input node, or the path of an image node and the markup of an SVG node. |
     /// | `children` | `List[Node]` | `[]` | The child nodes this node lays out, in order. |
     /// | `focusOrFilled` | `Bool` | `false` | Whether the focus scope also counts as focused while it contains a nonempty text input, as a required field that stays valid after blur. |
-    /// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-    /// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+    /// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+    /// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
     /// | `aspectRatio` | `double` | `0.0` | The width divided by the height; `0.0` leaves the ratio unset. |
     /// | `minWidth` | `double` | `-1.0` | The minimum width in points; a non-positive value leaves it unset. |
     /// | `maxWidth` | `double` | `0.0` | The maximum width in points; a non-positive value leaves it unset. |
@@ -2004,6 +2016,7 @@ public class Node {
     /// | `tooltip` | `String` | `""` | The tooltip text shown on hover; empty shows none. |
     /// | `hoverScope` | `String` | `""` | The key of the node whose hover state drives this node's hover values; empty follows the node itself. |
     /// | `labelFor` | `String` | `""` | The key of the node this node labels: a press on this node or inside it focuses that node; empty labels nothing. |
+    /// | `valueText` | `String` | `""` | What a screen reader says for this control's current value, such as `40%` on a slider or `3 of 5` on a stepper; empty says none. |
     /// | `activeScope` | `String` | `""` | The key of the node whose pressed state drives this node's active values; empty follows the node itself. |
     /// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. |
     /// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. |
@@ -2078,7 +2091,7 @@ public class Node {
     /// | `startOpacity` | `double` | `-1.0` | The opacity from 0 to 1 at which a newly added node's transition starts; a negative value leaves it unset. |
     /// | `startScale` | `double` | `-1.0` | The visual scale at which a newly added node's transition starts; a negative value leaves it unset. |
     /// | `textEndReserve` | `double` | `0.0` | Reserved space in points at the end of each line that text layout and paint leave empty. |
-    /// | `pointerEvents` | `Bool` | `true` | Whether this node takes pointer events; false lets the pointer pass through to its children. |
+    /// | `pointerEvents` | `Bool` | `true` | Whether this node and the nodes inside it take pointer events; false lets the pointer through to what is beneath them. A child with `pointerEventsAuto` takes the pointer again. |
     /// | `hoverPointerEvents` | `Bool` | `false` | Whether the node takes pointer events while hovered; false leaves the resting value. |
     /// | `visibilityHidden` | `Bool` | `false` | Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible. |
     /// | `hoverVisible` | `Bool` | `false` | Whether the node becomes visible while the hover scope is hovered; false leaves the resting value. |
@@ -2189,7 +2202,7 @@ public class Node {
         transitionBezierX2 : double = 0.0, transitionBezierY2 : double = 0.0,
         transitionSteps : Int = 0, transitionStepsJump : Int = 0,
         transitionEasing : Int = -1, transitionFill : Bool = true, transitionOpacity : Bool = true, transitionRadius : Bool = true, transitionLayout : Bool = true, transitionShadow : Bool = true, transitionTransform : Bool = true, transitionFilter : Bool = false, transitionBasis : Bool = true, transformOriginX : double = 0.5, transformOriginY : double = 0.5, transformOriginXPx : double = INSET_UNSET, transformOriginYPx : double = INSET_UNSET, cursorImage : String = "", cursorHotspotX : double = 0.0, cursorHotspotY : double = 0.0, zIndex : Int = 0, flexBasis : double = -1.0, path : List[double] = [], strokeWidth : double = 1.8, focusRing : Bool = true,
-        cursor : Int = 0, activeCursor : Int = 0, dragCursor : Int = 0, tooltip : String = "", hoverScope : String = "", labelFor : String = "", activeScope : String = "", focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, focusScale : double = 0.0, focusOpacity : double = -1.0, hasFocusScale : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0, hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [],
+        cursor : Int = 0, activeCursor : Int = 0, dragCursor : Int = 0, tooltip : String = "", hoverScope : String = "", labelFor : String = "", valueText : String = "", activeScope : String = "", focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, focusScale : double = 0.0, focusOpacity : double = -1.0, hasFocusScale : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0, hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [],
         focusTextColor : Int = 0, focusPlaceholderColor : Int = -1, hoverTextDecoration : Int = 0, textTransform : Int = 0, rotateY : double = 0.0, hoverRotateY : double = 999.0, hoverBrightness : double = -1.0, activeBrightness : double = -1.0, localTranslateX : Bool = false, scaledTranslation : Bool = false, hoverFilterBlur : double = -1.0, shadowOutside : Bool = false, backfaceHidden : Bool = false, verticalLR : Bool = false, textStrokeWidth : double = 0.0, grayscale : double = 0.0, transitionOnHover : Bool = false, accent : Int = 0, hoverExcept : String = "", perspective : double = 0.0, space3d : List[double] = [], svgDash : List[double] = [], skewX : double = 0.0, hoverSkewX : double = 999.0, transitionLinear : List[double] = [],
         offsetX : double = 0.0, offsetY : double = 0.0, visualScale : double = 1.0, scaleX : double = 1.0, scaleY : double = 1.0, hoverScaleX : double = 0.0, hoverScaleY : double = 0.0, activeScaleX : double = 0.0, activeScaleY : double = 0.0, rotate : double = 0.0, transformMatrix : Matrix2D = noMatrix(), extraShadows : List[ShadowLayer] = [],
         imageFit : Int = 0, imagePositionX : double = 0.5, imagePositionY : double = 0.5,
@@ -2298,7 +2311,7 @@ public class Node {
         let anyStates3 := hoverBorderColor != 0 || hoverTextColor != 0 || activeFillColor != 0 ||
             focusFillColor != 0 || focusBorderColor != 0 || focusRadius != -1.0 || focusVisibleFillColor != 0 ||
             focusVisibleBorderColor != 0 || focusVisibleRadius != -1.0 || hoverTransitionDelayMs != -1.0 ||
-            activeCursor != 0 || labelFor != "" || focusScope != "" || focusRotate != 0.0 ||
+            activeCursor != 0 || labelFor != "" || valueText != "" || focusScope != "" || focusRotate != 0.0 ||
             focusTranslateX != 0.0 || focusTranslateY != 0.0 || hasFocusTranslateX || hasFocusTranslateY ||
             focusOpacity != -1.0 || focusScale != 0.0 || hasFocusScale || hasFocusRotate || focusMs != 0.0 ||
             focusEasing != 0 || activeTextColor != 0 || activeBorderColor != 0 || activeScope != "" ||
@@ -2326,7 +2339,7 @@ public class Node {
                 activeShadowSpread, hoverLetterSpacing, hoverSelfFillColor, hoverSelfBorderColor, hoverBorderColor,
                 hoverTextColor, activeFillColor, focusFillColor, focusBorderColor, focusRadius,
                 focusVisibleFillColor, focusVisibleBorderColor, focusVisibleRadius, hoverTransitionDelayMs,
-                activeCursor, labelFor, focusScope, focusRotate, focusTranslateX, focusTranslateY,
+                activeCursor, labelFor, valueText, focusScope, focusRotate, focusTranslateX, focusTranslateY,
                 hasFocusTranslateX, hasFocusTranslateY, focusOpacity, focusScale, hasFocusScale, hasFocusRotate,
                 focusMs, focusEasing, activeTextColor, activeBorderColor, activeScope, hoverBorderSideColors,
                 activeBorderSideColors, focusOrFilled, focusTextColor, focusPlaceholderColor, hoverTextDecoration,
@@ -2475,8 +2488,8 @@ public class Node {
 /// | `paddingBottom` | `double` | `-1.0` | Padding below the content in points; a negative value uses `padding` instead. |
 /// | `paddingLeft` | `double` | `-1.0` | Padding to the left of the content in points; a negative value uses `padding` instead. |
 /// | `fill` | `String` | `""` | A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `minWidth` | `double` | `-1.0` | The minimum width in points; a non-positive value leaves it unset. |
 /// | `maxWidth` | `double` | `0.0` | The maximum width in points; a non-positive value leaves it unset. |
 /// | `maxHeight` | `double` | `0.0` | The maximum height in points; a non-positive value leaves it unset. |
@@ -2499,6 +2512,7 @@ public class Node {
 /// | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
 /// | `flexWrap` | `Int` | `0` | The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse. |
 /// | `role` | `String` | `""` | The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes. |
+/// | `valueText` | `String` | `""` | What a screen reader says for this control's current value, such as `40%` on a slider or `3 of 5` on a stepper; empty says none. |
 /// | `label` | `String` | `""` | The accessible name; empty falls back to the node text for text, button and input nodes. |
 /// | `disabled` | `Bool` | `false` | Whether the node is disabled and ignores activation; false leaves it enabled. |
 /// | `selected` | `Bool` | `false` | Whether the node is marked selected for accessibility; false leaves it unselected. |
@@ -2709,7 +2723,7 @@ public class Node {
 /// | `startOffsetX` | `double` | `0.0` | The horizontal offset in points from which a newly added node's transition starts. |
 /// | `startOffsetY` | `double` | `0.0` | The vertical offset in points from which a newly added node's transition starts. |
 /// | `hidden` | `Bool` | `false` | Whether the node is hidden from layout and paint; false shows it. |
-/// | `pointerEvents` | `Bool` | `true` | Whether this node takes pointer events; false lets the pointer pass through to its children. |
+/// | `pointerEvents` | `Bool` | `true` | Whether this node and the nodes inside it take pointer events; false lets the pointer through to what is beneath them. A child with `pointerEventsAuto` takes the pointer again. |
 /// | `hoverPointerEvents` | `Bool` | `false` | Whether the node takes pointer events while hovered; false leaves the resting value. |
 /// | `pointerEventsAuto` | `Bool` | `false` | Whether the node explicitly restores pointer events under an ancestor with `pointerEvents = false`. |
 /// | `hoverZIndex` | `Int` | `NO_HOVER_Z` | The stacking order while the hover scope is hovered; `NO_HOVER_Z` keeps the resting z-index. |
@@ -2739,7 +2753,7 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
                        paddingBottom : double = -1.0, paddingLeft : double = -1.0, fill : String = "", width : double = 0.0,
                        height : double = 0.0, minWidth : double = -1.0, maxWidth : double = 0.0, maxHeight : double = 0.0, fillColor : Int = 0, radius : double = 0.0,
                        borderColor : Int = 0, borderWidth : double = 0.0, borderStyle : Int = 0, borderLeftStyle : Int = -1, borderTopStyle : Int = -1, borderRightStyle : Int = -1, borderBottomStyle : Int = -1, outlineWidth : double = 0.0, outlineColor : Int = 0, outlineOffset : double = 0.0, outlineStyle : Int = 0,
-                       align : Int = 0, alignSelf : Int = 0, alignContent : Int = 0, boxSizing : Int = 0, flexWrap : Int = 0, role : String = "", label : String = "",
+                       align : Int = 0, alignSelf : Int = 0, alignContent : Int = 0, boxSizing : Int = 0, flexWrap : Int = 0, role : String = "", valueText : String = "", label : String = "",
                        disabled : Bool = false, selected : Bool = false,
                        msg : Int = 0,
                        gradientA : Int = 0, gradientB : Int = 0, gradientC : Int = 0, gradientD : Int = 0, gradientMode : Int = 0, gradientRadialEllipse : Int = 0, gradientRadialSize : Int = 0, gradientCPos : double = 0.0, gradientDPos : double = 0.0, gradientCenterX : double = 0.5, gradientCenterY : double = 0.5, gradientRepeat : double = 0.0, maskMode : Int = 0, maskAngle : double = 90.0, maskStart : double = 0.0, maskPeak : double = 0.0, maskEnd : double = 0.0,
@@ -2792,7 +2806,7 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
         widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, backdropBlur : double = 0.0, backdropSaturate : double = -1.0, backdropMatrix : List[double] = [], filterBlur : double = 0.0, filterShadowX : double = 0.0, filterShadowY : double = 0.0, filterShadowBlur : double = 0.0, filterShadowColor : Int = 0, noFocusRing : Bool = false, startOpacity : double = -1.0, startScale : double = -1.0, startOffsetX : double = 0.0, startOffsetY : double = 0.0, hidden : Bool = false, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", allowDiscrete : Bool = false, selectable : Bool = false, focusScale : double = 0.0, hasFocusScale : Bool = false, hoverSelfFillColor : Int = 0, hoverSelfBorderColor : Int = 0) : Node =Node(KIND_COLUMN, focusScope = focusScope, focusRotate = focusRotate, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, hasFocusRotate = hasFocusRotate, focusMs = focusMs, focusEasing = focusEasing, focusScale = focusScale, hasFocusScale = hasFocusScale,
          noFocusRing = noFocusRing, backdropBlur = backdropBlur, backdropSaturate = backdropSaturate, backdropMatrix = backdropMatrix, filterBlur = filterBlur, filterShadowX = filterShadowX, filterShadowY = filterShadowY, filterShadowBlur = filterShadowBlur, filterShadowColor = filterShadowColor, widthPercent = widthPercent, heightPercent = heightPercent, minWidthPercent = minWidthPercent, minHeightPercent = minHeightPercent, maxWidthPercent = maxWidthPercent, maxHeightPercent = maxHeightPercent, key = key, translateX = translateX, translateY = translateY, translateXPercent = translateXPercent, translateYPercent = translateYPercent, leftPercent = leftPercent, topPercent = topPercent, blockFlow = blockFlow, flexDirection = if reverse then 4 else 0, children = children, gap = gap, rowGap = rowGap, columnGap = columnGap, aspectRatio = aspectRatio, clip = clip, clipInset = clipInset, clipCircle = clipCircle, clipPathClip = clipPathClip, padding = padding, paddingTop = paddingTop, paddingRight = paddingRight, paddingBottom = paddingBottom, paddingLeft = paddingLeft,         marginTop = marginTop, marginRight = marginRight, marginBottom = marginBottom, marginLeft = marginLeft, fill = fill,
          width = width, height = height, minWidth = minWidth, maxWidth = maxWidth, maxHeight = maxHeight, fillColor = fillColor, radius = radius,
-         borderColor = borderColor, borderWidth = borderWidth, borderStyle = borderStyle, borderLeftStyle = borderLeftStyle, borderTopStyle = borderTopStyle, borderRightStyle = borderRightStyle, borderBottomStyle = borderBottomStyle, outlineWidth = outlineWidth, outlineColor = outlineColor, outlineOffset = outlineOffset, outlineStyle = outlineStyle, align = align, alignSelf = alignSelf, alignContent = alignContent, boxSizing = boxSizing, flexWrap = flexWrap, role = role,
+         borderColor = borderColor, borderWidth = borderWidth, borderStyle = borderStyle, borderLeftStyle = borderLeftStyle, borderTopStyle = borderTopStyle, borderRightStyle = borderRightStyle, borderBottomStyle = borderBottomStyle, outlineWidth = outlineWidth, outlineColor = outlineColor, outlineOffset = outlineOffset, outlineStyle = outlineStyle, align = align, alignSelf = alignSelf, alignContent = alignContent, boxSizing = boxSizing, flexWrap = flexWrap, role = role, valueText = valueText,
          label = label, disabled = disabled, selected = selected, msg = msg,
          gradientA = gradientA, gradientB = gradientB, gradientC = gradientC, gradientD = gradientD, gradientMode = gradientMode, gradientRadialEllipse = gradientRadialEllipse, gradientRadialSize = gradientRadialSize, gradientCPos = gradientCPos, gradientDPos = gradientDPos, gradientCenterX = gradientCenterX, gradientCenterY = gradientCenterY, gradientRepeat = gradientRepeat, maskMode = maskMode, maskAngle = maskAngle, maskStart = maskStart, maskPeak = maskPeak, maskEnd = maskEnd,
          gradientAngle = gradientAngle, shadowColor = shadowColor, shadowY = shadowY,
@@ -2846,8 +2860,8 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
 /// | `alignContent` | `Int` | `0` | The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
 /// | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
 /// | `flexWrap` | `Int` | `0` | The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `minWidth` | `double` | `-1.0` | The minimum width in points; a non-positive value leaves it unset. |
 /// | `maxWidth` | `double` | `0.0` | The maximum width in points; a non-positive value leaves it unset. |
 /// | `maxHeight` | `double` | `0.0` | The maximum height in points; a non-positive value leaves it unset. |
@@ -2862,6 +2876,7 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
 /// | `outlineOffset` | `double` | `0.0` | The outline offset in points from the border edge. |
 /// | `outlineStyle` | `Int` | `0` | The outline style code: 0 solid, 1 dotted, 2 dashed, 3 double. |
 /// | `role` | `String` | `""` | The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes. |
+/// | `valueText` | `String` | `""` | What a screen reader says for this control's current value, such as `40%` on a slider or `3 of 5` on a stepper; empty says none. |
 /// | `label` | `String` | `""` | The accessible name; empty falls back to the node text for text, button and input nodes. |
 /// | `disabled` | `Bool` | `false` | Whether the node is disabled and ignores activation; false leaves it enabled. |
 /// | `selected` | `Bool` | `false` | Whether the node is marked selected for accessibility; false leaves it unselected. |
@@ -3069,7 +3084,7 @@ public function column(children : List[Node], key : String = "", reverse : Bool 
 /// | `startOffsetY` | `double` | `0.0` | The vertical offset in points from which a newly added node's transition starts. |
 /// | `zIndex` | `Int` | `0` | The stacking order; `0` leaves the default order. |
 /// | `hidden` | `Bool` | `false` | Whether the node is hidden from layout and paint; false shows it. |
-/// | `pointerEvents` | `Bool` | `true` | Whether this node takes pointer events; false lets the pointer pass through to its children. |
+/// | `pointerEvents` | `Bool` | `true` | Whether this node and the nodes inside it take pointer events; false lets the pointer through to what is beneath them. A child with `pointerEventsAuto` takes the pointer again. |
 /// | `hoverPointerEvents` | `Bool` | `false` | Whether the node takes pointer events while hovered; false leaves the resting value. |
 /// | `pointerEventsAuto` | `Bool` | `false` | Whether the node explicitly restores pointer events under an ancestor with `pointerEvents = false`. |
 /// | `hoverZIndex` | `Int` | `NO_HOVER_Z` | The stacking order while the hover scope is hovered; `NO_HOVER_Z` keeps the resting z-index. |
@@ -3101,7 +3116,7 @@ public function row(children : List[Node], key : String = "", reverse : Bool = f
                     radius : double = 0.0, borderColor : Int = 0,
                     borderWidth : double = 0.0, borderStyle : Int = 0, borderTopWidth : double = 0.0,
                     outlineWidth : double = 0.0, outlineColor : Int = 0, outlineOffset : double = 0.0, outlineStyle : Int = 0,
-                    role : String = "", label : String = "",
+                    role : String = "", valueText : String = "", label : String = "",
                     disabled : Bool = false, selected : Bool = false,
                     msg : Int = 0,
                        gradientA : Int = 0, gradientB : Int = 0, gradientC : Int = 0, gradientD : Int = 0, gradientMode : Int = 0, gradientRadialEllipse : Int = 0, gradientRadialSize : Int = 0, gradientCPos : double = 0.0, gradientDPos : double = 0.0, gradientCenterX : double = 0.5, gradientCenterY : double = 0.5, gradientRepeat : double = 0.0, maskMode : Int = 0, maskAngle : double = 90.0, maskStart : double = 0.0, maskPeak : double = 0.0, maskEnd : double = 0.0,
@@ -3154,7 +3169,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
          align = align, alignSelf = alignSelf, alignContent = alignContent, width = width, height = height, minWidth = minWidth, maxWidth = maxWidth, maxHeight = maxHeight, fillColor = fillColor, radius = radius,
          borderColor = borderColor, borderWidth = borderWidth, borderStyle = borderStyle, borderTopWidth = borderTopWidth,
          outlineWidth = outlineWidth, outlineColor = outlineColor, outlineOffset = outlineOffset, outlineStyle = outlineStyle,
-         role = role, label = label,
+         role = role, valueText = valueText, label = label,
          disabled = disabled, selected = selected, msg = msg,
          gradientA = gradientA, gradientB = gradientB, gradientC = gradientC, gradientD = gradientD, gradientMode = gradientMode, gradientRadialEllipse = gradientRadialEllipse, gradientRadialSize = gradientRadialSize, gradientCPos = gradientCPos, gradientDPos = gradientDPos, gradientCenterX = gradientCenterX, gradientCenterY = gradientCenterY, gradientRepeat = gradientRepeat, maskMode = maskMode, maskAngle = maskAngle, maskStart = maskStart, maskPeak = maskPeak, maskEnd = maskEnd,
          gradientAngle = gradientAngle, shadowColor = shadowColor, shadowY = shadowY,
@@ -3180,8 +3195,8 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | --- | --- | --- | --- |
 /// | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
 /// | `zIndex` | `Int` | `0` | The stacking order; `0` leaves the default order. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `aspectRatio` | `double` | `0.0` | The width divided by the height; `0.0` leaves the ratio unset. |
 /// | `clip` | `Bool` | `false` | Whether the node clips its children to its bounds; false paints them unclipped. |
 /// | `clipInset` | `List[double]` | `[]` | The clip-path inset edges `[top, right, bottom, left]` in points; empty leaves no inset clip. |
@@ -3390,6 +3405,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `tooltip` | `String` | `""` | The tooltip text shown on hover; empty shows none. |
 /// | `hoverScope` | `String` | `""` | The key of the node whose hover state drives this node's hover values; empty follows the node itself. |
 /// | `labelFor` | `String` | `""` | The key of the node this node labels: a press on this node or inside it focuses that node; empty labels nothing. |
+/// | `valueText` | `String` | `""` | What a screen reader says for this control's current value, such as `40%` on a slider or `3 of 5` on a stepper; empty says none. |
 /// | `focusWidth` | `double` | `-1.0` | The width in points while the focus scope holds focus; a negative value leaves it unset. |
 /// | `focusScope` | `String` | `""` | The key of the node whose focus state drives this node's focus values; empty follows the node itself. |
 /// | `focusRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while the focus scope holds focus; `0.0` is no rotation. |
@@ -3449,7 +3465,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `startOffsetX` | `double` | `0.0` | The horizontal offset in points from which a newly added node's transition starts. |
 /// | `startOffsetY` | `double` | `0.0` | The vertical offset in points from which a newly added node's transition starts. |
 /// | `hidden` | `Bool` | `false` | Whether the node is hidden from layout and paint; false shows it. |
-/// | `pointerEvents` | `Bool` | `true` | Whether this node takes pointer events; false lets the pointer pass through to its children. |
+/// | `pointerEvents` | `Bool` | `true` | Whether this node and the nodes inside it take pointer events; false lets the pointer through to what is beneath them. A child with `pointerEventsAuto` takes the pointer again. |
 /// | `hoverPointerEvents` | `Bool` | `false` | Whether the node takes pointer events while hovered; false leaves the resting value. |
 /// | `visibilityHidden` | `Bool` | `false` | Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible. |
 /// | `transitionOnPress` | `Bool` | `false` | Whether transitions run only while the active scope is pressed. |
@@ -3556,7 +3572,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
                        cursor : Int = 0, activeCursor : Int = 0, dragCursor : Int = 0, hoverFillColor : Int = 0, hoverBorderColor : Int = 0, hoverTextColor : Int = 0, activeFillColor : Int = 0, focusFillColor : Int = 0, focusBorderColor : Int = 0, focusRadius : double = -1.0, focusVisibleFillColor : Int = 0, focusVisibleBorderColor : Int = 0, focusVisibleRadius : double = -1.0,
                        transitionMs : double = 0.0, transitionDelayMs : double = 0.0, hoverTransitionDelayMs : double = -1.0, transitionFillMs : double = -1.0, ease : Ease = NO_EASE, transitionBezierX1 : double = 0.0, transitionBezierY1 : double = 0.0, transitionBezierX2 : double = 0.0, transitionBezierY2 : double = 0.0, transitionSteps : Int = 0, transitionStepsJump : Int = 0, transitionEasing : Int = -1, transitionFill : Bool = true, transitionOpacity : Bool = true, transitionRadius : Bool = true, transitionLayout : Bool = true, transitionShadow : Bool = true, transitionTransform : Bool = true, transitionFilter : Bool = false, transitionBasis : Bool = true, transformOriginX : double = 0.5, transformOriginY : double = 0.5, transformOriginXPx : double = INSET_UNSET, transformOriginYPx : double = INSET_UNSET, cursorImage : String = "", cursorHotspotX : double = 0.0, cursorHotspotY : double = 0.0,
                        tooltip : String = "",
-                       hoverScope : String = "", labelFor : String = "",
+                       hoverScope : String = "", labelFor : String = "", valueText : String = "",
                        focusWidth : double = -1.0, focusScope : String = "", focusRotate : double = 0.0, focusTranslateX : double = 0.0, focusTranslateY : double = 0.0, hasFocusTranslateX : Bool = false, hasFocusTranslateY : Bool = false, hasFocusRotate : Bool = false, focusMs : double = 0.0, focusEasing : Int = 0,
                        activeTextColor : Int = 0, activeBorderColor : Int = 0, activeScope : String = "", hoverBorderSideColors : List[Int] = [], activeBorderSideColors : List[Int] = [],
                        borderSideLeft : double = 0.0, borderSideTop : double = 0.0, borderSideRight : double = 0.0, borderSideBottom : double = 0.0, borderLeftColor : Int = 0, borderTopColor : Int = 0, borderRightColor : Int = 0, borderBottomColor : Int = 0, offsetX : double = 0.0, offsetY : double = 0.0, visualScale : double = 1.0, scaleX : double = 1.0, scaleY : double = 1.0, hoverScaleX : double = 0.0, hoverScaleY : double = 0.0, activeScaleX : double = 0.0, activeScaleY : double = 0.0, rotate : double = 0.0, transformMatrix : Matrix2D = noMatrix(), extraShadows : List[ShadowLayer] = [],
@@ -3573,7 +3589,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
          gradientA = gradientA, gradientB = gradientB, gradientC = gradientC, gradientD = gradientD, gradientMode = gradientMode, mixBlendMode = mixBlendMode, svgFilter = svgFilter, gradientRadialEllipse = gradientRadialEllipse, gradientRadialSize = gradientRadialSize, gradientCPos = gradientCPos, gradientDPos = gradientDPos, gradientCenterX = gradientCenterX, gradientCenterY = gradientCenterY, gradientRepeat = gradientRepeat, maskMode = maskMode, maskAngle = maskAngle, maskStart = maskStart, maskPeak = maskPeak, maskEnd = maskEnd,
          gradientAngle = gradientAngle, shadowColor = shadowColor, shadowY = shadowY,
          shadowBlur = shadowBlur, shadowX = shadowX, shadowSpread = shadowSpread, shadow2Color = shadow2Color, shadow2Y = shadow2Y, shadow2Blur = shadow2Blur, shadow2X = shadow2X, shadow2Spread = shadow2Spread, shadowInset = shadowInset, shadow2Inset = shadow2Inset, shadow3Color = shadow3Color, shadow3Y = shadow3Y, shadow3Blur = shadow3Blur, shadow3X = shadow3X, shadow3Spread = shadow3Spread, shadow3Inset = shadow3Inset, opacity = opacity, fontWeight = fontWeight, justify = justify, position = position, left = left, top = top,
-         right = right, bottom = bottom, grow = grow, shrink = shrink, minHeight = minHeight, flexBasis = flexBasis, zIndex = zIndex, cursor = cursor, activeCursor = activeCursor, dragCursor = dragCursor, hoverFillColor = hoverFillColor, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor, hoverBorderColor = hoverBorderColor, hoverTextColor = hoverTextColor, activeFillColor = activeFillColor, focusFillColor = focusFillColor, focusBorderColor = focusBorderColor, focusRadius = focusRadius, focusVisibleFillColor = focusVisibleFillColor, focusVisibleBorderColor = focusVisibleBorderColor, focusVisibleRadius = focusVisibleRadius, transitionMs = transitionMs, transitionDelayMs = transitionDelayMs, hoverTransitionDelayMs = hoverTransitionDelayMs, transitionFillMs = transitionFillMs, transitionFillEase = transitionFillEase, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1, transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1, transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2, transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, transitionSteps = transitionSteps, transitionStepsJump = transitionStepsJump, transitionEasing = transitionEasing, transitionFill = transitionFill, transitionOpacity = transitionOpacity, transitionRadius = transitionRadius, transitionLayout = transitionLayout, transitionShadow = transitionShadow, transitionTransform = transitionTransform, transitionFilter = transitionFilter, transitionBasis = transitionBasis, transformOriginX = transformOriginX, transformOriginY = transformOriginY, transformOriginXPx = transformOriginXPx, transformOriginYPx = transformOriginYPx, cursorImage = cursorImage, cursorHotspotX = cursorHotspotX, cursorHotspotY = cursorHotspotY, hoverOpacity = hoverOpacity, activeOpacity = activeOpacity, hoverRadius = hoverRadius, activeRadius = activeRadius, hoverWidth = hoverWidth, hoverWidthPercent = hoverWidthPercent, activeWidth = activeWidth, hoverHeight = hoverHeight, activeHeight = activeHeight, hoverPadding = hoverPadding, activePadding = activePadding, hoverMargin = hoverMargin, activeMargin = activeMargin, hoverTranslateX = hoverTranslateX, activeTranslateX = activeTranslateX, hoverRotate = hoverRotate, activeRotate = activeRotate, hoverVisualScale = hoverVisualScale, activeVisualScale = activeVisualScale, hoverFlexBasis = hoverFlexBasis, activeFlexBasis = activeFlexBasis, hoverTranslateY = hoverTranslateY, activeTranslateY = activeTranslateY, hoverPaddingLeft = hoverPaddingLeft, hoverPaddingTop = hoverPaddingTop, hoverPaddingRight = hoverPaddingRight, hoverPaddingBottom = hoverPaddingBottom, activePaddingLeft = activePaddingLeft, activePaddingTop = activePaddingTop, activePaddingRight = activePaddingRight, activePaddingBottom = activePaddingBottom, hoverMarginLeft = hoverMarginLeft, hoverMarginTop = hoverMarginTop, hoverMarginRight = hoverMarginRight, hoverMarginBottom = hoverMarginBottom, activeMarginLeft = activeMarginLeft, activeMarginTop = activeMarginTop, activeMarginRight = activeMarginRight, activeMarginBottom = activeMarginBottom, hoverMinWidth = hoverMinWidth, activeMinWidth = activeMinWidth, hoverMinHeight = hoverMinHeight, activeMinHeight = activeMinHeight, hoverMaxWidth = hoverMaxWidth, activeMaxWidth = activeMaxWidth, hoverMaxHeight = hoverMaxHeight, activeMaxHeight = activeMaxHeight, hoverShadowColor = hoverShadowColor, activeShadowColor = activeShadowColor, hoverShadowX = hoverShadowX, activeShadowX = activeShadowX, hoverShadowY = hoverShadowY, activeShadowY = activeShadowY, hoverShadowBlur = hoverShadowBlur, activeShadowBlur = activeShadowBlur, hoverShadowSpread = hoverShadowSpread, activeShadowSpread = activeShadowSpread, tooltip = tooltip, hoverScope = hoverScope, labelFor = labelFor, focusScope = focusScope, focusRotate = focusRotate, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, focusScale = focusScale, focusOpacity = focusOpacity, hasFocusScale = hasFocusScale, hasFocusRotate = hasFocusRotate, focusMs = focusMs, focusEasing = focusEasing, activeTextColor = activeTextColor, activeBorderColor = activeBorderColor, activeScope = activeScope, hoverBorderSideColors = hoverBorderSideColors, activeBorderSideColors = activeBorderSideColors, borderSideLeft = borderSideLeft, borderSideTop = borderSideTop, borderSideRight = borderSideRight, borderSideBottom = borderSideBottom, borderLeftColor = borderLeftColor, borderTopColor = borderTopColor, borderRightColor = borderRightColor, borderBottomColor = borderBottomColor, offsetX = offsetX, offsetY = offsetY, visualScale = visualScale, scaleX = scaleX, scaleY = scaleY, hoverScaleX = hoverScaleX, hoverScaleY = hoverScaleY, activeScaleX = activeScaleX, activeScaleY = activeScaleY, rotate = rotate, transformMatrix = transformMatrix, extraShadows = extraShadows, hidden = hidden, pointerEvents = pointerEvents, hoverPointerEvents = hoverPointerEvents, visibilityHidden = visibilityHidden, transitionOnPress = transitionOnPress, animationReplacesTransform = animationReplacesTransform, filePicker = filePicker, focusVisibleOutlineColor = focusVisibleOutlineColor, activeOutlineColor = activeOutlineColor, hoverFilterShadowX = hoverFilterShadowX, hoverFilterShadowY = hoverFilterShadowY, hoverVisible = hoverVisible, pointerEventsAuto = pointerEventsAuto, hoverZIndex = hoverZIndex, hoverElsewhere = hoverElsewhere, hoverElsewhereScale = hoverElsewhereScale, hoverElsewhereBlur = hoverElsewhereBlur, paint = paint, selectable = selectable, allowDiscrete = allowDiscrete, startOpacity = startOpacity, startScale = startScale, startOffsetX = startOffsetX, startOffsetY = startOffsetY)
+         right = right, bottom = bottom, grow = grow, shrink = shrink, minHeight = minHeight, flexBasis = flexBasis, zIndex = zIndex, cursor = cursor, activeCursor = activeCursor, dragCursor = dragCursor, hoverFillColor = hoverFillColor, hoverSelfFillColor = hoverSelfFillColor, hoverSelfBorderColor = hoverSelfBorderColor, hoverBorderColor = hoverBorderColor, hoverTextColor = hoverTextColor, activeFillColor = activeFillColor, focusFillColor = focusFillColor, focusBorderColor = focusBorderColor, focusRadius = focusRadius, focusVisibleFillColor = focusVisibleFillColor, focusVisibleBorderColor = focusVisibleBorderColor, focusVisibleRadius = focusVisibleRadius, transitionMs = transitionMs, transitionDelayMs = transitionDelayMs, hoverTransitionDelayMs = hoverTransitionDelayMs, transitionFillMs = transitionFillMs, transitionFillEase = transitionFillEase, transitionBezierX1 = if ease.x1 >= 0.0 then ease.x1 else transitionBezierX1, transitionBezierY1 = if ease.x1 >= 0.0 then ease.y1 else transitionBezierY1, transitionBezierX2 = if ease.x1 >= 0.0 then ease.x2 else transitionBezierX2, transitionBezierY2 = if ease.x1 >= 0.0 then ease.y2 else transitionBezierY2, transitionSteps = transitionSteps, transitionStepsJump = transitionStepsJump, transitionEasing = transitionEasing, transitionFill = transitionFill, transitionOpacity = transitionOpacity, transitionRadius = transitionRadius, transitionLayout = transitionLayout, transitionShadow = transitionShadow, transitionTransform = transitionTransform, transitionFilter = transitionFilter, transitionBasis = transitionBasis, transformOriginX = transformOriginX, transformOriginY = transformOriginY, transformOriginXPx = transformOriginXPx, transformOriginYPx = transformOriginYPx, cursorImage = cursorImage, cursorHotspotX = cursorHotspotX, cursorHotspotY = cursorHotspotY, hoverOpacity = hoverOpacity, activeOpacity = activeOpacity, hoverRadius = hoverRadius, activeRadius = activeRadius, hoverWidth = hoverWidth, hoverWidthPercent = hoverWidthPercent, activeWidth = activeWidth, hoverHeight = hoverHeight, activeHeight = activeHeight, hoverPadding = hoverPadding, activePadding = activePadding, hoverMargin = hoverMargin, activeMargin = activeMargin, hoverTranslateX = hoverTranslateX, activeTranslateX = activeTranslateX, hoverRotate = hoverRotate, activeRotate = activeRotate, hoverVisualScale = hoverVisualScale, activeVisualScale = activeVisualScale, hoverFlexBasis = hoverFlexBasis, activeFlexBasis = activeFlexBasis, hoverTranslateY = hoverTranslateY, activeTranslateY = activeTranslateY, hoverPaddingLeft = hoverPaddingLeft, hoverPaddingTop = hoverPaddingTop, hoverPaddingRight = hoverPaddingRight, hoverPaddingBottom = hoverPaddingBottom, activePaddingLeft = activePaddingLeft, activePaddingTop = activePaddingTop, activePaddingRight = activePaddingRight, activePaddingBottom = activePaddingBottom, hoverMarginLeft = hoverMarginLeft, hoverMarginTop = hoverMarginTop, hoverMarginRight = hoverMarginRight, hoverMarginBottom = hoverMarginBottom, activeMarginLeft = activeMarginLeft, activeMarginTop = activeMarginTop, activeMarginRight = activeMarginRight, activeMarginBottom = activeMarginBottom, hoverMinWidth = hoverMinWidth, activeMinWidth = activeMinWidth, hoverMinHeight = hoverMinHeight, activeMinHeight = activeMinHeight, hoverMaxWidth = hoverMaxWidth, activeMaxWidth = activeMaxWidth, hoverMaxHeight = hoverMaxHeight, activeMaxHeight = activeMaxHeight, hoverShadowColor = hoverShadowColor, activeShadowColor = activeShadowColor, hoverShadowX = hoverShadowX, activeShadowX = activeShadowX, hoverShadowY = hoverShadowY, activeShadowY = activeShadowY, hoverShadowBlur = hoverShadowBlur, activeShadowBlur = activeShadowBlur, hoverShadowSpread = hoverShadowSpread, activeShadowSpread = activeShadowSpread, tooltip = tooltip, hoverScope = hoverScope, labelFor = labelFor, valueText = valueText, focusScope = focusScope, focusRotate = focusRotate, focusTranslateX = focusTranslateX, focusTranslateY = focusTranslateY, hasFocusTranslateX = hasFocusTranslateX, hasFocusTranslateY = hasFocusTranslateY, focusScale = focusScale, focusOpacity = focusOpacity, hasFocusScale = hasFocusScale, hasFocusRotate = hasFocusRotate, focusMs = focusMs, focusEasing = focusEasing, activeTextColor = activeTextColor, activeBorderColor = activeBorderColor, activeScope = activeScope, hoverBorderSideColors = hoverBorderSideColors, activeBorderSideColors = activeBorderSideColors, borderSideLeft = borderSideLeft, borderSideTop = borderSideTop, borderSideRight = borderSideRight, borderSideBottom = borderSideBottom, borderLeftColor = borderLeftColor, borderTopColor = borderTopColor, borderRightColor = borderRightColor, borderBottomColor = borderBottomColor, offsetX = offsetX, offsetY = offsetY, visualScale = visualScale, scaleX = scaleX, scaleY = scaleY, hoverScaleX = hoverScaleX, hoverScaleY = hoverScaleY, activeScaleX = activeScaleX, activeScaleY = activeScaleY, rotate = rotate, transformMatrix = transformMatrix, extraShadows = extraShadows, hidden = hidden, pointerEvents = pointerEvents, hoverPointerEvents = hoverPointerEvents, visibilityHidden = visibilityHidden, transitionOnPress = transitionOnPress, animationReplacesTransform = animationReplacesTransform, filePicker = filePicker, focusVisibleOutlineColor = focusVisibleOutlineColor, activeOutlineColor = activeOutlineColor, hoverFilterShadowX = hoverFilterShadowX, hoverFilterShadowY = hoverFilterShadowY, hoverVisible = hoverVisible, pointerEventsAuto = pointerEventsAuto, hoverZIndex = hoverZIndex, hoverElsewhere = hoverElsewhere, hoverElsewhereScale = hoverElsewhereScale, hoverElsewhereBlur = hoverElsewhereBlur, paint = paint, selectable = selectable, allowDiscrete = allowDiscrete, startOpacity = startOpacity, startScale = startScale, startOffsetX = startOffsetX, startOffsetY = startOffsetY)
 
 /// Draws a browser radio button: a white disc with a 1px ring, and once checked an accent ring with an accent dot inset a fifth of the size.
 ///
@@ -3629,10 +3645,11 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// | `hoverTextColor` | `Int` | `0` | The text colour as `0xRRGGBBAA` while the hover scope is hovered; `0` keeps the base text colour. |
 /// | `hoverScope` | `String` | `""` | The key of the node whose hover state drives this node's hover values; empty follows the node itself. |
 /// | `labelFor` | `String` | `""` | The key of the node this node labels: a press on this node or inside it focuses that node; empty labels nothing. |
+/// | `valueText` | `String` | `""` | What a screen reader says for this control's current value, such as `40%` on a slider or `3 of 5` on a stepper; empty says none. |
 /// | `activeTextColor` | `Int` | `0` | The text colour as `0xRRGGBBAA` while the active scope is pressed; `0` keeps the base text colour. |
 /// | `activeScope` | `String` | `""` | The key of the node whose pressed state drives this node's active values; empty follows the node itself. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `fillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA`; `0` keeps the token fill. |
 /// | `radius` | `double` | `0.0` | The corner radius in points; `0.0` leaves square corners. |
 /// | `paddingTop` | `double` | `0.0` | Padding above the content in points; a negative value uses `padding` instead. |
@@ -3822,7 +3839,7 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// | `textTransform` | `Int` | `0` | The text-transform code: 0 none, 1 uppercase, 2 lowercase, 3 capitalize. |
 /// | `focusOrFilled` | `Bool` | `false` | Whether the focus scope also counts as focused while it contains a nonempty text input, as a required field that stays valid after blur. |
 /// | `zIndex` | `Int` | `0` | The stacking order; `0` leaves the default order. |
-/// | `pointerEvents` | `Bool` | `true` | Whether this node takes pointer events; false lets the pointer pass through to its children. |
+/// | `pointerEvents` | `Bool` | `true` | Whether this node and the nodes inside it take pointer events; false lets the pointer through to what is beneath them. A child with `pointerEventsAuto` takes the pointer again. |
 /// | `focusFillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA` while the focus scope holds focus; `0` keeps the base fill. |
 /// | `focusWidth` | `double` | `-1.0` | The width in points while the focus scope holds focus; a negative value leaves it unset. |
 /// | `focusBorderWidth` | `double` | `-1.0` | The border width in points while the focus scope holds focus; a negative value leaves it unset. |
@@ -3841,7 +3858,7 @@ public function radioMark(checked : Bool, size : double = 13.0, left : double = 
 /// - `kui.ui.button`
 /// - `kui.ui.Node`
 public function text(value : String, key : String = "", size : double = 0.0, fontFamily : Int = 0,
-                     fill : String = "", textColor : Int = 0, hoverBorderColor : Int = 0, hoverTextColor : Int = 0, hoverScope : String = "", labelFor : String = "", activeTextColor : Int = 0, activeScope : String = "", width : double = 0.0,
+                     fill : String = "", textColor : Int = 0, hoverBorderColor : Int = 0, hoverTextColor : Int = 0, hoverScope : String = "", labelFor : String = "", valueText : String = "", activeTextColor : Int = 0, activeScope : String = "", width : double = 0.0,
                      height : double = 0.0, fillColor : Int = 0, radius : double = 0.0, paddingTop : double = 0.0,
                      paddingRight : double = 0.0, paddingBottom : double = 0.0, paddingLeft : double = 0.0,
                      borderWidth : double = 0.0, borderColor : Int = 0, borderStyle : Int = 0, wrapFloats : List[double] = [],
@@ -3907,7 +3924,7 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
          fillColor = fillColor, radius = radius, paddingTop = paddingTop,
          paddingRight = paddingRight, paddingBottom = paddingBottom, paddingLeft = paddingLeft,
          borderWidth = borderWidth, borderColor = borderColor, wrapFloats = wrapFloats,
-         textColor = textColor, hoverBorderColor = hoverBorderColor, hoverTextColor = hoverTextColor, hoverScope = hoverScope, labelFor = labelFor, activeTextColor = activeTextColor, activeScope = activeScope, fontSize = size, role = role, label = label,
+         textColor = textColor, hoverBorderColor = hoverBorderColor, hoverTextColor = hoverTextColor, hoverScope = hoverScope, labelFor = labelFor, valueText = valueText, activeTextColor = activeTextColor, activeScope = activeScope, fontSize = size, role = role, label = label,
          opacity = opacity, fontWeight = fontWeight, shadowColor = shadowColor,
          shadowY = shadowY, shadowBlur = shadowBlur, shadowX = shadowX, shadowSpread = shadowSpread, shadow2Color = shadow2Color, shadow2Y = shadow2Y, shadow2Blur = shadow2Blur, shadow2X = shadow2X, shadow2Spread = shadow2Spread, shadowInset = shadowInset, shadow2Inset = shadow2Inset, shadow3Color = shadow3Color, shadow3Y = shadow3Y, shadow3Blur = shadow3Blur, shadow3X = shadow3X, shadow3Spread = shadow3Spread, shadow3Inset = shadow3Inset, hoverTranslateX = hoverTranslateX, activeTranslateX = activeTranslateX, hoverTranslateY = hoverTranslateY, activeTranslateY = activeTranslateY, hoverRotate = hoverRotate, activeRotate = activeRotate, hoverVisualScale = hoverVisualScale, activeVisualScale = activeVisualScale, hoverFlexBasis = hoverFlexBasis, activeFlexBasis = activeFlexBasis, lineHeight = lineHeight,
          letterSpacing = letterSpacing, tabularNums = tabularNums, hoverLetterSpacing = hoverLetterSpacing, wordSpacing = wordSpacing, textIndent = textIndent, textEndReserve = textEndReserve, textAlign = textAlign, whiteSpace = whiteSpace, textOverflow = textOverflow, italic = italic, textShadowColor = textShadowColor, textShadowX = textShadowX, textShadowY = textShadowY, textShadowBlur = textShadowBlur, textShadow2Color = textShadow2Color, textShadow2X = textShadow2X, textShadow2Y = textShadow2Y, textShadow2Blur = textShadow2Blur,
@@ -3945,8 +3962,8 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
 /// | `radius` | `double` | `0.0` | The corner radius in points; `0.0` leaves square corners. |
 /// | `fontSize` | `double` | `0.0` | The font size in points; `0.0` uses the engine default of 16 points. |
 /// | `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `padding` | `double` | `0.0` | Padding on all four sides in points; a negative per-side padding falls back to this value. |
 /// | `paddingTop` | `double` | `-1.0` | Padding above the content in points; a negative value uses `padding` instead. |
 /// | `paddingRight` | `double` | `-1.0` | Padding to the right of the content in points; a negative value uses `padding` instead. |
@@ -3957,6 +3974,7 @@ public function text(value : String, key : String = "", size : double = 0.0, fon
 /// | `marginBottom` | `double` | `0.0` | The bottom margin in points. |
 /// | `marginLeft` | `double` | `0.0` | The left margin in points. |
 /// | `role` | `String` | `""` | The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes. |
+/// | `valueText` | `String` | `""` | What a screen reader says for this control's current value, such as `40%` on a slider or `3 of 5` on a stepper; empty says none. |
 /// | `disabled` | `Bool` | `false` | Whether the node is disabled and ignores activation; false leaves it enabled. |
 /// | `gradientA` | `Int` | `0` | The first gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set. |
 /// | `gradientB` | `Int` | `0` | The second gradient colour as `0xRRGGBBAA`; used when `gradientMode` is set. |
@@ -4162,7 +4180,7 @@ public function button(label : String, msg : Int, key : String = "", fill : Stri
                        paddingBottom : double = -1.0, paddingLeft : double = -1.0,
                        marginTop : double = 0.0, marginRight : double = 0.0,
                        marginBottom : double = 0.0, marginLeft : double = 0.0,
-                       role : String = "", disabled : Bool = false,
+                       role : String = "", valueText : String = "", disabled : Bool = false,
                        gradientA : Int = 0, gradientB : Int = 0, gradientC : Int = 0, gradientD : Int = 0, gradientMode : Int = 0, gradientRadialEllipse : Int = 0, gradientRadialSize : Int = 0, gradientCPos : double = 0.0, gradientDPos : double = 0.0, gradientCenterX : double = 0.5, gradientCenterY : double = 0.5, gradientRepeat : double = 0.0, maskMode : Int = 0, maskAngle : double = 90.0, maskStart : double = 0.0, maskPeak : double = 0.0, maskEnd : double = 0.0,
                        gradientAngle : double = 0.0, shadowColor : Int = 0, shadowY : double = 0.0,
                        shadowBlur : double = 0.0, shadowX : double = 0.0, shadowSpread : double = 0.0,
@@ -4214,7 +4232,7 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
          height = height, padding = padding, paddingTop = paddingTop, paddingRight = paddingRight,
          paddingBottom = paddingBottom, paddingLeft = paddingLeft,
          marginTop = marginTop, marginRight = marginRight, marginBottom = marginBottom, marginLeft = marginLeft,
-         role = role, disabled = disabled,
+         role = role, valueText = valueText, disabled = disabled,
          gradientA = gradientA, gradientB = gradientB, gradientC = gradientC, gradientD = gradientD, gradientMode = gradientMode, gradientRadialEllipse = gradientRadialEllipse, gradientRadialSize = gradientRadialSize, gradientCPos = gradientCPos, gradientDPos = gradientDPos, gradientCenterX = gradientCenterX, gradientCenterY = gradientCenterY, gradientRepeat = gradientRepeat, maskMode = maskMode, maskAngle = maskAngle, maskStart = maskStart, maskPeak = maskPeak, maskEnd = maskEnd,
          gradientAngle = gradientAngle, shadowColor = shadowColor, shadowY = shadowY,
          shadowBlur = shadowBlur, shadowX = shadowX, shadowSpread = shadowSpread, shadow2Color = shadow2Color, shadow2Y = shadow2Y, shadow2Blur = shadow2Blur, shadow2X = shadow2X, shadow2Spread = shadow2Spread, shadowInset = shadowInset, shadow2Inset = shadow2Inset, shadow3Color = shadow3Color, shadow3Y = shadow3Y, shadow3Blur = shadow3Blur, shadow3X = shadow3X, shadow3Spread = shadow3Spread, shadow3Inset = shadow3Inset, opacity = opacity, borderWidth = borderWidth,
@@ -4240,8 +4258,8 @@ shadow2Color : Int = 0, shadow2Y : double = 0.0, shadow2Blur : double = 0.0,
 /// | `value` | `String` | required | The input's current text content. |
 /// | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
 /// | `fill` | `String` | `""` | A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `fontSize` | `double` | `0.0` | The font size in points; `0.0` uses the engine default of 16 points. |
 /// | `textColor` | `Int` | `0` | The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink. |
 /// | `fillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA`; `0` keeps the token fill. |
@@ -4396,11 +4414,11 @@ public function spacer(height : double, key : String = "") : Node =
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
 /// | `children` | `List[Node]` | required | The child nodes this node lays out, in order. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
 /// | `scrollX` | `double` | `0.0` | The horizontal scroll offset in points. |
 /// | `scrollY` | `double` | `0.0` | The vertical scroll offset in points. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
 /// | `role` | `String` | `""` | The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes. |
 /// | `label` | `String` | `""` | The accessible name; empty falls back to the node text for text, button and input nodes. |
 /// | `grow` | `double` | `0.0` | The flex grow factor; `0.0` does not grow. |
@@ -4482,8 +4500,8 @@ public function scroll(children : List[Node], height : double = 0.0, key : Strin
 /// | --- | --- | --- | --- |
 /// | `key` | `String` | required | The stable identifier for the image node; must be nonempty for a keyed image. |
 /// | `path` | `String` | required | The image path or URL the node draws. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `aspectRatio` | `double` | `0.0` | The width divided by the height; `0.0` leaves the ratio unset. |
 /// | `shrink` | `double` | `0.0` | The flex shrink factor; `0.0` does not shrink. |
 /// | `minHeight` | `double` | `0.0` | The minimum height in points; `0.0` leaves it unset and `-1.0` selects the content-based automatic minimum. |
@@ -4602,6 +4620,100 @@ public function svgPart(selector : String, x : double = 0.0, y : double = 0.0, t
         transformOriginXPx = x, transformOriginYPx = y, svgCssTransform = transform, translateX = dx,
         translateY = dy)
 
+/// Fills and strokes SVG path data whose points can change on every frame.
+///
+/// ## Discussion
+/// Use it for a wave, a gauge, a chart line or any outline that an app computes as it moves. An
+/// `svg` whose markup changes is drawn into a new picture each time, which is slow when it is large;
+/// a shape is drawn straight from its points. Artwork that stays the same is cheaper as an `svg`.
+///
+/// `d` takes every SVG path command, in points from the node's top-left corner. Overlapping parts fill
+/// by the nonzero rule. Ends and corners of the stroke are round, and a translucent stroke that crosses
+/// itself does not get darker there. The shape may reach outside `width` and `height`, which only give
+/// the node its place in the layout and the area that takes the pointer. It is drawn after its
+/// transforms, so it stays sharp when scaled. All platforms draw it alike.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `d` | `String` | required | SVG path data in points, such as `M0 20L40 0L80 20Z`; empty draws nothing. Data that does not start with a move makes the frame fail with an error. |
+/// | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `fill` | `Int` | `0` | The fill colour as `0xRRGGBBAA`; `0` leaves the inside open. |
+/// | `stroke` | `Int` | `0` | The stroke colour as `0xRRGGBBAA`; `0` draws no stroke. |
+/// | `strokeWidth` | `double` | `1.0` | The stroke width in points, centred on the outline; `0.0` or less draws no stroke. |
+/// | `opacity` | `double` | `1.0` | The opacity from 0 to 1, applied to the fill and to the stroke. |
+/// | `position` | `Int` | `0` | The position mode code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed. |
+/// | `left` | `double` | `INSET_UNSET` | The left inset in points for a positioned node; `INSET_UNSET` leaves it unset. |
+/// | `top` | `double` | `INSET_UNSET` | The top inset in points for a positioned node; `INSET_UNSET` leaves it unset. |
+/// | `translateX` | `double` | `0.0` | The horizontal shift in points after layout. |
+/// | `translateY` | `double` | `0.0` | The vertical shift in points after layout. |
+/// | `rotate` | `double` | `0.0` | The clockwise rotation in degrees about the node's centre. |
+/// | `visualScale` | `double` | `1.0` | The scale about the node's centre, after layout. |
+/// | `shrink` | `double` | `0.0` | The flex shrink factor. |
+/// | `grow` | `double` | `0.0` | The flex grow factor. |
+/// | `zIndex` | `Int` | `0` | The stacking order among siblings. |
+/// | `label` | `String` | `""` | The accessible name; empty leaves the shape out of the accessibility tree. |
+/// | `pointerEvents` | `Bool` | `true` | Whether the node's area takes the pointer; false lets it through to what is beneath. |
+///
+/// ## Return value
+/// A new `Node` of kind `KIND_SHAPE`.
+///
+/// ## Example
+/// [Draw a wave that follows a slider](../../examples/ui/shape/wave.kes)
+///
+/// ## See also
+/// - `kui.ui.smoothPath`
+/// - `kui.ui.svg`
+public function shape(d : String, key : String = "", width : double = 0.0, height : double = 0.0, fill : Int = 0,
+                      stroke : Int = 0, strokeWidth : double = 1.0, opacity : double = 1.0, position : Int = 0,
+                      left : double = INSET_UNSET, top : double = INSET_UNSET, translateX : double = 0.0,
+                      translateY : double = 0.0, rotate : double = 0.0, visualScale : double = 1.0,
+                      shrink : double = 0.0, grow : double = 0.0, zIndex : Int = 0, label : String = "",
+                      pointerEvents : Bool = true) : Node =
+    Node(KIND_SHAPE, key = key, text = d, width = width, height = height, fillColor = fill, borderColor = stroke,
+         strokeWidth = strokeWidth, opacity = opacity, position = position, left = left, top = top,
+         translateX = translateX, translateY = translateY, rotate = rotate, visualScale = visualScale,
+         shrink = shrink, grow = grow, zIndex = zIndex, role = if label == "" then "" else "image", label = label,
+         pointerEvents = pointerEvents)
+
+/// Builds the path data of a smooth curve through the given points, for `shape`.
+///
+/// ## Discussion
+/// The curve passes through every point and turns gently at each one (a Catmull-Rom spline). It can
+/// swing slightly past a point where the direction changes sharply.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `points` | `List[double]` | required | Alternating x and y coordinates in points. Fewer than two points give `""`, and an odd last number is ignored. |
+/// | `closed` | `Bool` | `false` | Whether the curve returns smoothly to its first point. |
+///
+/// ## Return value
+/// SVG path data. Join more commands to it to extend an open curve, such as `L` to a corner and `Z`.
+///
+/// ## See also
+/// - `kui.ui.shape`
+public function smoothPath(points : List[double], closed : Bool = false) : String {
+    let count := points.length() / 2
+    if count < 2 { return "" }
+    function at(i : Int, axis : Int) : double {
+        let k := if closed then (i + count) % count else i.max(0).min(count - 1)
+        points.at(k * 2 + axis)
+    }
+    let parts : Array[String] = Array.empty()
+    parts.append(f"M{at(0, 0):.3f} {at(0, 1):.3f}")
+    for (i in range(if closed then count else count - 1)) {
+        let x1 := at(i, 0) + (at(i + 1, 0) - at(i - 1, 0)) / 6.0
+        let y1 := at(i, 1) + (at(i + 1, 1) - at(i - 1, 1)) / 6.0
+        let x2 := at(i + 1, 0) - (at(i + 2, 0) - at(i, 0)) / 6.0
+        let y2 := at(i + 1, 1) - (at(i + 2, 1) - at(i, 1)) / 6.0
+        parts.append(f"C{x1:.3f} {y1:.3f} {x2:.3f} {y2:.3f} {at(i + 1, 0):.3f} {at(i + 1, 1):.3f}")
+    }
+    parts.join("") + (if closed then "Z" else "")
+}
+
 /// Creates a `KIND_IMAGE` node that draws the inline SVG document `markup`.
 ///
 /// ## Discussion
@@ -4610,13 +4722,20 @@ public function svgPart(selector : String, x : double = 0.0, y : double = 0.0, t
 /// document's aspect ratio decides the other. `dashArray` plus `dashOffset` set the stroke
 /// dashes and `parts` styles selectors inside the document.
 ///
+/// The document may use paths and basic shapes, gradients, strokes and dashes, `<style>` classes,
+/// `<clipPath>`, `<mask>` and `<text>`. Text takes a font that the app loaded, when `font-family` has the
+/// font's own name, or a generic family such as `sans-serif` or `monospace`. It follows `text-anchor`,
+/// `textLength`, `letter-spacing`, `dominant-baseline` and `<tspan>`; colour emoji in it draw nothing. A
+/// mask works by brightness and hides each shape of a group on its own. Load fonts before the document
+/// is first drawn, since a document is read once.
+///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
 /// | `markup` | `String` | required | The inline SVG document markup, starting with `<` so the engine tints it as SVG. |
 /// | `key` | `String` | `""` | The stable nonempty identifier used for tests, preview lookup and the source map; `""` means the node has no public identity. |
-/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width. |
-/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height. |
+/// | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
+/// | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 /// | `color` | `Int` | `0x000000FF` | The colour substituted for `currentColor` in the markup, as `0xRRGGBBAA`; `0` keeps the markup's own colours. |
 /// | `fit` | `Int` | `0` | The SVG fit code: 0 contain, 1 cover, 2 fill, 3 none and 4 scale-down. |
 /// | `position` | `Int` | `0` | The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed. |
@@ -4626,6 +4745,7 @@ public function svgPart(selector : String, x : double = 0.0, y : double = 0.0, t
 /// | `rotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin. |
 /// | `translateX` | `double` | `0.0` | The horizontal translation in points. |
 /// | `translateY` | `double` | `0.0` | The vertical translation in points. |
+/// | `visualScale` | `double` | `1.0` | The scale about the node's centre, after layout. The drawing is made at the size it shows at, so it stays sharp. |
 /// | `hoverRotate` | `double` | `0.0` | The clockwise rotation in degrees about the transform origin while hovered; `0.0` is no rotation. |
 /// | `hoverVisualScale` | `double` | `-1.0` | The visual scale while hovered; a negative value leaves it unset. |
 /// | `activeVisualScale` | `double` | `-1.0` | The visual scale while pressed; a negative value leaves it unset. |
@@ -4667,7 +4787,7 @@ public function svgPart(selector : String, x : double = 0.0, y : double = 0.0, t
 /// | `dashArray` | `List[double]` | `[]` | The inline SVG stroke dash lengths in SVG user units; empty keeps the markup's dashes. |
 /// | `dashOffset` | `double` | `0.0` | The inline SVG stroke dash offset in SVG user units, appended to `dashArray`. |
 /// | `svgFilter` | `String` | `""` | An SVG filter reference or filter string applied to the node; empty applies none. |
-/// | `pointerEvents` | `Bool` | `true` | Whether this node takes pointer events; false lets the pointer pass through to its children. |
+/// | `pointerEvents` | `Bool` | `true` | Whether the drawing takes pointer events; false lets the pointer through to what is beneath it. |
 /// | `parts` | `List[Node]` | `[]` | The SVG part nodes, built with `svgPart`, that style selectors inside this document. |
 ///
 /// ## Return value
@@ -4679,7 +4799,7 @@ public function svgPart(selector : String, x : double = 0.0, y : double = 0.0, t
 public function svg(markup : String, key : String = "", width : double = 0.0, height : double = 0.0,
                     color : Int = 0x000000FF, fit : Int = 0, position : Int = 0,
                     left : double = INSET_UNSET, top : double = INSET_UNSET, opacity : double = 1.0,
-                    rotate : double = 0.0, translateX : double = 0.0, translateY : double = 0.0,
+                    rotate : double = 0.0, translateX : double = 0.0, translateY : double = 0.0, visualScale : double = 1.0,
                     hoverRotate : double = 0.0, hoverVisualScale : double = -1.0,
                     activeVisualScale : double = -1.0, transitionMs : double = 0.0,
                     shrink : double = 0.0, grow : double = 0.0, zIndex : Int = 0,
@@ -4698,7 +4818,7 @@ public function svg(markup : String, key : String = "", width : double = 0.0, he
          children = parts, key = key, text = markup, iconColor = color, svgDash = if dashArray.length() > 0 then dashArray + [dashOffset] else [],
          pointerEvents = pointerEvents,
          width = width, height = height, imageFit = fit, position = position, left = left, top = top, svgFilter = svgFilter,
-         opacity = opacity, rotate = rotate, translateX = translateX, translateY = translateY,
+         opacity = opacity, rotate = rotate, translateX = translateX, translateY = translateY, visualScale = visualScale,
          hoverRotate = hoverRotate, hoverVisualScale = hoverVisualScale, activeVisualScale = activeVisualScale,
          transitionMs = transitionMs, transitionTransform = transitionTransform || transitionMs > 0.0,
          transitionLayout = false, transitionDelayMs = transitionDelayMs,

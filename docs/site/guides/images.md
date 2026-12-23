@@ -10,9 +10,16 @@ is resolved against the app's asset directory at runtime.
 colour. `radius`, clipping and `transitionMs` work like a box node.
 
 For vector graphics use `svg(markup, key, width, height, ...)` with a string
-holding the SVG. `svgPart` can select one element. SVG filters and dashboard
+holding the SVG. Documents can clip, mask and write `<text>` in the app's
+fonts. `svgPart` can select one element. SVG filters and dashboard
 effects are supported on the GPU path; the software renderer skips some filters.
 `icon` and `svgIcon` in `kui.icons` wrap the common Lucide symbol set.
+
+An outline that changes on every frame belongs in `shape(d, fill = ..., stroke =
+...)`. It takes SVG path data and draws it from its points, where an `svg` with new
+markup is drawn into a new picture first. `smoothPath(points)` makes path data
+for a curve through a list of points. See the
+[wave example](../examples/components.md#shape).
 
 Assets must be listed by the app's imports so `tools/package/assets.py` ships
 only what the app loads. The docs examples use original artwork and fixture
