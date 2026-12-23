@@ -1,0 +1,42 @@
+// The app that tests/tools/test_live.py runs. It writes what its live connection says to a file, and
+// answers the messages that tell it to do something.
+import kui.app.{run, Ui}
+import kui.live.{Live}
+import kui.session.{AppRef, stopRuntime}
+import kui.ui.{Node, column, text}
+import std.fs as fs
+import std.process
+import std.time as clock
+
+class Page {
+    public var line : Live
+    public var said : String = ""
+    new(server : String) { this.line = Live(server) }
+}
+
+function setting(name : String) : String with Effects = match process.env(name) { Some(value) => value, _ => "" }
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error = column(children = [text(f"{page.line.status}")])
+
+function say(words : String) : void or Error with Effects { fs.appendFile(setting("KUI_TEST_SAYS"), words + "\n")? }
+
+function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
+    // Headless frames pass faster than the server answers.
+    clock.sleep(0.002)
+    let handled := page.line.handle(app)?
+    let stands := f"{page.line.status}|{page.line.connections}|{page.line.code}|{page.line.problem}"
+    if stands != page.said { page.said = stands; say(stands)? }
+    for (i in range(page.line.messages.length())) {
+        let message := page.line.messages[i]
+        say(f"heard {message.length()} {message.slice(0, 40)}")?
+        if message == "close" { page.line.close(); say(f"closed {page.line.status} {page.line.send("late")}")? }
+        else if message == "burst" { for (n in 0..1000) { let _ := page.line.send(f"{n}") } }
+        else if message == "big" { let _ := page.line.send(["ñ" for _i in 0..100000].join("")) }
+        else if message.startsWith("echo") { let _ := page.line.send(message) }
+    }
+    if fs.exists(setting("KUI_TEST_SAYS") + ".stop") { stopRuntime(app) }
+    handled
+}
+
+run("live", 200, 300, Page(setting("KUI_TEST_SERVER")), view,
+    onStart = (mut p, app) => p.line.open(app, headers = "Authorization: Bearer s1\nX-Test: a: b")?, onEvent = event)?

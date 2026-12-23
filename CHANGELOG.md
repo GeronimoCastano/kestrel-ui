@@ -5,6 +5,8 @@
 - `kui.signin` signs people in with Apple, Google, GitHub or any company that your server
   accepts. The guide Sign-in shows an app and a server. iOS shows Apple's sign-in sheet,
   which nobody has tried on a device yet.
+- `kui.live` keeps a connection to a server open, for chat, games and shared documents. It
+  comes back by itself after a loss. The guide Live connections shows an app and a server.
 - `loopbackStart` returns `false` when another program has the port. Before, it returned
   `true` and the app waited forever. Port `0` takes a free port, and `loopbackPort` names it.
 - The guide Payments shows how an app takes payments through its server.

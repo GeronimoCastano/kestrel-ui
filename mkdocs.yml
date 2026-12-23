@@ -92,6 +92,7 @@ nav:
       - Files, links and unsaved work: guides/documents.md
       - Networking: guides/networking.md
       - Sign-in: guides/sign-in.md
+      - Live connections: guides/live-connections.md
       - Payments: guides/payments.md
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
@@ -147,6 +148,7 @@ nav:
           - secrets: reference/kui/secrets.md
           - session: reference/kui/session.md
           - signin: reference/kui/signin.md
+          - live: reference/kui/live.md
           - sketch: reference/kui/sketch.md
           - slider: reference/kui/slider.md
           - stylevalues: reference/kui/stylevalues.md

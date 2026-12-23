@@ -49,6 +49,7 @@ explains the source. If the compiler lives elsewhere, use
 | `make test.kui` | Run the framework tests |
 | `make test.updates` | macOS and Linux: publish releases to a local server and let a packaged app update itself |
 | `make test.crashes` | macOS and Linux: crash a packaged app in several ways and send the reports to a local server |
+| `make test.live` | Hold an app's live connection to a pretend server on this computer |
 | `make test.signin` | Sign an app in and out through a pretend server on this computer |
 | `make test.tools` | Run the Python tool tests |
 | `make test.sanitize` | Run the CPU tests with AddressSanitizer and UBSan |

@@ -5804,6 +5804,35 @@ package function updateInstall(relaunch : Bool) : Bool with Effects = kk_update_
 /// macOS, iOS, Android, Linux, BSD and Windows; returns `-1` when the OS call fails.
 public function secureRandomByte() : Int with Effects = intFromNative(kk_secure_random_byte())
 
+// Live connections, wrapped by kui/live.kes.
+package function socketOpen(app : AppRef, url : String, headers : String, msg : Int) : Int or Error with Effects {
+    let id := intFromNative(kk_socket_open(app.toDouble(), url, headers, nativeInt(msg)?))
+    if id == 0 { return RuntimeError.Io("the live connection could not start") }
+    id
+}
+package function socketState(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_state(app.toDouble(), id.toDouble()))
+package function socketCode(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_code(app.toDouble(), id.toDouble()))
+package function socketNext(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_next(app.toDouble(), id.toDouble()))
+package function socketSend(app : AppRef, id : Int, text : String) : Bool with Effects = kk_socket_send(app.toDouble(), id.toDouble(), text)
+package function socketClose(app : AppRef, id : Int) : void with Effects { kk_socket_close(app.toDouble(), id.toDouble()) }
+package function socketText(app : AppRef, id : Int, length : Int) : String or Error with Effects {
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length)) { bytes.append(intFromNative(kk_socket_byte(app.toDouble(), id.toDouble(), i.toDouble()))) }
+    Bytes(bytes.toList())?.decodeUtf8()
+}
+package function socketReason(app : AppRef, id : Int) : String with Effects {
+    let bytes : Array[Int] = Array.empty()
+    let mut byte := intFromNative(kk_socket_reason_byte(app.toDouble(), id.toDouble(), 0.0))
+    while byte >= 0 {
+        bytes.append(byte)
+        byte = intFromNative(kk_socket_reason_byte(app.toDouble(), id.toDouble(), bytes.length().toDouble()))
+    }
+    match Bytes(bytes.toList()) {
+        Error(_) => "",
+        data => match data.decodeUtf8() { Error(_) => "", text => text },
+    }
+}
+
 // Secure storage, wrapped by kui/secrets.kes. The engine keeps each value in the system store.
 package function secretWrite(app : String, name : String, value : String) : Bool with Effects = kk_secret_write(app, name, value)
 package function secretRemove(app : String, name : String) : Bool with Effects = kk_secret_remove(app, name)

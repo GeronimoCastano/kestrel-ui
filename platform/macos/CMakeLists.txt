@@ -29,6 +29,7 @@ add_library(kui STATIC
     ${KUI_PORTABLE_SOURCES}
     ${KUI_DESKTOP_SOURCES}
     ../../engine/src/net/http_apple.m
+    ../../engine/src/net/socket_apple.m
     ../../engine/src/media/decode_apple.m
     ../../engine/src/platform/biometry_apple.m
     ../../engine/src/platform/menu_apple.m
@@ -69,6 +70,6 @@ target_link_libraries(kui PRIVATE "-framework AppKit" "-framework Security"
     ${VCPKG_PREFIX}/lib/libsqlite3.a
 )
 
-set_source_files_properties(../../engine/src/platform/scroll_macos.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(../../engine/src/net/socket_apple.m ../../engine/src/platform/scroll_macos.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(../../engine/src/platform/services_macos.m ../../engine/src/platform/instrument_macos.m
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-fmodules")

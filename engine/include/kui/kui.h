@@ -1401,6 +1401,23 @@ int kui_http_byte(KuiApp app, int id, int index);
 void kui_http_free(KuiApp app, int id);
 void kui_http_shutdown(KuiApp app);
 
+/* A live connection (WebSocket) to a server. kui_socket_open connects in the background and returns
+ * an id, or 0 for an address that is not http, https, ws or wss. News posts one worker event with
+ * msg, and kui_event_http gives the id: read the state (0 connecting, 1 open, 2 over, 3 over after
+ * it was open), then call kui_socket_next until it returns -1. It gives the byte length of the
+ * next message, which kui_socket_byte reads. Once over, kui_socket_code is the WebSocket close code, the HTTP status of a
+ * refusal, or 0 when the network failed. kui_socket_send queues text and returns at once. Close
+ * every connection, also one that is over. Headless runs stay offline as for requests. */
+int kui_socket_open(KuiApp app, const char *url, const char *headers, int msg);
+int kui_socket_state(KuiApp app, int id);
+int kui_socket_code(KuiApp app, int id);
+int kui_socket_reason_byte(KuiApp app, int id, int index);
+int kui_socket_next(KuiApp app, int id);
+int kui_socket_byte(KuiApp app, int id, int index);
+bool kui_socket_send(KuiApp app, int id, const char *text);
+void kui_socket_close(KuiApp app, int id);
+void kui_socket_shutdown(KuiApp app);
+
 /* Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with
  * reply_html and posts msg. The request target ("/callback?code=...") is then readable. Port 0
  * takes a free port, which kui_loopback_port names. False when the port is taken. */
