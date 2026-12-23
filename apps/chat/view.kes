@@ -432,7 +432,7 @@ function quoteBox(mut send : Send, m : Message) : Node =
         box(width = 3.0, shrink = 0.0, fillColor = INK),
         column(shrink = 1.0, gap = 1.0, paddingLeft = 10.0, paddingRight = 12.0, paddingTop = 6.0, paddingBottom = 7.0, children = [
             line(if m.quoteName == "" then "Message" else m.quoteName, 12.0, INK, 650.0),
-            text(if m.quoteText.length() > 140 then m.quoteText.substring(0, 140) + "…" else m.quoteText, size = 13.0, textColor = if m.me then 0x2B3038FF else MUTED, lineHeight = 1.35, overflowWrap = 1)])])
+            text(if m.quoteText.length() > 140 then m.quoteText.slice(0, 140) + "…" else m.quoteText, size = 13.0, textColor = if m.me then 0x2B3038FF else MUTED, lineHeight = 1.35, overflowWrap = 1)])])
 
 function fileRow(mut send : Send, m : Message, iconName : String, title : String, note : String, fill : Int) : Node =
     row(key = f"file-{m.id}", msg = send(OpenMedia(m.id)), role = "button", label = title, gap = 12.0, align = CENTER, cursor = 1, minWidth = 200.0, paddingTop = 3.0, paddingBottom = 3.0, children = [

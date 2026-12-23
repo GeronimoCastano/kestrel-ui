@@ -106,7 +106,7 @@ package class Crashes {
             "Do you want to send a report to the developer? It holds the version of the app and of your system, and the app's last messages.",
             ["Send Report", "Show Report", "Don't Send"])?
         if answer == 1 {
-            answer = if dialogs.alert(app, "Report", text.substring(0, text.length().min(1500)), ["Send Report", "Don't Send"])? == 0 then 0 else 2
+            answer = if dialogs.alert(app, "Report", text.slice(0, text.length().min(1500)), ["Send Report", "Don't Send"])? == 0 then 0 else 2
         }
         if answer != 0 { let _ := fs.remove(this.file); return }
         if this.target.byHand {

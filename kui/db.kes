@@ -1,15 +1,14 @@
-import kui.session as s
+boundary
+import trusted "../engine/include/kui/kui_kestrel.h"
+import kui.session.{nativeInt, intFromNative}
 
-/// `Database` is the opaque SQLite connection handle used by the `kui.db` facade.
+/// `Database` is the opaque handle of an open SQLite connection.
 ///
 /// ## Discussion
-/// `Database` is a type alias for `kui.session.SessionDatabase`, a native handle value.
 /// Obtain one with `openDatabaseOrNone`; the zero handle from `noneDatabase` is invalid and is
 /// reported by `validDatabase` as `false`. The handle can be passed to the key/value helpers,
-/// `execDatabase`, the query helpers and `closeDatabase`. The facade owns no state of its own:
-/// every function forwards to the SQLite-backed implementation in `kui/session` and acts
-/// on the connection identified by this handle. Do not invent handles or keep using one after
-/// closing it.
+/// `execDatabase`, the query helpers and `closeDatabase`. Do not invent handles or keep using
+/// one after closing it.
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS, and Android. SQLite is used through the same engine on every
@@ -20,7 +19,13 @@ import kui.session as s
 /// - `kui.db.noneDatabase`
 /// - `kui.db.validDatabase`
 /// - `kui.db.closeDatabase`
-public alias Database = s.SessionDatabase
+public handle Database : double
+
+// The program's preference database, opened on first use and kept open. `kui.preferences` stores
+// its values here except on macOS, which uses the app's defaults domain. Headless runs keep it in
+// memory, and KUI_PREFERENCES_DB names another file.
+package function preferencesDatabase() : Database with Effects = Database(kk_db_preferences())
+
 /// `SqlValue` is one value for a `?` parameter of an SQL statement.
 ///
 /// ## Discussion
@@ -78,7 +83,8 @@ public enum SqlValue {
 /// - `kui.db.noneDatabase`
 /// - `kui.db.validDatabase`
 /// - `kui.db.closeDatabase`
-public function openDatabaseOrNone(name : String, overrideEnv : String) : Database with Effects = s.openDatabaseOrNone(name, overrideEnv)
+public function openDatabaseOrNone(name : String, overrideEnv : String) : Database with Effects =
+    Database(kk_db_open_app(name, overrideEnv))
 /// `noneDatabase` returns the invalid zero database handle for an app that has no open store.
 ///
 /// ## Discussion
@@ -98,7 +104,7 @@ public function openDatabaseOrNone(name : String, overrideEnv : String) : Databa
 /// - `kui.db.openDatabaseOrNone`
 /// - `kui.db.validDatabase`
 /// - `kui.db.closeDatabase`
-public function noneDatabase() : Database with Effects = s.noneDatabase()
+public function noneDatabase() : Database with Effects = Database(0.0)
 /// `validDatabase` reports whether a database handle is non-zero.
 ///
 /// ## Discussion
@@ -122,7 +128,7 @@ public function noneDatabase() : Database with Effects = s.noneDatabase()
 /// - `kui.db.openDatabaseOrNone`
 /// - `kui.db.noneDatabase`
 /// - `kui.db.closeDatabase`
-public function validDatabase(database : Database) : Bool = s.validDatabase(database)
+public function validDatabase(database : Database) : Bool = database.toDouble() != 0
 /// `closeDatabase` closes an open SQLite connection and releases its cached text and query data.
 ///
 /// ## Discussion
@@ -145,7 +151,7 @@ public function validDatabase(database : Database) : Bool = s.validDatabase(data
 /// ## See also
 /// - `kui.db.openDatabaseOrNone`
 /// - `kui.db.validDatabase`
-public function closeDatabase(database : Database) : void with Effects { s.closeDatabase(database) }
+public function closeDatabase(database : Database) : void with Effects { kk_db_close(database.toDouble()) }
 /// `execDatabase` executes an SQL statement without reading result rows.
 ///
 /// ## Discussion
@@ -185,7 +191,7 @@ public function closeDatabase(database : Database) : void with Effects { s.close
 /// - `kui.db.putTextDatabase`
 public function execDatabase(database : Database, sql : String, values : List[SqlValue] = []) : Bool with Effects {
     bindAll(database, values)
-    s.execDatabase(database, sql)
+    intFromNative(kk_db_exec(database.toDouble(), sql)) == 0
 }
 /// `getIntDatabase` reads an integer value by key from the connection's key/value table.
 ///
@@ -216,7 +222,7 @@ public function execDatabase(database : Database, sql : String, values : List[Sq
 /// - `kui.db.putIntDatabase`
 /// - `kui.db.getTextDatabase`
 public function getIntDatabase(database : Database, key : String, fallback : Int = 0) : Int or Error with Effects =
-    s.getIntDatabase(database, key, fallback)
+    intFromNative(kk_db_get_int(database.toDouble(), key, nativeInt(fallback)?))
 /// `putIntDatabase` stores or replaces an integer value under a key in the connection's
 /// key/value table.
 ///
@@ -247,7 +253,7 @@ public function getIntDatabase(database : Database, key : String, fallback : Int
 /// - `kui.db.getIntDatabase`
 /// - `kui.db.putTextDatabase`
 public function putIntDatabase(database : Database, key : String, value : Int) : Bool or Error with Effects =
-    s.putIntDatabase(database, key, value)
+    intFromNative(kk_db_put_int(database.toDouble(), key, nativeInt(value)?)) == 0
 /// `putTextDatabase` stores or replaces a string value under a key in the connection's key/value
 /// table.
 ///
@@ -275,7 +281,7 @@ public function putIntDatabase(database : Database, key : String, value : Int) :
 /// - `kui.db.getTextDatabase`
 /// - `kui.db.putIntDatabase`
 public function putTextDatabase(database : Database, key : String, value : String) : Bool with Effects =
-    s.putTextDatabase(database, key, value)
+    intFromNative(kk_db_put_text(database.toDouble(), key, value)) == 0
 /// `getTextDatabase` reads a UTF-8 string value by key from the connection's key/value table.
 ///
 /// ## Discussion
@@ -304,8 +310,14 @@ public function putTextDatabase(database : Database, key : String, value : Strin
 /// ## See also
 /// - `kui.db.putTextDatabase`
 /// - `kui.db.getIntDatabase`
-public function getTextDatabase(database : Database, key : String) : String or Error with Effects =
-    s.getTextDatabase(database, key)
+public function getTextDatabase(database : Database, key : String) : String or Error with Effects {
+    let length := intFromNative(kk_db_read_text(database.toDouble(), key))
+    if length < 0 { return RuntimeError.Io(f"Missing database value: {key}") }
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length)) { bytes.append(intFromNative(kk_db_read_byte(database.toDouble(), nativeInt(i)?))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
 /// `queryDatabase` executes a query and caches its result table on the connection, returning the
 /// number of data rows.
 ///
@@ -342,7 +354,7 @@ public function getTextDatabase(database : Database, key : String) : String or E
 /// - `kui.db.databaseError`
 public function queryDatabase(database : Database, sql : String, values : List[SqlValue] = []) : Int with Effects {
     bindAll(database, values)
-    s.queryDatabase(database, sql)
+    intFromNative(kk_db_query(database.toDouble(), sql))
 }
 
 /// `databaseError` returns SQLite's message for the last failed `execDatabase` or `queryDatabase`
@@ -368,7 +380,15 @@ public function queryDatabase(database : Database, sql : String, values : List[S
 /// ## See also
 /// - `kui.db.execDatabase`
 /// - `kui.db.queryDatabase`
-public function databaseError(database : Database) : String with Effects = s.databaseError(database)
+public function databaseError(database : Database) : String with Effects = match errorText(database) { text => text, _ => "" }
+
+function errorText(database : Database) : String or Error with Effects {
+    let length := intFromNative(kk_db_error_len(database.toDouble()))
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length)) { bytes.append(intFromNative(kk_db_error_byte(database.toDouble(), nativeInt(i)?))) }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}
 
 /// `migrateDatabase` brings the schema up to the number of steps, running each missing step in its own
 /// transaction.
@@ -405,17 +425,68 @@ public function databaseError(database : Database) : String with Effects = s.dat
 /// ## See also
 /// - `kui.db.execDatabase`
 /// - `kui.db.databaseError`
-public function migrateDatabase(database : Database, steps : List[String]) : Int or Error with Effects =
-    s.migrateDatabase(database, steps)
+public function migrateDatabase(database : Database, steps : List[String]) : Int or Error with Effects {
+    // A file newer than this app is refused before anything is written.
+    let target := steps.length()
+    let mut version := schemaVersion(database)
+    if version < 0 { return RuntimeError.Io(withMessage(database, "could not read the schema version")) }
+    if version > target { return RuntimeError.Io(f"{newerThanApp(version, target)}; the file was not changed") }
+    while version < target {
+        version = migrateStep(database, steps)?
+    }
+    version
+}
+
+// `failure`, followed by SQLite's message when the last call left one. Build it before a ROLLBACK,
+// which replaces the message.
+function withMessage(database : Database, failure : String) : String with Effects {
+    let message := databaseError(database)
+    if message == "" then failure else f"{failure}: {message}"
+}
+
+// PRAGMA user_version, or -1 when the read fails.
+function schemaVersion(database : Database) : Int with Effects {
+    if queryDatabase(database, "PRAGMA user_version") != 1 { return -1 }
+    intFromNative(kk_db_query_int(database.toDouble(), 0.0, 0.0))
+}
+
+function newerThanApp(version : Int, target : Int) : String =
+    f"database schema version {version} is newer than the {target} migration steps in this app"
+
+function abortMigration(database : Database, failure : String) : Error with Effects {
+    let text := withMessage(database, failure)
+    let _ := execDatabase(database, "ROLLBACK")
+    RuntimeError.Io(text)
+}
+
+// Runs the step that takes the schema from its version to the next one, with the version change, in
+// one transaction. BEGIN IMMEDIATE takes the write lock before the version is read, so another
+// process cannot run the same step too. Returns the version the file has afterwards.
+function migrateStep(database : Database, steps : List[String]) : Int or Error with Effects {
+    if !execDatabase(database, "BEGIN IMMEDIATE") { return RuntimeError.Io(withMessage(database, "migration could not start")) }
+    let version := schemaVersion(database)
+    let target := steps.length()
+    if version < 0 { return abortMigration(database, "could not read the schema version") }
+    if version > target { return abortMigration(database, f"{newerThanApp(version, target)}; the file was not changed") }
+    if version == target {
+        let _ := execDatabase(database, "ROLLBACK")
+        return target
+    }
+    let next := version + 1
+    if !execDatabase(database, steps[version]) { return abortMigration(database, f"migration to version {next} failed") }
+    if !execDatabase(database, f"PRAGMA user_version = {next}") { return abortMigration(database, f"migration to version {next} failed") }
+    if !execDatabase(database, "COMMIT") { return abortMigration(database, f"migration to version {next} could not be committed") }
+    next
+}
 
 // Binds each value to the connection. The exec or query call that follows consumes them.
 function bindAll(database : Database, values : List[SqlValue]) : void with Effects {
     for (value in values) {
         match value {
-            SqlValue.Text(text) => s.bindText(database, text),
-            SqlValue.Integer(number) => s.bindInteger(database, number),
-            SqlValue.Real(number) => s.bindReal(database, number),
-            SqlValue.Null => s.bindNull(database),
+            SqlValue.Text(text) => kk_db_bind_text(database.toDouble(), text, text.bytes().length().toDouble()),
+            SqlValue.Integer(number) => kk_db_bind_int(database.toDouble(), number.toDouble()),
+            SqlValue.Real(number) => kk_db_bind_real(database.toDouble(), number),
+            SqlValue.Null => kk_db_bind_null(database.toDouble()),
         }
     }
 }
@@ -450,7 +521,7 @@ function bindAll(database : Database, values : List[SqlValue]) : void with Effec
 /// - `kui.db.queryDatabase`
 /// - `kui.db.queryTextDatabase`
 public function queryIntDatabase(database : Database, row : Int, column : Int) : Int or Error with Effects =
-    s.queryIntDatabase(database, row, column)
+    intFromNative(kk_db_query_int(database.toDouble(), nativeInt(row)?, nativeInt(column)?))
 /// `queryTextDatabase` reads a UTF-8 text cell from the result set cached by `queryDatabase`.
 ///
 /// ## Discussion
@@ -481,5 +552,13 @@ public function queryIntDatabase(database : Database, row : Int, column : Int) :
 /// ## See also
 /// - `kui.db.queryDatabase`
 /// - `kui.db.queryIntDatabase`
-public function queryTextDatabase(database : Database, row : Int, column : Int) : String or Error with Effects =
-    s.queryTextDatabase(database, row, column)
+public function queryTextDatabase(database : Database, row : Int, column : Int) : String or Error with Effects {
+    let length := intFromNative(kk_db_query_text_len(database.toDouble(), nativeInt(row)?, nativeInt(column)?))
+    if length < 0 { return RuntimeError.Io("Missing database value") }
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length)) {
+        bytes.append(intFromNative(kk_db_query_text_byte(database.toDouble(), nativeInt(row)?, nativeInt(column)?, nativeInt(i)?)))
+    }
+    let data := Bytes(bytes.toList())?
+    data.decodeUtf8()
+}

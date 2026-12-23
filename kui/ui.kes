@@ -4547,38 +4547,6 @@ public function image(key : String, path : String, width : double = 0.0, height 
          transitionEasing = transitionEasing, transitionOpacity = transitionOpacity,
          transitionTransform = transitionTransform)
 
-// Every occurrence of `old` in `text` replaced by `new`. Strings carry no replace of their own.
-/// Replaces every occurrence of `old` in `text` with `replacement`.
-///
-/// ## Discussion
-/// The scan is literal, left to right, and continues after each replacement; an empty `old`
-/// returns `text` unchanged.
-///
-/// ## Parameters
-/// | Name | Type | Default | Unit and edge cases |
-/// | --- | --- | --- | --- |
-/// | `text` | `String` | required | The input string to search. |
-/// | `old` | `String` | required | The literal substring to replace; an empty string returns the text unchanged. |
-/// | `replacement` | `String` | required | The string written in place of each occurrence of `old`. |
-///
-/// ## Return value
-/// The text with every non-overlapping occurrence of `old` replaced by `replacement`.
-public function replaceAll(text : String, old : String, replacement : String) : String {
-    if old == "" { return text }
-    let mut out := ""
-    let mut at := 0
-    while at < text.length() {
-        if at + old.length() <= text.length() && text.substring(at, at + old.length()) == old {
-            out = out + replacement
-            at = at + old.length()
-        } else {
-            out = out + text.substring(at, at + 1)
-            at = at + 1
-        }
-    }
-    out
-}
-
 // An 0xRRGGBBAA colour as #rrggbb, for markup that needs an SVG colour.
 /// Formats an `0xRRGGBBAA` colour as `#rrggbb` for markup that needs an SVG colour.
 ///

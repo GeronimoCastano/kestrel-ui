@@ -1,6 +1,6 @@
 // Typed UI actions. A stable, never-recycled native ID represents each live
-// action. Odd IDs are reserved for actions; callbacks use even IDs. Retired IDs are removed after a scene, so stale events cannot be
-// reassigned to a different action and memory follows the mounted scene.
+// action. Actions use odd IDs and `Ui.on` uses even ones. Retired IDs are removed after a scene, so
+// stale events cannot be reassigned to a different action and memory follows the mounted scene.
 import kui.ui.{Node, button}
 
 // kui.app gives 2147483645 to the Settings command.
@@ -12,7 +12,7 @@ const LAST_ID : Int = 2147483643
 /// ## Discussion
 /// Each live action value is represented by an odd integer ID that the UI posts back when its
 /// control is activated. IDs start at `1` and increase by `2`, so they never collide with the even
-/// IDs used by `kui.callbacks.Callbacks`. Registering the same `A` value while it is still
+/// IDs that `kui.app.Ui.on` gives out. Registering the same `A` value while it is still
 /// known returns its existing ID. A scene is bracketed by `beginScene` and `endScene`: values
 /// registered or resolved during the scene stay live, and mappings not seen by `endScene` are
 /// retired so memory follows the mounted scene and stale event IDs cannot be reassigned to a
@@ -29,7 +29,7 @@ const LAST_ID : Int = 2147483643
 /// - `kui.actions.actionButton`
 /// - `kui.actions.Actions.register`
 /// - `kui.actions.Actions.resolve`
-/// - `kui.callbacks.Callbacks`
+/// - `kui.app.Ui.on`
 public class Actions[A : Equals + Copy] {
     private var byAction : MutMap[A, Int]
     private var byId : MutMap[Int, A]
@@ -309,7 +309,7 @@ public class Actions[A : Equals + Copy] {
 /// - `kui.ui.button`
 /// - `kui.actions.Actions.register`
 /// - `kui.actions.Actions.resolve`
-/// - `kui.callbacks.callbackButton`
+/// - `kui.app.Ui.on`
 public function actionButton[A : Equals + Copy](mut actions : Actions[A], label : String, onClick : A,
     key : String = "", width : double = 0.0, height : double = 0.0,
     radius : double = 0.0, padding : double = 0.0, fillColor : Int = 0,

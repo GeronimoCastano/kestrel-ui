@@ -1,4 +1,5 @@
 import kui.session as host
+import kui.db.{getTextDatabase, putTextDatabase, preferencesDatabase}
 import std.json.{Json,parse,stringify}
 
 /// Decode a JSON preference. Missing and malformed values use the supplied fallback.
@@ -14,7 +15,7 @@ public function get[T : Copy](key : String,fallback : T,decode : (value : Json,f
         let raw := match host.macDefault(key) { Error(_) => "", text => text }
         return match parse(raw) { Error(_) => fallback, data => decode(data,fallback) }
     }
-    match host.getTextDatabase(host.preferencesDatabase(),key) {
+    match getTextDatabase(preferencesDatabase(),key) {
         Error(_) => fallback,
         text => match parse(text) { Error(_) => fallback, data => decode(data,fallback) },
     }
@@ -29,7 +30,7 @@ public function get[T : Copy](key : String,fallback : T,decode : (value : Json,f
 /// | `encode` | `(T) -> Json` | Convert the value to JSON. |
 public function set[T : Copy](key : String,value : T,encode : (value : T) -> Json) : Bool with Effects {
     when target.os == "macos" { return host.macSetDefault(key,stringify(encode(value))) }
-    host.putTextDatabase(host.preferencesDatabase(),key,stringify(encode(value)))
+    putTextDatabase(preferencesDatabase(),key,stringify(encode(value)))
 }
 /// Load a JSON document without a custom decoder.
 ///

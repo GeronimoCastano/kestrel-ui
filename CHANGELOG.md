@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Each job has one module, so these duplicates are gone:
+
+  | Removed | Write |
+  |---|---|
+  | `kui.callbacks` | `ui.on(handler)` |
+  | `kui.widgetslight` | `kui.widgets` with `theme = widgets.W_LIGHT` |
+  | `kui.render.emit` | `kui.session.emitRaw` |
+  | `kui.ui.replaceAll` | `text.replace(old, new)` |
+  | the database functions of `kui.session` | the functions of `kui.db` |
+
+- `kui.db` holds the whole SQLite interface. `Database` is its own handle type now;
+  code that imports it from `kui.db` needs no change.
+
 ## 1.4.0 - 2026-12-23
 
 This release targets Kestrel 0.10.0.

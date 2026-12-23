@@ -6,9 +6,9 @@ Framework, apps and examples may not use `unsafe`, `import c`, `import std.c` or
 typedef (KuiApp, KuiNode, ...) or an engine function (kui_...). Comments and string
 literals are not code, so they do not count.
 
-The engine boundary is the one framework module allowed to call the C engine. It may
-import only engine/include/kui/kui_kestrel.h, whose functions take and return
-Kestrel-native types, so the boundary names no C type and no engine typedef either.
+The engine boundary is the set of framework modules allowed to call the C engine:
+kui/session.kes, kui/db.kes for SQLite, and kui/ios/services.kes. They may import only engine/include/kui/kui_kestrel.h, whose functions take and return
+Kestrel-native types, so they name no C type and no engine typedef either.
 
 Generated converter output under evidence/ is scored like any app: the converter writes
 pure Kestrel too. Only the engine boundary is marked `boundary`, the first line that lets a
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 # Framework modules allowed to talk to the C engine, relative to the repository root.
-ENGINE_BOUNDARY = frozenset({"kui/session.kes", "kui/ios/services.kes"})
+ENGINE_BOUNDARY = frozenset({"kui/session.kes", "kui/db.kes", "kui/ios/services.kes"})
 # The one header the boundary may import. Its functions use Kestrel-native types only.
 KESTREL_ABI_HEADER = "kui_kestrel.h"
 

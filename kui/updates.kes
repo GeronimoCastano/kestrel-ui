@@ -416,7 +416,7 @@ public class Updates {
 package function folderOf(url : String) : String {
     let path := url.split("?")[0]
     let parts := path.split("/")
-    path.substring(0, path.length() - parts[parts.length() - 1].length())
+    path.slice(0, path.length() - parts[parts.length() - 1].length())
 }
 
 // A signature protects the files either way. HTTPS also hides which app someone runs, and stops
@@ -474,7 +474,7 @@ function core(version : String) : String = version.split("+")[0].split("-")[0]
 function suffix(version : String) : String {
     let plain := version.split("+")[0]
     let head := core(version)
-    if plain.length() > head.length() then plain.substring(head.length() + 1, plain.length()) else ""
+    if plain.length() > head.length() then plain.slice(head.length() + 1, plain.length()) else ""
 }
 
 function compareParts(a : String, b : String, missing : String) : Int {

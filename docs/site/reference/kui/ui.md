@@ -6799,28 +6799,6 @@ The image node.
 - `kui.ui.svg`
 - `kui.ui.box`
 
-## `replaceAll`
-
-```kestrel
-public function replaceAll(text : String, old : String, replacement : String) : String
-```
-
-Replaces every occurrence of `old` in `text` with `replacement`.
-
-## Discussion
-The scan is literal, left to right, and continues after each replacement; an empty `old`
-returns `text` unchanged.
-
-## Parameters
-| Name | Type | Default | Unit and edge cases |
-| --- | --- | --- | --- |
-| `text` | `String` | required | The input string to search. |
-| `old` | `String` | required | The literal substring to replace; an empty string returns the text unchanged. |
-| `replacement` | `String` | required | The string written in place of each occurrence of `old`. |
-
-## Return value
-The text with every non-overlapping occurrence of `old` replaced by `replacement`.
-
 ## `cssColor`
 
 ```kestrel

@@ -23,7 +23,7 @@ mounted scene.
 ## Discussion
 Each live action value is represented by an odd integer ID that the UI posts back when its
 control is activated. IDs start at `1` and increase by `2`, so they never collide with the even
-IDs used by `kui.callbacks.Callbacks`. Registering the same `A` value while it is still
+IDs that `kui.app.Ui.on` gives out. Registering the same `A` value while it is still
 known returns its existing ID. A scene is bracketed by `beginScene` and `endScene`: values
 registered or resolved during the scene stay live, and mappings not seen by `endScene` are
 retired so memory follows the mounted scene and stale event IDs cannot be reassigned to a
@@ -40,7 +40,7 @@ platform-neutral state; native controls only deliver the resulting integer IDs.
 - `kui.actions.actionButton`
 - `kui.actions.Actions.register`
 - `kui.actions.Actions.resolve`
-- `kui.callbacks.Callbacks`
+- `kui.app.Ui.on`
 
 ### `new`
 
@@ -310,4 +310,4 @@ are supplied by the platform backend.
 - `kui.ui.button`
 - `kui.actions.Actions.register`
 - `kui.actions.Actions.resolve`
-- `kui.callbacks.callbackButton`
+- `kui.app.Ui.on`

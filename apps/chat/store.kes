@@ -1,7 +1,6 @@
 // The chats on this computer: one SQLite file for the linked account and another for the demo.
 import kui.db.{Database, openDatabaseOrNone, validDatabase, execDatabase, getTextDatabase, putTextDatabase, queryDatabase,
     queryIntDatabase, queryTextDatabase}
-import kui.ui.{replaceAll}
 import apps.chat.state.{ChatState, Chat, Message, Reaction, Hit, Person, copyOf, titleOf, summary, isGroup, PAGE_ARCHIVE, PAGE_SENT, FILTER_UNREAD,
     FILTER_GROUPS, phoneOf}
 
@@ -24,7 +23,7 @@ public function openStore(demo : Bool) : Database with Effects {
 }
 
 // Text as an SQL literal. A NUL would end the statement early, and no message needs one.
-public function q(text : String) : String = "'" + replaceAll(replaceAll(text, "\u0000", ""), "'", "''") + "'"
+public function q(text : String) : String = "'" + text.replace("\u0000", "").replace("'", "''") + "'"
 
 public function sql(db : Database, statement : String) : Bool with Effects = execDatabase(db, statement)
 
@@ -52,7 +51,7 @@ public function oneText(db : Database, statement : String) : String with Effects
 
 // A LIKE pattern that finds `text` anywhere.
 function containing(text : String) : String =
-    q("%" + replaceAll(replaceAll(replaceAll(text, "\\", "\\\\"), "%", "\\%"), "_", "\\_") + "%") + " ESCAPE '\\'"
+    q("%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%") + " ESCAPE '\\'"
 
 const CHAT_COLUMNS : String = "c.id, c.name, COALESCE(p.name,''), COALESCE(p.push,''), c.unread, c.archived, c.pinned, c.muted, COALESCE(f.path,''), COALESCE(m.at, c.at) AS stamp, COALESCE(m.kind,''), substr(COALESCE(m.text,''),1,160), COALESCE(m.name,''), COALESCE(m.me,0), COALESCE(m.state,1), COALESCE(m.sender,''), COALESCE(s.name,''), COALESCE(s.push,''), c.draft"
 const CHAT_TABLES : String = " FROM chats c LEFT JOIN people p ON p.id=c.id LEFT JOIN pictures f ON f.id=c.id LEFT JOIN messages m ON m.rowid=(SELECT rowid FROM messages WHERE chat=c.id ORDER BY at DESC, rowid DESC LIMIT 1) LEFT JOIN people s ON s.id=m.sender "

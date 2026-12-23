@@ -333,7 +333,7 @@ function avatar(state : MusicState, size : double) : Node {
     let path := coverPath(state, state.userImage)
     if path != "" { return image("avatar", path, width = size, height = size, fit = 1, radius = size / 2.0, shrink = 0.0) }
     box(key = "avatar", width = size, height = size, radius = size / 2.0, fillColor = ICE, align = CENTER, justify = CENTER, shrink = 0.0, children = [
-        text(if state.userName == "" then "K" else state.userName.substring(0, 1).toUpper(), size = size * 0.4, fontWeight = 700.0, textColor = PLAYER)])
+        text(if state.userName == "" then "K" else state.userName.slice(0, 1).toUpper(), size = size * 0.4, fontWeight = 700.0, textColor = PLAYER)])
 }
 
 // ---- top bar ----

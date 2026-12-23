@@ -7,7 +7,6 @@ import kui.session.{AppRef, beginSession, placeWindowButtons, setLineHeightRound
     headless, safeHeight, setChrome, reducedMotion, command, settingsCommand, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioPlay, audioStop, audioPlaying, notify, dataDirectory, localUtcOffset, stopChild}
 import kui.scroll.{Scroller, scrollAdopt, scrollBounds, scrollPosition, scrollBy, scrollStep, scrollNative, scrollGlideTo}
 import kui.textedit.buffer.{TextBuffer, insert, select}
-import kui.ui.{replaceAll}
 import kui.actions.{Actions}
 import std.encoding.{percentEncode}
 import std.fs.{exists}

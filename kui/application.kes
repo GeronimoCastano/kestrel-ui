@@ -106,7 +106,7 @@ public trait Application {
     ///
     /// ## See also
     /// - `kui.actions.Actions.resolve`
-    /// - `kui.callbacks.Callbacks.dispatch`
+    /// - `kui.app.Ui.on`
     mut function onAction(message : Int) : void or Error with Effects
     /// `onStart` is an optional one-time hook run after the native session opens and before the
     /// first frame.
@@ -277,7 +277,7 @@ function runInitialized[S : Application](app : AppRef, mut state : S) : void or 
 /// - `kui.application.Application`
 /// - `kui.application.Viewport`
 /// - `kui.session.beginSession`
-/// - `kui.render.emit`
+/// - `kui.session.emitRaw`
 public function runApp[S : Application](title : String, width : Int, height : Int,
     mut state : S) : void or Error with Effects {
     let app := beginSession(title, width, height)?

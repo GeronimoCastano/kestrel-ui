@@ -143,7 +143,7 @@ macOS, Windows, Linux, iOS, and Android.
 
 ## See also
 - `kui.actions.Actions.resolve`
-- `kui.callbacks.Callbacks.dispatch`
+- `kui.app.Ui.on`
 
 ### `onStart`
 
@@ -298,4 +298,4 @@ by platform; the runner's lifecycle is shared.
 - `kui.application.Application`
 - `kui.application.Viewport`
 - `kui.session.beginSession`
-- `kui.render.emit`
+- `kui.session.emitRaw`

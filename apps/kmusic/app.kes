@@ -795,7 +795,7 @@ function run() : void or Error with Effects {
                 SetupNext => { startGuide(state, SETUP_CONNECT); pendingFocus = "client-input"; continue },
                 SetupPaste => {
                     let text := if clipboardGetText(app) > 0 then eventText(app, true)?.trim() else ""
-                    state.clientField = TextBuffer(if text.length() > 64 then text.substring(0, 64) else text)
+                    state.clientField = TextBuffer(if text.length() > 64 then text.slice(0, 64) else text)
                     state.authError = ""
                     continue
                 },
