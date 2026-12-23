@@ -1,0 +1,57 @@
+// The app that tools/android_network_smoke.py runs on an Android device. Each line it prints that starts
+// with NET is one result. `adb reverse` brings port 58300 of the device to the computer.
+import kui.app.{run, Ui}
+import kui.live.{Live}
+import kui.session.{AppRef, eventHttp, eventMsg, httpFree, httpHeader, httpRequest, httpStatus, httpText}
+import kui.ui.{Node, column, text}
+
+const HOME : String = "http://127.0.0.1:58300"
+const ANSWER : Int = 101
+
+class Page {
+    public var line : Live = Live("ws://127.0.0.1:58300/room")
+    public var said : String = ""
+    public var names : List[String] = []
+    new() {}
+    public mut function ask(app : AppRef, name : String, method : String, url : String, headers : String = "", body : String = "") : void or Error with Effects {
+        this.names = this.names + [f"{httpRequest(app, method, url, headers = headers, body = body, msg = ANSWER)?}:{name}"]
+    }
+}
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error = column(children = [text(f"{page.line.status}")])
+
+function start(mut page : Page, app : AppRef) : void or Error with Effects {
+    page.ask(app, "get", "GET", HOME + "/hello", headers = "X-Test: Zoë 🙂\nAccept: */*")?
+    page.ask(app, "moved", "GET", HOME + "/moved")?
+    page.ask(app, "post", "POST", HOME + "/echo", headers = "Content-Type: application/json\r\n", body = "{\"a\":\"🙂\"}")?
+    page.ask(app, "patch", "PATCH", HOME + "/echo", body = "x=1")?
+    page.ask(app, "delete", "DELETE", HOME + "/thing")?
+    page.ask(app, "broken", "GET", HOME + "/broken")?
+    page.ask(app, "cut short", "GET", HOME + "/short")?
+    page.ask(app, "nobody listens", "GET", "http://127.0.0.1:58399/")?
+    page.ask(app, "plain", "GET", "http://example.com/")?
+    page.ask(app, "file", "GET", "file:///system/etc/hosts")?
+    page.line.open(app, headers = "Authorization: Bearer s1")?
+}
+
+function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
+    let handled := page.line.handle(app)?
+    let stands := f"NET live {page.line.status} {page.line.connections}"
+    if stands != page.said { page.said = stands; print(stands) }
+    for (i in range(page.line.messages.length())) {
+        let message := page.line.messages[i]
+        print(f"NET heard {message.length()} {message.slice(0, 20)}")
+        if message == "close" { page.line.close() } else { let _ := page.line.send(message) }
+    }
+    if handled || eventMsg(app) != ANSWER { return handled }
+    let id := eventHttp(app)
+    for (name in page.names) {
+        if name.startsWith(f"{id}:") {
+            print(f"NET {name.split(":")[1]} {httpStatus(app, id)?} [{httpHeader(app, id, "X-Reply")?}] {httpText(app, id)?}")
+        }
+    }
+    httpFree(app, id)?
+    true
+}
+
+run("androidnet", 200, 300, Page(), view, onStart = (mut p, app) => start(p, app)?, onEvent = event)?

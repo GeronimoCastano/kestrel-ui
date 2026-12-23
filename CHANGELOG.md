@@ -7,6 +7,9 @@
   which nobody has tried on a device yet.
 - `kui.live` keeps a connection to a server open, for chat, games and shared documents. It
   comes back by itself after a loss. The guide Live connections shows an app and a server.
+- Android apps reach the network. The template lacked the permission, and the engine had no way
+  to send a request there, so each one ended with status 0. Requests and live connections now
+  go through the system's own classes, with its certificates and proxy.
 - `loopbackStart` returns `false` when another program has the port. Before, it returned
   `true` and the app waited forever. Port `0` takes a free port, and `loopbackPort` names it.
 - The guide Payments shows how an app takes payments through its server.

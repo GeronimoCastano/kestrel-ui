@@ -6268,7 +6268,7 @@ Queues an asynchronous HTTP request and returns its request id.
 ## Discussion
 The request runs on a background thread; completion posts a worker event whose `eventHttp` is the
 returned id. Read `httpStatus` then `httpText` (or the saved file), and call `httpFree` to release
-the request. Apple platforms use NSURLSession, Windows uses WinHTTP and others use libcurl when available; headless
+the request. Apple platforms use NSURLSession, Windows uses WinHTTP, Android uses HttpURLConnection and Linux uses libcurl; headless
 runs settle immediately without network access unless `KUI_HTTP_LIVE` is set.
 
 ## Parameters

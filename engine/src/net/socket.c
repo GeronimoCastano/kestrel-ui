@@ -17,7 +17,8 @@
 static SDL_Mutex *g_lock;
 static KuiSocket **g_lives;
 static int g_count, g_cap;
-static int g_next_id = 1;
+/* Far from the ids of HTTP requests, which reach an app through the same kind of event. */
+static int g_next_id = 1 << 30;
 
 /* Callers hold g_lock. */
 static int find_index(KuiApp app, int id) {

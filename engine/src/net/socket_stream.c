@@ -1,8 +1,10 @@
 /* Live connections where no system library speaks WebSocket: the handshake and the frames of
- * RFC 6455 over a byte stream that already has TLS. libcurl gives the stream.
+ * RFC 6455 over a byte stream that already has TLS. libcurl gives the stream, and on Android
+ * the system does (KestrelSocket.java).
  *
  * Two threads serve one connection. The first connects and reads. The second writes, so the
  * app never waits for the network, and it pings a silent server. */
+#include "net/java.h"
 #include "net/socket.h"
 
 #if (!defined(__APPLE__) || defined(KUI_SOCKET_STREAM_TEST)) && !defined(_WIN32)
@@ -382,7 +384,78 @@ void kui_socket_backend_free(KuiSocket *live) {
     free(socket);
 }
 
-#if defined(KUI_HAVE_CURL)
+#if defined(__ANDROID__)
+
+struct Stream {
+    jobject socket; /* a KestrelSocket, held for every thread */
+    jmethodID read, write, cut, close;
+};
+
+static Stream *stream_open(const char *url, SDL_AtomicInt *quit) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    Stream *stream = calloc(1, sizeof(*stream));
+    if (stream == NULL || env == NULL || SDL_GetAtomicInt(quit) != 0 || (*env)->PushLocalFrame(env, 16) != 0) {
+        free(stream);
+        return NULL;
+    }
+    jclass type = java_class(env, "org.libsdl.app.KestrelSocket");
+    if (type != NULL) {
+        jmethodID open = (*env)->GetStaticMethodID(env, type, "open", "([BI)Lorg/libsdl/app/KestrelSocket;");
+        jobject socket = (*env)->CallStaticObjectMethod(env, type, open, java_bytes(env, url, strlen(url)), (jint)KUI_SOCKET_SILENT_MS);
+        if (!java_failed(env) && socket != NULL) {
+            stream->read = (*env)->GetMethodID(env, type, "read", "([B)I");
+            stream->write = (*env)->GetMethodID(env, type, "write", "([B)V");
+            stream->cut = (*env)->GetMethodID(env, type, "cut", "()V");
+            stream->close = (*env)->GetMethodID(env, type, "close", "()V");
+            stream->socket = (*env)->NewGlobalRef(env, socket);
+        }
+    }
+    (*env)->PopLocalFrame(env, NULL);
+    if (stream->socket != NULL) return stream;
+    free(stream);
+    return NULL;
+}
+
+static int stream_read(Stream *stream, char *out, int cap) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jbyteArray chunk = (*env)->NewByteArray(env, cap);
+    if (chunk == NULL) return java_failed(env) ? -1 : 0;
+    int got = (*env)->CallIntMethod(env, stream->socket, stream->read, chunk);
+    if (java_failed(env)) got = -1;
+    if (got > 0) (*env)->GetByteArrayRegion(env, chunk, 0, got, (jbyte *)out);
+    (*env)->DeleteLocalRef(env, chunk);
+    return got;
+}
+
+static bool stream_write(Stream *stream, const char *data, size_t length) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    while (length > 0) {
+        size_t part = length < 65536 ? length : 65536;
+        jbyteArray bytes = java_bytes(env, data, part);
+        if (bytes != NULL) (*env)->CallVoidMethod(env, stream->socket, stream->write, bytes);
+        if (java_failed(env) || bytes == NULL) return false;
+        (*env)->DeleteLocalRef(env, bytes);
+        data += part;
+        length -= part;
+    }
+    return true;
+}
+
+static void stream_cut(Stream *stream) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    (*env)->CallVoidMethod(env, stream->socket, stream->cut);
+    java_failed(env);
+}
+
+static void stream_free(Stream *stream) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    (*env)->CallVoidMethod(env, stream->socket, stream->close);
+    java_failed(env);
+    (*env)->DeleteGlobalRef(env, stream->socket);
+    free(stream);
+}
+
+#elif defined(KUI_HAVE_CURL)
 
 #include <curl/curl.h>
 #include <poll.h>

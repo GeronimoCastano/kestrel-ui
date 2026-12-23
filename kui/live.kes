@@ -13,8 +13,8 @@ public enum LiveStatus {
 }
 
 // Ids of the events that belong to live connections. Handler ids are even, so no handler has one.
-const NEWS : Int = 2147483605
-const AGAIN : Int = 2147483603
+const NEWS : Int = 2147483511
+const AGAIN : Int = 2147483509
 
 // Milliseconds before the first new attempt and the longest wait between two.
 const SOON : double = 1000.0

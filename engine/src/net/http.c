@@ -8,12 +8,14 @@
  *
  * Apple platforms send through NSURLSession (http_apple.m), so the system's proxy settings,
  * certificate store and HTTP/2 apply. Windows sends through WinHTTP (http_win32.c) for the same
- * reason. Other platforms use libcurl when the build found it (KUI_HAVE_CURL); without it a
- * request fails at once with status 0.
+ * reason. Android sends through the system's client in Java (KestrelRequest.java). Linux uses
+ * libcurl when the build found it (KUI_HAVE_CURL); without it a request fails at once with
+ * status 0.
  *
  * The loopback listener accepts one browser redirect on 127.0.0.1, which is how a desktop app
  * receives an OAuth authorization code (RFC 8252). */
 #include "net/http.h"
+#include "net/java.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -286,11 +288,10 @@ void kui_http_shutdown(KuiApp app) {
     kui_loopback_stop(app);
 }
 
-/* ---- libcurl backend ---- */
+/* ---- libcurl and Android backends ---- */
 
 #if !defined(__APPLE__) && !defined(_WIN32)
-#if defined(KUI_HAVE_CURL)
-#include <curl/curl.h>
+#if defined(KUI_HAVE_CURL) || defined(__ANDROID__)
 
 typedef struct {
     unsigned char *data;
@@ -318,12 +319,101 @@ static size_t sink_write(char *chunk, size_t size, size_t count, void *user) {
     return bytes;
 }
 
+#if defined(__ANDROID__)
+/* Sends the request and fills the body and the headers. The HTTP status, or 0 for a failure. */
+static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    if (env == NULL || (*env)->PushLocalFrame(env, 24) != 0) return 0;
+    int status = 0;
+    jclass type = java_class(env, "org.libsdl.app.KestrelRequest");
+    jobject sent = NULL;
+    if (type != NULL) {
+        jmethodID open = (*env)->GetStaticMethodID(env, type, "open", "([B[B[B[B)Lorg/libsdl/app/KestrelRequest;");
+        sent = (*env)->CallStaticObjectMethod(env, type, open, java_bytes(env, request->method, strlen(request->method)),
+                                              java_bytes(env, request->url, strlen(request->url)),
+                                              java_bytes(env, request->headers, strlen(request->headers)),
+                                              request->body != NULL ? java_bytes(env, request->body, strlen(request->body)) : NULL);
+    }
+    if (!java_failed(env) && sent != NULL) {
+        jbyteArray lines = (*env)->CallObjectMethod(env, sent, (*env)->GetMethodID(env, type, "headers", "()[B"));
+        bool whole = !java_failed(env) && lines != NULL;
+        if (whole) {
+            jsize length = (*env)->GetArrayLength(env, lines);
+            jbyte *text = (*env)->GetByteArrayElements(env, lines, NULL);
+            whole = text != NULL && sink_write((char *)text, 1, (size_t)length, headers) == (size_t)length;
+            if (text != NULL) (*env)->ReleaseByteArrayElements(env, lines, text, JNI_ABORT);
+        }
+        jmethodID read = (*env)->GetMethodID(env, type, "read", "([B)I");
+        jbyteArray chunk = (*env)->NewByteArray(env, 16384);
+        while (whole && chunk != NULL) {
+            char bytes[16384];
+            jint got = (*env)->CallIntMethod(env, sent, read, chunk);
+            if (java_failed(env)) whole = false;
+            else if (got < 0) break;
+            else {
+                (*env)->GetByteArrayRegion(env, chunk, 0, got, (jbyte *)bytes);
+                whole = sink_write(bytes, 1, (size_t)got, body) == (size_t)got;
+            }
+        }
+        if (whole) status = (*env)->CallIntMethod(env, sent, (*env)->GetMethodID(env, type, "status", "()I"));
+        (*env)->CallVoidMethod(env, sent, (*env)->GetMethodID(env, type, "close", "(Z)V"), (jboolean)whole);
+    }
+    java_failed(env);
+    (*env)->PopLocalFrame(env, NULL);
+    return status;
+}
+#else
+#include <curl/curl.h>
+
+/* Sends the request and fills the body and the headers. The HTTP status, or 0 for a failure. */
+static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
+    CURL *curl = curl_easy_init();
+    if (curl == NULL) return 0;
+    long status = 0;
+    struct curl_slist *list = NULL;
+    const char *line = request->headers;
+    while (line != NULL && *line != '\0') {
+        const char *end = strchr(line, '\n');
+        size_t length = end != NULL ? (size_t)(end - line) : strlen(line);
+        if (length > 0 && length < 4096) {
+            char header[4096];
+            memcpy(header, line, length);
+            header[length] = '\0';
+            list = curl_slist_append(list, header);
+        }
+        line = end != NULL ? end + 1 : NULL;
+    }
+    curl_easy_setopt(curl, CURLOPT_URL, request->url);
+    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, request->method);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    /* Sixty seconds without data, as on Apple platforms: a large download may take longer. */
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 60L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, sink_write);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, body);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, sink_write);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, headers);
+    if (request->body != NULL) {
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request->body);
+    } else if (strcmp(request->method, "PUT") == 0 || strcmp(request->method, "POST") == 0) {
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
+    }
+    if (curl_easy_perform(curl) == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    curl_slist_free_all(list);
+    curl_easy_cleanup(curl);
+    return (int)status;
+}
+#endif
+
 static SDL_Semaphore *g_slots;
 
-static int curl_main(void *data) {
+static int transfer_main(void *data) {
     KuiHttpRequest *request = data;
     SDL_WaitSemaphore(g_slots);
-    CURL *curl = curl_easy_init();
     Sink sink = {.request = request};
     Sink headers = {0};
     char temp_path[1100] = {0};
@@ -331,53 +421,14 @@ static int curl_main(void *data) {
         snprintf(temp_path, sizeof(temp_path), "%s.part", request->save_path);
         sink.file = fopen(temp_path, "wb");
     }
-    long status = 0;
-    if (curl != NULL && (request->save_path == NULL || sink.file != NULL)) {
-        struct curl_slist *list = NULL;
-        const char *line = request->headers;
-        while (line != NULL && *line != '\0') {
-            const char *end = strchr(line, '\n');
-            size_t length = end != NULL ? (size_t)(end - line) : strlen(line);
-            if (length > 0 && length < 4096) {
-                char header[4096];
-                memcpy(header, line, length);
-                header[length] = '\0';
-                list = curl_slist_append(list, header);
-            }
-            line = end != NULL ? end + 1 : NULL;
-        }
-        curl_easy_setopt(curl, CURLOPT_URL, request->url);
-        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, request->method);
-        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
-        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-        /* Sixty seconds without data, as on Apple platforms: a large download may take longer. */
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 60L);
-        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
-        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-        curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, sink_write);
-        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
-        curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, sink_write);
-        curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headers);
-        if (request->body != NULL) {
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request->body);
-        } else if (strcmp(request->method, "PUT") == 0 || strcmp(request->method, "POST") == 0) {
-            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
-        }
-        if (curl_easy_perform(curl) == CURLE_OK) {
-            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-        }
-        curl_slist_free_all(list);
-        curl_easy_cleanup(curl);
-    }
+    int status = request->save_path == NULL || sink.file != NULL ? transfer(request, &sink, &headers) : 0;
     if (sink.file != NULL) {
         fclose(sink.file);
         if (status >= 200 && status < 300) rename(temp_path, request->save_path);
         else remove(temp_path);
     }
     SDL_SignalSemaphore(g_slots);
-    kui_http_finish(request, (int)status, sink.data, sink.length,
+    kui_http_finish(request, status, sink.data, sink.length,
                     (const char *)headers.data, headers.length);
     free(headers.data);
     free(sink.data);
@@ -387,11 +438,13 @@ static int curl_main(void *data) {
 void kui_http_backend_start(KuiHttpRequest *request) {
     static bool started;
     if (!started) {
+#if !defined(__ANDROID__)
         curl_global_init(CURL_GLOBAL_DEFAULT);
+#endif
         g_slots = SDL_CreateSemaphore(6);
         started = true;
     }
-    SDL_Thread *thread = SDL_CreateThread(curl_main, "kui-http", request);
+    SDL_Thread *thread = SDL_CreateThread(transfer_main, "kui-http", request);
     if (thread == NULL) kui_http_finish(request, 0, NULL, 0, NULL, 0);
     else SDL_DetachThread(thread);
 }
