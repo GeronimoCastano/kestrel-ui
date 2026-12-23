@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `kui.testing` tests an app from `kestrel test`, without a window. `testApp` and
+  `testMessages` take what `run` and `runMessages` take, and the test can `click`,
+  `type`, `press`, `scroll`, `wait`, `find` and read `app.state`. Time moves only as
+  the test asks, so timers and debounced jobs give the same result on every machine.
+- `startChild(app, ["program", "argument"])` starts a helper from a list of words. It
+  needs no quoting, and it works on Windows, where the old form did not.
+- `Recorder` in `kui.audio` records the microphone into a WAV file on macOS, Windows,
+  Linux, iOS and Android. Packaging takes the reason that the system shows from
+  `APP_MICROPHONE`, or from `--microphone` with `macos_app.kes`.
+- Kestrel Chat records and sends voice messages. WhatsApp takes them in a format that
+  `ffmpeg` writes; on a Mac without it the recording goes as an ordinary audio message.
+- Kestrel Chat shows each message at the time of its own date, so a message from before
+  a clock change keeps the hour it was sent.
 - `run` and `runMessages` take `windowsMenu = false`, which keeps Kestrel UI's own items
   (Settings, Check for Updates and About) out of the Windows menu bar. An app with no
   menus of its own then has no bar there, and Ctrl+Comma still opens its settings.

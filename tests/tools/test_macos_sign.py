@@ -79,6 +79,13 @@ class MacSign(unittest.TestCase):
         # The hardened runtime must not stop the program.
         subprocess.run([str(self.app / "Contents/MacOS/counter")], check=True)
 
+    def test_an_app_that_records_may_use_the_microphone(self):
+        for reason, allowed in (("", False), ("Records notes", True)):
+            result = self.sign(stand_in=False, APP_MICROPHONE=reason)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            shown = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(self.app)], capture_output=True, text=True)
+            self.assertEqual("com.apple.security.device.audio-input" in shown.stdout, allowed)
+
     def test_notarizes_the_app_and_then_the_image(self):
         result = self.sign(MACOS_IDENTITY="Developer ID Application: Me (TEAM)", MACOS_NOTARY_PROFILE="release")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -63,6 +63,9 @@ public enum Msg {
     Archive
     SendDraft
     Attach
+    Record
+    SendVoice
+    DropVoice
     PickEmoji
     CancelReply
     CancelFile
@@ -287,7 +290,7 @@ function chatRow(state : ChatState, mut send : Send, i : Int, width : double, fi
         fillColor = if on && fills then MIST else CLEAR, hoverFillColor = if !on then HOVER else if fills then MIST else CLEAR, align = CENTER, cursor = 1, children = [
         avatar(f"face-{c.id}", c.id, c.title, c.picture, 46.0),
         column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 3.0, children = [
-            row(gap = 8.0, align = CENTER, children = [line(c.title, 15.0, INK, 650.0, 1.0), text(stamp(c.at, state.zone, state.nowSeconds), size = 11.0, fontWeight = 500.0, textColor = if c.unread > 0 then INK else MUTED, whiteSpace = 2, shrink = 0.0)]),
+            row(gap = 8.0, align = CENTER, children = [line(c.title, 15.0, INK, 650.0, 1.0), text(stamp(c.local, state.nowSeconds), size = 11.0, fontWeight = 500.0, textColor = if c.unread > 0 then INK else MUTED, whiteSpace = 2, shrink = 0.0)]),
             row(gap = 5.0, align = CENTER, height = 20.0, children = (if c.previewMe && typing == "" && draft == "" && c.preview != "" then [tickIcon(c.previewState, f"state-{c.id}", 14.0)] else []) + [under] +
                 (if c.muted then [svgIcon("bell-off", f"muted-{c.id}", 13.0, MUTED)] else []) + (if c.pinned then [svgIcon("pin", f"pinned-{c.id}", 13.0, MUTED)] else []) +
                 (if c.unread > 0 then [counter(c.unread, f"unread-{c.id}")] else []))])])
@@ -327,7 +330,7 @@ function hitRow(state : ChatState, mut send : Send, i : Int, width : double) : N
     row(key = f"hit-{h.chat}-{h.id}", msg = send(OpenHit(h.chat, h.id)), role = "button", label = h.title, width = width, gap = 12.0, paddingLeft = 12.0, paddingRight = 14.0, paddingTop = 10.0, paddingBottom = 10.0, radius = 18.0, shrink = 0.0,
         align = CENTER, cursor = 1, hoverFillColor = HOVER, children = [avatar(f"hit-face-{h.chat}-{h.id}", h.chat, h.title, h.picture, 38.0),
         column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 3.0, children = [
-            row(gap = 8.0, align = CENTER, children = [line(h.title, 14.0, INK, 650.0, 1.0), text(stamp(h.at, state.zone, state.nowSeconds), size = 11.0, textColor = MUTED, whiteSpace = 2, shrink = 0.0)]),
+            row(gap = 8.0, align = CENTER, children = [line(h.title, 14.0, INK, 650.0, 1.0), text(stamp(h.local, state.nowSeconds), size = 11.0, textColor = MUTED, whiteSpace = 2, shrink = 0.0)]),
             line((if h.who == "" then "" else h.who + ": ") + around(h.text, state.search.value.trim()), 13.0, MUTED)])])
 }
 
@@ -383,7 +386,7 @@ function subtitle(state : ChatState) : String {
         return names.join(", ") + (if rest > 0 then f" and {rest} more" else "")
     }
     if state.online then "Online"
-    else if state.seenAt > 0 then "Last seen " + dayName(state.seenAt, state.zone, state.nowSeconds).toLower() + " at " + clock(state.seenAt, state.zone)
+    else if state.seenLocal > 0 then "Last seen " + dayName(state.seenLocal, state.nowSeconds).toLower() + " at " + clock(state.seenLocal)
     else if state.chat.saved then phoneOf(state.active) else if state.chat.title.startsWith("+") then "Not in your contacts" else phoneOf(state.active)
 }
 
@@ -494,13 +497,13 @@ function reactionRow(mut send : Send, m : Message) : List[Node] {
             (if m.reactions.length() > 1 then [text(f"{m.reactions.length()}", size = 11.0, fontWeight = 650.0, textColor = MUTED)] else []))]
 }
 
-function sameRun(a : Message, b : Message, zone : Int) : Bool = a.me == b.me && a.sender == b.sender && b.at - a.at < 300 && (a.at + zone) / 86400 == (b.at + zone) / 86400
+function sameRun(a : Message, b : Message) : Bool = a.me == b.me && a.sender == b.sender && b.at - a.at < 300 && a.local / 86400 == b.local / 86400
 
 function messageRow(state : ChatState, mut send : Send, i : Int, width : double) : Node {
     let m := state.thread[i]
     let n := state.thread.length()
-    let first := i == 0 || !sameRun(state.thread[i - 1], m, state.zone)
-    let last := i == n - 1 || !sameRun(m, state.thread[i + 1], state.zone)
+    let first := i == 0 || !sameRun(state.thread[i - 1], m)
+    let last := i == n - 1 || !sameRun(m, state.thread[i + 1])
     let group := isGroup(state.active)
     let rowKey := f"message-{m.id}"
     let most := (width * (if width < 560.0 then 0.78 else 0.72)).min(520.0)
@@ -517,7 +520,7 @@ function messageRow(state : ChatState, mut send : Send, i : Int, width : double)
         iconButton(f"reply-{m.id}", "reply", "Reply", send(ReplyTo(m.id)), 15.0, 28.0, MUTED), iconButton(f"more-{m.id}", "more", "Message options", send(MoreOf(m.id)), 15.0, 28.0, MUTED)])
     let under : List[Node] := if m.state == STATE_FAILED then [row(key = f"retry-{m.id}", msg = send(Retry(m.id)), role = "button", label = "Not sent. Try again", tooltip = m.error, gap = 5.0, align = CENTER, cursor = 1, children = [svgIcon("info", f"failed-{m.id}", 13.0, DANGER), text("Not sent. Try again", size = 11.0, fontWeight = 600.0, textColor = DANGER)])]
         else if !meta then [] else [row(gap = 5.0, align = CENTER, paddingLeft = 4.0, paddingRight = 4.0, children = (if m.starred then [svgIcon("star-filled", f"starred-{m.id}", 11.0, INK)] else []) +
-            [text((if m.edited then "Edited · " else "") + clock(m.at, state.zone), size = 11.0, textColor = MUTED, whiteSpace = 2)] + (if m.me && m.kind != "revoked" then [tickIcon(m.state, f"ticks-{m.id}", 14.0)] else []))]
+            [text((if m.edited then "Edited · " else "") + clock(m.local), size = 11.0, textColor = MUTED, whiteSpace = 2)] + (if m.me && m.kind != "revoked" then [tickIcon(m.state, f"ticks-{m.id}", 14.0)] else []))]
     let sending := m.me && state.sentId == m.id
     row(key = rowKey, startOffsetY = if sending then 28.0 else 0.0, startOpacity = if sending then 0.15 else -1.0,
         startScale = if sending then 0.94 else -1.0, transformOriginX = 1.0, transformOriginY = 1.0,
@@ -546,8 +549,8 @@ function topNote(value : String) : Node = row(key = "thread-start", justify = CE
 // A message, under its day when it is the first of one.
 function threadItem(state : ChatState, mut send : Send, i : Int, inner : double) : Node {
     let m := state.thread[i]
-    if i > 0 && (state.thread[i - 1].at + state.zone) / 86400 == (m.at + state.zone) / 86400 { return messageRow(state, send, i, inner) }
-    column(key = f"first-{m.id}", width = inner, shrink = 0.0, children = [dayLine(dayName(m.at, state.zone, state.nowSeconds), f"day-{m.id}"), messageRow(state, send, i, inner)])
+    if i > 0 && state.thread[i - 1].local / 86400 == m.local / 86400 { return messageRow(state, send, i, inner) }
+    column(key = f"first-{m.id}", width = inner, shrink = 0.0, children = [dayLine(dayName(m.local, state.nowSeconds), f"day-{m.id}"), messageRow(state, send, i, inner)])
 }
 
 function typingBubble(state : ChatState) : List[Node] {
@@ -582,6 +585,20 @@ public function fileName(path : String) : String { let parts := path.split("/");
 // The editor keeps this much room around its text.
 const EDITOR_PAD : double = 10.0
 
+// Takes the composer's place while the microphone is on.
+function recordingRow(state : ChatState, mut send : Send, w : double) : Node {
+    let bars := state.recordingLevels.length()
+    row(key = "recording", width = w, height = 54.0, radius = 27.0, fillColor = MIST, paddingLeft = 8.0, paddingRight = 7.0, gap = 12.0, align = CENTER, children = [
+        iconButton("record-drop", "trash", "Delete this recording", send(DropVoice), 18.0, 40.0, hover = MIST_HI),
+        box(width = 9.0, height = 9.0, radius = 4.5, shrink = 0.0, fillColor = 0xE5484DFF, opacity = if state.recordingAsks then 0.35 else 1.0),
+        text(if state.recordingAsks then "Allow the microphone to start" else duration(state.recordingSecs), key = "record-time", size = 14.0, fontWeight = 600.0, textColor = INK),
+        row(key = "record-levels", grow = 1.0, shrink = 1.0, flexBasis = 0.0, height = 28.0, gap = 3.0, align = CENTER, justify = END, clip = true, children =
+            [box(width = 3.0, shrink = 0.0, height = 3.0 + 25.0 * state.recordingLevels[i], radius = 1.5, fillColor = MUTED) for i in range(bars)]),
+        box(key = "record-send", msg = if state.recordingAsks then 0 else send(SendVoice), role = "button", label = "Send voice message", tooltip = "Send voice message", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0,
+            align = CENTER, justify = CENTER, fillColor = if state.recordingAsks then MIST_HI else LIME, hoverFillColor = if state.recordingAsks then MIST_HI else LIME_HI, cursor = 1, disabled = state.recordingAsks, activeVisualScale = 0.92,
+            transitionMs = QUICK_MS, children = [svgIcon("send", "record-send-icon", 17.0, if state.recordingAsks then MUTED else INK)])])
+}
+
 function composer(state : ChatState, mut send : Send, width : double, focused : Bool) : Node {
     let w := width.min(760.0)
     let editorW := w - 164.0
@@ -592,6 +609,8 @@ function composer(state : ChatState, mut send : Send, width : double, focused : 
         else if at >= 0 then [strip("reply-strip", "Reply to " + (if state.thread[at].me then "yourself" else state.thread[at].senderName), summary(state.thread[at].kind, state.thread[at].text, state.thread[at].name), "reply", send(CancelReply), w)] else []
     let file := if state.attachment == "" then [] else [strip("file-strip", fileName(state.attachment), "Ready to send. Add a caption if you like.", "paperclip", send(CancelFile), w)]
     let hint := if state.returnSends then "Return to send · Shift-Return for a new line" else "Shift-Return to send · Return for a new line"
+    let empty := state.draft.value.trim() == "" && state.attachment == "" && state.editing == ""
+    if state.recording { return column(key = "composer", width = width, align = CENTER, shrink = 0.0, paddingBottom = 20.0, children = above + [recordingRow(state, send, w)]) }
     column(key = "composer", width = width, align = CENTER, shrink = 0.0, paddingBottom = 20.0, children = above + file + [
         row(key = "composer-pill", width = w, minHeight = 54.0, radius = 27.0, fillColor = MIST, paddingLeft = 8.0, paddingRight = 7.0, paddingTop = 7.0, paddingBottom = 7.0, gap = 4.0, align = END, borderWidth = 1.5, borderColor = if focused then 0x11131A33 else 0x00000000, children = [
             box(key = "attach", msg = send(Attach), filePicker = true, role = "button", label = "Attach a file", tooltip = "Attach a file", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER, cursor = 1, hoverFillColor = MIST_HI, activeVisualScale = 0.92,
@@ -600,9 +619,10 @@ function composer(state : ChatState, mut send : Send, width : double, focused : 
                 textEditor(state.draft, "draft-input", "Message", focused = focused, paddingX = 0.0, width = editorW, height = tall + 2.0 * EDITOR_PAD, multiline = true, fillColor = 0, textColor = INK, fontSize = 15.0, radius = 0.0, placeholderText = if state.attachment == "" then "Write a message…" else "Add a caption…", placeholderColor = MUTED, focusRing = false),
                 box(key = "draft-ruler", position = 1, left = EDITOR_PAD, top = EDITOR_PAD, width = editorW - 2.0 * EDITOR_PAD, opacity = 0.0, children = [text(state.draft.value + "\u200b", size = 15.0, whiteSpace = 4, overflowWrap = 1)])]),
             iconButton("emoji", "smile", "Emoji", send(PickEmoji), 19.0, 40.0, hover = MIST_HI, selected = state.pop == POP_EMOJI),
-            box(key = "send", msg = if ready then send(SendDraft) else 0, role = "button", label = if state.editing != "" then "Save changes" else "Send", tooltip = if state.editing != "" then "Save changes" else "Send", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER,
+            if empty { iconButton("record", "mic", "Record a voice message", send(Record), 19.0, 40.0, hover = MIST_HI) }
+            else { box(key = "send", msg = if ready then send(SendDraft) else 0, role = "button", label = if state.editing != "" then "Save changes" else "Send", tooltip = if state.editing != "" then "Save changes" else "Send", width = 40.0, height = 40.0, radius = 20.0, shrink = 0.0, align = CENTER, justify = CENTER,
                 fillColor = if ready then LIME else MIST_HI, hoverFillColor = if ready then LIME_HI else MIST_HI, cursor = if ready then 1 else 0, disabled = !ready, activeVisualScale = if ready then 0.92 else 1.0, transitionMs = QUICK_MS, children = [
-                svgIcon(if state.editing != "" then "check" else "send", "send-icon", 17.0, if ready then INK else MUTED)])]),
+                svgIcon(if state.editing != "" then "check" else "send", "send-icon", 17.0, if ready then INK else MUTED)]) }]),
         row(key = "composer-hint", width = w, justify = END, paddingTop = 5.0, children = [text(hint, size = 11.0, textColor = MUTED)])])
 }
 
@@ -685,7 +705,7 @@ function card(state : ChatState, mut send : Send, i : Int) : Node {
     let h := state.hits[i]
     let who := if h.who == "" then h.title else if h.who == "You" then "You to " + h.title else h.who + " in " + h.title
     row(key = f"card-{h.chat}-{h.id}", msg = send(OpenHit(h.chat, h.id)), role = "button", label = who, gap = 14.0, padding = 16.0, radius = 20.0, fillColor = MIST, hoverFillColor = MIST_HI, cursor = 1, transitionMs = QUICK_MS, children = [avatar(f"card-face-{h.chat}-{h.id}", h.chat, h.title, h.picture, 40.0),
-        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 4.0, children = [row(gap = 10.0, align = CENTER, children = [line(who, 14.0, INK, 650.0, 1.0), text(dayName(h.at, state.zone, state.nowSeconds) + " · " + clock(h.at, state.zone), size = 11.0, textColor = MUTED, whiteSpace = 2, shrink = 0.0)]),
+        column(grow = 1.0, shrink = 1.0, flexBasis = 0.0, gap = 4.0, children = [row(gap = 10.0, align = CENTER, children = [line(who, 14.0, INK, 650.0, 1.0), text(dayName(h.local, state.nowSeconds) + " · " + clock(h.local), size = 11.0, textColor = MUTED, whiteSpace = 2, shrink = 0.0)]),
             text(h.text, size = 15.0, textColor = INK, lineHeight = 1.42, overflowWrap = 1)])])
 }
 

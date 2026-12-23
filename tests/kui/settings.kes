@@ -1,21 +1,26 @@
 // Command-comma (Control-comma elsewhere) runs the handler a view gave Ui.settings.
-// tests/kui/settings.script presses both twice, of which one counts on each system, and a plain
-// comma once.
-import kui.app.{run, Ui}
+import kui.app.{Ui}
+import kui.keyboard.{Key}
+import kui.testing.{testApp}
 import kui.ui.{Node, box}
 import std.test.{assertEq}
 
-class Page {
-    public var opened : Int
-    new() { this.opened = 0 }
-}
+class Page { public var opened : Int = 0 }
 
 function view(page : Page, mut ui : Ui[Page]) : Node or Error {
-    ui.settings(move p => { p.opened += 1 })?
+    ui.settings(
+        move p => { p.opened += 1 },
+    )?
     box(width = 100.0, height = 100.0)
 }
 
-let mut page := Page()
-run("settings", 100, 100, page, view)?
-assertEq(page.opened, 2)
-print("settings command passed")
+@test
+function primaryCommaOpensSettings() : void or Error with Effects {
+    let mut app := testApp(Page(), view, width = 100, height = 100)?
+    app.press(Key.Comma, primary = true)?
+    assertEq(app.state.opened, 1)
+    app.press(Key.Comma)?
+    assertEq(app.state.opened, 1)
+    app.press(Key.Comma, primary = true)?
+    assertEq(app.state.opened, 2)
+}

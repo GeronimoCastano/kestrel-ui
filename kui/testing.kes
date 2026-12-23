@@ -1,0 +1,494 @@
+boundary
+// Tests drive an app through this module: they click, type, press keys, let time pass and read what is
+// on screen, all without a window. The engine delivers each event as it would from a person, so focus,
+// scrolling, disabled controls and covered controls behave as they do in the app.
+import trusted "../engine/include/kui/kui_kestrel.h"
+import kui.actions.{Actions}
+import kui.app.{FrameClock, Ui, testSession, testStep}
+import kui.keyboard.{Key, scan}
+import kui.session.{AppRef, appleKeys, intFromNative, running}
+import kui.ui.{Node}
+import std.json
+
+// What to ask the engine for: the KUI_TEST_ values of kui.h.
+const DEPTH : Int = 0
+
+const X : Int = 1
+
+const Y : Int = 2
+
+const WIDTH : Int = 3
+
+const HEIGHT : Int = 4
+
+const FOCUSED : Int = 5
+
+const DISABLED : Int = 6
+
+const SELECTED : Int = 7
+
+const REACHABLE : Int = 8
+
+const FRAME_MS : double = 16.0
+
+/// One thing on screen, as `find` and `all` return it.
+public record Item(
+    /// The node's key, or an empty text.
+    key : String,
+    /// The accessibility role, such as `button`.
+    role : String,
+    /// The accessibility label.
+    label : String,
+    /// What the node shows, or the value of a text field. A password field gives an empty text.
+    text : String,
+    /// The left edge in logical points from the left of the window, after scrolling and transforms.
+    x : double,
+    /// The top edge in logical points from the top of the window, after scrolling and transforms.
+    y : double,
+    /// The width in logical points.
+    width : double,
+    /// The height in logical points.
+    height : double,
+    /// Whether the node has the keyboard focus.
+    focused : Bool,
+    /// Whether the node is disabled.
+    disabled : Bool,
+    /// Whether the node is selected.
+    selected : Bool,
+    /// Whether a press at the middle of the node would reach it, or something inside it.
+    reachable : Bool,
+    /// How many nodes contain this one.
+    depth : Int,
+)
+
+/// An app that a test drives. Make one with `testApp` or `testMessages`.
+///
+/// ## Discussion
+/// `state` is the app's own state, so a test reads it and may change it between steps. Every action
+/// draws the next frame before it returns. Time moves only in `wait`, 16 ms a frame, so a test gives
+/// the same result on every machine.
+///
+/// A name in `click`, `find` and the other calls matches a node's key, or else the label or text a
+/// person sees. A name that no node has, or that several have, is an Error that says what is on screen.
+public class TestApp[S, M : Equals + Copy] {
+    /// The app's own state. A test may change it between steps.
+    public var state : S
+    var app : AppRef
+    var ui : Ui[S]
+    var messages : Actions[M]
+    var clock : FrameClock
+    var view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error
+    var update : (mut state : S, message : M) -> void or Error with Effects
+    var onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects
+
+    package new(
+        move state : S,
+        app : AppRef,
+        move ui : Ui[S],
+        move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+        move update : (mut state : S, message : M) -> void or Error with Effects,
+        move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+    ) {
+        this.state = state
+        this.app = app
+        this.ui = ui
+        this.messages = Actions[M]()
+        this.clock = FrameClock()
+        this.view = view
+        this.update = update
+        this.onEvent = onEvent
+    }
+
+    // Draws one frame, after the event at the front of the queue.
+    package mut function step() : void or Error with Effects =
+        testStep(
+            this.app,
+            this.state,
+            this.view,
+            this.ui,
+            this.messages,
+            this.update,
+            this.onEvent,
+            this.clock,
+        )
+
+    mut function send(event : json.Json) : void or Error with Effects {
+        if !running(this.app) { return Error("The app has closed") }
+        let _ := kk_test_event(this.app.toDouble(), json.stringify(event))
+        while kk_test_pending(this.app.toDouble()) && running(this.app) { this.step()? }
+        // The event's own changes are on the next frame.
+        if running(this.app) { this.step()? }
+    }
+
+    /// Everything on screen, in the order a screen reader meets it.
+    public function all() : List[Item] with Effects {
+        let app := this.app.toDouble()
+        let items : Array[Item] := Array.empty()
+        for (i in range(intFromNative(kk_test_nodes(app)))) {
+            let at := i.toDouble()
+            let number := (what : Int) => kk_test_number(app, at, what.toDouble())
+            let text := (what : Int) => {
+                let size := intFromNative(kk_test_text_length(app, at, what.toDouble()))
+                let bytes :=
+                    [
+                        intFromNative(kk_test_text_byte(app, at, what.toDouble(), j.toDouble())) for j in range(
+                            size,
+                        )
+                    ]
+                match Bytes(bytes) {
+                    Error(_) => "",
+                    data => match data.decodeUtf8() { Error(_) => "", read => read },
+                }
+            }
+            items.append(
+                Item(
+                    text(0),
+                    text(1),
+                    text(2),
+                    text(3),
+                    number(X),
+                    number(Y),
+                    number(WIDTH),
+                    number(HEIGHT),
+                    number(FOCUSED) != 0.0,
+                    number(DISABLED) != 0.0,
+                    number(SELECTED) != 0.0,
+                    number(REACHABLE) != 0.0,
+                    intFromNative(number(DEPTH)),
+                ),
+            )
+        }
+        items.toList()
+    }
+
+    /// The thing with this name, or `None` when nothing on screen has it.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    ///
+    /// ## Errors
+    /// An Error when several things have the name. Give one of them a `key` and use that.
+    public function find(name : String) : Option[Item] or Error with Effects {
+        let items := this.all()
+        let mut found := matching(items, item => item.key == name)
+        if found.isEmpty() {
+            found = matching(items, item => item.label == name || item.text == name)
+        }
+        if found.length() > 1 {
+            return Error(
+                f"{found.length()} things on screen are called \"{name}\". Give one a key and use the key",
+            )
+        }
+        found.get(0)
+    }
+
+    // The thing with this name, which must be there.
+    function need(name : String) : Item or Error with Effects {
+        match this.find(name)?{
+            Some(item) => item,
+            None => Error(f"Nothing on screen is called \"{name}\". On screen: {names(this.all())}"),
+        }
+    }
+
+    /// Whether anything on screen shows this text, also as part of a longer one.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `text` | `String` | Required | The text to look for. |
+    public function shows(text : String) : Bool with Effects =
+        this.all().any(item => item.text.contains(text) || item.label.contains(text))
+
+    /// Clicks the middle of the thing with this name.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    /// | `clicks` | `Int` | `1` | `2` for a double click. |
+    ///
+    /// ## Errors
+    /// An Error when the thing is not there, is disabled, or cannot be reached because something
+    /// covers it or it is scrolled out of view.
+    public mut function click(name : String, clicks : Int = 1) : void or Error with Effects {
+        let item := this.need(name)?
+        if item.disabled { return Error(f"\"{name}\" is disabled") }
+        if !item.reachable {
+            return Error(
+                f"A click cannot reach \"{name}\": something covers it, or it is outside the window",
+            )
+        }
+        let (x, y) := (item.x + item.width / 2.0, item.y + item.height / 2.0)
+        for (n in 1..=clicks) {
+            this.send(event("pointer_down", [("x", x), ("y", y), ("clicks", n.toDouble())]))?
+            if running(this.app) {
+                this.send(event("pointer_up", [("x", x), ("y", y), ("clicks", n.toDouble())]))?
+            }
+        }
+    }
+
+    /// Types text into the field that has the focus, one character at a time.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `text` | `String` | Required | What the person types. |
+    ///
+    /// ## Errors
+    /// An Error when nothing has the focus. Click a field first.
+    public mut function type (text : String) : void or Error with Effects {
+        if !this.all().any(item => item.focused) {
+            return Error("Nothing has the focus, so there is nowhere to type. Click a field first")
+        }
+        for (character in text) {
+            this.send(
+                json.Json.JObject(
+                    [
+                        ("type", json.Json.JString("text")),
+                        ("text", json.Json.JString(f"{character}")),
+                    ],
+                ),
+            )?
+        }
+    }
+
+    /// Presses and releases a key. `primary` is Command on a Mac and Control elsewhere.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `Key` | Required | The key, as in `Key.Enter`. |
+    /// | `shift` | `Bool` | `false` | Hold Shift. |
+    /// | `primary` | `Bool` | `false` | Hold Command on a Mac, Control elsewhere. |
+    /// | `alt` | `Bool` | `false` | Hold Option on a Mac, Alt elsewhere. |
+    public mut function press(
+        key : Key,
+        shift : Bool = false,
+        primary : Bool = false,
+        alt : Bool = false,
+    ) : void or
+        Error with Effects {
+            let command := if appleKeys() then 8 else 2
+            let mods :=
+                (if shift then 1 else 0) + (if primary then command else 0) + (if alt then 4 else 0)
+            let values :=
+                [
+                    ("key", keycode(key).toDouble()),
+                    ("scancode", scan(key).toDouble()),
+                    ("mods", mods.toDouble()),
+                ]
+            this.send(event("key", values))?
+            if running(this.app) { this.send(event("key_up", values))? }
+        }
+
+    /// Turns the wheel over the thing with this name; a positive `down` moves further down the content.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    /// | `down` | `double` | Required | Logical points; a negative value moves back up. |
+    public mut function scroll(name : String, down : double) : void or Error with Effects {
+        let item := this.need(name)?
+        this.send(
+            event(
+                "scroll",
+                [
+                    ("x", item.x + item.width / 2.0),
+                    ("y", item.y + item.height / 2.0),
+                    ("py", -down),
+                    ("precise", 1.0),
+                ],
+            ),
+        )
+    }
+
+    /// Lets the app run for this long: timers fire, animations move and background tasks finish.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `milliseconds` | `double` | Required | Time on the app's clock, rounded up to whole 16 ms frames. |
+    public mut function wait(milliseconds : double) : void or Error with Effects {
+        for (_ in range(intFromNative((milliseconds / FRAME_MS).ceil()).max(1))) {
+            if !running(this.app) { return }
+            this.step()?
+        }
+    }
+
+    /// Whether the app still runs. It stops when it closes its window.
+    public function isOpen() : Bool with Effects = running(this.app)
+
+    /// Writes the last frame as a PNG file.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `path` | `String` | Required | The PNG file to write; a file already there is replaced. |
+    public function snapshot(path : String) : void or Error with Effects {
+        if !(kk_snapshot(this.app.toDouble(), path) != 0.0) {
+            return Error("Could not write the snapshot to " + path)
+        }
+    }
+}
+
+/// Opens an app for a test, without a window.
+///
+/// ## Example
+/// ```kestrel ignore
+/// @test
+/// function savesATask() : void or Error with Effects {
+///     let mut app := testApp(Tasks(), view)?
+///     app.click("New task")?
+///     app.type("Buy milk")?
+///     app.press(Key.Enter)?
+///     assertTrue(app.shows("Buy milk"))
+///     assertEq(app.state.tasks.length(), 1)
+/// }
+/// ```
+///
+/// ## Discussion
+/// The arguments are the ones `run` takes, so a test runs the real `view` and `onEvent`. Preferences and
+/// secrets stay in memory, and requests to the network fail. `kestrel test` runs each test in a process
+/// of its own, so one test never sees what another left behind.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `state` | `S` | Required | The app's state; read it later as `app.state`. |
+/// | `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | The view that `run` takes. |
+/// | `width` | `Int` | `800` | Width in logical points. |
+/// | `height` | `Int` | `600` | Height in logical points. |
+/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | does nothing | As in `run`. |
+/// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
+///
+/// ## Return value
+/// The app with its first frame drawn, or an Error from `onStart` or `view`.
+public function testApp[S](
+    move state : S,
+    move view : (state : S, mut ui : Ui[S]) -> Node or Error,
+    width : Int = 800,
+    height : Int = 600,
+    move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
+        (mut s : S, a : AppRef) => false,
+    onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
+        (mut s : S, a : AppRef) => {},
+) : TestApp[S, Int] or Error with Effects =
+    open(
+        state,
+        move (s, mut ui, mut _m) => view(s, ui),
+        (mut _s : S, _m : Int) => {},
+        width,
+        height,
+        onEvent,
+        onStart,
+    )
+
+/// Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `state` | `S` | Required | The state the app starts with; read it later as `app.state`. |
+/// | `view` | `(state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error` | Required | Builds the scene, as for `runMessages`. |
+/// | `update` | `(mut state : S, message : M) -> void or Error with Effects` | Required | Changes the state for a message; an Error ends the step that caused it. |
+/// | `width` | `Int` | `800` | Window width in logical points. |
+/// | `height` | `Int` | `600` | Window height in logical points. |
+/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
+/// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
+public function testMessages[S, M : Equals + Copy](
+    move state : S,
+    move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error,
+    move update : (mut state : S, message : M) -> void or Error with Effects,
+    width : Int = 800,
+    height : Int = 600,
+    move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
+        (mut s : S, a : AppRef) => false,
+    onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
+        (mut s : S, a : AppRef) => {},
+) : TestApp[S, M] or Error with Effects =
+    open(
+        state,
+        move (s, mut ui, mut m) => view(s, ui, message => m.id(message)),
+        update,
+        width,
+        height,
+        onEvent,
+        onStart,
+    )
+
+function open[S, M : Equals + Copy](
+    move state : S,
+    move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+    move update : (mut state : S, message : M) -> void or Error with Effects,
+    width : Int,
+    height : Int,
+    move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+    onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
+) : TestApp[S, M] or Error with Effects {
+    kk_test_prepare()
+    let mut opened := state
+    let mut ui := Ui[S]()
+    let app := testSession("Test", width, height, opened, ui, onStart)?
+    let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent)
+    test.step()?
+    test
+}
+
+// A label inside a button has the same text as the button, so a match inside a match is the same thing.
+function matching(items : List[Item], test : (item : Item) -> Bool) : List[Item] {
+    let found : Array[Item] := Array.empty()
+    let mut inside := -1
+    for (item in items) {
+        if inside >= 0 && item.depth > inside { continue }
+        inside = -1
+        if test(item) { found.append(item); inside = item.depth }
+    }
+    found.toList()
+}
+
+function event(kind : String, values : List[(String, double)]) : json.Json =
+    json.Json.JObject(
+        [("type", json.Json.JString(kind))] +
+            [(name, json.Json.JNumber(value)) for (name, value) in values],
+    )
+
+function names(items : List[Item]) : String {
+    let mut seen : List[String] := []
+    for (item in items) {
+        let name :=
+            if item.label != "" then item.label else if item.text != "" then item.text else item.key
+        if name != "" && !seen.contains(name) && seen.length() < 30 { seen = seen + [name] }
+    }
+    if seen.length() == 0 then "nothing with a name"
+        else [f"\"{name}\"" for name in seen].join(", ")
+}
+
+// The SDL key code of a key on a US keyboard.
+function keycode(key : Key) : Int {
+    let position := scan(key)
+    if position >= 4 && position <= 29 { return position + 93 }
+    if position >= 30 && position <= 38 { return position + 19 }
+    match key {
+        Digit0 => 48,
+        Enter => 13,
+        Escape => 27,
+        Backspace => 8,
+        Tab => 9,
+        Space => 32,
+        Minus => 45,
+        Equal => 61,
+        LeftBracket => 91,
+        RightBracket => 93,
+        Backslash => 92,
+        Semicolon => 59,
+        Quote => 39,
+        Grave => 96,
+        Comma => 44,
+        Period => 46,
+        Slash => 47,
+        _ => 1073741824 + position,
+    }
+}

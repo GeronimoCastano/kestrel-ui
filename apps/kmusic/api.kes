@@ -74,7 +74,7 @@ public function loadTokens(db : Database, mut state : MusicState) : void with Ef
     // was stored beside it.
     match process.env("KMUSIC_CLIENT_ID") {
         Some(value) => { if validClientId(value) { state.clientId = value } },
-        None => {},
+        _ => {},
     }
     state.demo = match getTextDatabase(db, "demo") { Error(_) => false, value => value == "1" }
     // A token can only be refreshed by the app that issued it.
@@ -155,7 +155,7 @@ function command(app : AppRef, mut state : MusicState, method : String, path : S
 // Kestrel's own player keeps its Connect device id in its data directory; knowing it lets the
 // first command after launch reach it before Spotify's device list includes it.
 public function readOwnDevice(mut state : MusicState) : void with Effects {
-    let home := match process.env("HOME") { Some(value) => value, None => "" }
+    let home := match process.env("HOME") { Some(value) => value, _ => "" }
     if home == "" { return }
     let path := home + "/Library/Application Support/KestrelUI/kmusic/playback/soloist/.device_id"
     if !exists(path) { return }
@@ -345,7 +345,7 @@ function logFailure(purpose : Int, status : Int, body : String) : void with Effe
             let excerpt := if body.byteLength() > 240 then body.byteSlice(0, 240) else body
             let _ := appendFile(path, f"purpose {purpose} status {status} {excerpt}\n")
         },
-        None => {},
+        _ => {},
     }
 }
 
@@ -357,7 +357,7 @@ function traceResponse(purpose : Int, status : Int, key : String, body : String)
             let _ := appendFile(path, f"purpose {purpose} status {status} key {key} {excerpt}\n")
             let _full := appendFile(path + f".{purpose}.json", body + "\n")
         },
-        None => {},
+        _ => {},
     }
 }
 

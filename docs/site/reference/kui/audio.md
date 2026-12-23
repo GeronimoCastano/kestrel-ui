@@ -95,3 +95,125 @@ public mut function close() : void with Effects
 ```
 
 Stop audio and dispose native resources.
+
+## `RecorderState`
+
+```kestrel
+public enum RecorderState {
+    Idle,
+    Asking,
+    Recording,
+    Refused,
+    Failed(String),
+}
+```
+
+What a `Recorder` is doing.
+
+## `Recorder`
+
+```kestrel
+public class Recorder {
+    new()
+    public mut function start(app : AppRef, path : String, sampleRate : Int = 48000) : void or Error with Effects
+    public function state() : RecorderState with Effects
+    public function seconds() : double with Effects
+    public function level() : double with Effects
+    public mut function finish() : String or Error with Effects
+    public mut function cancel() : void with Effects
+}
+```
+
+Records the microphone into a WAV file.
+
+## Example
+```kestrel ignore
+recorder.start(app, path.join(folder, "note.wav"))?
+// Later, from a button:
+let file := recorder.finish()?
+let _ := audioPlay(file)
+```
+
+## Discussion
+The first `start` makes the system ask the person, so `state` is `Asking` until they answer. A
+view has no effects, so copy `state`, `seconds` and `level` into your own state from `onEvent`, with a
+timer from `every` to keep them current. The app has one microphone, so a second `Recorder` shares the
+recording of the first.
+
+Set `APP_MICROPHONE="Why the app records"` when you package the app for macOS, iOS or Android, or pass
+`--microphone` to `macos_app.kes`. The system shows that sentence in its question.
+
+Under `kestrel test` no microphone opens: the file holds silence for as long as the test waited.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+### `new`
+
+```kestrel
+new()
+```
+
+Create a recorder that is not recording.
+
+### `start`
+
+```kestrel
+public mut function start(app : AppRef, path : String, sampleRate : Int = 48000) : void or Error with Effects
+```
+
+Starts a recording, or asks the person first.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The window that wakes up when the person answers. |
+| `path` | `String` | Required | The WAV file to write; a file already there is replaced. |
+| `sampleRate` | `Int` | `48000` | Samples a second, from 8000 to 192000. Speech needs 16000. |
+
+## Errors
+An Error when a recording is already running, the person refused the microphone before, there
+is no microphone, or the file cannot be written.
+
+### `state`
+
+```kestrel
+public function state() : RecorderState with Effects
+```
+
+What the recorder is doing now.
+
+### `seconds`
+
+```kestrel
+public function seconds() : double with Effects
+```
+
+How long the recording is, in seconds; `0.0` when nothing is being recorded.
+
+### `level`
+
+```kestrel
+public function level() : double with Effects
+```
+
+The loudest sound since the last call, from `0.0` to `1.0`. Read it once a frame, for a meter.
+
+### `finish`
+
+```kestrel
+public mut function finish() : String or Error with Effects
+```
+
+Turns the microphone off, completes the file and returns its path.
+
+## Errors
+An Error when nothing is being recorded, or the disk is full.
+
+### `cancel`
+
+```kestrel
+public mut function cancel() : void with Effects
+```
+
+Turns the microphone off and deletes what was recorded.

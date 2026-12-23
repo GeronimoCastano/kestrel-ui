@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 480 functions in the public headers, with the comments from the source.
+The 497 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3098,13 +3098,21 @@ bool kui_camera_update(KuiApp app, const char *path);
 
 Declared in `kui.h`.
 
+### `kui_child_run`
+
+```c
+int kui_child_run(KuiApp app);
+```
+
+Declared in `kui.h`.
+
 ### `kui_child_start`
 
 ```c
 int kui_child_start(KuiApp app, const char *command);
 ```
 
-Starts one helper program with the app and stops it when the app is destroyed. The command runs under /bin/sh; the helper lives in its own process group so stopping it reaches anything it started. Returns the process id, or 0 when it could not start.
+Starts one helper program with the app and stops it when the app is destroyed. Stopping it reaches anything it started. Returns the process id, or 0 when it could not start. kui\_child\_start runs a command line under /bin/sh, or cmd.exe on Windows. For a program and its arguments without a shell, add each word with kui\_child\_word and call kui\_child\_run.
 
 Declared in `kui.h`.
 
@@ -3112,6 +3120,14 @@ Declared in `kui.h`.
 
 ```c
 void kui_child_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_child_word`
+
+```c
+void kui_child_word(KuiApp app, const char *word);
 ```
 
 Declared in `kui.h`.
@@ -3840,6 +3856,70 @@ int kui_pty_write(KuiApp app, const char *data);
 
 Declared in `kui.h`.
 
+### `kui_record_cancel`
+
+```c
+void kui_record_cancel(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_record_error_byte`
+
+```c
+int kui_record_error_byte(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_record_error_length`
+
+```c
+int kui_record_error_length(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_record_finish`
+
+```c
+bool kui_record_finish(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_record_level`
+
+```c
+double kui_record_level(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_record_seconds`
+
+```c
+double kui_record_seconds(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_record_start`
+
+```c
+int kui_record_start(KuiApp app, const char *path, int rate);
+```
+
+Declared in `kui.h`.
+
+### `kui_record_state`
+
+```c
+int kui_record_state(void);
+```
+
+Declared in `kui.h`.
+
 ### `kui_render_allocations`
 
 ```c
@@ -3932,6 +4012,62 @@ Declared in `kui.h`.
 
 ```c
 int kui_snapshot(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_event`
+
+```c
+bool kui_test_event(KuiApp app, const char *line);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_nodes`
+
+```c
+int kui_test_nodes(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_number`
+
+```c
+double kui_test_number(KuiApp app, int position, int what);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_pending`
+
+```c
+bool kui_test_pending(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_prepare`
+
+```c
+void kui_test_prepare(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_text_byte`
+
+```c
+int kui_test_text_byte(KuiApp app, int position, int what, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_text_length`
+
+```c
+int kui_test_text_length(KuiApp app, int position, int what);
 ```
 
 Declared in `kui.h`.

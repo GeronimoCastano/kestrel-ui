@@ -1,8 +1,9 @@
-// runMessages: a control sends the value it was given, whatever happened to the list since.
-import std.test.{assertEq}
-import kui.app.{runMessages, Ui}
+// Typed messages: a control sends the value it was given, whatever happened to the list since.
 import kui.actions.{Actions}
-import kui.ui.{Node, column, button}
+import kui.app.{Ui}
+import kui.testing.{testMessages}
+import kui.ui.{Node, button, column}
+import std.test.{assertEq}
 
 enum Msg { Open(String), Move(String, Int), Reverse, Fail }
 
@@ -14,22 +15,36 @@ class State {
 }
 
 function item(name : String, i : Int, mut send : (Msg) -> Int) : Node =
-    column(children = [
-        button(name, send(Open(name)), key = f"open-{name}", width = 80.0, height = 20.0),
-        button("move", send(Move(name, i)), key = f"move-{name}", width = 80.0, height = 20.0),
-    ])
+    column(
+        children =
+            [
+                button(name, send(Open(name)), key = f"open-{name}", width = 80.0, height = 20.0),
+                button(
+                    "move",
+                    send(Move(name, i)),
+                    key = f"move-{name}",
+                    width = 80.0,
+                    height = 20.0,
+                ),
+            ],
+    )
 
 function view(s : State, mut ui : Ui[State], mut send : (Msg) -> Int) : Node or Error {
-    let plain := ui.on(t => { t.log = t.log + "|on" })?
+    let plain := ui.on(
+        t => { t.log = t.log + "|on" },
+    )?
     // Equal messages share an id, and typed ids never meet the ids of ui.on.
     assertEq(send(Reverse), send(Reverse))
     assertEq(send(Reverse) != plain, true)
-    column(children = [
-        button("reverse", send(Reverse), key = "reverse", width = 80.0, height = 20.0),
-        button("plain", plain, key = "plain", width = 80.0, height = 20.0),
-        button("fail", send(Fail), key = "fail", width = 80.0, height = 20.0),
-        column(children = [item(s.names.at(i), i, send) for i in range(s.names.length())]),
-    ])
+    column(
+        children =
+            [
+                button("reverse", send(Reverse), key = "reverse", width = 80.0, height = 20.0),
+                button("plain", plain, key = "plain", width = 80.0, height = 20.0),
+                button("fail", send(Fail), key = "fail", width = 80.0, height = 20.0),
+                column(children = [item(s.names.at(i), i, send) for i in range(s.names.length())]),
+            ],
+    )
 }
 
 function update(mut s : State, message : Msg) : void or Error with Effects {
@@ -41,20 +56,37 @@ function update(mut s : State, message : Msg) : void or Error with Effects {
     }
 }
 
-let mut state := State()
-let result := runMessages("Messages", 200, 300, state, view, update,
-    onEvent = (mut s, app) => { s.seen += 1; false })
-assertEq(match result { Error(e) => f"{e}", _ => "no error" }, "RuntimeError.Message(\"update failed\")")
-assertEq(state.log, "|open a|reverse|open a|move a 2|move c 0|on|reverse|move c 2")
-assertEq(state.seen > 8, true)
+@test
+function aControlSendsTheValueItWasGiven() : void or Error with Effects {
+    let mut app := testMessages(
+        State(),
+        view,
+        update,
+        width = 200,
+        height = 300,
+        onEvent = (mut s, a) => { s.seen += 1; false },
+    )?
+    for (key in ["open-a", "reverse", "open-a", "move-a", "move-c", "plain", "reverse", "move-c"]) {
+        app.click(key)?
+    }
+    assertEq(app.state.log, "|open a|reverse|open a|move a 2|move c 0|on|reverse|move c 2")
+    assertEq(app.state.seen > 8, true)
+    // An Error from update ends the loop, so the test gets it from the click that caused it.
+    assertEq(
+        match app.click("fail") { Error(e) => f"{e}", _ => "no error" },
+        "RuntimeError.Message(\"update failed\")",
+    )
+}
 
 // An app with its own event loop uses the registry directly.
-let mut actions := Actions[Msg]()
-actions.beginScene()
-let opened := actions.id(Open("a"))
-assertEq(actions.id(Open("b")) != opened, true)
-assertEq(actions.id(Open("a")), opened)
-actions.endScene()
-assertEq(actions.resolve(opened), Some(Open("a")))
-assertEq(actions.full(), false)
-print("messages passed")
+@test
+function theRegistryKeepsOneIdForEqualMessages() : void {
+    let mut actions := Actions[Msg]()
+    actions.beginScene()
+    let opened := actions.id(Open("a"))
+    assertEq(actions.id(Open("b")) != opened, true)
+    assertEq(actions.id(Open("a")), opened)
+    actions.endScene()
+    assertEq(actions.resolve(opened), Some(Open("a")))
+    assertEq(actions.full(), false)
+}

@@ -1,0 +1,36 @@
+import kui.audio.{Recorder, RecorderState}
+import kui.testing.{testApp}
+import kui.ui.{box}
+import std.fs
+import std.path
+import std.test.{assertEq, assertTrue}
+
+class Notes { public var recorder : Recorder = Recorder() }
+
+@test
+function aRecordingLastsAsLongAsTheTestWaits() : void or Error with Effects {
+    let target := path.join(fs.tempDir()?, "note.wav")
+    let mut app := testApp(Notes(), (s, mut ui) => box(width = 100.0, height = 100.0),
+        onStart = (mut s, app) => s.recorder.start(app, target, sampleRate = 16000))?
+    assertEq(app.state.recorder.state(), RecorderState.Recording)
+    app.wait(1600.0)?
+    let seconds := app.state.recorder.seconds()
+    assertTrue(seconds >= 1.5 && seconds <= 1.7)
+    assertEq(app.state.recorder.finish()?, target)
+    assertEq(app.state.recorder.state(), RecorderState.Idle)
+    // 44 bytes of header, then two bytes a sample.
+    assertEq(fs.readBytes(target)?.length(), 44 + (seconds * 32000.0).checkedToInt()?)
+    fs.remove(target)?
+}
+
+@test
+function mistakesAreErrors() : void or Error with Effects {
+    let mut app := testApp(Notes(), (s, mut ui) => box(width = 100.0, height = 100.0),
+        onStart = (mut s, app) => {
+            assertTrue(match s.recorder.finish() { Error(_) => true, _ => false })
+            assertTrue(match s.recorder.start(app, "/no/such/folder/note.wav") { Error(e) => f"{e}".contains("could not be saved"), _ => false })
+            assertTrue(match s.recorder.start(app, "note.wav", sampleRate = 10) { Error(_) => true, _ => false })
+            return
+        })?
+    app.wait(16.0)?
+}

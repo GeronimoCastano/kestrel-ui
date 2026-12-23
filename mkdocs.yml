@@ -95,7 +95,7 @@ nav:
       - Notifications: guides/notifications.md
       - Live preview in VS Code: guides/live-preview.md
       - Hot reload in development: guides/hot-reload.md
-      - Testing headless: guides/testing.md
+      - Testing: guides/testing.md
       - Performance: guides/performance.md
       - What each platform ships: guides/platform-shipping.md
       - Updating your app: guides/updates.md
@@ -130,6 +130,7 @@ nav:
           - keyboard: reference/kui/keyboard.md
           - preferences: reference/kui/preferences.md
           - tasks: reference/kui/tasks.md
+          - testing: reference/kui/testing.md
           - crashes: reference/kui/crashes.md
           - db: reference/kui/db.md
           - div: reference/kui/div.md

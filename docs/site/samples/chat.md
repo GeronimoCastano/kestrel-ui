@@ -50,13 +50,17 @@ on it.
 
 ## What works
 
-You can send text, photos, videos and files; reply, react, edit, forward, star
+You can send text, photos, videos, files and voice messages; reply, react, edit, forward, star
 and delete for everyone; search messages; pin, mute and archive chats. You see
 ticks, typing and who is online. Messages you write offline wait until you are
 back.
 
-Calls, status posts, channels, view once messages and recording voice messages
-stay on your phone.
+The microphone takes the send button's place while the message box is empty.
+WhatsApp takes voice messages in Ogg Opus, which the app makes with `ffmpeg`. On a
+Mac without `ffmpeg` the recording goes as an ordinary audio message; elsewhere
+the app asks you to install it.
+
+Calls, status posts, channels and view once messages stay on your phone.
 
 ## How it is built
 

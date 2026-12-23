@@ -15,6 +15,7 @@ if(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_sources(kui PRIVATE
         src/net/http_apple.m src/media/decode_apple.m
         src/platform/biometry_apple.m
+        src/platform/microphone_apple.m
         src/platform/instrument_synth.c
         src/platform/native_ui_uikit.m
         src/platform/scroll_uikit.m
@@ -26,7 +27,7 @@ if(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "iOS")
         src/platform/system_font_apple.m
         src/platform/secret_apple.c)
     set_source_files_properties(
-        src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/native_ui_uikit.m src/platform/scroll_uikit.m src/platform/accessibility_uikit.m src/platform/chrome_uikit.m
+        src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/microphone_apple.m src/platform/native_ui_uikit.m src/platform/scroll_uikit.m src/platform/accessibility_uikit.m src/platform/chrome_uikit.m
         src/platform/text_fallback_apple.m src/platform/system_font_apple.m
         PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(kui PRIVATE "-framework LocalAuthentication" "-framework UIKit" "-framework UserNotifications" "-framework CoreText" "-framework Security")
@@ -35,8 +36,8 @@ elseif(APPLE)
         src/platform/instrument_macos.m)
     set_source_files_properties(src/platform/services_macos.m src/platform/instrument_macos.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-fmodules")
     target_link_libraries(kui PRIVATE "-framework AVFoundation" "-framework Carbon")
-    target_sources(kui PRIVATE src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/menu_apple.m src/platform/native_ui_appkit.m src/platform/scroll_macos.m src/platform/tooltip_apple.m src/platform/chrome_apple.m src/platform/text_fallback_apple.m src/platform/system_font_apple.m src/platform/secret_apple.c)
-    set_source_files_properties(src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/menu_apple.m src/platform/native_ui_appkit.m src/platform/scroll_macos.m src/platform/tooltip_apple.m src/platform/text_fallback_apple.m src/platform/system_font_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_sources(kui PRIVATE src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/microphone_apple.m src/platform/menu_apple.m src/platform/native_ui_appkit.m src/platform/scroll_macos.m src/platform/tooltip_apple.m src/platform/chrome_apple.m src/platform/text_fallback_apple.m src/platform/system_font_apple.m src/platform/secret_apple.c)
+    set_source_files_properties(src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/microphone_apple.m src/platform/menu_apple.m src/platform/native_ui_appkit.m src/platform/scroll_macos.m src/platform/tooltip_apple.m src/platform/text_fallback_apple.m src/platform/system_font_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(kui PRIVATE "-framework LocalAuthentication" "-framework AppKit" "-framework Security")
     if(KUI_APPKIT_PROTOTYPE)
         target_sources(kui PRIVATE src/platform/appkit_prototype.m)
@@ -44,7 +45,7 @@ elseif(APPLE)
         target_compile_definitions(kui PRIVATE KUI_APPKIT_PROTOTYPE=1)
     endif()
 else()
-    target_sources(kui PRIVATE src/platform/instrument_synth.c src/platform/biometry_stub.c src/platform/menu_stub.c src/platform/native_ui_stub.c src/platform/scroll_stub.c src/platform/tooltip_stub.c src/platform/text_fallback_stub.c src/platform/chrome_stub.c)
+    target_sources(kui PRIVATE src/platform/instrument_synth.c src/platform/biometry_stub.c src/platform/microphone_stub.c src/platform/menu_stub.c src/platform/native_ui_stub.c src/platform/scroll_stub.c src/platform/tooltip_stub.c src/platform/text_fallback_stub.c src/platform/chrome_stub.c)
 endif()
 
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")

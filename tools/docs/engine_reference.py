@@ -91,7 +91,7 @@ def gaps() -> list[str]:
     engine = [p for p in (ROOT / "engine/src").rglob("*") if p.suffix in (".c", ".h", ".m", ".mm", ".cpp")]
     apps = list((ROOT / "apps").rglob("*.kes")) + list((ROOT / "kui").rglob("*.kes"))
     read = names(r'(?:getenv\(|scroll_env\(|open_app_file\(\w+, )"([A-Z][A-Z0-9_]+)"', engine)
-    read |= names(r'(?:process\.env\(|openDatabaseOrNone\([^)\n]*, )"([A-Z][A-Z0-9_]+)"', apps)
+    read |= names(r'(?:process\.env\(|isSet\(|openDatabaseOrNone\([^)\n]*, )"([A-Z][A-Z0-9_]+)"', apps)
     targets = {name for line in re.findall(r"^([a-z][\w. ]*):(?!=)", (ROOT / "Makefile").read_text(), re.M)
                for name in line.split()}
     options = names(r"^\s*option\((\w+)", [ROOT / "CMakeLists.txt", ROOT / "engine/CMakeLists.txt"])

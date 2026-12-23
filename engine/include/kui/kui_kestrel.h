@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 443 functions. Not exposed: 31.
+ * Exposed: 460 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -123,8 +123,10 @@ bool kk_camera_active(void);
 bool kk_camera_start(double app, double width, double height);
 void kk_camera_stop(double app);
 bool kk_camera_update(double app, const char *path);
+double kk_child_run(double app);
 double kk_child_start(double app, const char *command);
 void kk_child_stop(double app);
+void kk_child_word(double app, const char *word);
 double kk_choose_file(double app, const char *name, const char *extensions, bool save);
 double kk_chosen_byte(double app, double index);
 void kk_clear_focus(double app);
@@ -454,6 +456,14 @@ double kk_pty_rows(void);
 bool kk_pty_start(double app, const char *command, double cols, double rows);
 void kk_pty_stop(double app);
 double kk_pty_write(double app, const char *data);
+void kk_record_cancel(void);
+double kk_record_error_byte(double index);
+double kk_record_error_length(void);
+bool kk_record_finish(void);
+double kk_record_level(void);
+double kk_record_seconds(void);
+double kk_record_start(double app, const char *path, double rate);
+double kk_record_state(void);
 double kk_script(double app, const char *path);
 void kk_scroll_into_view(double app, double node);
 double kk_secret_byte(double index);
@@ -463,6 +473,13 @@ bool kk_secret_remove(const char *app, const char *name);
 bool kk_secret_write(const char *app, const char *name, const char *value);
 double kk_secure_random_byte(void);
 double kk_snapshot(double app, const char *path);
+bool kk_test_event(double app, const char *line);
+double kk_test_nodes(double app);
+double kk_test_number(double app, double position, double what);
+bool kk_test_pending(double app);
+void kk_test_prepare(void);
+double kk_test_text_byte(double app, double position, double what, double index);
+double kk_test_text_length(double app, double position, double what);
 double kk_text_caret_h(double app, double node, double index);
 double kk_text_caret_x(double app, double node, double index);
 double kk_text_caret_y(double app, double node, double index);

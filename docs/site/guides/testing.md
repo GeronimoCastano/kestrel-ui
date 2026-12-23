@@ -1,6 +1,51 @@
-# Testing headless
+# Testing
 
-The engine runs without a window when `KUI_HEADLESS=1`. Deterministic frames
+`kui.testing` runs your app inside `kestrel test`, without a window. A test clicks,
+types and waits, then reads your state and what is on screen:
+
+```kestrel ignore
+import kui.keyboard.{Key}
+import kui.testing.{testApp}
+import std.test.{assertEq, assertTrue}
+import tasks.{Tasks, view, onEvent}
+
+@test
+function savesATask() : void or Error with Effects {
+    let mut app := testApp(Tasks(), view, onEvent = onEvent)?
+    app.click("New task")?
+    app.type("Buy milk")?
+    app.press(Key.Enter)?
+    assertTrue(app.shows("Buy milk"))
+    assertEq(app.state.tasks.length(), 1)
+}
+```
+
+Keep `view` and `onEvent` in a module that does not call `run`, so a test can import
+them. An app that uses `runMessages` opens with `testMessages`, which also takes its
+`update`.
+
+| Call | What it does |
+| --- | --- |
+| `click(name)` | Clicks the middle of a control; `clicks = 2` double-clicks. |
+| `type(text)` | Types into the field that has the focus. |
+| `press(key)` | Presses a key. `primary = true` holds Command on a Mac and Control elsewhere. |
+| `scroll(name, down)` | Turns the wheel over a list, in points. |
+| `wait(milliseconds)` | Lets timers, animations and background jobs run. |
+| `find(name)`, `all()`, `shows(text)` | Read what is on screen. |
+| `snapshot(path)` | Writes the last frame as a PNG. |
+
+A name matches a node's `key`, or else the label or text a person sees. A click behaves
+as a person's would: on a control that is disabled, covered or scrolled out of view it
+gives an Error, and a name nobody can find lists what is on screen.
+
+Time passes only in `wait` and with each action, 16 ms a frame, so a test gives the same
+result on a slow machine. Preferences and secrets stay in memory, and network requests
+fail. Each test runs in a process of its own.
+
+## Scripts and frames
+
+The engine also runs a whole program without a window when `KUI_HEADLESS=1`. Use this for
+pictures, and for raw input that `kui.testing` has no call for. Deterministic frames
 need a fixed `KUI_FRAME_MS`; `KUI_FRAMES` stops the loop after that many frames.
 `KUI_SNAPSHOT` writes the last frame as PNG and `KUI_TREE` dumps the semantic
 and accessibility tree as JSON.

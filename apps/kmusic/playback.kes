@@ -19,7 +19,7 @@ public const KEY_PAGE : String = "https://developer.spotify.com/dashboard/solois
 // Reads the key from the keyboard, so it stays out of the shell's history.
 public const KEY_COMMAND : String = "soloist setup-api-key --data-dir \"$HOME/Library/Application Support/KestrelUI/kmusic/playback/soloist\""
 
-function home() : String with Effects = match process.env("HOME") { Some(value) => value, None => "" }
+function home() : String with Effects = match process.env("HOME") { Some(value) => value, _ => "" }
 
 public function playerDirectory() : String with Effects =
     home() + "/Library/Application Support/KestrelUI/kmusic/playback"
@@ -27,7 +27,7 @@ public function playerDirectory() : String with Effects =
 function soloist() : String with Effects {
     match process.env("KMUSIC_SOLOIST") {
         Some(value) => { return value },
-        None => {},
+        _ => {},
     }
     for (path in ["/opt/homebrew/bin/soloist", "/usr/local/bin/soloist"]) { if exists(path) { return path } }
     ""

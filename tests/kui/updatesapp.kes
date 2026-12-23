@@ -18,7 +18,7 @@ function note(app : AppRef, url : String) : void or Error with Effects {
     fs.writeFile(packageDirectory()? + "started", "yes")?
 }
 
-let url := process.env("KUI_TEST_UPDATE_URL") ?? ""
+let url := process.env("KUI_TEST_UPDATE_URL")? ?? ""
 let mut page := Page()
 run("updates", 100, 100, page, view, onStart = (mut p, app) => { note(app, url)? },
-    updates = fromUrl(url, process.env("KUI_TEST_UPDATE_KEY") ?? ""))?
+    updates = fromUrl(url, process.env("KUI_TEST_UPDATE_KEY")? ?? ""))?

@@ -59,6 +59,15 @@ class Associations(unittest.TestCase):
         space = "{http://schemas.android.com/apk/res/android}"
         self.assertEqual([data.get(space + "scheme") for data in root.iter("data")], ["counter"])
 
+    def test_microphone_gives_its_reason(self):
+        reason = "Counter & Co records your notes"
+        self.assertEqual(self.plist(APP_MICROPHONE=reason)["NSMicrophoneUsageDescription"], reason)
+        self.assertEqual(self.plist("ios-plist", APP_MICROPHONE=reason)["NSMicrophoneUsageDescription"], reason)
+        space = "{http://schemas.android.com/apk/res/android}"
+        asked = ElementTree.fromstring(self.run_tool("android", APP_MICROPHONE=reason).stdout)
+        self.assertEqual([p.get(space + "name") for p in asked.iter("uses-permission")], ["android.permission.RECORD_AUDIO"])
+        self.assertEqual(list(ElementTree.fromstring(self.run_tool("android").stdout).iter("uses-permission")), [])
+
     def test_refuses_what_an_app_cannot_own(self):
         for settings in ({"APP_SCHEMES": "https"}, {"APP_SCHEMES": "Counter"}, {"APP_SCHEMES": "a\"b"},
                          {"APP_FILE_TYPES": ".md"}, {"APP_FILE_TYPES": "*"}):

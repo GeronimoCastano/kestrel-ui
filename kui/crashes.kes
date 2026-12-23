@@ -137,7 +137,12 @@ package class Crashes {
     package mut function close() : void with Effects { host.crashDone() }
 }
 
-function home() : String with Effects = process.env("HOME") ?? process.env("USERPROFILE") ?? ""
+function home() : String with Effects {
+    for (name in ["HOME", "USERPROFILE"]) {
+        match process.env(name) { Some(path) => { return path }, _ => {} }
+    }
+    ""
+}
 
 // The heading, the last messages and the stack, without the name of the person's home folder.
 package function tidy(report : String, home : String) : String {

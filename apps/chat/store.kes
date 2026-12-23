@@ -1,7 +1,7 @@
 // The chats on this computer: one SQLite file for the linked account and another for the demo.
 import kui.db.{Database, openDatabaseOrNone, validDatabase, execDatabase, getTextDatabase, putTextDatabase, queryDatabase,
     queryIntDatabase, queryTextDatabase}
-import apps.chat.state.{ChatState, Chat, Message, Reaction, Hit, Person, copyOf, titleOf, summary, isGroup, PAGE_ARCHIVE, PAGE_SENT, FILTER_UNREAD,
+import apps.chat.state.{ChatState, Chat, Message, Reaction, Hit, Person, copyOf, titleOf, summary, isGroup, localTime, PAGE_ARCHIVE, PAGE_SENT, FILTER_UNREAD,
     FILTER_GROUPS, phoneOf}
 
 public function openStore(demo : Bool) : Database with Effects {
@@ -69,6 +69,7 @@ function readChat(db : Database, i : Int) : Chat with Effects {
     chat.muted = number(db, i, 7) == 1
     chat.picture = cell(db, i, 8)
     chat.at = number(db, i, 9)
+    chat.local = localTime(chat.at)
     let kind := cell(db, i, 10)
     chat.previewMe = number(db, i, 13) == 1
     chat.previewState = number(db, i, 14)
@@ -112,7 +113,7 @@ public function loadHits(mut state : ChatState, test : String, limit : Int) : vo
         let group := isGroup(chat)
         let title := titleOf(if group then cell(db, i, 2) else cell(db, i, 3), if group then "" else cell(db, i, 4), chat)
         let who := if number(db, i, 10) == 1 then "You" else if group then titleOf(cell(db, i, 12), cell(db, i, 13), cell(db, i, 11)) else ""
-        hits.append(Hit(copyOf(chat), cell(db, i, 1), title, cell(db, i, 5), number(db, i, 6), summary(cell(db, i, 7), cell(db, i, 8), cell(db, i, 9)), who))
+        hits.append(Hit(copyOf(chat), cell(db, i, 1), title, cell(db, i, 5), localTime(number(db, i, 6)), summary(cell(db, i, 7), cell(db, i, 8), cell(db, i, 9)), who))
     }
     state.hits = hits
 }
@@ -131,6 +132,7 @@ function readMessage(db : Database, i : Int, chat : String) : Message with Effec
     m.key = cell(db, i, 2)
     m.me = number(db, i, 3) == 1
     m.at = number(db, i, 4)
+    m.local = localTime(m.at)
     m.kind = cell(db, i, 5)
     m.text = cell(db, i, 6)
     m.name = cell(db, i, 7)

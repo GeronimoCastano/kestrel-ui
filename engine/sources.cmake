@@ -22,11 +22,14 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/mock.c
     ${CMAKE_CURRENT_LIST_DIR}/src/net/http.c
     ${CMAKE_CURRENT_LIST_DIR}/src/paint.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/platform/child.c
     ${CMAKE_CURRENT_LIST_DIR}/src/platform/sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/raster.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/render.c
     ${CMAKE_CURRENT_LIST_DIR}/src/secret.c
     ${CMAKE_CURRENT_LIST_DIR}/src/svgfilter.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/text.c
     ${CMAKE_CURRENT_LIST_DIR}/src/update.c
     ${CMAKE_CURRENT_LIST_DIR}/src/worker.c
@@ -49,7 +52,9 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_menu.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_mock.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_net_http.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_child.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_update.c
 )
@@ -65,6 +70,7 @@ set(KUI_DESKTOP_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_git.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_lsp.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_pty.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_ts_highlight.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/tree-sitter/lib/src/lib.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/tree-sitter-c/src/parser.c

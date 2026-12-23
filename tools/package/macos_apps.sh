@@ -31,7 +31,10 @@ bundle() {
     if [ "$exe" = "kmusic" ]; then
         cp -R "$ROOT/assets/kmusic" "$app/Contents/Resources/assets/kmusic"
     fi
-    local icon_entry=""
+    local icon_entry="" microphone_entry=""
+    if [ "$exe" = "chat" ]; then
+        microphone_entry="<key>NSMicrophoneUsageDescription</key><string>Kestrel Chat records the voice messages you send.</string>"
+    fi
     if [ -n "$icon" ] && [ -f "$ROOT/assets/app/$icon.icns" ]; then
         cp "$ROOT/assets/app/$icon.icns" "$app/Contents/Resources/$icon.icns"
         icon_entry="<key>CFBundleIconFile</key><string>$icon</string>"
@@ -49,6 +52,7 @@ bundle() {
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 $icon_entry
+$microphone_entry
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

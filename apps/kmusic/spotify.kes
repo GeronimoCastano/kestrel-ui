@@ -17,32 +17,6 @@ const B64URL : String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 public function verifierFrom(bytes : List[Int]) : String =
     bytes.map(b => B64URL.byteSlice(b % 64, b % 64 + 1)).join("")
 
-function hexNibble(b : Int) : Int = if b >= 97 then b - 87 else b - 48
-
-// base64url without padding, of the bytes a hex string spells.
-public function base64UrlOfHex(hex : String) : String {
-    let bytes : Array[Int] = Array.empty()
-    let mut i := 0
-    while i + 1 < hex.byteLength() {
-        bytes.append(hexNibble(hex.byteAt(i)) * 16 + hexNibble(hex.byteAt(i + 1)))
-        i += 2
-    }
-    let parts : Array[String] = Array.empty()
-    let mut at := 0
-    while at < bytes.length() {
-        let a := bytes[at]
-        let b := if at + 1 < bytes.length() then bytes[at + 1] else 0
-        let c := if at + 2 < bytes.length() then bytes[at + 2] else 0
-        let n := (a << 16) | (b << 8) | c
-        parts.append(B64URL.byteSlice((n >> 18) & 63, ((n >> 18) & 63) + 1))
-        parts.append(B64URL.byteSlice((n >> 12) & 63, ((n >> 12) & 63) + 1))
-        if at + 1 < bytes.length() { parts.append(B64URL.byteSlice((n >> 6) & 63, ((n >> 6) & 63) + 1)) }
-        if at + 2 < bytes.length() { parts.append(B64URL.byteSlice(n & 63, (n & 63) + 1)) }
-        at += 3
-    }
-    parts.join("")
-}
-
 public function authorizeUrl(clientId : String, challenge : String, state : String) : String =
     f"{ACCOUNTS}/authorize?response_type=code&client_id={clientId}&scope={percentEncode(SCOPES)}" +
     f"&redirect_uri={percentEncode(REDIRECT_URI)}&code_challenge_method=S256&code_challenge={challenge}&state={state}"

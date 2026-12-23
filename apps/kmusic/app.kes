@@ -11,12 +11,12 @@ import kui.actions.{Actions}
 import kui.slider.{Slider}
 import kui.db.{Database, openDatabaseOrNone, getTextDatabase, putTextDatabase}
 import kui.textedit.buffer.{TextBuffer}
-import std.encoding.{sha256}
+import std.encoding.{base64Encode, hexDecodeBytes, sha256}
 import std.process
 import std.fs
 import apps.kmusic.playback.{playbackCommand, playerSetup, INSTALL_COMMAND, UPDATE_COMMAND, KEY_COMMAND, KEY_PAGE}
 import apps.kmusic.spotify.{emptyTrack, REDIRECT_PORT, REDIRECT_URI, Item, Track, copyItem, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, verifierFrom,
-    base64UrlOfHex, authorizeUrl, queryValue, validClientId}
+    authorizeUrl, queryValue, validClientId}
 import apps.kmusic.state.{MusicState, Page, PAGE_HOME, PAGE_SEARCH, PAGE_PLAYLIST, PAGE_ALBUM, PAGE_ARTIST, PAGE_LIKED, PAGE_LIBRARY, PAGE_BROWSE, PAGE_SETTINGS,
     SETUP_OFF, SETUP_WELCOME, SETUP_CREATE, SETUP_CONNECT, SETUP_PLAYBACK, PLAYER_NEEDS_LINK, PLAYER_READY, PLAYER_EXPIRED, signedIn, inLibrary, libraryOf}
 import apps.kmusic.api.{MSG_HTTP, PLAYER_ANSWER_WAIT_MS, showTrackValue, copyTrack, loadTokens, storeTokens, signOut, keepFresh, exchangeCode, restoreClient, pollPlayer,
@@ -64,12 +64,12 @@ function startSignIn(app : AppRef, mut state : MusicState) : void or Error with 
     state.clientId = typed
     state.signingIn = true
     state.authError = ""
-    let url := authorizeUrl(state.clientId, base64UrlOfHex(sha256(state.verifier)), state.authState)
+    let url := authorizeUrl(state.clientId, base64Encode(hexDecodeBytes(sha256(state.verifier))?, urlSafe = true), state.authState)
     // KMUSIC_AUTH_URL_FILE writes the address to that file instead of opening it, for signing in
     // from another browser.
     match process.env("KMUSIC_AUTH_URL_FILE") {
         Some(path) => fs.writeFile(path, url)?,
-        None => { if !openUrl(app, url) { state.authError = "Your browser didn't open. Set a default browser and try again." } },
+        _ => { if !openUrl(app, url) { state.authError = "Your browser didn't open. Set a default browser and try again." } },
     }
 }
 

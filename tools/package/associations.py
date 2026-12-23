@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Tell the system which links and files an app opens.
+"""Tell the system which links and files an app opens, and why it records.
 
 APP_SCHEMES holds link schemes ("counter") and APP_FILE_TYPES file extensions ("md counter"), both
-separated by spaces. APP_ID, APP_NAME and APP_TITLE name the app.
+separated by spaces. APP_MICROPHONE is the sentence the system shows when it asks whether the app may
+record. APP_ID, APP_NAME and APP_TITLE name the app.
 
-  associations.py plist Info.plist        macOS: links and files. Also merges the keys of APP_PLIST
-  associations.py ios-plist Info.plist    iOS: links. Also merges APP_PLIST
+  associations.py plist Info.plist        macOS: links, files, microphone. Also merges the keys of APP_PLIST
+  associations.py ios-plist Info.plist    iOS: links, microphone. Also merges APP_PLIST
   associations.py desktop                 Linux: prints the MimeType line of a desktop entry
   associations.py mime                    Linux: prints shared-mime-info XML for types it lacks
   associations.py nsis                    Windows: prints the installer's registry macros
@@ -88,6 +89,8 @@ def plist(path, files):
             {"CFBundleTypeName": f"{title()} {extension} file", "CFBundleTypeExtensions": [extension],
              "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner" if own(extension) else "Alternate"}
             for extension in types()]
+    if os.environ.get("APP_MICROPHONE"):
+        info["NSMicrophoneUsageDescription"] = os.environ["APP_MICROPHONE"]
     if os.environ.get("APP_PLIST"):
         with open(os.environ["APP_PLIST"], "rb") as extra:
             info.update(plistlib.load(extra))
@@ -145,7 +148,12 @@ def nsis():
 
 
 def android():
-    print('<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <application>')
+    print('<manifest xmlns:android="http://schemas.android.com/apk/res/android">')
+    if os.environ.get("APP_MICROPHONE"):
+        print('    <uses-permission android:name="android.permission.RECORD_AUDIO" />')
+        # Without this line a store hides the app from devices that have no microphone.
+        print('    <uses-feature android:name="android.hardware.microphone" android:required="false" />')
+    print("    <application>")
     print('        <activity android:name="org.libsdl.app.SDLActivity" android:exported="true">')
     for scheme in schemes():
         print("            <intent-filter>")

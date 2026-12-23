@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,6 +68,24 @@ class Apps(unittest.TestCase):
                      for frame in (25, 34, 60)]
         self.assertLess(positions[0], positions[1])
         self.assertLess(positions[1], positions[2])
+
+    def test_chat_records_a_voice_message(self):
+        self.scene("chat", [click("setup-demo")])
+        record = [click("chat-15550100101@s.whatsapp.net"), wait(25), click("record"), wait(125)]
+        self.assertEqual(self.scene("chat", record, 150)["record-time"]["text"], "0:01")
+        self.assertFalse("recording" in self.scene("chat", record + [{"type": "key", "key": 27}], 170))
+        # Another chat must never get this recording.
+        moved = self.scene("chat", record + [click("chat-15550100102@s.whatsapp.net"), wait(4)], 175)
+        self.assertFalse("recording" in moved)
+        with sqlite3.connect(self.root / "chat") as db:
+            voices = "SELECT path FROM messages WHERE kind='voice' AND path!=''"
+            self.assertEqual(db.execute(voices).fetchall(), [])
+            self.scene("chat", record + [click("record-send")], 170)
+            [(path,)] = db.execute(voices).fetchall()
+        with wave.open(path) as sound:
+            seconds = sound.getnframes() / sound.getframerate()
+        os.remove(path)
+        self.assertTrue(1.9 < seconds < 2.4, seconds)
 
     def test_music(self):
         self.scene("kmusic", [click("setup-demo")])

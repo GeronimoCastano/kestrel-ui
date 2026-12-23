@@ -11,7 +11,7 @@ class Page { new() {} }
 function view(page : Page, mut ui : Ui[Page]) : Node or Error = box(width = 50.0, height = 50.0)
 
 function open(app : AppRef, what : String) : void or Error with Effects {
-    fs.appendFile(process.env("KUI_TEST_OPENED") ?? "opened.txt", what + "\n")?
+    fs.appendFile(process.env("KUI_TEST_OPENED")? ?? "opened.txt", what + "\n")?
     if what != "openapp://quit" { return }
     stopRuntime(app)
 }

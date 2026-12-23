@@ -147,28 +147,58 @@ chrome.
 ## `startChild`
 
 ```kestrel
-public function startChild(app : AppRef, command : String) : Int with Effects
+public function startChild(app : AppRef, words : List[String]) : Int with Effects
 ```
 
-Starts one helper program under `/bin/sh` for the app's lifetime.
+Starts one helper program with these arguments, without a shell, for the app's lifetime.
 
 ## Discussion
-The helper runs in its own session and process group, so `stopChild` and app destruction signal the
-whole group. Calling again while a helper is alive returns its existing process id instead of
+Each word reaches the program unchanged, so a path with spaces or quotes needs no escaping. The
+first word is the program, found on `PATH`. `stopChild` and app destruction also stop everything
+the helper started. Calling again while a helper is alive returns its existing process id instead of
 starting another process.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-| `command` | `String` | Required | Shell command passed to `/bin/sh -c`; an empty string returns `0` without starting a process. |
+| `words` | `List[String]` | Required | The program and its arguments; an empty list returns `0` without starting a process. |
 
 ## Return value
-Process id of the helper, or `0` when it could not start, the command is empty, or the platform is
-Windows.
+Process id of the helper, or `0` when it could not start. On Windows a `.bat` or `.cmd` file also
+returns `0`; start it with a command line instead.
 
 ## Availability
-Runs on POSIX hosts including macOS and Linux; returns `0` on Windows.
+macOS, Linux and Windows. iOS and Android do not let an app start programs.
+
+## See also
+- `stopChild`
+
+## `startChild`
+
+```kestrel
+public function startChild(app : AppRef, command : String) : Int with Effects
+```
+
+Starts one helper program from a command line for the app's lifetime.
+
+## Discussion
+The command runs under `/bin/sh`, or `cmd.exe` on Windows, so it can use pipes and redirection. Pass
+a value from outside the program with the list form instead. `stopChild` and app destruction also
+stop everything the helper started. Calling again while a helper is alive returns its existing
+process id instead of starting another process.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `command` | `String` | Required | Command line for the shell; an empty string returns `0` without starting a process. |
+
+## Return value
+Process id of the helper, or `0` when it could not start or the command is empty.
+
+## Availability
+macOS, Linux and Windows. iOS and Android do not let an app start programs.
 
 ## See also
 - `stopChild`
@@ -183,7 +213,8 @@ Stops the helper program started by `startChild`.
 
 ## Discussion
 Signals the helper's process group and process with SIGTERM, waits up to about 500 ms for exit, then
-force-kills a survivor with SIGKILL. Does nothing when no helper is running or on Windows.
+force-kills a survivor with SIGKILL. Windows ends the helper and everything it started at once. Does
+nothing when no helper is running.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -191,7 +222,7 @@ force-kills a survivor with SIGKILL. Does nothing when no helper is running or o
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 
 ## Availability
-Runs on POSIX hosts including macOS and Linux; a no-op on Windows.
+macOS, Linux and Windows; a no-op elsewhere.
 
 ## See also
 - `startChild`
@@ -2463,8 +2494,8 @@ public function localUtcOffset() : Int with Effects
 Returns the local time zone's current offset from UTC in seconds.
 
 ## Discussion
-The offset is sampled for the current moment, so it changes with daylight-saving transitions. It has
-no parameters.
+The offset is sampled for the current moment, so it changes with daylight-saving transitions. For the
+local time of another date, use `localOffset(seconds)` from `std.datetime`.
 
 ## Return value
 Whole seconds east of UTC at the time of the call, including daylight saving; negative west of UTC

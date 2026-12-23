@@ -834,6 +834,28 @@ impl Session {
         let context = self.quote(ask);
         let mut message = wa::Message::default();
 
+        if ask.get("voice").and_then(Value::as_bool) == Some(true) {
+            let (path, voice) = spoken(&path).await?;
+            let up = client.upload(tokio::fs::read(&path).await?, MediaType::Audio, UploadOptions::default()).await?;
+            tokio::fs::remove_file(&path).await.ok();
+            let mut part = wa::message::AudioMessage::default();
+            part.url = Some(up.url);
+            part.direct_path = Some(up.direct_path);
+            part.media_key = Some(up.media_key.to_vec().into());
+            part.file_enc_sha256 = Some(up.file_enc_sha256.to_vec().into());
+            part.file_sha256 = Some(up.file_sha256.to_vec().into());
+            part.file_length = Some(up.file_length);
+            part.media_key_timestamp = Some(up.media_key_timestamp);
+            part.mimetype = Some(if voice { "audio/ogg; codecs=opus" } else { "audio/mp4" }.into());
+            part.seconds = ask.get("secs").and_then(Value::as_u64).and_then(|secs| u32::try_from(secs).ok());
+            part.ptt = Some(voice);
+            if let Some(context) = context {
+                part.context_info = MessageField::some(context);
+            }
+            message.audio_message = MessageField::some(part);
+            return Ok(message);
+        }
+
         let picture = matches!(ending.as_str(), "jpg" | "jpeg" | "png" | "webp") && size < 40 * 1024 * 1024;
         if picture && let Ok(photo) = image::load_from_memory(&bytes) {
             // WhatsApp shows JPEG photos everywhere; the others are converted. Re-encoding also
@@ -1012,6 +1034,25 @@ fn mime(ending: &str) -> &'static str {
         "png" => "image/png",
         _ => "application/octet-stream",
     }
+}
+
+/// A recording in a format WhatsApp plays, and whether it can go as a voice message. Those are Opus in an
+/// Ogg file, which ffmpeg writes. A Mac without ffmpeg makes AAC, which goes as an ordinary audio message.
+async fn spoken(recording: &Path) -> anyhow::Result<(PathBuf, bool)> {
+    let ogg = recording.with_extension("sent.ogg");
+    let done = tokio::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-i"]).arg(recording)
+        .args(["-c:a", "libopus", "-b:a", "32k", "-ac", "1", "-application", "voip"]).arg(&ogg).output().await;
+    if done.is_ok_and(|done| done.status.success()) {
+        return Ok((ogg, true));
+    }
+    if cfg!(target_os = "macos") {
+        let m4a = recording.with_extension("sent.m4a");
+        let done = tokio::process::Command::new("/usr/bin/afconvert").args(["-f", "m4af", "-d", "aac"]).arg(recording).arg(&m4a).output().await;
+        if done.is_ok_and(|done| done.status.success()) {
+            return Ok((m4a, false));
+        }
+    }
+    bail!("Install ffmpeg to send voice messages")
 }
 
 /// Voice messages are Opus, which the app's player does not read. The system's converter turns

@@ -8,7 +8,7 @@ import std.process
 import std.json.{Json}
 import std.time.{now}
 import apps.chat.json.{parseJson, str, int, flag, items, texts, holds, pair, pairFlag, pairInt, quoted, object}
-import apps.chat.state.{ChatState, Message, Chat, Person, Typing, Pending, Reaction, copyOf, show, isGroup, titleOf, summary, messageAt, within, SETUP_OFF, SETUP_LINK,
+import apps.chat.state.{ChatState, Message, Chat, Person, Typing, Pending, Reaction, copyOf, show, isGroup, titleOf, summary, messageAt, localTime, within, SETUP_OFF, SETUP_LINK,
     SETUP_SYNC, SETUP_WELCOME, STATE_FAILED, STATE_WAITING, STATE_SENT, PAGE_INBOX, PAGE_ARCHIVE, OVERLAY_NONE, OVERLAY_NEW}
 import apps.chat.store.{sql, q, begin, commit, keep, setting, count, oneText, saveMessage, react, mergePeople, ensureChat, loadMessage, loadWaiting, personOf}
 
@@ -31,15 +31,15 @@ public function startHelper(app : AppRef, mut state : ChatState) : void with Eff
     state.port = 0
     state.cursor = 0
     state.link = "starting"
-    let given := match process.env("CHAT_BRIDGE") { Some(path) => path, None => "" }
-    // The helper sits beside the app's own program; a build from source has it under build/.
-    let _pid := startChild(app, "umask 077; mkdir -p " + shell(state.dir) + "; " +
+    let given := match process.env("CHAT_BRIDGE") { Some(path) => path, _ => "" }
+    // The helper sits beside the app's own program; a build from source has it under build/. The
+    // paths arrive as $1 and $2, so no character in them can change the script.
+    let script := "umask 077; mkdir -p \"$2\"; " +
         "SELF=$(readlink /proc/$PPID/exe 2>/dev/null || ps -o comm= -p $PPID); " +
-        "for helper in " + shell(given) + " \"$(dirname \"$SELF\")/kestrel-chat-bridge\" \"build/chat-bridge/release/kestrel-chat-bridge\"; do " +
-        "[ -x \"$helper\" ] && [ -f \"$helper\" ] && exec \"$helper\" " + shell(state.dir) + " 2>>" + shell(state.dir + "bridge.log") + "; done; exit 127")
+        "for helper in \"$1\" \"$(dirname \"$SELF\")/kestrel-chat-bridge\" build/chat-bridge/release/kestrel-chat-bridge; do " +
+        "[ -x \"$helper\" ] && [ -f \"$helper\" ] && exec \"$helper\" \"$2\" 2>>\"${2}bridge.log\"; done; exit 127"
+    let _pid := startChild(app, ["/bin/sh", "-c", script, "chat", given, state.dir])
 }
-
-function shell(text : String) : String = "'" + text.split("'").join("'\\''") + "'"
 
 // Reads where the helper listens, once it has written it. True when it is ready.
 public function findHelper(app : AppRef, mut state : ChatState) : Bool or Error with Effects {
@@ -141,6 +141,7 @@ public function askSend(app : AppRef, mut state : ChatState, m : Message) : void
     }
     if m.forwarded { ask(app, state, "forward", base + [pair("text", m.text), pair("raw", m.raw)])? }
     else if m.kind == "text" { ask(app, state, "send", base + [pair("text", m.text)] + quote)? }
+    else if m.kind == "voice" { ask(app, state, "file", base + [pair("path", m.path), pairFlag("voice", true), pairInt("secs", m.secs)] + quote)? }
     else { ask(app, state, "file", base + [pair("path", m.path), pair("caption", m.text)] + quote)? }
 }
 
@@ -335,7 +336,7 @@ function take(app : AppRef, mut state : ChatState, event : Json, nowMs : double)
         return
     }
     if kind == "presence" {
-        if id == state.active { state.online = flag(event, "online"); state.seenAt = int(event, "seen") }
+        if id == state.active { state.online = flag(event, "online"); state.seenLocal = localTime(int(event, "seen")) }
         return
     }
     if kind == "me" {

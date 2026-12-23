@@ -1,9 +1,10 @@
 // What Kestrel Chat knows while it runs. Chats and messages live in the database; these classes
 // hold the part of it that is on screen.
+import kui.audio.{Recorder}
 import kui.scroll.{Scroller}
 import kui.textedit.buffer.{TextBuffer}
 import kui.db.{Database}
-import std.datetime.{fromUnix, dayOfWeek, DateTime}
+import std.datetime.{fromUnix, dayOfWeek, localOffset, DateTime}
 
 public const PAGE_INBOX : Int = 0
 public const PAGE_STARRED : Int = 1
@@ -55,6 +56,7 @@ public class Message {
     public var key : String          // the sender exactly as WhatsApp wrote it, for answers and receipts
     public var me : Bool
     public var at : Int
+    public var local : Int          // `at` on the wall clock
     public var kind : String
     public var text : String
     public var name : String
@@ -87,6 +89,7 @@ public class Message {
         this.key = ""
         this.me = false
         this.at = 0
+        this.local = 0
         this.kind = "text"
         this.text = ""
         this.name = ""
@@ -124,6 +127,7 @@ public class Chat {
     public var muted : Bool
     public var picture : String
     public var at : Int
+    public var local : Int          // `at` on the wall clock
     public var preview : String
     public var previewMe : Bool
     public var previewState : Int
@@ -138,6 +142,7 @@ public class Chat {
         this.muted = false
         this.picture = ""
         this.at = 0
+        this.local = 0
         this.preview = ""
         this.previewMe = false
         this.previewState = STATE_SENT
@@ -146,7 +151,7 @@ public class Chat {
 }
 
 // A message found by search, or listed under Starred or Sent.
-public record Hit(chat : String, id : String, title : String, picture : String, at : Int, text : String, who : String)
+public record Hit(chat : String, id : String, title : String, picture : String, local : Int, text : String, who : String)
 
 public record Person(id : String, title : String, picture : String, admin : Bool)
 
@@ -211,10 +216,16 @@ public class ChatState {
     public var replyTo : String
     public var editing : String
     public var attachment : String
+    // The voice message being recorded. The view shows these; `followRecording` keeps them current.
+    public var recorder : Recorder
+    public var recording : Bool
+    public var recordingAsks : Bool
+    public var recordingSecs : Int
+    public var recordingLevels : List[double]
     public var typing : Array[Typing]
     public var typingSent : double
     public var online : Bool
-    public var seenAt : Int
+    public var seenLocal : Int
     public var watching : String
     public var details : Bool
     public var people : Array[Person]
@@ -262,7 +273,7 @@ public class ChatState {
     public var sideHeight : double
     public var draftHeight : double
     public var nowSeconds : Int       // local wall clock, for "today" and "yesterday"
-    public var zone : Int
+    public var zone : Int             // seconds that local time is ahead of UTC now
     public var windowActive : Bool
     public var later : Array[Later]
 
@@ -313,10 +324,15 @@ public class ChatState {
         this.replyTo = ""
         this.editing = ""
         this.attachment = ""
+        this.recorder = Recorder()
+        this.recording = false
+        this.recordingAsks = false
+        this.recordingSecs = 0
+        this.recordingLevels = []
         this.typing = Array.empty()
         this.typingSent = 0.0
         this.online = false
-        this.seenAt = 0
+        this.seenLocal = 0
         this.watching = ""
         this.details = false
         this.people = Array.empty()
@@ -414,11 +430,16 @@ public function oneLine(text : String) : String =
     if text.contains("\n") then text.split("\n").join(" ") else copyOf(text)
 
 // ---- time ----
+//
+// The view shows wall-clock time. Whatever reads a moment from the store also stores its local time,
+// by the rules of that date: a message sent in July keeps its hour when it is read in December.
+
+public function localTime(at : Int) : Int with Effects = if at <= 0 then 0 else at + localOffset(at)
 
 function two(value : Int) : String = f"{value:02d}"
 
-public function clock(at : Int, zone : Int) : String {
-    let t := fromUnix(at + zone)
+public function clock(local : Int) : String {
+    let t := fromUnix(local)
     f"{two(t.hour)}:{two(t.minute)}"
 }
 
@@ -426,19 +447,19 @@ const DAYS : List[String] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 const MONTHS : List[String] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 // "Today", "Yesterday", "Monday", "18 December" or "18 December 2025".
-public function dayName(at : Int, zone : Int, nowLocal : Int) : String {
-    let ago := nowLocal / 86400 - (at + zone) / 86400
-    let t := fromUnix(at + zone)
+public function dayName(local : Int, nowLocal : Int) : String {
+    let ago := nowLocal / 86400 - local / 86400
+    let t := fromUnix(local)
     if ago <= 0 then "Today" else if ago == 1 then "Yesterday" else if ago < 7 then copyOf(DAYS.at(dayOfWeek(t)))
     else if t.year == fromUnix(nowLocal).year then f"{t.day} {MONTHS.at(t.month - 1)}" else f"{t.day} {MONTHS.at(t.month - 1)} {t.year}"
 }
 
 // The short form beside a chat: "09:41", "Yesterday", "Mon" or "18 Dec".
-public function stamp(at : Int, zone : Int, nowLocal : Int) : String {
-    if at <= 0 { return "" }
-    let ago := nowLocal / 86400 - (at + zone) / 86400
-    let t := fromUnix(at + zone)
-    if ago <= 0 then clock(at, zone) else if ago == 1 then "Yesterday" else if ago < 7 then DAYS.at(dayOfWeek(t)).byteSlice(0, 3)
+public function stamp(local : Int, nowLocal : Int) : String {
+    if local <= 0 { return "" }
+    let ago := nowLocal / 86400 - local / 86400
+    let t := fromUnix(local)
+    if ago <= 0 then clock(local) else if ago == 1 then "Yesterday" else if ago < 7 then DAYS.at(dayOfWeek(t)).byteSlice(0, 3)
     else if t.year == fromUnix(nowLocal).year then f"{t.day} {MONTHS.at(t.month - 1).byteSlice(0, 3)}"
     else f"{two(t.day)}/{two(t.month)}/{two(t.year % 100)}"
 }

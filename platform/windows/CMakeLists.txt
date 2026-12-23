@@ -24,6 +24,7 @@ add_library(kui STATIC
     ../../third_party/quickjs/libunicode.c
     ../../third_party/quickjs/quickjs.c
     ../../engine/src/platform/biometry_stub.c
+    ../../engine/src/platform/microphone_stub.c
     ../../engine/src/net/http_win32.c
     ../../engine/src/platform/menu_win32.c
     ../../engine/src/platform/native_ui_win32.c

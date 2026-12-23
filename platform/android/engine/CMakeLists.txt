@@ -23,6 +23,7 @@ add_library(kui STATIC
     ../../../third_party/quickjs/libunicode.c
     ../../../third_party/quickjs/quickjs.c
     ../../../engine/src/platform/biometry_stub.c
+    ../../../engine/src/platform/microphone_stub.c
     ../../../engine/src/platform/menu_stub.c
     ../../../engine/src/platform/native_ui_android.c
     ../../../engine/src/platform/scroll_stub.c

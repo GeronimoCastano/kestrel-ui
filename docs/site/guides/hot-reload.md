@@ -74,4 +74,4 @@ The tool keeps the saved state and the window's position in a new folder under t
 ## Related
 
 - [Live preview in VS Code](live-preview.md) runs the app in a panel in the editor. It replays your clicks and typing after each save.
-- [Testing headless](testing.md) runs an app without a window.
+- [Testing](testing.md) runs an app without a window.

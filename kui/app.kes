@@ -288,6 +288,8 @@ public class Ui[S] {
     public var updates : Updates
     package var windowsMenu : Bool
     package var crashes : Crashes
+    // In a test, time passes only as frames do, so a debounce waits for the app's own clock.
+    package var simulated : Bool = false
     private var handlers : Array[(mut state : S) -> void or Error with Effects]
     private var first : Int
     private var nextId : Int
@@ -623,7 +625,7 @@ public class Ui[S] {
         }
         this.handlers = Array.empty()
         this.components.begin()
-        this.jobs.begin(profileClock())
+        this.jobs.begin(jobTime(app, this.simulated))
         this.events.reset()
         this.first = this.nextId
         this.textBindings = Array.empty()
@@ -830,9 +832,9 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
     ui.updates = Updates(updates)
     ui.windowsMenu = windowsMenu
     ui.crashes = reports
-    ui.components.enabled = !process.env("KUI_NO_MEMO").isSome()
-    ui.components.profile = process.env("KUI_PROFILE").isSome()
-    ui.events.trace = process.env("KUI_TRACE_EVENTS").isSome()
+    ui.components.enabled = !isSet("KUI_NO_MEMO")
+    ui.components.profile = isSet("KUI_PROFILE")
+    ui.events.trace = isSet("KUI_TRACE_EVENTS")
     listenForOpens(app)
     let result := startThenLoop(app, state, view, ui, messages, update, onEvent, onStart, onOpen)
     ui.components.dispose(true)
@@ -896,11 +898,11 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
                  onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects) : void or Error with Effects {
     let clock := FrameClock()
     clock.last=time(app)
-    clock.tree=process.env("KUI_INSPECT_TREE") ?? ""
+    clock.tree=match process.env("KUI_INSPECT_TREE") { Some(path) => path, _ => "" }
     while running(app) {
         pump(app,state,view,ui,messages,update,onEvent,onOpen,clock,false)?
         if !running(app) || clock.redraw || !ui.jobs.pending() { continue }
-        let i := ui.jobs.ready(profileClock())
+        let i := ui.jobs.ready(jobTime(app, ui.simulated))
         if i<0 { continue }
         let key := ui.jobs.key(i)
         let revision := ui.jobs.revision(i)
@@ -921,7 +923,37 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
     }
 }
 
-class FrameClock {
+// What kui.testing shares with `run`: the same session, first frame and steps, one at a time.
+package function testSession[S](title : String, width : Int, height : Int, mut state : S, mut ui : Ui[S],
+        onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : AppRef or Error with Effects {
+    let app := beginSession(title, width, height)?
+    ui.simulated = true
+    ui.updates = Updates(fromUrl("", ""))
+    ui.crashes = Crashes(CrashReports("", true), appInfo())
+    onStart(state, app)?
+    app
+}
+
+package function testStep[S, M : Equals + Copy](app : AppRef, mut state : S,
+        view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
+        mut ui : Ui[S], mut messages : Actions[M],
+        update : (mut state : S, message : M) -> void or Error with Effects,
+        onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+        mut clock : FrameClock) : void or Error with Effects {
+    clock.redraw = true
+    pump(app, state, view, ui, messages, update, onEvent, (mut _s : S, _a : AppRef, _w : String) => {}, clock, false)?
+    if !running(app) || !ui.jobs.pending() { return }
+    // A window keeps drawing while a job runs. A test waits for it, so its result is on the next frame.
+    let i := ui.jobs.ready(jobTime(app, true))
+    if i < 0 { return }
+    let key := ui.jobs.key(i)
+    let revision := ui.jobs.revision(i)
+    let job := ui.jobs.work(i)?
+    let result := execute(job[0], job[1])
+    ui.jobs.finish(state, key, revision, result)
+}
+
+package class FrameClock {
     public var tree : String = ""
     public var redraw : Bool = true
     public var last : double = 0.0
@@ -953,7 +985,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         if !clock.offered { clock.offered = true; ui.crashes.offer(app)? }
     }
     if !running(app) { return }
-    if !busy && ui.jobs.pending() && ui.jobs.ready(profileClock())>=0 { return }
+    if !busy && ui.jobs.pending() && ui.jobs.ready(jobTime(app, ui.simulated))>=0 { return }
     let mut wait := if ui.moving() || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
     let routed := ui.events.active()
     routeEvents(app,routed)
@@ -1023,3 +1055,9 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
     if clock.tree!="" { let _ := inspectTree(app,clock.tree) }
     clock.redraw = false
 }
+
+// The time a debounced job counts from, in milliseconds.
+function jobTime(app : AppRef, simulated : Bool) : double with Effects = if simulated then frameTimeMs(app) else profileClock()
+
+// Whether an environment variable is set, for the development switches.
+function isSet(name : String) : Bool with Effects = match process.env(name) { None => false, _ => true }

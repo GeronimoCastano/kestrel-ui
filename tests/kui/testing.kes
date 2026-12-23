@@ -1,0 +1,149 @@
+import kui.app.{Ui}
+import kui.bindings.{TextBinding}
+import kui.session.{AppRef, EventKind, eventIs, every}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, button, column, scroll, text}
+import std.test.{assertEq, assertTrue}
+
+class Tasks {
+    public var names : Array[String] = Array.empty()
+    public var draft : TextBinding = TextBinding("draft", "New task")
+    public var saves : Int = 0
+}
+
+function tasks(s : Tasks, mut ui : Ui[Tasks]) : Node or Error {
+    let add := ui.on(
+        move t => { t.names.append(t.draft.value()); t.draft.setValue("") },
+    )?
+    let save := ui.on(
+        move t => { t.saves += 1 },
+    )?
+    column(
+        width = 300.0,
+        height = 200.0,
+        children =
+            [
+                s.draft.input(width = 200.0, height = 30.0),
+                button("Add", add, width = 80.0, height = 30.0),
+                button(
+                    "Save",
+                    save,
+                    key = "save",
+                    width = 80.0,
+                    height = 30.0,
+                    disabled = s.names.length() == 0,
+                ),
+                ..[text(name) for name in s.names],
+            ],
+    )
+}
+
+function typing(mut s : Tasks, app : AppRef) : Bool or Error with Effects = s.draft.applyEvent(app)
+
+function said(result : void or Error) : String =
+    match result { RuntimeError.Message(text) => text, Error(e) => f"{e}", _ => "" }
+
+@test
+function aTestClicksTypesAndReads() : void or Error with Effects {
+    let mut app := testApp(Tasks(), tasks, width = 300, height = 200, onEvent = typing)?
+    assertEq(app.find("Buy milk")?.isSome(), false)
+    app.click("New task")?
+    app.type ("Buy milk")?
+    assertEq(app.state.draft.value(), "Buy milk")
+    app.click("Add")?
+    assertTrue(app.shows("milk"))
+    assertEq(app.state.names.toList(), ["Buy milk"])
+    app.click("save")?
+    assertEq(app.state.saves, 1)
+}
+
+@test
+function aFailedStepSaysWhy() : void or Error with Effects {
+    let mut app := testApp(Tasks(), tasks, width = 300, height = 200, onEvent = typing)?
+    assertEq(
+        said(app.click("Remove")).startsWith("Nothing on screen is called \"Remove\". On screen: "),
+        true,
+    )
+    assertTrue(said(app.click("Remove")).contains("\"Add\""))
+    assertEq(said(app.click("Save")), "\"Save\" is disabled")
+    assertTrue(said(app.type ("x")).startsWith("Nothing has the focus"))
+}
+
+class Search {
+    public var query : Int = 0
+    public var runs : Int = 0
+    public var found : String = ""
+    public var clicks : Int = 0
+    public var lists : Bool = false
+}
+
+function search(s : Search, mut ui : Ui[Search]) : Node or Error {
+    let next := ui.on(move t => { t.query += 1 })?
+    let hit := ui.on(move t => { t.clicks += 1 })?
+    if s.query > 0 {
+        ui.jobs.request("search", s.query, f"q{s.query}", input => (input + "!", 100),
+            (mut t, value, _p) => { t.found = value; t.runs += 1 }, debounce = 300.0)
+    }
+    column(width = 300.0, height = 200.0, children = [
+        button("Next", next, width = 80.0, height = 30.0),
+        text("Result: " + s.found),
+        text("same"), text("same"),
+        scroll([button(f"Row {i}", hit, key = f"row-{i}", width = 200.0, height = 40.0, shrink = 0.0) for i in range(20)], height = 80.0, key = "rows"),
+    ])
+}
+
+@test
+function aDebounceWaitsForTheClockOfTheTest() : void or Error with Effects {
+    let mut app := testApp(Search(), search, width = 300, height = 200)?
+    app.click("Next")?
+    app.click("Next")?
+    app.wait(100.0)?
+    assertEq(app.state.runs, 0)
+    app.wait(400.0)?
+    // Two quick changes make one search, with the last input.
+    assertEq(app.state.runs, 1)
+    assertTrue(app.shows("Result: q2!"))
+}
+
+@test
+function aRowOutOfViewNeedsAScroll() : void or Error with Effects {
+    let mut app := testApp(Search(), search, width = 300, height = 200)?
+    assertTrue(said(app.click("row-5")).startsWith("A click cannot reach \"row-5\""))
+    assertEq(app.state.clicks, 0)
+    app.scroll("rows", 180.0)?
+    app.click("row-5")?
+    assertEq(app.state.clicks, 1)
+}
+
+@test
+function aNameThatTwoThingsHaveIsAnError() : void or Error with Effects {
+    let app := testApp(Search(), search, width = 300, height = 200)?
+    assertTrue(match app.find("same") { Error(e) => f"{e}".contains("2 things on screen are called"), _ => false })
+}
+
+function covered(s : Search, mut ui : Ui[Search]) : Node or Error {
+    let hit := ui.on(move t => { t.clicks += 1 })?
+    column(width = 200.0, height = 100.0, children = [
+        button("Under", hit, width = 200.0, height = 100.0),
+        box(key = "sheet", role = "dialog", label = "Sheet", width = 200.0, height = 100.0, fillColor = 0x000000FF, position = 1, top = 0.0, left = 0.0),
+    ])
+}
+
+@test
+function aCoveredButtonCannotBeClicked() : void or Error with Effects {
+    let mut app := testApp(Search(), covered, width = 200, height = 100)?
+    assertTrue(said(app.click("Under")).contains("something covers it"))
+    assertEq(app.state.clicks, 0)
+}
+
+@test
+function aTimerFollowsTheClockOfTheTest() : void or Error with Effects {
+    let mut app := testApp(Search(), (s, mut ui) => text(f"Ticks: {s.runs}"), width = 200, height = 100,
+        onEvent = (mut s, a) => { if eventIs(a, EventKind.Timer) { s.runs += 1 }; false },
+        onStart = (mut _s, a) => { let _ := every(a, 250.0, 0)?; return })?
+    app.wait(200.0)?
+    assertEq(app.state.runs, 0)
+    app.wait(1000.0)?
+    assertEq(app.state.runs, 4)
+    assertTrue(app.shows("Ticks: 4"))
+}

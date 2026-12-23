@@ -101,7 +101,7 @@ public function demoGroup(mut state : ChatState) : void with Effects {
 
 public function demoPresence(mut state : ChatState) : void {
     state.online = state.active == MARA || state.active == JUNO
-    state.seenAt = if state.online || isGroup(state.active) then 0 else state.nowSeconds - state.zone - 7300
+    state.seenLocal = if state.online || isGroup(state.active) then 0 else state.nowSeconds - 7300
 }
 
 // What happens after the user sends something: it goes out, arrives, is read and gets an answer.

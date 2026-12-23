@@ -1037,6 +1037,23 @@ int kui_audio_play(const char *path);
 void kui_audio_stop(void);
 int kui_audio_queued(void);
 bool kui_audio_playing(void);
+/* Records the microphone into a 16-bit mono WAV file, one recording at a time. kui_record_start
+ * returns the new state. ASKING means the system asks the person first: the recording starts by itself
+ * when they agree, and kui_wake runs the loop either way. kui_record_level is the loudest sample since
+ * the last call, from 0 to 1. A headless app records silence for as long as its clock runs. */
+#define KUI_RECORD_IDLE 0
+#define KUI_RECORD_ASKING 1
+#define KUI_RECORD_RUNNING 2
+#define KUI_RECORD_REFUSED 3
+#define KUI_RECORD_FAILED 4
+int kui_record_start(KuiApp app, const char *path, int rate);
+int kui_record_state(void);
+double kui_record_level(void);
+double kui_record_seconds(void);
+bool kui_record_finish(void);
+void kui_record_cancel(void);
+int kui_record_error_length(void);
+int kui_record_error_byte(int index);
 /* Run a Git command in `dir`; output remains available until the next call. */
 int kui_ts_highlight(const char *source);
 int kui_ts_token_count(void);
@@ -1065,10 +1082,13 @@ int kui_app_titlebar_style(KuiApp app);
 /* Puts the standard window buttons on a line of the app's own title bar: the first
  * button's centre, the shared centre line, and the distance between centres. */
 void kui_app_set_window_buttons(KuiApp app, double first_x, double center_y, double spacing);
-/* Starts one helper program with the app and stops it when the app is destroyed. The
- * command runs under /bin/sh; the helper lives in its own process group so stopping it
- * reaches anything it started. Returns the process id, or 0 when it could not start. */
+/* Starts one helper program with the app and stops it when the app is destroyed. Stopping it
+ * reaches anything it started. Returns the process id, or 0 when it could not start.
+ * kui_child_start runs a command line under /bin/sh, or cmd.exe on Windows. For a program and
+ * its arguments without a shell, add each word with kui_child_word and call kui_child_run. */
 int kui_child_start(KuiApp app, const char *command);
+void kui_child_word(KuiApp app, const char *word);
+int kui_child_run(KuiApp app);
 void kui_child_stop(KuiApp app);
 void kui_app_set_app_icon(KuiApp app, const char *path);
 /* The system's appearance setting: 0 unknown, 1 light, 2 dark. It can change while the app runs. */
@@ -1512,6 +1532,31 @@ int kui_draw_call_count(KuiApp app);
 uint32_t kui_oklch(double lightness, double chroma, double hue, double alpha);
 unsigned long long kui_render_allocations(KuiApp app);
 double kui_last_layout_ms(KuiApp app);
+
+/* For kui.testing. kui_test_prepare sets up a repeatable run without a window for the next app.
+ * kui_test_event queues one line of the KUI_SCRIPT format, and kui_test_pending is true until the app
+ * has read it. kui_test_nodes counts the nodes of the last frame, in tree order; the other calls read
+ * the node at a position. */
+#define KUI_TEST_DEPTH 0
+#define KUI_TEST_X 1
+#define KUI_TEST_Y 2
+#define KUI_TEST_WIDTH 3
+#define KUI_TEST_HEIGHT 4
+#define KUI_TEST_FOCUSED 5
+#define KUI_TEST_DISABLED 6
+#define KUI_TEST_SELECTED 7
+#define KUI_TEST_REACHABLE 8
+#define KUI_TEST_KEY 0
+#define KUI_TEST_ROLE 1
+#define KUI_TEST_LABEL 2
+#define KUI_TEST_TEXT 3
+void kui_test_prepare(void);
+bool kui_test_event(KuiApp app, const char *line);
+bool kui_test_pending(KuiApp app);
+int kui_test_nodes(KuiApp app);
+double kui_test_number(KuiApp app, int position, int what);
+int kui_test_text_length(KuiApp app, int position, int what);
+int kui_test_text_byte(KuiApp app, int position, int what, int index);
 
 #ifdef __cplusplus
 }

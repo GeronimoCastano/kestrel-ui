@@ -6,8 +6,6 @@ import std.process
 
 function usage() : String = "usage: kestrel run tools/package/macos_app.kes -- SOURCE --name NAME --bundle-id ID [--executable NAME] [--version V] [--build-version N] [--minimum-os V] [--out DIR] [--root DIR] [--ui-root DIR] [--kestrel BIN] [--icon FILE.icns] [--extra-resource PATH]"
 
-function quote(value : String) : String = "'" + value.split("'").join("'\"'\"'") + "'"
-
 function xml(value : String) : String =
     value.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split("\"").join("&quot;")
 
@@ -108,6 +106,10 @@ function plist(args : Map[String,String], executable : String, icon : String) : 
     if icon != "" {
         lines = lines + ["<key>CFBundleIconFile</key><string>" + xml(icon) + "</string>"]
     }
+    let microphone := args.get("microphone") ?? ""
+    if microphone != "" {
+        lines = lines + ["<key>NSMicrophoneUsageDescription</key><string>" + xml(microphone) + "</string>"]
+    }
     lines = lines + ["</dict></plist>"]
     lines.join("\n") + "\n"
 }
@@ -115,7 +117,7 @@ function plist(args : Map[String,String], executable : String, icon : String) : 
 function main() : void or Error with Effects {
     let parsed := args.parse(process.args,valued = [
         "name","bundle-id","executable","version","build-version","minimum-os",
-        "out","root","ui-root","kestrel","icon","extra-resource",
+        "out","root","ui-root","kestrel","icon","extra-resource","microphone",
     ])
     let positional := parsed.positional()
     if positional.isEmpty() { fail(usage()) }
@@ -134,7 +136,7 @@ function main() : void or Error with Effects {
     let iconArg := parsed.optionOr("icon","")
     let compiler := match parsed.option("kestrel") {
         Some(value) => value,
-        None => match process.env("KESTREL_BIN") { Some(value) => value, None => "kestrel" },
+        None => match process.env("KESTREL_BIN") { Some(value) => value, _ => "kestrel" },
     }
     fs.createDirs(out)?
     let work := path.join(out,"." + name + ".package")
@@ -146,8 +148,7 @@ function main() : void or Error with Effects {
     if fs.exists(work) { removeTree(work)? }
     fs.createDirs(macos)?
 
-    let build := quote(compiler) + " build --root " + quote(root) + " " + quote(source) +
-        " -o " + quote(path.join(macos,executable)) + " --manifest " + quote(manifest)
+    let build := [compiler,"build","--root",root,source,"-o",path.join(macos,executable),"--manifest",manifest]
     let (built, buildOutput) := process.run(build)?
     if built != 0 {
         print(buildOutput)
@@ -181,7 +182,8 @@ function main() : void or Error with Effects {
     fs.writeFile(path.join(contents,"Info.plist"),plist(Map(
         "name" => name,"bundle-id" => bundleID,"version" => parsed.optionOr("version","1.0.0"),
         "build-version" => parsed.optionOr("build-version","1"),
-        "minimum-os" => parsed.optionOr("minimum-os","13.0")),executable,iconName))?
+        "minimum-os" => parsed.optionOr("minimum-os","13.0"),
+        "microphone" => parsed.optionOr("microphone","")),executable,iconName))?
 
     // kui.updates and an About page read the app's name and version here.
     fs.writeFile(path.join(resources,"app.json"),json.pretty(json.Json.JObject([
@@ -192,10 +194,8 @@ function main() : void or Error with Effects {
     let exe := path.join(macos,executable)
     let (bundler, _) := process.run("command -v dylibbundler >/dev/null 2>&1")?
     if bundler == 0 {
-        let command := "dylibbundler -od -b -x " + quote(exe) +
-            " -d " + quote(path.join(contents,"Frameworks")) +
-            " -p " + quote("@executable_path/../Frameworks") + " 2>&1"
-        let (status, output) := process.run(command)?
+        let (status, output) := process.run(["dylibbundler","-od","-b","-x",exe,"-d",path.join(contents,"Frameworks"),
+            "-p","@executable_path/../Frameworks"])?
         if status != 0 {
             print(output)
             return RuntimeError.Io("dylibbundler failed")
@@ -205,12 +205,12 @@ function main() : void or Error with Effects {
     }
     let (signer, _) := process.run("command -v codesign >/dev/null 2>&1")?
     if signer == 0 {
-        let (signed, signOutput) := process.run("codesign --force --deep --sign - " + quote(bundle) + " 2>&1")?
+        let (signed, signOutput) := process.run(["codesign","--force","--deep","--sign","-",bundle])?
         if signed != 0 {
             print(signOutput)
             return RuntimeError.Io("codesign failed")
         }
-        let (verified, verifyOutput) := process.run("codesign --verify --deep --strict " + quote(bundle) + " 2>&1")?
+        let (verified, verifyOutput) := process.run(["codesign","--verify","--deep","--strict",bundle])?
         if verified != 0 {
             print(verifyOutput)
             return RuntimeError.Io("codesign verification failed")

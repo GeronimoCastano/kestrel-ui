@@ -303,16 +303,6 @@ double kk_app_width(double app) {
     return (double)kui_app_width(c_app);
 }
 
-double kk_child_start(double app, const char *command) {
-    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
-    return (double)kui_child_start(c_app, command);
-}
-
-void kk_child_stop(double app) {
-    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
-    kui_child_stop(c_app);
-}
-
 double kk_choose_file(double app, const char *name, const char *extensions, bool save) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_choose_file(c_app, name, extensions, save);

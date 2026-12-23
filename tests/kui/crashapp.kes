@@ -22,7 +22,7 @@ function fail(how : String) : void or Error with Effects {
 }
 
 let how := if process.args.length() > 0 then process.args[0] else ""
-let url := process.env("KUI_TEST_CRASH_URL") ?? ""
+let url := process.env("KUI_TEST_CRASH_URL")? ?? ""
 let mut page := Page()
 run("crashes", 100, 100, page, view, onStart = (mut p, app) => { fail(how)? }, crashes = CrashReports(url, false))?
 print("ended well")

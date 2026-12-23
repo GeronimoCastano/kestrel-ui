@@ -1281,6 +1281,9 @@ typedef struct KuiAppRec {
     int titlebar_visible;
     int titlebar_style;
     int child_pid;
+    char **child_words; /* the helper's program and arguments, until it starts; ends with NULL */
+    int child_word_count;
+    void *child_job; /* Windows: the job object that holds the helper */
     bool chrome_buttons_placed;
     double chrome_button_x;
     double chrome_button_y;
@@ -2045,6 +2048,18 @@ int kui_write_tree(KuiAppRec *app, const char *path);
 
 /* app.c, used by the platform event pump. */
 int kui_hit_test(KuiAppRec *app, double x, double y);
+/* The system's permission to use the microphone. UNDECLARED fills `why`. */
+#define KUI_MICROPHONE_ALLOWED 0
+#define KUI_MICROPHONE_UNASKED 1
+#define KUI_MICROPHONE_REFUSED 2
+#define KUI_MICROPHONE_UNDECLARED 3
+int kui_microphone_permission(char *why, size_t size);
+void kui_microphone_ask(void);
+void kui_record_answer(bool allowed);
+/* Drops a recording that the app never finished, as the app goes away. */
+void kui_record_abandon(KuiApp app);
+/* Set by kui_test_prepare: timers count the time of the frames. */
+extern bool kui_simulated_time;
 int kui_hover_test(KuiAppRec *app, double x, double y);
 double kui_wheel_pixels(double ticks);
 double kui_glide_at(const KuiGlide *glide, double now);

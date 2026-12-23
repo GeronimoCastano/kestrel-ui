@@ -2080,6 +2080,7 @@ static void headless_dump(KuiAppRec *app) {
 
 void kui_app_destroy(KuiApp handle) {
     kui_child_stop(handle);
+    kui_record_abandon(handle);
     KuiAppRec *app = app_from(handle);
     if (app == NULL) {
         return;
@@ -2170,50 +2171,6 @@ void kui_app_destroy(KuiApp handle) {
         }
     }
     free(app);
-}
-
-int kui_child_start(KuiApp app_handle, const char *command) {
-#ifndef _WIN32
-    KuiAppRec *app = app_from(app_handle);
-    if (app == NULL || command == NULL || command[0] == '\0') return 0;
-    if (app->child_pid > 0) return app->child_pid;
-    pid_t pid = fork();
-    if (pid == 0) {
-        /* Its own group, so stopping the helper also stops what it started. */
-        setsid();
-        execl("/bin/sh", "sh", "-c", command, (char *)NULL);
-        _exit(127);
-    }
-    if (pid < 0) return 0;
-    app->child_pid = (int)pid;
-    return app->child_pid;
-#else
-    (void)app_handle;
-    (void)command;
-    return 0;
-#endif
-}
-
-void kui_child_stop(KuiApp app_handle) {
-#ifndef _WIN32
-    KuiAppRec *app = app_from(app_handle);
-    if (app == NULL || app->child_pid <= 0) return;
-    pid_t pid = (pid_t)app->child_pid;
-    kill(-pid, SIGTERM);
-    kill(pid, SIGTERM);
-    for (int i = 0; i < 25; i++) {
-        if (waitpid(pid, NULL, WNOHANG) == pid) {
-            app->child_pid = 0;
-            return;
-        }
-        usleep(20000);
-    }
-    kill(-pid, SIGKILL);
-    waitpid(pid, NULL, 0);
-    app->child_pid = 0;
-#else
-    (void)app_handle;
-#endif
 }
 
 void kui_app_set_window_buttons(KuiApp app_handle, double first_x, double center_y, double spacing) {
@@ -2328,6 +2285,13 @@ void kui_app_request_close(KuiApp handle) {
 
 void kui_app_post_open(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_OPEN); }
 
+bool kui_simulated_time;
+
+/* Timers follow the wall clock, except under kui.testing, where time passes only as frames do. */
+static double timer_clock(const KuiAppRec *app) {
+    return kui_simulated_time ? app->time_ms : (double)SDL_GetTicksNS() / 1000000.0;
+}
+
 int kui_app_timer_every(KuiApp handle, double interval_ms, int msg) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || !isfinite(interval_ms) || interval_ms <= 0.0) return 0;
@@ -2338,7 +2302,7 @@ int kui_app_timer_every(KuiApp handle, double interval_ms, int msg) {
         app->timers[i].id = id;
         app->timers[i].msg = msg;
         app->timers[i].interval_ms = interval_ms;
-        app->timers[i].due_ms = (double)SDL_GetTicksNS() / 1000000.0 + interval_ms;
+        app->timers[i].due_ms = timer_clock(app) + interval_ms;
         app->timers[i].active = true;
         return id;
     }
@@ -7123,7 +7087,7 @@ static bool long_press_due(KuiAppRec *app) {
 }
 
 static bool timer_due(KuiAppRec *app) {
-    double now = (double)SDL_GetTicksNS() / 1000000.0;
+    double now = timer_clock(app);
     int pick = -1;
     for (int i = 0; i < 32; i++) {
         if (!app->timers[i].active || app->timers[i].due_ms > now) continue;
@@ -7159,7 +7123,7 @@ static double timer_wait_ms(KuiAppRec *app) {
         if (wait < 0.0 || app->timers[i].due_ms < wait) wait = app->timers[i].due_ms;
     }
     if (wait < 0.0) return -1.0;
-    double now = (double)SDL_GetTicksNS() / 1000000.0;
+    double now = timer_clock(app);
     return wait > now ? wait - now : 0.0;
 }
 

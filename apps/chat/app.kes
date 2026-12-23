@@ -4,10 +4,12 @@
 import kui.session.{AppRef, beginSession, placeWindowButtons, setLineHeightRounding, beginFrame, endFrame, renderWithPalette, systemTheme, running, poll, waitFrame, eventIs, eventX, eventY, eventMsg,
     eventKey, eventNode, eventPrimary, eventShift, eventText, eventActivated, eventHttp, eventScrollPy, eventScrollPrecise, eventScrollPhase, eventScrollMomentum, nodeFind, nodeHeight,
     nodeWidth, nodeX, nodeViewportY, nodeIsNull, inside, focused, clearFocus, editInput, focusKey, time, animating, tick, frameTimeMs, width, height, openUrl, clipboardSetText,
-    headless, safeHeight, setChrome, reducedMotion, command, settingsCommand, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioPlay, audioStop, audioPlaying, notify, dataDirectory, localUtcOffset, stopChild}
+    headless, safeHeight, setChrome, reducedMotion, command, settingsCommand, MOD_PRIMARY, MOD_SHIFT, MOD_ALT, audioPlay, audioStop, audioPlaying, notify, dataDirectory, stopChild}
 import kui.scroll.{Scroller, scrollAdopt, scrollBounds, scrollPosition, scrollBy, scrollStep, scrollNative, scrollGlideTo}
 import kui.textedit.buffer.{TextBuffer, insert, select}
 import kui.actions.{Actions}
+import kui.audio.{RecorderState}
+import std.datetime.{localOffset}
 import std.encoding.{percentEncode}
 import std.fs.{exists}
 import apps.chat.state.{ChatState, Message, Chat, Person, Pending, copyOf, show, isGroup, messageAt, within, summary, PAGE_INBOX, PAGE_STARRED, PAGE_ARCHIVE, PAGE_SENT, PAGE_SETTINGS, FILTER_ALL,
@@ -67,7 +69,7 @@ function openDemo(app : AppRef) : ChatState or Error with Effects {
     state.demo = true
     seed(state.db)
     readSettings(state)
-    state.zone = localUtcOffset()
+    state.zone = localOffset(unixNow())
     state.nowSeconds = unixNow() + state.zone
     state
 }
@@ -100,6 +102,8 @@ function placeOf(state : ChatState, id : String) : Int {
 
 function openChat(app : AppRef, mut state : ChatState, id : String) : void or Error with Effects {
     if state.active != id {
+        // A recording belongs to the chat it was started in, and must not reach another one.
+        if state.recording { dropVoice(state); show(state, "The recording was deleted when you left the chat.", time(app)) }
         keepDraft(state)
         if state.active != "" && state.typingSent > 0.0 { writing(app, state, false)? }
         // The new thread comes from the side of the list it was picked from.
@@ -125,7 +129,7 @@ function openChat(app : AppRef, mut state : ChatState, id : String) : void or Er
         state.olderAsked = false
         state.olderNone = false
         state.online = false
-        state.seenAt = 0
+        state.seenLocal = 0
         state.sideOffset = 0.0
         state.people = Array.empty()
         state.peopleFor = ""
@@ -138,6 +142,7 @@ function openChat(app : AppRef, mut state : ChatState, id : String) : void or Er
 }
 
 function closeChat(mut state : ChatState) : void with Effects {
+    if state.recording { dropVoice(state) }
     keepDraft(state)
     state.active = ""
     state.details = false
@@ -239,6 +244,76 @@ function sendDraft(app : AppRef, mut state : ChatState, nowMs : double) : Bool o
     if state.typingSent > 0.0 { state.typingSent = 0.0; writing(app, state, false)? }
     state.threadBack = 0.0
     true
+}
+
+// ---- voice messages ----
+
+function startVoice(app : AppRef, mut state : ChatState, nowMs : double) : void with Effects {
+    if state.recording { return }
+    if !state.demo && !state.linked { show(state, "Link your phone again to send messages.", nowMs); return }
+    // The microphone would hear what plays.
+    audioStop()
+    state.playing = ""
+    state.sounding = false
+    match state.recorder.start(app, f"{state.dir}voice-{newId()}.wav") {
+        RuntimeError.Message(why) => { show(state, why + ".", nowMs); return },
+        Error(_) => { show(state, "The microphone could not start.", nowMs); return },
+        _ => {},
+    }
+    state.recording = true
+    state.recordingSecs = 0
+    state.recordingLevels = []
+    followRecording(state, nowMs)
+}
+
+// Brings what the view shows up to date with the microphone.
+function followRecording(mut state : ChatState, nowMs : double) : void with Effects {
+    if !state.recording { return }
+    match state.recorder.state() {
+        Asking => { state.recordingAsks = true },
+        Recording => {
+            state.recordingAsks = false
+            state.recordingSecs = match state.recorder.seconds().floor().checkedToInt() { n => n, _ => 0 }
+            // Speech is quiet, so its square root fills the meter better.
+            state.recordingLevels = state.recordingLevels + [state.recorder.level().sqrt()]
+            if state.recordingLevels.length() > 60 { state.recordingLevels = state.recordingLevels[1:] }
+        },
+        Refused => { dropVoice(state); show(state, "Allow the microphone for Kestrel Chat in your privacy settings.", nowMs) },
+        Failed(why) => { dropVoice(state); show(state, why + ".", nowMs) },
+        Idle => { state.recording = false },
+    }
+}
+
+function dropVoice(mut state : ChatState) : void with Effects {
+    state.recorder.cancel()
+    state.recording = false
+    state.recordingAsks = false
+}
+
+function sendVoice(app : AppRef, mut state : ChatState, nowMs : double) : void or Error with Effects {
+    if !state.recording || state.recordingAsks { return }
+    let long := state.recorder.seconds()
+    // A slip of the finger is not a message.
+    if long < 0.7 { dropVoice(state); show(state, "Hold on for a second to record a voice message.", nowMs); return }
+    state.recording = false
+    match state.recorder.finish() {
+        Error(_) => { show(state, "This recording could not be saved.", nowMs); return },
+        file => {
+            let mut m := ownMessage(state, state.active)
+            m.kind = "voice"
+            m.path = file
+            m.secs = match long.round().checkedToInt() { n => n.max(1), _ => 1 }
+            let at := if state.replyTo == "" then -1 else messageAt(state, state.replyTo)
+            if at >= 0 {
+                m.quoteId = copyOf(state.thread[at].id)
+                m.quoteFrom = copyOf(state.thread[at].sender)
+                m.quoteText = summary(state.thread[at].kind, state.thread[at].text, state.thread[at].name)
+            }
+            state.replyTo = ""
+            deliver(app, state, m, nowMs)?
+        },
+    }
+    state.threadBack = 0.0
 }
 
 function stopWriting(mut state : ChatState) : void with Effects {
@@ -509,8 +584,10 @@ function run() : void or Error with Effects {
             setChrome(app, if dark then darkColor(WHITE) else WHITE, if dark then darkColor(INK) else INK)?
             wasDark = dark
         }
-        state.zone = localUtcOffset()
-        state.nowSeconds = unixNow() + state.zone
+        let zone := localOffset(unixNow())
+        // The computer moved to another time zone, so the local times read earlier are wrong.
+        if zone != state.zone { state.zone = zone; state.threadDue = true; state.chatsDue = true }
+        state.nowSeconds = unixNow() + zone
         let lists := state.page == PAGE_INBOX || state.page == PAGE_ARCHIVE
         let chatsShown := state.setup == SETUP_OFF && lists
 
@@ -548,6 +625,7 @@ function run() : void or Error with Effects {
         }
         if online { fetchNearby(app, state)? }
         settleFiles(app, state, nowMs)
+        followRecording(state, nowMs)
         if reachable(state) && state.active != "" && state.watching != state.active {
             let chat := copyOf(state.active)
             state.watching = copyOf(chat)
@@ -625,7 +703,7 @@ function run() : void or Error with Effects {
         lastTime = now
 
         let moving := a || b || c || grew || animating(app) || state.threadDue || state.jump != "" || refocused || state.threadScroll.gliding
-        let mut wait := if moving then 0.0 else if state.chatsDue then 60.0 else if state.later.length() > 0 || state.flash != "" || state.typing.length() > 0 || state.playing != "" || state.link == "starting" then 150.0 else 1000.0
+        let mut wait := if moving then 0.0 else if state.chatsDue then 60.0 else if state.later.length() > 0 || state.flash != "" || state.recording || state.typing.length() > 0 || state.playing != "" || state.link == "starting" then 150.0 else 1000.0
         while poll(app, wait) {
             wait = 0.0
             let posted := eventMsg(app)
@@ -710,6 +788,7 @@ function run() : void or Error with Effects {
                 if enter && focused(app, "search-input") && state.chats.length() > 0 && state.search.value.trim() != "" { let id := copyOf(state.chats[0].id); openChat(app, state, id)?; pendingFocus = "draft-input" }
                 if key == KEY_ESCAPE {
                     if state.pop != POP_NONE { state.pop = POP_NONE; state.reacting = "" }
+                    else if state.recording && state.overlay == OVERLAY_NONE { dropVoice(state) }
                     else if state.overlay != OVERLAY_NONE { state.overlay = OVERLAY_NONE; state.photo = "" }
                     else if state.editing != "" { stopWriting(state) }
                     else if state.replyTo != "" { state.replyTo = "" }
@@ -867,6 +946,9 @@ function run() : void or Error with Effects {
                 OpenMember(id) => { startChat(app, state, id)?; state.details = false },
                 SendDraft => { let _sent := sendDraft(app, state, at)?; pendingFocus = "draft-input" },
                 Attach => {  },
+                Record => { startVoice(app, state, at) },
+                SendVoice => { sendVoice(app, state, at)?; pendingFocus = "draft-input" },
+                DropVoice => { dropVoice(state); pendingFocus = "draft-input" },
                 PickEmoji => {
                     let node := nodeFind(app, "emoji")
                     state.pop = POP_EMOJI
