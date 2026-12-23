@@ -60,7 +60,7 @@ The file cannot be opened.
 macOS, Windows, Linux, iOS, and Android. `std.sql` needs a Kestrel compiler after 0.11.
 
 ## Example
-```kestrel
+```kestrel ignore
 import std.sql
 import kui.db.{databaseAddress}
 
