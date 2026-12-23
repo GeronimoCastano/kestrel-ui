@@ -1,5 +1,31 @@
 # Persistence
 
+## SQL in a new app
+
+Open the app's file with `std.sql`, the database module of Kestrel's standard library:
+
+```kestrel
+import std.sql
+import kui.db.{databaseAddress}
+
+let db := sql.connect(databaseAddress("notes")?)?
+db.migrate(["CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"])?
+db.execute("INSERT INTO notes (body) VALUES (?)", [SqlValue.Text(body)])?
+for (row in db.query("SELECT body FROM notes ORDER BY id")?) {
+    print(row.text("body")?)
+}
+```
+
+`databaseAddress` finds the app's data folder on every platform, creates the file so that only
+its owner can read it, and gives an in-memory database in headless tests. Each problem is an
+`Error`, and a server can use the same calls with PostgreSQL. This needs a Kestrel compiler
+after 0.11.
+
+An app that uses the functions below can move one screen at a time. Both open the same file
+and count migrations the same way.
+
+## The functions of kui.db
+
 `kui.db` wraps SQLite. `openDatabaseOrNone(name, overrideEnv)` opens the
 app's data file and returns an opaque `Database`; `noneDatabase()` is a valid
 empty handle. Always check `validDatabase(db)` after open.

@@ -1,0 +1,21 @@
+// std.sql and kui.db on one file: a new screen can use std.sql while older ones keep kui.db.
+// Run with KUI_TEST_DB_FILE set to a new file. Needs a Kestrel compiler after 0.11.
+import std.sql
+import std.test.{assertEq, assertTrue}
+import kui.db.{databaseAddress, openDatabaseOrNone, migrateDatabase, execDatabase, queryDatabase, closeDatabase}
+
+let steps := ["CREATE TABLE notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL)"]
+let old := openDatabaseOrNone("tests", "KUI_TEST_DB_FILE")
+assertEq(migrateDatabase(old, steps)?, 1)
+assertTrue(execDatabase(old, "INSERT INTO notes(body) VALUES ('old')"))
+
+let db := sql.connect(databaseAddress("tests", "KUI_TEST_DB_FILE")?)?
+assertEq(db.migrate(steps)?, 1)
+db.execute("INSERT INTO notes(body) VALUES (?)", [SqlValue.Text("new")])?
+let mut bodies : List[String] = []
+for (row in db.query("SELECT body FROM notes ORDER BY id")?) { bodies = bodies + [row.text("body")?] }
+assertEq(bodies, ["old", "new"])
+assertEq(queryDatabase(old, "SELECT body FROM notes"), 2)
+closeDatabase(old)
+db.close()
+print("standard sql passed")

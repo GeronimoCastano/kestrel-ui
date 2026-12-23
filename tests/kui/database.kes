@@ -23,7 +23,7 @@ function messageOf(result : Int or Error) : String = match result {
 // Every case gets its own in-memory connection. KUI_HEADLESS selects it, so the cases never open
 // the app's real database file.
 function freshConnection() : sql.Database with Effects {
-    assertTrue(process.env("KUI_HEADLESS") == Some("1"))
+    assertTrue(match process.env("KUI_HEADLESS") { Some("1") => true, _ => false })
     sql.openDatabaseOrNone("tests", "KUI_TEST_DB_OVERRIDE")
 }
 
@@ -150,6 +150,14 @@ function newerFileIsRefusedUntouched() : void with Effects {
     sql.closeDatabase(conn)
 }
 
+function addressNamesTheSameFile() : void or Error with Effects {
+    assertEq(sql.databaseAddress("tests")?, "sqlite::memory:")
+    let path := match process.env("KUI_TEST_DB_FILE") { Some(value) => value, _ => "" }
+    if path == "" { return }
+    let address := sql.databaseAddress("tests", "KUI_TEST_DB_FILE")?
+    assertTrue(address.startsWith("sqlite:") && address.endsWith("shared.sqlite3"))
+}
+
 valuesAreData()
 emptyTextAndNullStayApart()
 integersAreExactUpToTheLimit()
@@ -160,4 +168,5 @@ freshMigrationRunsEveryStep()
 addingAStepLater()
 failingStepRollsBackCompletely()
 newerFileIsRefusedUntouched()
+addressNamesTheSameFile()?
 print("database passed")

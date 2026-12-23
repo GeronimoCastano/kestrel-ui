@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `databaseAddress(name)` in `kui.db` gives the address of the app's database for
+  `sql.connect` of the standard library. New code can use `std.sql` with its named columns,
+  errors and transactions, on the same file as `kui.db`.
 - `run` and `runMessages` take `windowsMenu = false`, which keeps Kestrel UI's own items
   (Settings, Check for Updates and About) out of the Windows menu bar. An app with no
   menus of its own then has no bar there, and Ctrl+Comma still opens its settings.
