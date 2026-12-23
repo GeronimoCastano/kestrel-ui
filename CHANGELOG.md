@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `run` and `runMessages` take `windowsMenu = false`, which keeps Kestrel UI's own items
+  (Settings, Check for Updates and About) out of the Windows menu bar. An app with no
+  menus of its own then has no bar there, and Ctrl+Comma still opens its settings.
+
 ## 1.5.0 - 2026-12-23
 
 This release targets Kestrel 0.11.0.

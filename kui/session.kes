@@ -5579,6 +5579,7 @@ public function command(app : AppRef, menuName : String, item : String, key : In
 /// | --- | --- | --- | --- |
 /// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 /// | `message` | `Int` | Required | Message id posted when the command fires; must fit a signed 32-bit Int. |
+/// | `windowsMenu` | `Bool` | `true` | `false` registers the key alone on Windows, so the item adds no menu bar. |
 ///
 /// ## Errors
 /// `RuntimeError.Arithmetic` when `message` is outside the signed 32-bit Int range.
@@ -5589,7 +5590,13 @@ public function command(app : AppRef, menuName : String, item : String, key : In
 /// ## See also
 /// - `command`
 /// - `kui.app.Ui.settings`
-public function settingsCommand(app : AppRef, message : Int) : void or Error with Effects {
+public function settingsCommand(app : AppRef, message : Int, windowsMenu : Bool = true) : void or Error with Effects {
+    when target.os == "windows" {
+        if !windowsMenu {
+            shortcut(app, 44, MOD_PRIMARY, message)?
+            return
+        }
+    }
     command(app, "App", "Settings…", 44, MOD_PRIMARY, message)?
 }
 

@@ -35,6 +35,10 @@ between relaunching and installing it when they quit.
 | Windows | the Help menu, with an About item |
 | Linux | no menu bar: add a button, as shown below |
 
+Pass `windowsMenu = false` to `run` to keep these items, and **Settings…**, out of the
+Windows menu bar. An app with no menus of its own then has no bar there. Add the button
+shown below.
+
 iPhone and Android apps update through their stores, so they ignore the
 argument.
 

@@ -5564,7 +5564,7 @@ fallback.
 ## `settingsCommand`
 
 ```kestrel
-public function settingsCommand(app : AppRef, message : Int) : void or Error with Effects
+public function settingsCommand(app : AppRef, message : Int, windowsMenu : Bool = true) : void or Error with Effects
 ```
 
 Opens an app's settings with Command-comma, or Control-comma where there is no Command key.
@@ -5580,6 +5580,7 @@ press: compare `eventMsg(app)` with it. An app that uses `kui.app.run` calls `Ui
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 | `message` | `Int` | Required | Message id posted when the command fires; must fit a signed 32-bit Int. |
+| `windowsMenu` | `Bool` | `true` | `false` registers the key alone on Windows, so the item adds no menu bar. |
 
 ## Errors
 `RuntimeError.Arithmetic` when `message` is outside the signed 32-bit Int range.

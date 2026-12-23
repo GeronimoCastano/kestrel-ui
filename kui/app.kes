@@ -286,6 +286,7 @@ public class Ui[S] {
     public var components : Components
     /// The app's version and its updates, from the source given to `run`.
     public var updates : Updates
+    package var windowsMenu : Bool
     package var crashes : Crashes
     private var handlers : Array[(mut state : S) -> void or Error with Effects]
     private var first : Int
@@ -322,6 +323,7 @@ public class Ui[S] {
         this.jobs = Jobs[S]()
         this.components = Components()
         this.updates = Updates(fromUrl("", ""))
+        this.windowsMenu = true
         this.crashes = Crashes(CrashReports("", true), AppInfo("", "", "", false))
         this.events = Router[S]()
         this.first = 2
@@ -431,7 +433,7 @@ public class Ui[S] {
     ///
     /// ## Discussion
     /// Call it every time while building the view, like `on`. The first call adds **Settings…** to the
-    /// application menu on macOS and to the File menu on Windows. The key is Control-comma outside Apple
+    /// application menu on macOS and to the File menu on Windows, unless `run` got `windowsMenu = false`. The key is Control-comma outside Apple
     /// platforms. A scene that does not call it leaves the key without effect.
     ///
     /// ## Parameters
@@ -702,6 +704,7 @@ public class Ui[S] {
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
 /// | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
 /// | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
+/// | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
 ///
 /// ## Return value
@@ -724,10 +727,11 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                        updates : UpdateSource = fromUrl("", ""),
                        onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
                            (mut s : S, a : AppRef, w : String) => {},
-                       crashes : CrashReports = CrashReports("", true)) : void or Error with Effects {
+                       crashes : CrashReports = CrashReports("", true),
+                       windowsMenu : Bool = true) : void or Error with Effects {
     let messages := Actions[Int]()
     openAndLoop(title, width, height, state, (s, mut ui, mut _m) => view(s, ui), messages,
-        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes)
+        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, windowsMenu)
 }
 
 /// Opens a window and runs an app whose controls send values of an enum you write.
@@ -760,6 +764,7 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`. |
 /// | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
 /// | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
+/// | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
 ///
 /// ## Return value
@@ -787,11 +792,12 @@ public function runMessages[S, M : Equals + Copy](title : String, width : Int, h
         updates : UpdateSource = fromUrl("", ""),
         onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
             (mut s : S, a : AppRef, w : String) => {},
-        crashes : CrashReports = CrashReports("", true)) : void or Error with Effects {
+        crashes : CrashReports = CrashReports("", true),
+        windowsMenu : Bool = true) : void or Error with Effects {
     let messages := Actions[M]()
     openAndLoop(title, width, height, state,
         (s, mut ui, mut m) => view(s, ui, message => m.id(message)), messages, update,
-        barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes)
+        barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, windowsMenu)
 }
 
 // What run and runMessages share: the window, the loop and the cleanup.
@@ -803,7 +809,7 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
         onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
         updates : UpdateSource,
         onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
-        crashes : CrashReports) : void or Error with Effects {
+        crashes : CrashReports, windowsMenu : Bool) : void or Error with Effects {
     // Words that start with a dash are switches for the app itself.
     for (word in process.args) { if !word.startsWith("-") { openArgument(word) } }
     let info := appInfo()
@@ -822,6 +828,7 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
     }
     let ui := Ui[S]()
     ui.updates = Updates(updates)
+    ui.windowsMenu = windowsMenu
     ui.crashes = reports
     ui.components.enabled = !process.env("KUI_NO_MEMO").isSome()
     ui.components.profile = process.env("KUI_PROFILE").isSome()
@@ -849,7 +856,7 @@ function startThenLoop[S, M : Equals + Copy](app : AppRef, mut state : S,
                           onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
                           onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects) : void or Error with Effects {
     onStart(state, app)?
-    ui.updates.open(app)?
+    ui.updates.open(app, windowsMenu = ui.windowsMenu)?
     loop(app, state, view, ui, messages, update, onEvent, onOpen)
 }
 
@@ -1006,7 +1013,7 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
     ui.components.dispose(false)
     if !drawn? { return RuntimeError.Io("UI render failed") }
     guardClose(app, ui.guarded())
-    if ui.settingsId() != 0 && !clock.settingsAdded { settingsCommand(app, SETTINGS)?; clock.settingsAdded = true }
+    if ui.settingsId() != 0 && !clock.settingsAdded { settingsCommand(app, SETTINGS, windowsMenu = ui.windowsMenu)?; clock.settingsAdded = true }
     if ui.components.profile {
         let draw := profileClock()-built
         let layout := layoutMillis(app)

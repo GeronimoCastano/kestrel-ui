@@ -154,7 +154,7 @@ public class Updates {
     public function check() : Int
     public function install() : Int
     public function switchAutomatic() : Int
-    public mut function open(app : host.AppRef) : void or Error with Effects
+    public mut function open(app : host.AppRef, windowsMenu : Bool = true) : void or Error with Effects
     public mut function step(app : host.AppRef) : Bool or Error with Effects
     public function busy() : Bool
     public mut function handle(app : host.AppRef) : Bool or Error with Effects
@@ -293,7 +293,7 @@ A message id.
 ### `open`
 
 ```kestrel
-public mut function open(app : host.AppRef) : void or Error with Effects
+public mut function open(app : host.AppRef, windowsMenu : Bool = true) : void or Error with Effects
 ```
 
 Reads the installed version and adds Check for Updates to the menu. `run` calls it for you.
@@ -302,6 +302,7 @@ Reads the installed version and adds Check for Updates to the menu. `run` calls 
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `app` | `host.AppRef` | Required | The open window. |
+| `windowsMenu` | `Bool` | `true` | `false` adds nothing to the Windows menu bar. |
 
 ## Errors
 Propagates errors from adding the menu item.

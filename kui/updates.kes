@@ -215,10 +215,11 @@ public class Updates {
     /// | Name | Type | Default | Unit and edge cases |
     /// | --- | --- | --- | --- |
     /// | `app` | `host.AppRef` | Required | The open window. |
+    /// | `windowsMenu` | `Bool` | `true` | `false` adds nothing to the Windows menu bar. |
     ///
     /// ## Errors
     /// Propagates errors from adding the menu item.
-    public mut function open(app : host.AppRef) : void or Error with Effects {
+    public mut function open(app : host.AppRef, windowsMenu : Bool = true) : void or Error with Effects {
         when target.os == "ios" { return }
         when target.os == "android" { return }
         let info := appInfo()
@@ -232,6 +233,7 @@ public class Updates {
         this.status = UpdateStatus.Idle
         this.automatic = match preferences.read("kui.updates.automatic") { JBool(on) => on, _ => this.source.automatic }
         this.lastCheck = match preferences.read("kui.updates.checked") { JNumber(at) => at, _ => 0.0 }
+        when target.os == "windows" { if !windowsMenu { return } }
         host.menu(app, "About", "Check for Updates…", 0, 0, CHECK)?
         when target.os == "windows" {
             if this.title != "" { host.menu(app, "About", f"About {this.title}", 0, 0, ABOUT)? }
