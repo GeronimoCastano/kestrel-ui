@@ -33,6 +33,7 @@ not list, or when the page lists one the source no longer reads.
 | Variable | Value | Effect |
 |---|---|---|
 | `KUI_SCRIPT` | file | Replay JSON lines of pointer, key, text, scroll and wait events |
+| `KUI_SIGNIN_FILE` | file | Write the sign-in page of `kui.signin` to this file and open no browser |
 | `KUI_EXIT_AFTER_SCRIPT` | set | Stop when the script ends |
 | `KUI_POINTER` | `x,y` | Headless only: hold the pointer at this point |
 | `KUI_POINTER_DELAY` | frames | Let the pointer of `KUI_POINTER` arrive after this many frames |

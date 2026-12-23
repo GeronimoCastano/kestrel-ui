@@ -1,0 +1,41 @@
+// The app that tests/tools/test_signin.py runs. It presses the buttons that the test names and
+// writes what the sign-in says to a file.
+import kui.app.{run, Ui}
+import kui.session.{AppRef, stopRuntime}
+import kui.signin.{SignIn, SignInStatus}
+import kui.ui.{Node, column, button, text}
+import std.fs as fs
+import std.process
+import std.time as clock
+
+class Page {
+    public var account : SignIn
+    public var said : String = ""
+    new(server : String) { this.account = SignIn(server, ["apple", "github"]) }
+}
+
+function setting(name : String) : String with Effects = match process.env(name) { Some(value) => value, _ => "" }
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error =
+    column(children = [
+        button("In", page.account.start("github"), key = "in", width = 100.0, height = 40.0),
+        button("Stop", page.account.cancel(), key = "stop", width = 100.0, height = 40.0),
+        button("Out", page.account.signOut(), key = "out", width = 100.0, height = 40.0),
+        button("Remove", page.account.remove(), key = "remove", width = 100.0, height = 40.0),
+        text(f"{page.account.status}"),
+    ])
+
+function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
+    // Headless frames pass faster than the server answers.
+    clock.sleep(0.002)
+    let handled := page.account.handle(app)?
+    let says := f"{page.account.status}|{page.account.name}|{page.account.session}|{page.account.problem}"
+    if says != page.said {
+        page.said = says
+        fs.appendFile(setting("KUI_TEST_SAYS"), says + "\n")?
+    }
+    if fs.exists(setting("KUI_TEST_SAYS") + ".stop") { stopRuntime(app) }
+    handled
+}
+
+run("signin", 200, 300, Page(setting("KUI_TEST_SERVER")), view, onStart = (mut p, app) => { p.account.open() }, onEvent = event)?

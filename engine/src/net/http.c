@@ -410,6 +410,7 @@ typedef struct {
     int port;
     char *reply;
     char target[4096];
+    kui_socket server;
     SDL_AtomicInt stop;
     SDL_AtomicInt done;
     SDL_Thread *thread;
@@ -419,27 +420,7 @@ static Loopback *g_loopback;
 
 static int loopback_main(void *data) {
     Loopback *loop = data;
-#if defined(_WIN32)
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-#endif
-    kui_socket server = socket(AF_INET, SOCK_STREAM, 0);
-    if (server == KUI_BAD_SOCKET) {
-        SDL_SetAtomicInt(&loop->done, 1);
-        return 0;
-    }
-    int reuse = 1;
-    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
-    struct sockaddr_in address;
-    memset(&address, 0, sizeof(address));
-    address.sin_family = AF_INET;
-    address.sin_port = htons((unsigned short)loop->port);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(server, (struct sockaddr *)&address, sizeof(address)) != 0 || listen(server, 4) != 0) {
-        kui_close_socket(server);
-        SDL_SetAtomicInt(&loop->done, 1);
-        return 0;
-    }
+    kui_socket server = loop->server;
     while (SDL_GetAtomicInt(&loop->stop) == 0) {
         fd_set read_set;
         FD_ZERO(&read_set);
@@ -486,17 +467,54 @@ static int loopback_main(void *data) {
     return 0;
 }
 
+/* Listens before the caller opens a browser, so a taken port is known at once. */
+static kui_socket loopback_listen(int *port) {
+#if defined(_WIN32)
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+    kui_socket server = socket(AF_INET, SOCK_STREAM, 0);
+    if (server == KUI_BAD_SOCKET) return server;
+    int yes = 1;
+#if defined(_WIN32)
+    /* On Windows SO_REUSEADDR would let another program take the port too. */
+    setsockopt(server, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&yes, sizeof(yes));
+#else
+    setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+#endif
+    struct sockaddr_in address;
+    memset(&address, 0, sizeof(address));
+    address.sin_family = AF_INET;
+    address.sin_port = htons((unsigned short)*port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t length = sizeof(address);
+    if (bind(server, (struct sockaddr *)&address, sizeof(address)) != 0 || listen(server, 4) != 0 ||
+        getsockname(server, (struct sockaddr *)&address, &length) != 0) {
+        kui_close_socket(server);
+        return KUI_BAD_SOCKET;
+    }
+    *port = ntohs(address.sin_port);
+    return server;
+}
+
 bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html) {
-    if (app == 0 || port <= 0 || port > 65535) return false;
+    if (app == 0 || port < 0 || port > 65535) return false;
     kui_loopback_stop(app);
+    kui_socket server = loopback_listen(&port);
+    if (server == KUI_BAD_SOCKET) return false;
     Loopback *loop = calloc(1, sizeof(*loop));
-    if (loop == NULL) return false;
+    if (loop == NULL) {
+        kui_close_socket(server);
+        return false;
+    }
+    loop->server = server;
     loop->app = app;
     loop->msg = msg;
     loop->port = port;
     loop->reply = copy(reply_html != NULL ? reply_html : "");
     loop->thread = SDL_CreateThread(loopback_main, "kui-loopback", loop);
     if (loop->thread == NULL) {
+        kui_close_socket(server);
         free(loop->reply);
         free(loop);
         return false;
@@ -508,6 +526,10 @@ bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html) {
 static const char *loopback_target(KuiApp app) {
     if (g_loopback == NULL || g_loopback->app != app || SDL_GetAtomicInt(&g_loopback->done) == 0) return "";
     return g_loopback->target;
+}
+
+int kui_loopback_port(KuiApp app) {
+    return g_loopback != NULL && g_loopback->app == app ? g_loopback->port : 0;
 }
 
 int kui_loopback_length(KuiApp app) { return (int)strlen(loopback_target(app)); }
@@ -525,6 +547,16 @@ void kui_loopback_stop(KuiApp app) {
     free(loop->reply);
     free(loop);
     g_loopback = NULL;
+}
+
+bool kui_signin_open(KuiApp app, const char *url, const char *scheme) {
+#if defined(SDL_PLATFORM_IOS)
+    if (url == NULL || scheme == NULL || kui_app_headless(app)) return false;
+    return kui_signin_sheet(app, url, scheme);
+#else
+    (void)scheme;
+    return kui_open_url(app, url);
+#endif
 }
 
 /* ---- cache folder ---- */

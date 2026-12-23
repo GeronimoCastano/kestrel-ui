@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `kui.signin` signs people in with Apple, Google, GitHub or any company that your server
+  accepts. The guide Sign-in shows an app and a server. iOS shows Apple's sign-in sheet,
+  which nobody has tried on a device yet.
+- `loopbackStart` returns `false` when another program has the port. Before, it returned
+  `true` and the app waited forever. Port `0` takes a free port, and `loopbackPort` names it.
+- The guide Payments shows how an app takes payments through its server.
 - `databaseAddress(name)` in `kui.db` gives the address of the app's database for
   `sql.connect` of the standard library. New code can use `std.sql` with its named columns,
   errors and transactions, on the same file as `kui.db`.

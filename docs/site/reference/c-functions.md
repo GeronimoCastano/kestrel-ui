@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 480 functions in the public headers, with the comments from the source.
+The 482 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3394,13 +3394,21 @@ int kui_loopback_length(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_loopback_port`
+
+```c
+int kui_loopback_port(KuiApp app);
+```
+
+Declared in `kui.h`.
+
 ### `kui_loopback_start`
 
 ```c
 bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html);
 ```
 
-Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with reply\_html and posts msg. The request target ("/callback?code=...") is then readable.
+Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with reply\_html and posts msg. The request target ("/callback?code=...") is then readable. Port 0 takes a free port, which kui\_loopback\_port names. False when the port is taken.
 
 Declared in `kui.h`.
 
@@ -3925,6 +3933,16 @@ int kui_secure_random_byte(void);
 ```
 
 One byte from the operating system's cryptographic random generator, or -1.
+
+Declared in `kui.h`.
+
+### `kui_signin_open`
+
+```c
+bool kui_signin_open(KuiApp app, const char *url, const char *scheme);
+```
+
+Shows a sign-in page. iOS shows Apple's sheet, which takes the address that starts with scheme and passes it to the app like an opened link. Other systems open the browser.
 
 Declared in `kui.h`.
 

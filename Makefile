@@ -14,7 +14,7 @@ KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME)
 KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
 KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
 
-.PHONY: all engine test test.kui test.tools test.updates test.crashes test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run dev verify clean docs.build docs.check docs.coverage docs.reference docs.examples
+.PHONY: all engine test test.kui test.tools test.updates test.crashes test.signin test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run dev verify clean docs.build docs.check docs.coverage docs.reference docs.examples
 
 all: engine
 
@@ -89,6 +89,11 @@ test.crashes: engine
 	$(KESTREL_APP) tests/kui/crashapp.kes -o $(BUILD)/test-crashes
 	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_crashes
 
+# Signs an app in through a pretend server on this computer.
+test.signin: engine
+	$(KESTREL_APP) tests/kui/signinapp.kes -o $(BUILD)/test-signin
+	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_signin
+
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q
 
@@ -124,7 +129,7 @@ dev: engine
 	@test -n "$(APP)" || { echo 'usage: make dev APP=path/to/app.kes' >&2; exit 2; }
 	$(PYTHON) tools/dev.py --compiler "$(KESTREL_BIN)" --build-dir $(BUILD) "$(APP)"
 
-verify: test test.kui test.updates test.crashes
+verify: test test.kui test.updates test.crashes test.signin
 
 clean:
 	rm -rf $(BUILD)

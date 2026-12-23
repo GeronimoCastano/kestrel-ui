@@ -14,6 +14,7 @@ page per module and one stable anchor per symbol. Start with these modules:
 | [Bindings](bindings.md) and [widgets](widgets.md) | Bind controls to state |
 | [Icons](icons.md), [sketch](sketch.md) and [gestures](gesture.md) | Draw interactive elements |
 | [Database](db.md) | Store data in SQLite |
+| [Sign-in](signin.md) | Sign people in with Apple, Google, GitHub or another company |
 | [Session](session.md) | Access the lower-level window and event loop |
 
 Use the sidebar to browse all modules. Search for a symbol by name or open

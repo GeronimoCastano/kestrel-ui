@@ -1,0 +1,342 @@
+// Signing in through the app's own server with Apple, Google, GitHub or another company. The server is
+// examples/signin of Kestrel, or one that answers the same addresses. The company's secret stays there.
+import kui.session as host
+import kui.secrets as secrets
+import kui.updates.{secure}
+import std.encoding
+import std.fs as fs
+import std.json
+import std.process
+
+/// Where a sign-in stands.
+public enum SignInStatus {
+    /// Nobody is signed in.
+    SignedOut
+    /// The browser shows a sign-in page, or the server is answering.
+    Waiting
+    /// Someone is signed in, and `session` has a value.
+    SignedIn
+}
+
+// Ids of the controls and answers that belong to a sign-in. Handler ids are even, so no handler has one.
+const RETURNED : Int = 2147483627
+const FINISHED : Int = 2147483625
+const LEFT : Int = 2147483623
+const REMOVED : Int = 2147483621
+const CANCEL : Int = 2147483619
+const SIGN_OUT : Int = 2147483617
+const REMOVE : Int = 2147483615
+const START : Int = 2147483613
+
+// What the system's secure store keeps, under one name.
+const KEPT : String = "kui.signin"
+
+record Kept(session : String, name : String = "", email : String = "")
+
+record Sent(code : String, verifier : String)
+
+/// The person who uses the app, and the controls that sign them in and out.
+///
+/// ## Discussion
+/// Keep one in the app's state. Pass it three things: `open` in `onStart`, `handle` in `onEvent`, and
+/// `opened` in `onOpen`. The buttons take their messages from `start`, `cancel`, `signOut` and `remove`.
+///
+/// Desktop systems open the browser, which comes back to a port of the same computer. iOS shows Apple's
+/// sign-in sheet. Android opens the browser, which comes back through the app's link scheme, so package an
+/// Android app with `APP_SCHEMES`.
+///
+/// The session goes to the system's secure store, and the next launch reads it from there.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [Sign in and out](../../examples/ui/signin/account.kes)
+///
+/// ## See also
+/// - `kui.secrets`
+///
+/// ## Topics
+/// Accounts, Networking
+public class SignIn {
+    /// Where the sign-in stands.
+    public var status : SignInStatus
+    /// The text that tells the server who is asking, or an empty string. `headers` puts it in a request.
+    public var session : String
+    /// The person's name as the company gave it. It can be empty.
+    public var name : String
+    /// The person's email address, or an empty string when the company gave none that it had checked.
+    public var email : String
+    /// Why the last step failed, as a sentence to show, or an empty string.
+    public var problem : String
+    private var server : String
+    private var companies : List[String]
+    private var scheme : String
+    private var verifier : String
+    private var state : String
+    private var request : Int
+
+    /// Creates the sign-in of an app. Nothing is read until `open`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `server` | `String` | Required | The address of the app's server without a slash at the end, such as `https://shop.example`. It must use HTTPS, except on the same computer. |
+    /// | `companies` | `List[String]` | Required | The names the server knows, such as `["apple", "google", "github"]`. |
+    /// | `scheme` | `String` | `""` | The link scheme that brings a phone back to the app, such as `com.example.shop`. The server must know the same one. Desktop systems do not use it. |
+    new(server : String, companies : List[String], scheme : String = "") {
+        this.status = SignInStatus.SignedOut
+        this.session = ""
+        this.name = ""
+        this.email = ""
+        this.problem = ""
+        this.server = server
+        this.companies = companies
+        this.scheme = scheme
+        this.verifier = ""
+        this.state = ""
+        this.request = 0
+    }
+
+    /// The message for a button that signs in with one company, as in
+    /// `button("Sign in with GitHub", s.account.start("github"))`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `company` | `String` | Required | One of the names given to the constructor. Another name gives `0`, which does nothing. |
+    ///
+    /// ## Return value
+    /// A message id.
+    public function start(company : String) : Int {
+        for (i in range(this.companies.length())) { if this.companies[i] == company { return START - 2 * i } }
+        0
+    }
+
+    /// The message for a button that gives up while `status` is `Waiting`.
+    ///
+    /// ## Discussion
+    /// The app cannot see that someone closed the browser page, so show this button beside the wait.
+    ///
+    /// ## Return value
+    /// A message id.
+    public function cancel() : Int = CANCEL
+
+    /// The message for a button that signs out on this device.
+    ///
+    /// ## Discussion
+    /// The app forgets the session at once, also without a connection, and asks the server to end it.
+    ///
+    /// ## Return value
+    /// A message id.
+    public function signOut() : Int = SIGN_OUT
+
+    /// The message for a button that removes the account from the server.
+    ///
+    /// ## Discussion
+    /// Apple's store asks an app with accounts to offer this. Ask the person first: it cannot be undone.
+    ///
+    /// ## Return value
+    /// A message id.
+    public function remove() : Int = REMOVE
+
+    /// The header line that tells the server who is asking, for the `headers` of `httpRequest`.
+    ///
+    /// ## Return value
+    /// `Authorization: Bearer` with the session, or an empty string when nobody is signed in.
+    public function headers() : String = if this.session == "" then "" else f"Authorization: Bearer {this.session}"
+
+    /// Reads the session that the last launch kept. Call it in `onStart`.
+    ///
+    /// ## Discussion
+    /// A computer without a secure store starts signed out.
+    public mut function open() : void with Effects {
+        let text := match secrets.read(KEPT) { Error(_) => "", found => found ?? "" }
+        if text == "" { return }
+        let read : Kept or Error := json.decode(text, ignoreUnknown = true)
+        match read { Error(_) => {}, kept => { this.enter(kept) } }
+    }
+
+    /// Forgets the session. Call it when the server answers a request with status 401.
+    public mut function forget() : void with Effects {
+        let _ := secrets.remove(KEPT)
+        this.session = ""
+        this.name = ""
+        this.email = ""
+        this.status = SignInStatus.SignedOut
+    }
+
+    /// Handles the current event when it belongs to the sign-in. Call it in `onEvent`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    ///
+    /// ## Return value
+    /// `true` when the event was for the sign-in and the app has nothing left to do with it.
+    ///
+    /// ## Errors
+    /// Propagates errors from the HTTP bridge.
+    public mut function handle(app : host.AppRef) : Bool or Error with Effects {
+        if !host.eventActivated(app) && !host.eventIs(app, host.EventKind.Worker) { return false }
+        let message := host.eventMsg(app)
+        if message == CANCEL { this.stop(app, ""); return true }
+        if message == SIGN_OUT { this.leave(app)?; return true }
+        if message == REMOVE {
+            this.problem = ""
+            if this.session == "" { return true }
+            let _ := host.httpRequest(app, "DELETE", this.server + "/me", headers = this.headers(), msg = REMOVED)?
+            return true
+        }
+        if message == RETURNED {
+            let target := host.loopbackTarget(app)?
+            host.loopbackStop(app)
+            host.raiseWindow(app)
+            this.back(app, target)?
+            return true
+        }
+        if message == FINISHED { this.finished(app)?; return true }
+        if message == LEFT { host.httpFree(app, host.eventHttp(app))?; return true }
+        if message == REMOVED {
+            let id := host.eventHttp(app)
+            let code := host.httpStatus(app, id)?
+            host.httpFree(app, id)?
+            // 401 says that the account is gone already.
+            if code == 204 || code == 401 { this.forget() } else { this.problem = "The account could not be removed. Check your connection and try again." }
+            return true
+        }
+        for (i in range(this.companies.length())) {
+            if message == START - 2 * i { this.begin(app, this.companies[i])?; return true }
+        }
+        false
+    }
+
+    /// Takes the link that brings a phone back from the sign-in page. Call it in `onOpen`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    /// | `what` | `String` | Required | The link or file that `onOpen` received. |
+    ///
+    /// ## Return value
+    /// `true` when the link belongs to the sign-in, and `false` for any other link or file.
+    ///
+    /// ## Errors
+    /// Propagates errors from the HTTP bridge.
+    public mut function opened(app : host.AppRef, what : String) : Bool or Error with Effects {
+        if this.scheme == "" || !what.startsWith(f"{this.scheme}://signin?") { return false }
+        this.back(app, what)?
+        true
+    }
+
+    private mut function enter(kept : Kept) : void {
+        this.session = kept.session
+        this.name = kept.name
+        this.email = kept.email
+        this.status = SignInStatus.SignedIn
+    }
+
+    private mut function begin(app : host.AppRef, company : String) : void or Error with Effects {
+        if this.status == SignInStatus.SignedIn { return }
+        this.stop(app, "")
+        if !secure(this.server) { this.problem = "The sign-in server must use HTTPS."; return }
+        this.verifier = secret()?
+        this.state = secret()?
+        // The browser sees only the hash of the verifier. The server compares the two at the end.
+        let mut home := ""
+        when target.os == "ios" { home = f"{this.scheme}://signin" }
+        when target.os == "android" { home = f"{this.scheme}://signin" }
+        if home == "" {
+            if !host.loopbackStart(app, 0, RETURNED, PAGE)? { this.problem = "The app could not listen for the browser. Try again."; return }
+            home = f"http://127.0.0.1:{host.loopbackPort(app)}/"
+        }
+        let url := f"{this.server}/signin/{encoding.percentEncode(company)}?state={this.state}&challenge={encoding.sha256(this.verifier)}&return={encoding.percentEncode(home)}"
+        this.status = SignInStatus.Waiting
+        if show(app, url, this.scheme)? { return }
+        this.stop(app, "The browser did not open. Set a default browser and try again.")
+    }
+
+    // Ends an attempt, and answers that come later find no state to match.
+    private mut function stop(app : host.AppRef, problem : String) : void with Effects {
+        host.loopbackStop(app)
+        this.problem = problem
+        this.verifier = ""
+        this.state = ""
+        this.request = 0
+        if this.status == SignInStatus.Waiting { this.status = SignInStatus.SignedOut }
+    }
+
+    // The browser came back with a code or with a reason.
+    private mut function back(app : host.AppRef, address : String) : void or Error with Effects {
+        if this.status != SignInStatus.Waiting || this.request != 0 { return }
+        let error := field(address, "error")
+        if error == "closed" { this.stop(app, ""); return }
+        // An address that this attempt did not ask for could sign someone in to a stranger's account.
+        if field(address, "state") != this.state { this.stop(app, "The sign-in did not match. Try again."); return }
+        if error == "cancelled" { this.stop(app, ""); return }
+        let code := field(address, "code")
+        if code == "" { this.stop(app, "The sign-in did not work. Try again."); return }
+        this.request = host.httpRequest(app, "POST", this.server + "/signin/finish", headers = "Content-Type: application/json",
+            body = json.encode(Sent(code, this.verifier)), msg = FINISHED)?
+    }
+
+    private mut function finished(app : host.AppRef) : void or Error with Effects {
+        let id := host.eventHttp(app)
+        let code := host.httpStatus(app, id)?
+        let text := match host.httpText(app, id) { Error(_) => "", body => body }
+        host.httpFree(app, id)?
+        // An attempt that someone gave up.
+        if id != this.request { return }
+        if code == 0 { this.stop(app, "The server did not answer. Check your connection and try again."); return }
+        let read : Kept or Error := json.decode(text, ignoreUnknown = true)
+        this.stop(app, "")
+        match read {
+            Error(_) => { this.problem = "The sign-in did not work. Try again." },
+            kept => {
+                if code != 200 || kept.session == "" { this.problem = "The sign-in did not work. Try again."; return }
+                this.enter(kept)
+                // Without a secure store the person stays signed in until the app closes.
+                let _ := secrets.write(KEPT, json.encode(kept))
+            },
+        }
+    }
+
+    private mut function leave(app : host.AppRef) : void or Error with Effects {
+        this.problem = ""
+        if this.session == "" { return }
+        let _ := host.httpRequest(app, "POST", this.server + "/signout", headers = this.headers(), msg = LEFT)?
+        this.forget()
+    }
+}
+
+// The page that the browser shows at the end.
+const PAGE : String = "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Signed in</title><style>body{font:17px system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0}</style><p>You can close this page and go back to the app.</p>"
+
+// KUI_SIGNIN_FILE names a file that gets the address instead of the browser, so a test can visit it.
+function show(app : host.AppRef, url : String, scheme : String) : Bool or Error with Effects {
+    let file := match process.env("KUI_SIGNIN_FILE") { Some(path) => path, _ => "" }
+    if file == "" { return host.signInPage(app, url, scheme) }
+    fs.writeFile(file, url)?
+    true
+}
+
+// 32 random bytes as hex: long enough that nobody can guess it.
+function secret() : String or Error with Effects {
+    let bytes : Array[Int] = Array.empty()
+    for (_i in range(32)) { bytes.append(host.secureRandomByte()) }
+    Bytes(bytes.toList())?.toHex()
+}
+
+// One value from the part of an address after the question mark, or "".
+function field(address : String, name : String) : String {
+    let parts := address.split("?")
+    if parts.length() < 2 { return "" }
+    for (pair in parts[1].split("&")) {
+        if pair.startsWith(name + "=") {
+            return match encoding.percentDecode(pair.byteSlice(name.byteLength() + 1, pair.byteLength())) { Error(_) => "", value => value }
+        }
+    }
+    ""
+}

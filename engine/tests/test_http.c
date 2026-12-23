@@ -5,6 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 static int failures;
 #define CHECK(condition) \
@@ -38,6 +42,20 @@ int main(void) {
 
     setenv("KUI_HTTP_LIVE", "1", 1);
     const int port = 43987;
+    CHECK(kui_loopback_start(app, port, 7, "<p>Signed in</p>"));
+    CHECK(kui_loopback_port(app) == port);
+    /* A second app learns at once that the port is taken, and can ask for a free one. */
+    KuiApp other = kui_app_create("other", 320, 200, KUI_APP_HEADLESS);
+    int taken = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t size = sizeof(address);
+    CHECK(bind(taken, (struct sockaddr *)&address, size) == 0 && listen(taken, 1) == 0);
+    CHECK(getsockname(taken, (struct sockaddr *)&address, &size) == 0);
+    CHECK(!kui_loopback_start(other, ntohs(address.sin_port), 7, ""));
+    CHECK(kui_loopback_port(other) == 0);
+    close(taken);
+    kui_app_destroy(other);
+    CHECK(kui_loopback_start(app, 0, 7, "") && kui_loopback_port(app) > 0);
     CHECK(kui_loopback_start(app, port, 7, "<p>Signed in</p>"));
     char url[128];
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/callback?code=abc&state=xyz", port);

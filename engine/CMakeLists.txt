@@ -20,13 +20,14 @@ if(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "iOS")
         src/platform/scroll_uikit.m
         src/platform/accessibility_uikit.m
         src/platform/chrome_uikit.m
+        src/platform/signin_uikit.m
         src/platform/menu_stub.c
         src/platform/tooltip_stub.c
         src/platform/text_fallback_apple.m
         src/platform/system_font_apple.m
         src/platform/secret_apple.c)
     set_source_files_properties(
-        src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/native_ui_uikit.m src/platform/scroll_uikit.m src/platform/accessibility_uikit.m src/platform/chrome_uikit.m
+        src/net/http_apple.m src/media/decode_apple.m src/platform/biometry_apple.m src/platform/native_ui_uikit.m src/platform/scroll_uikit.m src/platform/accessibility_uikit.m src/platform/chrome_uikit.m src/platform/signin_uikit.m
         src/platform/text_fallback_apple.m src/platform/system_font_apple.m
         PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(kui PRIVATE "-framework LocalAuthentication" "-framework UIKit" "-framework UserNotifications" "-framework CoreText" "-framework Security")

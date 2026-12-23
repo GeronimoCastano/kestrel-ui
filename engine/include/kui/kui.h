@@ -1402,11 +1402,16 @@ void kui_http_free(KuiApp app, int id);
 void kui_http_shutdown(KuiApp app);
 
 /* Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with
- * reply_html and posts msg. The request target ("/callback?code=...") is then readable. */
+ * reply_html and posts msg. The request target ("/callback?code=...") is then readable. Port 0
+ * takes a free port, which kui_loopback_port names. False when the port is taken. */
 bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html);
+int kui_loopback_port(KuiApp app);
 int kui_loopback_length(KuiApp app);
 int kui_loopback_byte(KuiApp app, int index);
 void kui_loopback_stop(KuiApp app);
+/* Shows a sign-in page. iOS shows Apple's sheet, which takes the address that starts with scheme
+ * and passes it to the app like an opened link. Other systems open the browser. */
+bool kui_signin_open(KuiApp app, const char *url, const char *scheme);
 /* A per-app cache folder (created on first use, ending in a slash), read byte by byte; -1 past the end. */
 int kui_cache_dir_byte(const char *app_name, int index);
 /* Persistent per-app data folder ending in a slash, with a documents subfolder. KUI_DATA_DIR

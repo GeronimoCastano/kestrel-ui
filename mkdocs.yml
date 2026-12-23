@@ -91,6 +91,8 @@ nav:
       - Persistence and secrets: guides/persistence.md
       - Files, links and unsaved work: guides/documents.md
       - Networking: guides/networking.md
+      - Sign-in: guides/sign-in.md
+      - Payments: guides/payments.md
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
       - Live preview in VS Code: guides/live-preview.md
@@ -144,6 +146,7 @@ nav:
           - scroll: reference/kui/scroll.md
           - secrets: reference/kui/secrets.md
           - session: reference/kui/session.md
+          - signin: reference/kui/signin.md
           - sketch: reference/kui/sketch.md
           - slider: reference/kui/slider.md
           - stylevalues: reference/kui/stylevalues.md

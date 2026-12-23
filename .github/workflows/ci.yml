@@ -38,6 +38,7 @@ jobs:
           make test
           make test.kui
           make test.updates
+          make test.signin
           make test.crashes
           make docs.coverage
           make docs.examples CLIP_CHECK="--min-ssim 0.995"
@@ -81,6 +82,7 @@ jobs:
           export BREW_PREFIX="$HOME/sdl3"
           xvfb-run -a make BUILD=build-linux test.kui
           xvfb-run -a make BUILD=build-linux test.updates
+          xvfb-run -a make BUILD=build-linux test.signin
           xvfb-run -a make BUILD=build-linux test.crashes
           BUILD=build-linux make docs.coverage
           BUILD=build-linux make counter
