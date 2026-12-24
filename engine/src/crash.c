@@ -207,11 +207,11 @@ static char *messages(void) {
 }
 
 /* A runtime error ends a Kestrel program with exit(1), and so does an Error that main returns. */
-static void at_exit(void) {
+static void at_end(bool well) {
     if (!g_crash.watching) return;
     fflush(stderr);
     char *text = messages();
-    bool failed = text != NULL && tells_of_failure(text);
+    bool failed = !well && text != NULL && tells_of_failure(text);
     free(text);
     pass_on();
     if (failed) put_stack();
@@ -219,6 +219,17 @@ static void at_exit(void) {
     if (failed) move_file(g_crash.log, g_crash.report);
     else SDL_RemovePath(g_crash.log);
 }
+
+#if defined(__GLIBC__)
+/* A graphics library may write a line that starts with "error: " and the app still works. Here the
+ * system also says how the program ended. */
+static void at_exit(int status, void *data) {
+    (void)data;
+    at_end(status == 0);
+}
+#else
+static void at_exit(void) { at_end(false); }
+#endif
 
 #if defined(_WIN32)
 static LONG WINAPI on_exception(EXCEPTION_POINTERS *exception) {
@@ -369,7 +380,11 @@ bool kui_crash_watch(const char *folder, const char *app) {
     g_crash.watching = true;
     if (!g_crash.registered) {
         g_crash.registered = true;
+#if defined(__GLIBC__)
+        on_exit(at_exit, NULL);
+#else
         atexit(at_exit);
+#endif
         watch_faults();
     }
     return true;

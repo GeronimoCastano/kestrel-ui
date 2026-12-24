@@ -86,6 +86,12 @@ class Crashes(unittest.TestCase):
             code, _, _ = self.run_app(how)
             self.assertEqual((code, self.report(), self.leftovers()), (0, None, []), how)
 
+    @unittest.skipUnless(sys.platform == "linux", "only Linux tells the exit handler how the program ended")
+    def test_a_line_of_a_library_is_no_crash(self):
+        code, _, messages = self.run_app("--noise")
+        self.assertIn("error: a library wrote this", messages)
+        self.assertEqual((code, self.report(), self.leftovers()), (0, None, []))
+
     def test_runtime_error_is_reported_and_still_printed(self):
         code, _, messages = self.run_app("--list")
         self.assertEqual(code, 1)

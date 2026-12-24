@@ -59,6 +59,8 @@
 - Fixed: an SVG arc just short of a full circle drew a sliver, a `clip-path` on a group moved with the
   group's children, `clip-path` did nothing in an SVG file, and a gradient with plain numbers such as
   `x2="1"` was one unit wide.
+- Fixed: on Linux, a line that started with `error: ` from a graphics library made an app that ended
+  normally ask to send a crash report.
 - Fixed: `textWidth` left out spaces at the end of the text, and a text of only spaces was 0 wide.
 - The docs of `pointerEvents` now say what it does: `false` also blocks the children, except those with
   `pointerEventsAuto`. `fontLoad` documents that it opens WOFF and WOFF2 files.
