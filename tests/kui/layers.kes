@@ -1,0 +1,131 @@
+// Panels and dialogs above the scene: where they go, what closes them and where the focus is.
+import kui.app.{Ui}
+import kui.keyboard.{Key}
+import kui.layers.{Placed, Spot, beside}
+import kui.testing.{Item, TestApp, testApp}
+import kui.ui.{INSET_UNSET, Node, box, button, column, scroll, text}
+import std.test.{assertEq, assertTrue}
+
+const WINDOW : Spot = Spot(0.0, 0.0, 400.0, 300.0)
+
+@test
+function aPanelGoesWhereThereIsRoom() : void {
+    // Below the anchor and as wide as it.
+    assertEq(beside(Spot(20.0, 10.0, 120.0, 30.0), WINDOW, 300.0), Placed(20.0, 46.0, INSET_UNSET, 120.0, 246.0))
+    // Above it at the bottom of the window, counted from the bottom edge.
+    assertEq(beside(Spot(20.0, 260.0, 120.0, 30.0), WINDOW, 300.0, height = 100.0), Placed(20.0, INSET_UNSET, 46.0, 120.0, 246.0))
+    // A panel that fits below stays below, even with more room above.
+    assertEq(beside(Spot(20.0, 180.0, 120.0, 30.0), WINDOW, 300.0, height = 70.0).top, 216.0)
+    // It moves left to stay inside, and never gets wider than the window.
+    assertEq(beside(Spot(350.0, 10.0, 40.0, 30.0), WINDOW, 300.0, width = 200.0).left, 192.0)
+    assertEq(beside(Spot(0.0, 10.0, 40.0, 30.0), WINDOW, 300.0, width = 900.0), Placed(8.0, 46.0, INSET_UNSET, 384.0, 246.0))
+}
+
+class Page {
+    public var panel : Bool = false
+    public var asks : Bool = false
+    public var chosen : Int = 0
+    public var under : Int = 0
+}
+
+function page(s : Page, mut ui : Ui[Page]) : Node or Error {
+    let toggle := ui.on(move p => { p.panel = true })?
+    let choose := ui.on(move p => { p.chosen += 1 })?
+    let ask := ui.on(move p => { p.asks = true })?
+    let under := ui.on(move p => { p.under += 1 })?
+    if s.panel {
+        ui.popover("filter", column(padding = 8.0, children = [
+            button("Choose", choose, height = 30.0), button("Ask", ask, height = 30.0),
+        ]), move p => { p.panel = false }, anchor = "open", width = 160.0, height = 80.0)?
+    }
+    if s.asks {
+        ui.dialog("sure", column(width = 200.0, children = [text("Are you sure?"), button("Yes", choose, height = 30.0)]),
+                  move p => { p.asks = false })?
+    }
+    column(width = 400.0, height = 300.0, children = [
+        scroll([button("Open", toggle, key = "open", width = 100.0, height = 30.0, shrink = 0.0)], height = 60.0),
+        button("Under", under, key = "under", width = 200.0, height = 200.0),
+    ])
+}
+
+function item(app : TestApp[Page, Int], name : String) : Item or Error with Effects =
+    match app.find(name)? {
+        Some(found) => found,
+        None => RuntimeError.Io(f"nothing on screen is called {name}"),
+    }
+
+@test
+function aPanelTakesTheFocusAndGivesItBack() : void or Error with Effects {
+    let mut app := testApp(Page(), page, width = 400, height = 300)?
+    app.click("Open")?
+    app.wait(200.0)?
+    let choose := item(app, "Choose")?
+    assertTrue(choose.reachable)
+    assertTrue(choose.focused)
+    // The panel hangs below its button.
+    assertEq(choose.y, 44.0)
+    // Tab goes round inside the panel.
+    app.press(Key.Tab)?
+    assertTrue(item(app, "Ask")?.focused)
+    app.press(Key.Tab)?
+    assertTrue(item(app, "Choose")?.focused)
+    app.press(Key.Escape)?
+    assertEq(app.state.panel, false)
+    assertTrue(item(app, "Open")?.focused)
+}
+
+@test
+function aPressBesideThePanelOnlyClosesIt() : void or Error with Effects {
+    let mut app := testApp(Page(), page, width = 400, height = 300)?
+    app.click("Open")?
+    app.click("filter-shade")?
+    assertEq(app.state.panel, false)
+    assertEq(app.state.under, 0)
+    app.click("Under")?
+    assertEq(app.state.under, 1)
+}
+
+@test
+function escapeClosesTheLayerOnTop() : void or Error with Effects {
+    let mut app := testApp(Page(), page, width = 400, height = 300)?
+    app.click("Open")?
+    app.click("Ask")?
+    app.wait(300.0)?
+    assertTrue(app.shows("Are you sure?"))
+    // The dialog covers the panel under it.
+    assertEq(item(app, "Choose")?.reachable, false)
+    app.press(Key.Escape)?
+    assertEq((app.state.asks, app.state.panel), (false, true))
+    assertTrue(item(app, "Ask")?.focused)
+    app.press(Key.Escape)?
+    assertEq(app.state.panel, false)
+}
+
+class Menus {
+    public var open : String = ""
+}
+
+function menus(s : Menus, mut ui : Ui[Menus]) : Node or Error {
+    let first := ui.on(move m => { m.open = "first" })?
+    let second := ui.on(move m => { m.open = "second" })?
+    if s.open != "" {
+        ui.popover(s.open, column(children = [button(f"In {s.open}", second, key = "inside", height = 30.0)]),
+                   move m => { m.open = "" }, left = 100.0, top = 100.0, width = 120.0)?
+    }
+    column(width = 400.0, height = 300.0, children = [button("Start", first, height = 30.0)])
+}
+
+@test
+function oneMenuCanReplaceAnother() : void or Error with Effects {
+    let mut app := testApp(Menus(), menus, width = 400, height = 300)?
+    app.click("Start")?
+    app.click("In first")?
+    assertTrue(app.shows("In second"))
+    assertTrue(app.find("inside")?.isSome())
+    app.press(Key.Enter)?
+    app.press(Key.Escape)?
+    assertEq(app.state.open, "")
+    // Nothing keeps the pointer or the focus after both menus are gone.
+    app.click("Start")?
+    assertEq(app.state.open, "first")
+}

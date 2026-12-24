@@ -69,6 +69,18 @@ public enum Key {
     F10
     F11
     F12
+    /// The Insert key, or Help on an old Apple keyboard.
+    Insert
+    /// The Home key.
+    Home
+    /// The Page Up key.
+    PageUp
+    /// The key that deletes forward. The one above Enter is `Backspace`.
+    Delete
+    /// The End key.
+    End
+    /// The Page Down key.
+    PageDown
     Right
     Left
     Down
@@ -158,6 +170,12 @@ public function scan(key : Key) : Int = match key {
     F10 => 67,
     F11 => 68,
     F12 => 69,
+    Insert => 73,
+    Home => 74,
+    PageUp => 75,
+    Delete => 76,
+    End => 77,
+    PageDown => 78,
     Right => 79,
     Left => 80,
     Down => 81,
@@ -247,6 +265,12 @@ public function virtualKey(key : Key) : Int = match key {
     F10 => 109,
     F11 => 103,
     F12 => 111,
+    Insert => 114,
+    Home => 115,
+    PageUp => 116,
+    Delete => 117,
+    End => 119,
+    PageDown => 121,
     Right => 124,
     Left => 123,
     Down => 125,
@@ -336,6 +360,12 @@ public function fallback(key : Key) : String = match key {
     F10 => "F10",
     F11 => "F11",
     F12 => "F12",
+    Insert => "Insert",
+    Home => "Home",
+    PageUp => "PageUp",
+    Delete => "Delete",
+    End => "End",
+    PageDown => "PageDown",
     Right => "Right",
     Left => "Left",
     Down => "Down",
@@ -424,6 +454,12 @@ public function physical(code : Int) : Key = match code {
     67 => Key.F10,
     68 => Key.F11,
     69 => Key.F12,
+    73 => Key.Insert,
+    74 => Key.Home,
+    75 => Key.PageUp,
+    76 => Key.Delete,
+    77 => Key.End,
+    78 => Key.PageDown,
     79 => Key.Right,
     80 => Key.Left,
     81 => Key.Down,
@@ -648,6 +684,12 @@ public function fromLogical(value : Int) : Key = match value {
     60 => Key.ISO,
     32 => Key.Space,
     1073741904 => Key.Left,
+    1073741897 => Key.Insert,
+    1073741898 => Key.Home,
+    1073741899 => Key.PageUp,
+    127 => Key.Delete,
+    1073741901 => Key.End,
+    1073741902 => Key.PageDown,
     1073741903 => Key.Right,
     1073741905 => Key.Down,
     1073741906 => Key.Up,

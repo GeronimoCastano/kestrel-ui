@@ -204,27 +204,27 @@ const ABSOLUTE : Int = 1
 const RELATIVE : Int = 3
 const POINTER : Int = 1
 
-function ink(state : Int, theme : WidgetTheme) : Int =
+package function ink(state : Int, theme : WidgetTheme) : Int =
     if state == W_DISABLED || state == W_LOADING then theme.muted else theme.text
 
 function fillOf(state : Int, normal : Int, theme : WidgetTheme) : Int =
     if state == W_DISABLED then theme.raised else normal
 
-function edge(state : Int, theme : WidgetTheme) : Int =
+package function edge(state : Int, theme : WidgetTheme) : Int =
     if state == W_ERROR then theme.danger else theme.border
 
-function shown(label : String, state : Int) : String =
+package function shown(label : String, state : Int) : String =
     if state == W_LOADING then "Loading" else label
 
-function dim(state : Int) : double = if state == W_DISABLED then 0.55 else 1.0
+package function dim(state : Int) : double = if state == W_DISABLED then 0.55 else 1.0
 
-function hand(state : Int) : Int = if state == W_DISABLED then 0 else POINTER
+package function hand(state : Int) : Int = if state == W_DISABLED then 0 else POINTER
 
 // The raised fill at no opacity, so a fade from it keeps its hue.
-function clear(theme : WidgetTheme) : Int = theme.raised & 0xFFFFFF00
+package function clear(theme : WidgetTheme) : Int = theme.raised & 0xFFFFFF00
 
 // A hover or press fill, or none for a control that cannot be used.
-function live(state : Int, fill : Int) : Int = if state == W_DISABLED then 0 else fill
+package function live(state : Int, fill : Int) : Int = if state == W_DISABLED then 0 else fill
 
 // A number with one or two decimals: 0.5, 0.25.
 function twoPlaces(value : double) : String {
@@ -233,14 +233,14 @@ function twoPlaces(value : double) : String {
 }
 
 // Strokes through points on a 24-point grid, so a mark stays sharp at any size.
-function mark(points : List[double], key : String, size : double, color : Int) : Node =
+package function mark(points : List[double], key : String, size : double, color : Int) : Node =
     Node(12, key = key, width = size, height = size, fillColor = color,
          path = points.map(value => value * size / 24.0).toList(), strokeWidth = 2.0 * size / 24.0)
 
-function chevronDown(key : String, theme : WidgetTheme) : Node =
+package function chevronDown(key : String, theme : WidgetTheme) : Node =
     mark([6.0, 9.0, 12.0, 15.0, 12.0, 15.0, 18.0, 9.0], key, 16.0, theme.muted)
 
-function chevronRight(key : String, theme : WidgetTheme) : Node =
+package function chevronRight(key : String, theme : WidgetTheme) : Node =
     mark([9.0, 6.0, 15.0, 12.0, 15.0, 12.0, 9.0, 18.0], key, 16.0, theme.muted)
 
 /// `button` builds a filled button that posts `msg` when activated.
@@ -289,7 +289,7 @@ public function button(label : String, msg : Int, key : String = "", state : Int
 }
 
 // A button without the accent fill, for the second choice in a group.
-function quietButton(label : String, msg : Int, key : String, state : Int, width : double, theme : WidgetTheme) : Node =
+package function quietButton(label : String, msg : Int, key : String, state : Int, width : double, theme : WidgetTheme) : Node =
     Node(5, key = key, text = label, msg = msg, padding = 10.0, width = width, height = 44.0,
          fillColor = clear(theme), hoverFillColor = live(state, theme.hover),
          activeFillColor = live(state, theme.press),

@@ -1,0 +1,78 @@
+// The controls that open and close by themselves, used with the pointer and with the keyboard.
+import kui.app.{Ui}
+import kui.controls.{contextMenu, menuButton, select}
+import kui.keyboard.{Key}
+import kui.testing.{Item, TestApp, testApp}
+import kui.ui.{Node, box, column}
+import std.test.{assertEq, assertTrue}
+
+const COUNTRIES : List[String] = ["Austria", "Belgium", "Brazil", "Chile", "Denmark", "Egypt", "France", "Germany", "Italy", "Peru"]
+
+class Form {
+    public var country : Int = -1
+    public var last : String = ""
+}
+
+function form(s : Form, mut ui : Ui[Form]) : Node or Error {
+    contextMenu(ui, "file", ["Rename", "Delete"], move (f, i) => { f.last = f"context {i}" })
+    column(width = 500.0, height = 600.0, gap = 10.0, children = [
+        select(ui, "country", COUNTRIES, s.country, move (f, i) => { f.country = i }, label = "Country"),
+        menuButton(ui, "more", "More", ["Copy", "Share", "Print"], move (f, i) => { f.last = f"menu {i}" }),
+        box(key = "file", width = 200.0, height = 100.0, label = "File"),
+    ])
+}
+
+function focused(app : TestApp[Form, Int]) : String with Effects {
+    for (item in app.all()) { if item.focused { return if item.label != "" then item.label else item.text } }
+    ""
+}
+
+@test
+function aDropDownTakesAChoice() : void or Error with Effects {
+    let mut app := testApp(Form(), form, width = 500, height = 600)?
+    assertTrue(app.shows("Choose"))
+    app.click("country")?
+    app.click("Brazil")?
+    assertEq(app.state.country, 2)
+    // It closes, shows the choice and has the focus again.
+    assertEq(app.shows("Belgium"), false)
+    assertTrue(app.shows("Brazil"))
+    assertEq(focused(app), "Country")
+}
+
+@test
+function aDropDownWorksWithTheKeyboard() : void or Error with Effects {
+    let mut app := testApp(Form(), form, width = 500, height = 600)?
+    app.press(Key.Tab)?
+    app.press(Key.Down)?
+    assertEq(focused(app), "Austria")
+    app.press(Key.Up)?
+    assertEq(focused(app), "Peru")
+    app.press(Key.Home)?
+    app.press(Key.Down)?
+    assertEq(focused(app), "Belgium")
+    // A letter goes to the next name that starts with it.
+    app.press(Key.B)?
+    assertEq(focused(app), "Brazil")
+    app.press(Key.B)?
+    assertEq(focused(app), "Belgium")
+    app.press(Key.End)?
+    assertTrue(app.find("Peru")?.isSome())
+    app.press(Key.Enter)?
+    assertEq(app.state.country, 9)
+    // It opens at the choice, and Escape keeps it.
+    app.press(Key.Enter)?
+    assertEq(focused(app), "Peru")
+    app.press(Key.Escape)?
+    assertEq((app.state.country, focused(app)), (9, "Country"))
+}
+
+@test
+function aMenuRunsAnAction() : void or Error with Effects {
+    let mut app := testApp(Form(), form, width = 500, height = 600)?
+    app.click("More")?
+    app.press(Key.Down)?
+    app.press(Key.Enter)?
+    assertEq(app.state.last, "menu 1")
+    assertEq(app.shows("Share"), false)
+}

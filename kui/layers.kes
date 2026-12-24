@@ -1,0 +1,103 @@
+// Where a menu, a picker or a dialog goes above the scene. `kui.app` shows them with `ui.popover`
+// and `ui.dialog`; this module holds the geometry, which needs no window.
+import kui.ui.{Node, Ease, INSET_UNSET, box, column, cubicBezier}
+
+// Room between a layer and what it belongs to, and between a layer and the edge of the window.
+const GAP : double = 6.0
+const MARGIN : double = 8.0
+// What a layer that does not say its height may need.
+const USUAL_HEIGHT : double = 240.0
+const ABSOLUTE : Int = 1
+const FIXED : Int = 4
+const CENTER : Int = 2
+const FIRST_Z : Int = 1000
+const SETTLE : Ease = cubicBezier(0.32, 0.72, 0.0, 1.0)
+
+/// `Spot` is a rectangle in the window, in logical points.
+public record Spot(
+    /// The left edge.
+    left : double,
+    /// The top edge.
+    top : double,
+    /// The width.
+    width : double,
+    /// The height.
+    height : double
+)
+
+/// `Placed` says where a layer goes: its left edge, and either its top or its bottom edge.
+public record Placed(
+    /// The left edge, inside the window.
+    left : double,
+    /// The top edge of a layer below its anchor, or `INSET_UNSET`.
+    top : double,
+    /// How far the bottom edge of a layer above its anchor is from the bottom of the window, or `INSET_UNSET`.
+    bottom : double,
+    /// The width.
+    width : double,
+    /// The most height there is room for.
+    maxHeight : double
+)
+
+/// `beside` places a layer below its anchor, or above it when there is more room there.
+///
+/// ## Discussion
+/// The layer starts at the left edge of the anchor and moves left when it would leave the window. It
+/// goes above only when `height` does not fit below and there is more room above. `ui.popover` calls
+/// this for you.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `anchor` | `Spot` | required | What the layer belongs to. A pointer position is a `Spot` of no size. |
+/// | `window` | `Spot` | required | The part of the window that is free for layers. |
+/// | `windowHeight` | `double` | required | Height of the whole window, which `bottom` counts from. |
+/// | `width` | `double` | `0.0` | Width of the layer in points. `0` takes the width of the anchor. |
+/// | `height` | `double` | `0.0` | Height that the layer would like. `0` stands for 240 points. |
+///
+/// ## Return value
+/// Where the layer goes.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## See also
+/// - `kui.app.Ui.popover`
+public function beside(anchor : Spot, window : Spot, windowHeight : double, width : double = 0.0, height : double = 0.0) : Placed {
+    let wide := (if width > 0.0 then width else anchor.width).min(window.width - 2.0 * MARGIN).max(0.0)
+    let first := window.left + MARGIN
+    let left := anchor.left.min(window.left + window.width - MARGIN - wide).max(first)
+    let bottom := anchor.top + anchor.height
+    let below := (window.top + window.height - MARGIN - bottom - GAP).max(0.0)
+    let above := (anchor.top - GAP - window.top - MARGIN).max(0.0)
+    let wanted := if height > 0.0 then height else USUAL_HEIGHT
+    if wanted <= below || below >= above {
+        return Placed(left, bottom + GAP, INSET_UNSET, wide, below)
+    }
+    Placed(left, INSET_UNSET, windowHeight - anchor.top + GAP, wide, above)
+}
+
+// One layer over the whole window. The keyboard and the pointer stay inside the layer on top, so
+// it holds what a press beside its content lands on.
+package function layer(key : String, width : double, height : double, index : Int) : Node =
+    box(key = f"{key}-layer", position = FIXED, left = 0.0, top = 0.0, width = width, height = height, zIndex = FIRST_Z + index)
+
+// What a press beside the content lands on. A dialog dims the scene with it.
+package function shade(key : String, width : double, height : double, dismiss : Int, color : Int) : Node =
+    box(key = f"{key}-shade", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, msg = dismiss,
+        label = "Close", fillColor = color, startOpacity = 0.0, transitionMs = 160.0)
+
+// The space of a popover, at its place.
+package function panel(key : String, at : Placed) : Node =
+    column([], key = f"{key}-panel", position = ABSOLUTE, left = at.left, top = at.top, bottom = at.bottom, width = at.width,
+           maxHeight = at.maxHeight, startOpacity = 0.0, startOffsetY = if at.top == INSET_UNSET then 4.0 else -4.0,
+           transitionMs = 140.0, ease = SETTLE)
+
+// The whole window, with the space of a dialog in the middle. The pointer passes beside the dialog.
+package function stage(key : String, width : double, height : double) : Node =
+    box(key = f"{key}-stage", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, padding = MARGIN,
+        align = CENTER, justify = CENTER, pointerEvents = false)
+
+package function sheet(key : String, width : double, height : double) : Node =
+    column([], key = f"{key}-panel", maxWidth = width - 2.0 * MARGIN, maxHeight = height - 2.0 * MARGIN,
+           pointerEventsAuto = true, startOpacity = 0.0, startOffsetY = 8.0, transitionMs = 200.0, ease = SETTLE)

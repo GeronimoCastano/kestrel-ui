@@ -15,11 +15,12 @@ import kui.events.{Router}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{AppRef, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, render, poll, eventMsg,
+import kui.session.{AppRef, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
-    waitFrame, nodeFind, nodeIsNull, nodeHeight, nodeScrollY, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
+    waitFrame, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow,
     openArgument, openedNext, claimInstance, listenForOpens, releaseInstance}
+import kui.layers.{Placed, Spot, beside, layer, panel, shade, sheet, stage}
 import kui.look.{look}
 import kui.list.{visibleRows}
 import kui.bindings.{TextBinding}
@@ -266,6 +267,39 @@ function rowSlot(list : String, index : Int, height : double, item : List[Node])
     column(key = name, height = height, shrink = 0.0, children = item)
 }
 
+// A menu, a picker or a dialog above the scene. Its content waits in `Ui.contents`.
+class Layer {
+    public final key : String
+    public final anchor : String
+    public final spot : Spot
+    public final width : double
+    public final height : double
+    public final modal : Bool
+    // The colour of the shade under a dialog.
+    public final dim : Int
+    // The message of a press beside the layer.
+    public final dismiss : Int
+    // The component state that says whether a control of the framework is open, or nothing.
+    public final opened : String
+    // Key of the element inside that takes the focus, or nothing for the first one.
+    public final first : String
+    new(key : String, anchor : String, spot : Spot, width : double, height : double, modal : Bool, dim : Int,
+        dismiss : Int, opened : String, first : String) {
+        this.key = key
+        this.anchor = anchor
+        this.spot = spot
+        this.width = width
+        this.height = height
+        this.modal = modal
+        this.dim = dim
+        this.dismiss = dismiss
+        this.opened = opened
+        this.first = first
+    }
+}
+
+const ESCAPE : Int = 27
+
 // What a view can ask of the app while it builds the scene.
 /// The per-scene builder a view uses to register handlers, text fields and animated values.
 ///
@@ -302,6 +336,10 @@ public class Ui[S] {
     // What saves the work a close would lose, or nothing.
     private var savers : Array[(mut state : S, app : AppRef) -> Bool or Error with Effects]
     private var workName : String
+    private var layers : Array[Layer]
+    private var contents : Array[Node]
+    // The layers that hold the keyboard focus, from the lowest.
+    private var trapped : Array[String]
     // The time of this scene, in milliseconds.
     /// The timestamp in milliseconds of the current scene (`frameTimeMs`).
     public var now : double
@@ -337,6 +375,9 @@ public class Ui[S] {
         this.settingsHandler = 0
         this.savers = Array.empty()
         this.workName = ""
+        this.layers = Array.empty()
+        this.contents = Array.empty()
+        this.trapped = Array.empty()
         this.now = 0.0
         this.width = 0.0
         this.height = 0.0
@@ -619,6 +660,142 @@ public class Ui[S] {
              scrollbarColor = scrollbarColor, role = role, label = label, scrollToY = moveTo)
     }
 
+    /// Shows a panel above the scene, beside the element it belongs to, until someone closes it.
+    ///
+    /// ## Example
+    /// [Open a panel beside a button](../../examples/ui/popover/filter.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view, for as long as the panel is open. It goes below the element
+    /// whose key is `anchor`, or above it when there is more room, and it stays inside the window. Give
+    /// `left` and `top` instead for a menu at the pointer.
+    ///
+    /// Escape and a press anywhere else run `onClose`, where you set the state that keeps the panel
+    /// open. The panel takes the keyboard focus, Tab stays inside it, and closing it gives the focus
+    /// back. Colours, borders and shadows are up to `content`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Name of the panel, one for each. |
+    /// | `content` | `Node` | required | What the panel shows. |
+    /// | `onClose` | `(mut state : S) -> void or Error with Effects` | required | Runs when someone closes the panel. |
+    /// | `anchor` | `String` | `""` | Key of an element that the last frame drew. |
+    /// | `left` | `double` | `-1.0` | Left edge in points when there is no anchor. |
+    /// | `top` | `double` | `-1.0` | Top edge in points when there is no anchor. |
+    /// | `width` | `double` | `0.0` | Width in points. `0` takes the width of the anchor. |
+    /// | `height` | `double` | `0.0` | Height that the content needs, which decides the side. `0` stands for 240. The panel is never taller than the room there. |
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.dialog`
+    public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects,
+            anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error {
+        let dismiss := this.on(onClose)?
+        this.layers.append(Layer(key, anchor, Spot(left, top, 0.0, 0.0), width, height, false, 0, dismiss, "", ""))
+        this.contents.append(content)
+    }
+
+    /// Shows a dialog in the middle of the window, over the dimmed scene, until someone closes it.
+    ///
+    /// ## Example
+    /// [Ask before deleting](../../examples/ui/dialog/confirm.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view, for as long as the dialog is open. Escape and a press beside
+    /// the dialog run `onClose`, where you set the state that keeps it open. The dialog takes the
+    /// keyboard focus, Tab stays inside it, and closing it gives the focus back.
+    ///
+    /// For a short question with buttons, `kui.dialogs.alert` asks with the system's own window.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Name of the dialog, one for each. |
+    /// | `content` | `Node` | required | What the dialog shows. Give it a width. |
+    /// | `onClose` | `(mut state : S) -> void or Error with Effects` | required | Runs when someone closes the dialog. |
+    /// | `shade` | `Int` | `0x0B0D1299` | Colour over the scene, as `0xRRGGBBAA`. |
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.popover`
+    /// - `kui.widgets.dialog`
+    public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects,
+            shade : Int = 0x0B0D1299) : void or Error {
+        let dismiss := this.on(onClose)?
+        this.layers.append(Layer(key, "", Spot(0.0, 0.0, 0.0, 0.0), 0.0, 0.0, true, shade, dismiss, "", ""))
+        this.contents.append(content)
+    }
+
+    // A popover that the framework opens and closes itself, through the component state `opened`.
+    package mut function ownPopover(key : String, move content : Node, opened : String, anchor : String,
+            first : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void {
+        let dismiss := this.events.action(f"{key}-shade", move (_s, e) => { e.setState(opened, "") })
+        this.layers.append(Layer(key, anchor, Spot(left, top, 0.0, 0.0), width, height, false, 0, dismiss, opened, first))
+        this.contents.append(content)
+    }
+
+    // Where the open layers go, by the geometry of the last frame.
+    package function placeLayers(app : AppRef) : List[Placed] with Effects {
+        let free := Spot(0.0, this.safeTop, this.width, this.height - this.safeTop - this.safeBottom)
+        let mut places : List[Placed] := []
+        for (i in range(this.layers.length())) {
+            let anchor := nodeFind(app, this.layers[i].anchor)
+            let spot := if nodeIsNull(anchor) then this.layers[i].spot
+                else Spot(nodeLeft(app, anchor), nodeViewportY(app, anchor), nodeWidth(app, anchor), nodeHeight(app, anchor))
+            places = places + [beside(spot, free, this.height, width = this.layers[i].width, height = this.layers[i].height)]
+        }
+        places
+    }
+
+    // Draws the open layers after the scene, inside its root.
+    package function drawLayers(app : AppRef, root : NodeRef, places : List[Placed]) : void or Error with Effects {
+        for (i in range(this.layers.length())) {
+            let key := this.layers[i].key
+            let above := emitNode(app, layer(key, this.width, this.height, i), root)?
+            let _ := emitNode(app, shade(key, this.width, this.height, this.layers[i].dismiss, this.layers[i].dim), above)?
+            let space := if this.layers[i].modal {
+                let window := emitNode(app, stage(key, this.width, this.height), above)?
+                emitNode(app, sheet(key, this.width, this.height), window)?
+            } else { emitNode(app, panel(key, places.at(i)), above)? }
+            let _ := emitNode(app, this.contents[i], space)?
+        }
+    }
+
+    // Keeps the focus inside a layer that just opened. The engine gives it back when the layer is
+    // gone. Returns whether the focus moved, which the next frame shows.
+    package mut function focusLayers(app : AppRef) : Bool with Effects {
+        let mut same := 0
+        while same < this.trapped.length() && same < this.layers.length() && this.trapped[same] == this.layers[same].key { same += 1 }
+        let moved := same < this.trapped.length() || same < this.layers.length()
+        while this.trapped.length() > same { let _ := this.trapped.pop() }
+        while same < this.layers.length() && trapFocus(app, f"{this.layers[same].key}-layer") {
+            this.trapped.append(this.layers[same].key)
+            if focusKey(app, this.layers[same].first) { scrollIntoView(app, nodeFind(app, this.layers[same].first)) }
+            same += 1
+        }
+        moved
+    }
+
+    // Escape closes the layer on top. Returns whether there was one.
+    package mut function escape(app : AppRef, mut state : S) : Bool or Error with Effects {
+        if this.layers.length() == 0 || !eventIs(app, EventKind.KeyDown) || eventKey(app) != ESCAPE { return false }
+        let top := this.layers.length() - 1
+        if this.layers[top].opened != "" { this.components.update(this.layers[top].opened, "") }
+        else { let _ := this.dispatch(this.layers[top].dismiss, state)? }
+        true
+    }
+
     package mut function beginScene(app : AppRef) : void with Effects {
         for (i in range(this.lists.length())) {
             this.lists[i].measure(app)
@@ -632,6 +809,8 @@ public class Ui[S] {
         this.inFlight = false
         this.settingsHandler = 0
         this.savers = Array.empty()
+        this.layers = Array.empty()
+        this.contents = Array.empty()
         this.now = frameTimeMs(app)
         this.width = width(app).toDouble()
         this.height = height(app).toDouble()
@@ -1033,6 +1212,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
             ui.components.assign(ui.events.states)
             if prevented { continue }
         }
+        if ui.escape(app, state)? { continue }
         let _edited := ui.editText(app)?
         let _handled := onEvent(state, app)?
         if eventActivated(app) {
@@ -1047,6 +1227,9 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     return
 }
 
+function drawScene[S](app : AppRef, scene : Node, ui : Ui[S], places : List[Placed]) : void or Error with Effects =
+    ui.drawLayers(app, emitRoot(app, scene)?, places)
+
 function draw[S, M : Equals + Copy](app : AppRef,state : S,
                  view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
                  mut ui : Ui[S], mut messages : Actions[M], mut clock : FrameClock) : void or Error with Effects {
@@ -1055,13 +1238,15 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
     messages.beginScene()
     let scene := view(state, ui, messages)?
     if messages.full() { return RuntimeError.Arithmetic("UI message ID space exhausted") }
+    let places := ui.placeLayers(app)
     let built := profileClock()
     beginFrame(app)
-    let drawn := render(app, scene)
+    let drawn := drawScene(app, scene, ui, places)
     endFrame(app)
+    let moved := ui.focusLayers(app)
     messages.endScene()
     ui.components.dispose(false)
-    if !drawn? { return RuntimeError.Io("UI render failed") }
+    drawn?
     guardClose(app, ui.guarded())
     if ui.settingsId() != 0 && !clock.settingsAdded { settingsCommand(app, SETTINGS, windowsMenu = ui.windowsMenu)?; clock.settingsAdded = true }
     if ui.components.profile {
@@ -1071,7 +1256,7 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
         io.eprint(f"frame view={built-start} draw={draw} layout={layout} allocations={allocs} builds={ui.components.builds} hits={ui.components.hits} jobs={ui.jobs.pending()}{ui.components.report}")
     }
     if clock.tree!="" { let _ := inspectTree(app,clock.tree) }
-    clock.redraw = false
+    clock.redraw = moved
 }
 
 // The time a debounced job counts from, in milliseconds.

@@ -501,6 +501,7 @@ function keycode(key : Key) : Int {
         Grave => 96,
         Comma => 44,
         Period => 46,
+        Delete => 127,
         Slash => 47,
         _ => 1073741824 + position,
     }

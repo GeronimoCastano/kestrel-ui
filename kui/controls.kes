@@ -1,0 +1,232 @@
+// Controls that work by themselves. They take the scene builder, so the framework remembers whether
+// a list is open and moves the focus, and the app keeps only the choice. `kui.widgets` has the
+// controls that only draw what the app tells them.
+import kui.app.{Ui}
+import kui.events.{Kind}
+import kui.keyboard.{Key}
+import kui.session as host
+import kui.ui.{Node, EASE, column, row, scroll, text}
+import kui.widgets.{W_DARK, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, quietButton}
+
+const CENTER : Int = 2
+const SPACE_BETWEEN : Int = 4
+const POINTER : Int = 1
+
+const ROW_HEIGHT : double = 36.0
+const LIST_PADDING : double = 6.0
+// Rows that a list shows before it scrolls.
+const MOST_ROWS : Int = 8
+
+function listHeight(count : Int) : double =
+    count.min(MOST_ROWS).toDouble() * ROW_HEIGHT + 2.0 * LIST_PADDING + 2.0
+
+// Moves the focus to a row, and scrolls to it.
+function goTo(app : host.AppRef, key : String) : void with Effects {
+    if host.focusKey(app, key) { host.scrollIntoView(app, host.nodeFind(app, key)) }
+}
+
+// The letter of a key code between 48 and 122.
+function letter(code : Int) : String = match Bytes([code]) {
+    Error(_) => "",
+    bytes => match bytes.decodeUtf8() { Error(_) => "", text => text.toLower() },
+}
+
+// The next row whose name starts with the letter, after the one at `from`.
+function startingWith(items : List[String], letter : String, from : Int) : Int {
+    for (step in 1..=items.length()) {
+        let i := (from + step) % items.length()
+        if items.at(i).toLower().startsWith(letter) { return i }
+    }
+    from
+}
+
+// The rows of an open list. Arrows, Home, End and letters move between them; Enter and a click pick.
+function rows[S](mut ui : Ui[S], key : String, opened : String, items : List[String], chosen : Int, role : String,
+                 label : String, theme : WidgetTheme, move onPick : (mut state : S, index : Int) -> void or Error with Effects) : Node {
+    let mut drawn : List[Node] := []
+    for (i in range(items.length())) {
+        let name := f"{key}-row-{i}"
+        let pick := ui.events.action(name, move (s, e) => {
+            e.setState(opened, "")
+            onPick(s, i)?
+        })
+        ui.events.on(name, Kind.PointerEnter, move (_s, e) => { let _ := host.focusKey(e.app, name) })
+        ui.events.on(name, Kind.KeyDown, move (_s, e) => {
+            let last := items.length() - 1
+            let next := match e.code {
+                Key.Down => if i == last then 0 else i + 1,
+                Key.Up => if i == 0 then last else i - 1,
+                Key.Home => 0,
+                Key.End => last,
+                _ => if e.primary || e.key < 48 || e.key > 122 then -1
+                     else startingWith(items, letter(e.key), i),
+            }
+            if next >= 0 {
+                e.preventDefault()
+                goTo(e.app, f"{key}-row-{next}")
+            }
+        })
+        drawn = drawn + [row(
+            key = name, msg = pick, role = role, label = items.at(i), selected = i == chosen, height = ROW_HEIGHT, shrink = 0.0,
+            paddingLeft = 10.0, paddingRight = 10.0, radius = 6.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
+            fillColor = clear(theme), focusFillColor = theme.hover, activeFillColor = theme.press, noFocusRing = true, children = [
+                text(items.at(i), key = f"{name}-text", size = 14.0, textColor = theme.text),
+                if i == chosen { tick(f"{name}-tick", theme) },
+            ])]
+    }
+    column(key = f"{key}-list", padding = LIST_PADDING, radius = 10.0, fillColor = theme.surface, borderWidth = 1.0,
+           borderColor = theme.border, shadowColor = 0x00000040, shadowY = 12.0, shadowBlur = 32.0,
+           role = if role == "option" then "listbox" else "menu", label = label, children = [
+        scroll(drawn, key = f"{key}-scroll", height = listHeight(items.length()) - 2.0 * LIST_PADDING - 2.0),
+    ])
+}
+
+function tick(key : String, theme : WidgetTheme) : Node =
+    mark([5.0, 12.5, 10.0, 17.5, 10.0, 17.5, 19.0, 7.0], key, 16.0, theme.accent)
+
+/// Creates a drop-down that opens its list, takes a choice with the pointer or the keyboard, and closes.
+///
+/// ## Example
+/// [Choose a country](../../examples/ui/select/country.kes)
+///
+/// ## Discussion
+/// Your state holds the choice and `onChoose` changes it. The framework remembers whether the list is
+/// open. Enter, Space, Up or Down open the list. Arrows, Home, End and the first letter of a name move
+/// through it. Escape and a press elsewhere close it without a choice.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the control, one for each. |
+/// | `options` | `List[String]` | required | The names to choose from. |
+/// | `chosen` | `Int` | required | Index of the choice. An index outside the list shows `placeholder`. |
+/// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the new choice. |
+/// | `label` | `String` | `"Select"` | What the choice is about, for screen readers. |
+/// | `placeholder` | `String` | `"Choose"` | Shown while there is no choice. |
+/// | `width` | `double` | `240.0` | Width in points. |
+/// | `state` | `Int` | `W_DEFAULT` | One of the `W_*` states. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.controls.menuButton`
+public function select[S](mut ui : Ui[S], key : String, options : List[String], chosen : Int,
+                          move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
+                          label : String = "Select", placeholder : String = "Choose", width : double = 240.0,
+                          state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
+    let opened := f"{key}/open"
+    let isOpen := ui.components.state(opened, "") != ""
+    let picked := chosen >= 0 && chosen < options.length()
+    let toggle := opener(ui, key, opened, state)
+    if isOpen && options.length() > 0 {
+        ui.ownPopover(key, rows(ui, key, opened, options, chosen, "option", label, theme, onChoose), opened, key,
+                      first = f"{key}-row-{if picked then chosen else 0}", width = width, height = listHeight(options.length()))
+    }
+    let value := if picked then options.at(chosen) else placeholder
+    row(key = key, width = width, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
+        align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
+        borderWidth = 1.0, borderColor = if isOpen then theme.accent else edge(state, theme), transitionMs = 150.0, ease = EASE,
+        cursor = hand(state), opacity = dim(state), role = "combobox", label = label, valueText = value,
+        disabled = state == W_DISABLED, msg = toggle, children = [
+        text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked then ink(state, theme) else theme.muted),
+        chevronDown(f"{key}-arrow", theme),
+    ])
+}
+
+// A press, Enter or an arrow opens the list of a control. Returns the message of the press.
+function opener[S](mut ui : Ui[S], key : String, opened : String, state : Int) : Int {
+    if state == W_DISABLED || state == W_LOADING { return 0 }
+    ui.events.on(key, Kind.KeyDown, move (_s, e) => {
+        if e.code == Key.Down || e.code == Key.Up {
+            e.preventDefault()
+            e.setState(opened, "1")
+        }
+    })
+    ui.events.action(key, move (_s, e) => { e.setState(opened, "1") })
+}
+
+/// Creates a button that opens a menu of actions.
+///
+/// ## Example
+/// [Actions for a file](../../examples/ui/menu/actions.kes)
+///
+/// ## Discussion
+/// The framework opens and closes the menu. Arrows, Home, End and the first letter of a name move
+/// through it, Enter runs the action, and Escape or a press elsewhere closes it.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the control, one for each. |
+/// | `label` | `String` | required | Text of the button. |
+/// | `items` | `List[String]` | required | Names of the actions. |
+/// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the action. |
+/// | `width` | `double` | `150.0` | Width of the button in points. |
+/// | `menuWidth` | `double` | `220.0` | Width of the menu in points. |
+/// | `state` | `Int` | `W_DEFAULT` | One of the `W_*` states. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.controls.contextMenu`
+public function menuButton[S](mut ui : Ui[S], key : String, label : String, items : List[String],
+                              move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
+                              width : double = 150.0, menuWidth : double = 220.0,
+                              state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
+    let opened := f"{key}/open"
+    let isOpen := ui.components.state(opened, "") != ""
+    let toggle := opener(ui, key, opened, state)
+    if isOpen && items.length() > 0 {
+        ui.ownPopover(key, rows(ui, key, opened, items, -1, "menuitem", label, theme, onChoose), opened, key,
+                      first = f"{key}-row-0", width = menuWidth, height = listHeight(items.length()))
+    }
+    quietButton(shown(label, state), toggle, key, state, width, theme)
+}
+
+function points(text : String) : double = match parseDouble(text) { Error(_) => 0.0, value => value }
+
+/// Opens a menu at the pointer when someone right-clicks an element, or holds a finger on it.
+///
+/// ## Example
+/// [Actions for a file](../../examples/ui/menu/actions.kes)
+///
+/// ## Discussion
+/// Call it in the view beside the element. It draws nothing until the menu opens.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `target` | `String` | required | Key of the element that the menu belongs to. |
+/// | `items` | `List[String]` | required | Names of the actions. |
+/// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the action. |
+/// | `width` | `double` | `220.0` | Width of the menu in points. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the menu. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.controls.menuButton`
+public function contextMenu[S](mut ui : Ui[S], target : String, items : List[String],
+                               move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
+                               width : double = 220.0, theme : WidgetTheme = W_DARK) : void {
+    let key := f"{target}-menu"
+    let opened := f"{key}/open"
+    let place := ui.components.state(opened, "")
+    ui.events.on(target, Kind.ContextMenu, move (_s, e) => {
+        e.preventDefault()
+        e.setState(opened, f"{e.x} {e.y}")
+    })
+    if place != "" && items.length() > 0 {
+        let at := place.split(" ")
+        ui.ownPopover(key, rows(ui, key, opened, items, -1, "menuitem", "Menu", theme, onChoose), opened, "",
+                      first = f"{key}-row-0", left = points(at.at(0)), top = points(at.at(1)), width = width, height = listHeight(items.length()))
+    }
+}

@@ -1843,6 +1843,14 @@ public function render(app : AppRef, scene : Node, selectable : Bool = false, de
     emitRaw(app, scene, NodeRef(0.0), selectable = selectable, defaultEasing = defaultEasing)?
     true
 }
+
+// Draws the scene and returns the handle of its root, so that layers can go inside it.
+package function emitRoot(app : AppRef, scene : Node) : NodeRef or Error with Effects =
+    emitPalette(app, scene, NodeRef(0.0), false, 1, unchanged)
+
+// Adds a node to the frame and returns its handle, so that the caller can put more inside it.
+package function emitNode(app : AppRef, node : Node, parent : NodeRef) : NodeRef or Error with Effects =
+    emitPalette(app, node, parent, false, 1, unchanged)
 /// Builds, lays out and draws one complete frame from a root node.
 ///
 /// ## Discussion
@@ -3536,7 +3544,7 @@ public function fillColor(name : String) : Int {
 /// - `frame`
 /// - `beginFrame`
 public function emitRaw(appRef : AppRef, node : Node, parent : NodeRef, selectable : Bool = false, defaultEasing : Int = 1) : void or Error with Effects {
-    emitPalette(appRef, node, parent, selectable, defaultEasing, unchanged)?
+    let _ := emitPalette(appRef, node, parent, selectable, defaultEasing, unchanged)?
 }
 
 function unchanged(color : Int) : Int = color
@@ -3564,7 +3572,7 @@ function unchanged(color : Int) : Int = color
 /// - `render`
 /// - `systemTheme`
 public function renderWithPalette(app : AppRef, scene : Node, palette : (Int) -> Int) : Bool or Error with Effects {
-    emitPalette(app, scene, NodeRef(0.0), false, 1, palette)?
+    let _ := emitPalette(app, scene, NodeRef(0.0), false, 1, palette)?
     true
 }
 
@@ -4117,7 +4125,7 @@ function emitPainting(app : double, handle : double, node : Node, painting : Nod
     return
 }
 
-function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable : Bool, defaultEasing : Int, palette : (Int) -> Int) : void or Error with Effects {
+function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable : Bool, defaultEasing : Int, palette : (Int) -> Int) : NodeRef or Error with Effects {
     let app := appRef.toDouble()
     let kind := nativeInt(node.kind)?
     let handle := kk_node(app, kind, parent.toDouble(), node.key)
@@ -4350,8 +4358,9 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if let Some(placing) := node.placing { emitPlacing(app, handle, node, placing, palette)? } else { }
     if let Some(painting) := node.painting { emitPainting(app, handle, node, painting, palette)? } else { }
     for (let child : Node in node.children) {
-        emitPalette(appRef, child, NodeRef(handle), false, defaultEasing, palette)?
+        let _ := emitPalette(appRef, child, NodeRef(handle), false, defaultEasing, palette)?
     }
+    NodeRef(handle)
 }
 
 // Plain window for examples and tools. It applies the engine defaults and sets no
