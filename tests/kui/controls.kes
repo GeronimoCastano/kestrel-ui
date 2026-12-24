@@ -1,6 +1,6 @@
 // The controls that open and close by themselves, used with the pointer and with the keyboard.
 import kui.app.{Ui}
-import kui.controls.{contextMenu, menuButton, select}
+import kui.controls.{commandPalette, contextMenu, matching, menuButton, select, textInput}
 import kui.keyboard.{Key}
 import kui.testing.{Item, TestApp, testApp}
 import kui.ui.{Node, box, column}
@@ -75,4 +75,87 @@ function aMenuRunsAnAction() : void or Error with Effects {
     app.press(Key.Enter)?
     assertEq(app.state.last, "menu 1")
     assertEq(app.shows("Share"), false)
+}
+
+class Notes {
+    public var name : String = ""
+    public var sent : String = ""
+    public var log : List[String] = []
+}
+
+function notes(s : Notes, mut ui : Ui[Notes]) : Node or Error {
+    let _ := ui.command("New note", move n => { n.log = n.log + ["new"] }, key = Key.N)?
+    let _ := ui.command("Open settings", move n => { n.log = n.log + ["settings"] })?
+    let _ := ui.command("Delete note", move n => { n.log = n.log + ["delete"] }, key = Key.D, shift = true)?
+    commandPalette(ui)?
+    column(width = 700.0, height = 500.0, children = [
+        textInput(ui, "name", s.name, move (n, value) => { n.name = value.replace(" ", "") }, label = "Name",
+                  problem = if s.name.length() > 5 then "At most five letters" else "", onSubmit = move n => { n.sent = n.name }),
+    ])
+}
+
+@test
+function aFieldKeepsItsTextInTheState() : void or Error with Effects {
+    let mut app := testApp(Notes(), notes, width = 700, height = 500)?
+    app.click("name")?
+    app.type("Ada")?
+    app.press(Key.Enter)?
+    assertEq(app.state.sent, "Ada")
+    // The app refuses a space, so the field never shows one.
+    app.type(" B")?
+    assertEq(app.state.name, "AdaB")
+    let shown := app.find("name")?
+    assertEq(shown.map(item => item.text), Some("AdaB"))
+    // Undo works in a field whose text the state holds.
+    app.type("c")?
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.name.length() < 5, true)
+    assertEq(app.shows("At most five letters"), false)
+    app.type("cdefgh")?
+    assertTrue(app.shows("At most five letters"))
+}
+
+@test
+function aShortcutRunsItsCommand() : void or Error with Effects {
+    let mut app := testApp(Notes(), notes, width = 700, height = 500)?
+    app.press(Key.N, primary = true)?
+    app.press(Key.D, primary = true)?
+    app.press(Key.D, primary = true, shift = true)?
+    app.press(Key.N)?
+    assertEq(app.state.log, ["new", "delete"])
+}
+
+@test
+function thePaletteFindsAndRunsACommand() : void or Error with Effects {
+    let mut app := testApp(Notes(), notes, width = 700, height = 500)?
+    app.press(Key.K, primary = true)?
+    assertTrue(app.shows("Open settings"))
+    app.type("sett")?
+    assertEq(app.shows("New note"), false)
+    app.press(Key.Enter)?
+    assertEq(app.state.log, ["settings"])
+    assertEq(app.shows("Open settings"), false)
+    // It opens empty again. Down goes to the second command.
+    app.press(Key.K, primary = true)?
+    app.press(Key.Down)?
+    app.press(Key.Down)?
+    app.press(Key.Enter)?
+    assertEq(app.state.log, ["settings", "delete"])
+    app.press(Key.K, primary = true)?
+    app.click("New note")?
+    assertEq(app.state.log.length(), 3)
+    app.press(Key.K, primary = true)?
+    app.type("xyz")?
+    assertTrue(app.shows("No command has that name"))
+    app.press(Key.Escape)?
+    assertEq(app.shows("No command has that name"), false)
+}
+
+@test
+function theBestMatchComesFirst() : void {
+    let names := ["Reopen", "Open file", "Quick open", "Zoom out", "Copy path"]
+    assertEq(matching(names, "open"), [1, 2, 0])
+    assertEq(matching(names, "cph"), [4])
+    assertEq(matching(names, ""), [0, 1, 2, 3, 4])
+    assertEq(matching(names, "qq"), [])
 }

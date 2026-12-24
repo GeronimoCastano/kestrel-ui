@@ -3,9 +3,9 @@
 // controls that only draw what the app tells them.
 import kui.app.{Ui}
 import kui.events.{Kind}
-import kui.keyboard.{Key}
+import kui.keyboard.{Key, fallback, shortcutLabel}
 import kui.session as host
-import kui.ui.{Node, EASE, column, row, scroll, text}
+import kui.ui.{Node, EASE, box, column, row, scroll, text}
 import kui.widgets.{W_DARK, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, quietButton}
 
 const CENTER : Int = 2
@@ -230,3 +230,169 @@ public function contextMenu[S](mut ui : Ui[S], target : String, items : List[Str
                       first = f"{key}-row-0", left = points(at.at(0)), top = points(at.at(1)), width = width, height = listHeight(items.length()))
     }
 }
+
+/// Creates a text field in the colours of a theme, with a place to say what is wrong.
+///
+/// ## Example
+/// [A form that checks itself](../../examples/ui/form/account.kes)
+///
+/// ## Discussion
+/// Your state holds the text. Pass the reason in `problem` when the text cannot be used: the field
+/// turns red, shows the reason below, and a screen reader says it.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the field, one for each. |
+/// | `value` | `String` | required | The text now. |
+/// | `onChange` | `(mut state : S, text : String) -> void or Error with Effects` | required | Runs with the new text after each edit. |
+/// | `label` | `String` | `""` | Shown above the field. |
+/// | `placeholder` | `String` | `""` | Shown while the field is empty. |
+/// | `problem` | `String` | `""` | Why the text cannot be used, or nothing. |
+/// | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs on Enter. |
+/// | `secure` | `Bool` | `false` | Hides the text, for passwords. |
+/// | `width` | `double` | `280.0` | Width in points. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the field. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.input`
+public function textInput[S](mut ui : Ui[S], key : String, value : String,
+                             move onChange : (mut state : S, text : String) -> void or Error with Effects,
+                             label : String = "", placeholder : String = "", problem : String = "",
+                             move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
+                             secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK) : Node {
+    let bad := problem != ""
+    let name := if label != "" then label else placeholder
+    let field := ui.input(key, value, onChange, label = if bad then f"{name}, {problem}" else name, placeholder = placeholder,
+        onSubmit = onSubmit, secure = secure, width = width, height = 40.0, fillColor = theme.raised, textColor = theme.text,
+        placeholderColor = theme.muted, fontSize = 14.0, borderWidth = 1.0, borderColor = if bad then theme.danger else theme.border,
+        focusColor = if bad then theme.danger else theme.accent, paddingX = 12.0)
+    column(width = width, gap = 6.0, children = [
+        if label != "" { text(label, key = f"{key}-label", size = 13.0, fontWeight = 500.0, textColor = theme.text) },
+        field,
+        if bad { text(problem, key = f"{key}-problem", size = 12.0, lineHeight = 1.4, textColor = theme.danger, role = "alert") },
+    ])
+}
+
+// How well a name fits what someone typed, or -1. The start of a name beats the start of a word,
+// which beats the middle of one, which beats letters that are only in the right order.
+function fit(name : String, typed : String) : Int {
+    let (text, wanted) := (name.toLower(), typed.trim().toLower())
+    if wanted == "" { return 0 }
+    if text.startsWith(wanted) { return 4 }
+    if text.contains(" " + wanted) { return 3 }
+    if text.contains(wanted) { return 2 }
+    let mut rest := text
+    for (letter in wanted) {
+        let at := rest.find(f"{letter}")
+        if at < 0 { return -1 }
+        rest = rest.slice(at + 1, rest.length())
+    }
+    1
+}
+
+// What fits, the best first, and in the given order among equals.
+package function matching(names : List[String], typed : String) : List[Int] {
+    let mut found : List[Int] := []
+    for (score in [4, 3, 2, 1, 0]) {
+        found = found + [i for i in range(names.length()) if fit(names.at(i), typed) == score]
+    }
+    found
+}
+
+const PALETTE_WIDTH : double = 520.0
+
+/// Adds a palette that finds and runs the commands of the app, opened with a shortcut.
+///
+/// ## Example
+/// [Commands with shortcuts](../../examples/ui/palette/commands.kes)
+///
+/// ## Discussion
+/// Call it in the view after the commands of `ui.command`. Command K opens it on a Mac, and Control K
+/// elsewhere. Typing narrows the list, also with letters that are not next to each other; Up and Down
+/// choose, Enter runs, and Escape closes.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `Key` | `Key.K` | Key of the shortcut that opens it. |
+/// | `placeholder` | `String` | `"Type a command"` | Shown while nothing is typed. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the palette. |
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.command`
+public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder : String = "Type a command",
+                                  theme : WidgetTheme = W_DARK) : void or Error {
+    let (name, opened, typed, chosen) := ("palette", "palette/open", "palette/text", "palette/row")
+    ui.events.on("", Kind.KeyDown, move (_s, e) => {
+        if e.primary && !e.shift && !e.alt && e.code == key {
+            e.preventDefault()
+            e.setState(typed, "")
+            e.setState(chosen, "0")
+            e.setState(opened, if e.state(opened) == "" then "1" else "")
+        }
+    })
+    if ui.components.state(opened, "") == "" { return }
+    let query := ui.components.state(typed, "")
+    let commands := ui.commands
+    let found := matching([command.name for command in commands], query)
+    let at := whole(ui.components.state(chosen, "0")).min(found.length() - 1).max(0)
+    let field := ui.input(f"{name}-text", query, (mut _s, _t) => {}, label = placeholder, placeholder = placeholder,
+        width = PALETTE_WIDTH - 2.0, height = 52.0, fillColor = theme.surface, textColor = theme.text,
+        placeholderColor = theme.muted, fontSize = 16.0, radius = 0.0, paddingX = 18.0)
+    ui.keepText(f"{name}-text", typed)
+    let numbers := [commands.at(i).run for i in found]
+    ui.events.on(name, Kind.KeyDown, move (_s, e) => {
+        let last := found.length() - 1
+        let next := match e.code { Key.Down => if at == last then 0 else at + 1, Key.Up => if at == 0 then last else at - 1, _ => -1 }
+        if next >= 0 {
+            e.preventDefault()
+            e.setState(chosen, f"{next}")
+        }
+        if e.code == Key.Enter && found.length() > 0 {
+            e.preventDefault()
+            e.setState(opened, "")
+            e.sent = numbers.at(at)
+        }
+    })
+    let mut drawn : List[Node] := []
+    // The window shows few rows at once, so only the ones around the choice are built.
+    let first := (at - MOST_ROWS + 1).max(0)
+    for (i in first..(first + MOST_ROWS).min(found.length())) {
+        let command := commands.at(found.at(i))
+        let rowKey := f"{name}-row-{i}"
+        ui.events.on(rowKey, Kind.Click, move (_s, e) => { e.setState(opened, "") })
+        drawn = drawn + [row(
+            key = rowKey, msg = command.run, role = "option", label = command.name, selected = i == at, height = 40.0, shrink = 0.0,
+            paddingLeft = 12.0, paddingRight = 12.0, gap = 12.0, radius = 8.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
+            fillColor = if i == at then theme.hover else clear(theme), hoverFillColor = theme.hover, children = [
+                row(gap = 10.0, align = CENTER, shrink = 1.0, children = [
+                    text(command.name, size = 14.0, textColor = theme.text),
+                    if command.about != "" { text(command.about, size = 13.0, textColor = theme.muted) },
+                ]),
+                if command.key != Key.Unknown { text(hint(command.key, command.shift, command.alt), size = 12.0, textColor = theme.muted) },
+            ])]
+    }
+    ui.ownPopover(name, column(key = name, width = PALETTE_WIDTH, radius = 14.0, clip = true, fillColor = theme.surface, borderWidth = 1.0,
+        borderColor = theme.border, shadowColor = 0x00000055, shadowY = 20.0, shadowBlur = 60.0, role = "dialog", label = "Commands", children = [
+            field,
+            box(height = 1.0, fillColor = theme.border),
+            column(padding = 6.0, role = "listbox", label = "Commands", children = if drawn.length() > 0 then drawn else [
+                text("No command has that name", size = 14.0, textColor = theme.muted, marginLeft = 12.0, marginTop = 10.0, marginBottom = 10.0)]),
+        ]), opened, "", first = f"{name}-text", left = (ui.width - PALETTE_WIDTH) / 2.0, top = ui.height * 0.16, width = PALETTE_WIDTH)
+}
+
+function whole(text : String) : Int = match parseInt(text) { Error(_) => 0, value => value }
+
+function hint(key : Key, shift : Bool, alt : Bool) : String = shortcutLabel(fallback(key), shift = shift, option = alt)

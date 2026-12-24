@@ -104,6 +104,8 @@ public class Event {
     public var capture : String
     /// Whether to update pointer capture after delivery.
     public var changeCapture : Bool
+    // A message of `Ui.on` to run after this event, or 0.
+    package var sent : Int = 0
     /// Local component values by key. Use state and setState.
     public var states : Map[String,String]
     /// Initialize the instance for its first use.
@@ -213,6 +215,8 @@ public class Router[S] {
     private var presses : MutMap[Int,Press]
     private var focused : List[String]
     package var states : Map[String,String]
+    // The message that the handlers of the last event asked for, or 0.
+    package var sent : Int = 0
     /// Held physical keys in this window.
     public var keyboard : Keyboard
     /// Log listener dispatches to standard error.
@@ -374,6 +378,7 @@ public class Router[S] {
             }
         }
         this.states=e.states
+        if e.sent!=0 { this.sent=e.sent }
         e.prevented
     }
     package mut function keyboardClick(app : host.AppRef,mut state : S) : Bool or Error with Effects {
@@ -382,6 +387,7 @@ public class Router[S] {
         let e := Event(app,Kind.Click,route.at(0),this.states)
         this.send(state,e,route,Kind.Click)?
         this.states=e.states
+        if e.sent!=0 { this.sent=e.sent }
         e.prevented
     }
     package mut function focusChange(app : host.AppRef,mut state : S) : void or Error with Effects {
@@ -394,5 +400,6 @@ public class Router[S] {
         if old.at(0)!="" { this.send(state,e,old,Kind.Blur)? }
         if next.at(0)!="" { this.send(state,e,next,Kind.Focus)? }
         this.states=e.states
+        if e.sent!=0 { this.sent=e.sent }
     }
 }

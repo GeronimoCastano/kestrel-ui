@@ -8244,6 +8244,14 @@ static double json_number(const char *line, const char *key) {
     return strtod(p, NULL);
 }
 
+/* The modifiers of a scripted event in SDL's bits, which every reader expects. A test writes
+ * KUI_MOD_ values. A live run sends what a window reports, and its bits pass as they are. */
+static int script_mods(const KuiAppRec *app, int mods) {
+    if (app->live != NULL || mods > 15) return mods;
+    return (mods & KUI_MOD_SHIFT ? SDL_KMOD_LSHIFT : 0) | (mods & KUI_MOD_CTRL ? SDL_KMOD_LCTRL : 0) |
+           (mods & KUI_MOD_ALT ? SDL_KMOD_LALT : 0) | (mods & KUI_MOD_GUI ? SDL_KMOD_LGUI : 0);
+}
+
 static int json_hex4(const char *p) {
     int value = 0;
     for (int i = 0; i < 4; i++) {
@@ -8361,7 +8369,7 @@ bool kui_script_line(KuiAppRec *app, char *line) {
                       strcmp(type, "pointer_move") == 0 ? KUI_EVENT_POINTER_MOVE : KUI_EVENT_POINTER_UP;
         event->x = json_number(p, "\"x\"");
         event->y = json_number(p, "\"y\"");
-        event->mods = (int)json_number(p, "\"mods\"");
+        event->mods = script_mods(app, (int)json_number(p, "\"mods\""));
         event->key = (int)json_number(p, "\"clicks\"");
         event->pointer = (int)json_number(p, "\"pointer\"");
         json_string_value(p, "\"target\"", event->text, sizeof(event->text));
@@ -8392,7 +8400,7 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         event->key = (int)json_number(p, "\"key\"");
         event->scancode = (int)json_number(p, "\"scancode\"");
         event->repeat = json_number(p, "\"repeat\"") != 0.0;
-        event->mods = (int)json_number(p, "\"mods\"");
+        event->mods = script_mods(app, (int)json_number(p, "\"mods\""));
     } else if (strcmp(type, "scroll") == 0) {
         KuiScriptEvent *event = &app->script[app->script_count++];
         event->kind = KUI_EVENT_SCROLL;

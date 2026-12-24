@@ -818,8 +818,7 @@ static void key_default(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mod) {
 }
 
 static void script_key_default(KuiAppRec *app, int key, int raw) {
-    /* A test script writes KUI_MOD_ values. A live run sends what a window reports, SDL's. */
-    int mods = app->live != NULL ? shortcut_mods(raw) : raw;
+    int mods = shortcut_mods(raw);
     if (key == SDLK_L && (mods & KUI_MOD_CTRL) && (mods & KUI_MOD_ALT)) {
         app->light_theme = !app->light_theme;
         return;
@@ -1405,7 +1404,7 @@ bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event) {
 }
 
 int kui_platform_modifiers(KuiAppRec *app) {
-    return app->headless && !app->live ? app->event_mods : shortcut_mods(app->event_mods);
+    return shortcut_mods(app->event_mods);
 }
 
 void kui_platform_resolve(KuiAppRec *app, int action, bool prevent) {

@@ -2,7 +2,8 @@ import std.process
 import std.io
 import kui.components.{Components}
 import kui.tasks.{Jobs,execute}
-import kui.events.{Router}
+import kui.events.{Event, Kind, Router}
+import kui.keyboard.{Key}
 // React-style apps. State is an ordinary class, the view is a function of it, and handlers are
 // inline closures that change it:
 //
@@ -267,6 +268,28 @@ function rowSlot(list : String, index : Int, height : double, item : List[Node])
     column(key = name, height = height, shrink = 0.0, children = item)
 }
 
+// Something the app can do, from `ui.command`.
+package record Command(
+    name : String,
+    about : String,
+    // The message that runs it.
+    run : Int,
+    key : Key,
+    shift : Bool,
+    alt : Bool
+)
+
+// A text field of `ui.input`. It lives while the view keeps building it.
+class Field {
+    public var binding : TextBinding
+    // Whether this scene built it, and its place in `Ui.edits`.
+    public var shown : Bool = true
+    public var edit : Int = 0
+    // The component state that holds the text of a control of the framework, or nothing.
+    public var local : String = ""
+    new(move binding : TextBinding) { this.binding = binding }
+}
+
 // A menu, a picker or a dialog above the scene. Its content waits in `Ui.contents`.
 class Layer {
     public final key : String
@@ -329,6 +352,8 @@ public class Ui[S] {
     private var nextId : Int
     private var motions : MutMap[String, Motion]
     private var textBindings : Array[TextBinding]
+    private var fields : Array[Field]
+    private var edits : Array[(mut state : S, text : String) -> void or Error with Effects]
     private var inFlight : Bool
     private var lists : Array[ListPlace]
     // The handler that opens the settings, or 0.
@@ -337,6 +362,7 @@ public class Ui[S] {
     private var savers : Array[(mut state : S, app : AppRef) -> Bool or Error with Effects]
     private var workName : String
     private var layers : Array[Layer]
+    package var commands : List[Command]
     private var contents : Array[Node]
     // The layers that hold the keyboard focus, from the lowest.
     private var trapped : Array[String]
@@ -370,12 +396,15 @@ public class Ui[S] {
         this.nextId = 2
         this.motions = MutMap()
         this.lists = Array.empty()
+        this.fields = Array.empty()
+        this.edits = Array.empty()
         this.textBindings = Array.empty()
         this.inFlight = false
         this.settingsHandler = 0
         this.savers = Array.empty()
         this.workName = ""
         this.layers = Array.empty()
+        this.commands = []
         this.contents = Array.empty()
         this.trapped = Array.empty()
         this.now = 0.0
@@ -660,6 +689,116 @@ public class Ui[S] {
              scrollbarColor = scrollbarColor, role = role, label = label, scrollToY = moveTo)
     }
 
+    /// Creates a text field for text that your state holds.
+    ///
+    /// ## Example
+    /// [A search field](../../examples/ui/input/search.kes)
+    ///
+    /// ## Discussion
+    /// Pass the text on every scene and store the new one in `onChange`. The framework keeps the
+    /// cursor, the selection and the undo history while the field stays in the view. When `onChange`
+    /// refuses or alters the text, the field shows your value with the cursor at its end.
+    ///
+    /// Use `textField` with a `TextBinding` when the app itself needs the selection.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Name of the field, one for each. |
+    /// | `value` | `String` | required | The text now. |
+    /// | `onChange` | `(mut state : S, text : String) -> void or Error with Effects` | required | Runs with the new text after each edit. |
+    /// | `label` | `String` | `""` | Name for screen readers. An empty label uses the placeholder. |
+    /// | `placeholder` | `String` | `""` | Shown while the field is empty. |
+    /// | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs when someone presses Enter in a field of one line. |
+    /// | `secure` | `Bool` | `false` | Hides the text, for passwords. |
+    /// | `multiline` | `Bool` | `false` | Allows line breaks. |
+    /// | `width` | `double` | `280.0` | Width in points. |
+    /// | `height` | `double` | `44.0` | Height in points. |
+    /// | `fillColor` | `Int` | `0x383A40FF` | Background as `0xRRGGBBAA`. |
+    /// | `textColor` | `Int` | `0xDBDEE1FF` | Text as `0xRRGGBBAA`. |
+    /// | `placeholderColor` | `Int` | `0` | Placeholder as `0xRRGGBBAA`. `0` takes the default. |
+    /// | `fontSize` | `double` | `16.0` | Text size in points. |
+    /// | `borderColor` | `Int` | `0` | Border as `0xRRGGBBAA`. |
+    /// | `borderWidth` | `double` | `0.0` | Border in points. |
+    /// | `focusColor` | `Int` | `0x2E6BFFFF` | Border and glow while the field has the focus. |
+    /// | `radius` | `double` | `8.0` | Corner radius in points. |
+    /// | `paddingX` | `double` | `-1.0` | Room beside the text in points. Below zero takes the default. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.controls.textInput`
+    /// - `kui.app.Ui.textField`
+    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects,
+            label : String = "", placeholder : String = "",
+            move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
+            secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0,
+            fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0,
+            fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
+            focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0) : Node {
+        let mut at := 0
+        while at < this.fields.length() && this.fields[at].binding.key != key { at += 1 }
+        if at == this.fields.length() {
+            this.fields.append(Field(TextBinding(key, if label != "" then label else placeholder, value, secure = secure)))
+        }
+        if this.fields[at].binding.value() != value { this.fields[at].binding.setValue(value) }
+        this.fields[at].shown = true
+        this.fields[at].edit = this.edits.length()
+        this.edits.append(onChange)
+        if !multiline {
+            this.events.on(key, Kind.KeyDown, move (s, e) => {
+                if e.code == Key.Enter {
+                    e.preventDefault()
+                    onSubmit(s)?
+                }
+            })
+        }
+        this.fields[at].binding.input(width = width, height = height, multiline = multiline, fillColor = fillColor,
+            textColor = textColor, fontSize = fontSize, borderColor = borderColor, borderWidth = borderWidth, radius = radius,
+            placeholderText = placeholder, placeholderColor = placeholderColor, paddingX = paddingX, focusColor = focusColor)
+    }
+
+    /// Names something the app can do, so that people reach it from the keyboard and the command palette.
+    ///
+    /// ## Example
+    /// [Commands with shortcuts](../../examples/ui/palette/commands.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view, for each command that makes sense now. A command that the
+    /// view leaves out has no shortcut and is not in the palette.
+    ///
+    /// The shortcut is Command and the key on a Mac, and Control and the key elsewhere. It rests while
+    /// a menu or a dialog is open.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | required | What the command does, such as `New note`. |
+    /// | `run` | `(mut state : S) -> void or Error with Effects` | required | Does it. |
+    /// | `key` | `Key` | `Key.Unknown` | Key of the shortcut. `Key.Unknown` gives none. |
+    /// | `shift` | `Bool` | `false` | Whether the shortcut needs Shift. |
+    /// | `alt` | `Bool` | `false` | Whether the shortcut needs Option or Alt. |
+    /// | `about` | `String` | `""` | One sentence more about it. |
+    ///
+    /// ## Return value
+    /// The message that runs the command, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.controls.commandPalette`
+    public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects,
+            key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "") : Int or Error {
+        let number := this.on(run)?
+        this.commands = this.commands + [Command(name, about, number, key, shift, alt)]
+        number
+    }
+
     /// Shows a panel above the scene, beside the element it belongs to, until someone closes it.
     ///
     /// ## Example
@@ -787,6 +926,26 @@ public class Ui[S] {
         moved
     }
 
+    // Gives the text of the field `key` to the component state `local`.
+    package mut function keepText(key : String, local : String) : void {
+        for (i in range(this.fields.length())) {
+            if this.fields[i].binding.key == key { this.fields[i].local = local }
+        }
+    }
+
+    // Runs the command of a shortcut, unless a menu or a dialog is open. Returns whether there was one.
+    package mut function shortcut(app : AppRef, mut state : S) : Bool or Error with Effects {
+        if this.layers.length() > 0 || !eventIs(app, EventKind.KeyDown) { return false }
+        let e := Event(app, Kind.KeyDown, "", Map())
+        if !e.primary || e.repeat { return false }
+        for (command in this.commands) {
+            if command.key != Key.Unknown && command.key == e.code && command.shift == e.shift && command.alt == e.alt {
+                return this.dispatch(command.run, state)?
+            }
+        }
+        false
+    }
+
     // Escape closes the layer on top. Returns whether there was one.
     package mut function escape(app : AppRef, mut state : S) : Bool or Error with Effects {
         if this.layers.length() == 0 || !eventIs(app, EventKind.KeyDown) || eventKey(app) != ESCAPE { return false }
@@ -805,11 +964,23 @@ public class Ui[S] {
         this.jobs.begin(jobTime(app, this.simulated))
         this.events.reset()
         this.first = this.nextId
+        // A field that the last scene left out is gone, with its undo history.
+        let mut field := this.fields.length()
+        while field > 0 {
+            field -= 1
+            if this.fields[field].shown { this.fields[field].shown = false }
+            else {
+                this.fields.swap(field, this.fields.length() - 1)
+                let _ := this.fields.pop()
+            }
+        }
+        this.edits = Array.empty()
         this.textBindings = Array.empty()
         this.inFlight = false
         this.settingsHandler = 0
         this.savers = Array.empty()
         this.layers = Array.empty()
+        this.commands = []
         this.contents = Array.empty()
         this.now = frameTimeMs(app)
         this.width = width(app).toDouble()
@@ -835,8 +1006,15 @@ public class Ui[S] {
         answer == 1
     }
 
-    package mut function editText(app : AppRef) : Bool or Error with Effects {
+    package mut function editText(app : AppRef, mut state : S) : Bool or Error with Effects {
         let mut edited := false
+        for (i in range(this.fields.length())) {
+            if this.fields[i].binding.applyEvent(app)? {
+                edited = true
+                if this.fields[i].local != "" { this.components.update(this.fields[i].local, this.fields[i].binding.value()) }
+                this.edits[this.fields[i].edit](state, this.fields[i].binding.value())?
+            }
+        }
         for (i in range(this.textBindings.length())) {
             if this.textBindings[i].applyEvent(app)? { edited = true }
         }
@@ -1205,15 +1383,18 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         }
         if routed {
             ui.events.states=ui.components.current()
+            ui.events.sent=0
             let mut prevented := ui.events.dispatch(app,state)?
             resolveEvent(app,prevented)
             ui.events.focusChange(app,state)?
             if !prevented { prevented=ui.events.keyboardClick(app,state)? }
             ui.components.assign(ui.events.states)
+            if ui.events.sent != 0 { let _ := ui.dispatch(ui.events.sent, state)? }
             if prevented { continue }
         }
         if ui.escape(app, state)? { continue }
-        let _edited := ui.editText(app)?
+        if ui.shortcut(app, state)? { continue }
+        let _edited := ui.editText(app, state)?
         let _handled := onEvent(state, app)?
         if eventActivated(app) {
             match messages.resolve(eventMsg(app)) {
