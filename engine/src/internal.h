@@ -1986,6 +1986,8 @@ void kui_layout_shutdown(KuiAppRec *app);
 bool kui_gpu_init(KuiAppRec *app);
 SDL_Rect kui_gpu_scissor(const float clip[4], float width, float height, int pixel_width, int pixel_height);
 void kui_gpu_shutdown(KuiAppRec *app);
+/* The apps that one program can hold; handles run from 1 to this number. */
+#define KUI_MAX_APPS 16
 KuiAppRec *kui_internal_app(KuiApp handle);
 /* Queues KUI_EVENT_OPEN. Safe from any thread. */
 void kui_app_post_open(KuiApp handle);

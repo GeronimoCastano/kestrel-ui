@@ -14,7 +14,6 @@
 #include <string.h>
 #include <time.h>
 
-#define KUI_MAX_APPS 16
 #define KUI_NATIVE_KEY_SLOTS (2 * KUI_MAX_NODES)
 
 static KuiAppRec *g_apps[KUI_MAX_APPS];

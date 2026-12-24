@@ -9,6 +9,8 @@
 - `app.outline()` in `kui.testing` gives what is on screen as text.
 - Fixed: Ctrl+C and `kill` had no effect on an app that waited for its next event.
 - Fixed: `snapshot` of a real window failed. It worked only in hidden runs.
+- Fixed: on Linux, a program that ended without closing its window could crash on the way out while
+  the software graphics driver still drew.
 - `kui.controls` has controls that open, close and move by themselves, with the pointer, a finger or
   the keyboard: `textInput`, `select`, `menuButton`, `contextMenu`, `datePicker`, `table`, `tree`,
   `commandPalette` and `toast`. A table or a tree builds only the rows on screen. The guide Controls

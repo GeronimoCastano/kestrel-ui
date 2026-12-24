@@ -1197,6 +1197,15 @@ static bool ensure_headless_target(KuiAppRec *app) {
     return true;
 }
 
+/* A program may end without destroying its window: it calls exit, or a test returns. A software
+ * driver compiles and draws on its own threads, and must stop before exit unloads what they use. */
+static void finish_at_exit(void) {
+    for (KuiApp handle = 1; handle <= KUI_MAX_APPS; handle++) {
+        KuiAppRec *app = kui_internal_app(handle);
+        if (app != NULL && app->gpu != NULL) SDL_WaitForGPUIdle(app->gpu);
+    }
+}
+
 bool kui_gpu_init(KuiAppRec *app) {
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV;
     app->gpu = SDL_CreateGPUDevice(formats, false, NULL);
@@ -1204,6 +1213,9 @@ bool kui_gpu_init(KuiAppRec *app) {
         fprintf(stderr, "kui: no GPU device: %s\n", SDL_GetError());
         return false;
     }
+    /* Registered after the driver loaded, so it runs before the driver's own cleanup. */
+    static bool watching_exit;
+    if (!watching_exit) watching_exit = atexit(finish_at_exit) == 0;
     if (app->window != NULL) {
         if (!SDL_ClaimWindowForGPUDevice(app->gpu, app->window)) {
             fprintf(stderr, "kui: cannot claim window: %s\n", SDL_GetError());
