@@ -95,6 +95,7 @@ nav:
       - Sign-in: guides/sign-in.md
       - Live connections: guides/live-connections.md
       - Payments: guides/payments.md
+      - AI agents: guides/agents.md
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
       - Live preview in VS Code: guides/live-preview.md
@@ -122,6 +123,7 @@ nav:
       - KUI:
           - Overview: reference/kui/index.md
           - actions: reference/kui/actions.md
+          - agents: reference/kui/agents.md
           - app: reference/kui/app.md
           - appinfo: reference/kui/appinfo.md
           - application: reference/kui/application.md
@@ -149,6 +151,7 @@ nav:
           - painttext: reference/kui/painttext.md
           - rangeslider: reference/kui/rangeslider.md
           - router: reference/kui/router.md
+          - screen: reference/kui/screen.md
           - scroll: reference/kui/scroll.md
           - secrets: reference/kui/secrets.md
           - session: reference/kui/session.md

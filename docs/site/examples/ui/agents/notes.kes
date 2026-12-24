@@ -1,0 +1,31 @@
+// A list of notes that an AI agent can read and add to.
+import kui.agents.{offer, tool}
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, scroll, text}
+import kui.widgets.{W_DARK, button}
+
+record NewNote(
+    /// The words of the note.
+    text : String,
+)
+
+class Notes {
+    public var draft : String = ""
+    public var all : List[String] = ["Buy milk"]
+    public mut function add(words : String) : void {
+        this.all = this.all + [words]
+        this.draft = ""
+    }
+}
+
+function view(s : Notes, mut ui : Ui[Notes]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        ui.input("draft", s.draft, move (n, words) => { n.draft = words }, label = "New note"),
+        button("Add", ui.on(move n => n.add(n.draft))?),
+        scroll(grow = 1.0, gap = 6.0, children = [text(note, textColor = W_DARK.text) for note in s.all]),
+    ])
+
+run("Notes", 420, 480, Notes(), view, agents = offer([
+    tool("add_note", "Adds a note to the list.", (s, note : NewNote) => s.add(note.text)),
+    tool("list_notes", "All notes, oldest first.", s => s.all, readOnly = true),
+], about = "The person's notes."))?

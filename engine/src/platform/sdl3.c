@@ -211,9 +211,14 @@ static void refresh_safe_area(KuiAppRec *app) {
     }
 }
 
+/* SDL turns Ctrl+C and kill into an event, which an app without a window never reads and one that waits
+ * for its next event reads late. app.c handles both for a window, and the default ends the others. */
+static void keep_stop_signals(void) { SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); }
+
 /* Opens a headless app that draws into a GPU texture and has no window at all. */
 static bool open_offscreen(KuiAppRec *app, double trace_start) {
     if (g_sdl_users == 0) {
+        keep_stop_signals();
         /* Without this, SDL adds a Dock icon and brings the process to the front on macOS. */
         SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
         /* GPU device creation insists that SDL's video subsystem exists, but headless output
@@ -256,6 +261,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
     double trace_start = (double)SDL_GetTicksNS() / 1e6;
     if ((flags & KUI_APP_AGENT) != 0) {
         /* Windowless agents need only an event queue and clock, never video or a GPU device. */
+        keep_stop_signals();
         if (g_sdl_users == 0 && !SDL_Init(SDL_INIT_EVENTS)) return false;
         g_sdl_users++;
         app->owns_sdl = true;
@@ -279,6 +285,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         return open_offscreen(app, trace_start);
     }
     if (g_sdl_users == 0) {
+        keep_stop_signals();
         if (window_background_requested()) {
             /* Both hints must be set before SDL_Init and before the window is created. */
             SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");

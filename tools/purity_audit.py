@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 # Framework modules allowed to talk to the C engine, relative to the repository root.
-ENGINE_BOUNDARY = frozenset({"kui/session.kes", "kui/db.kes", "kui/ios/services.kes", "kui/testing.kes"})
+ENGINE_BOUNDARY = frozenset({"kui/session.kes", "kui/db.kes", "kui/ios/services.kes", "kui/screen.kes", "kui/testing.kes"})
 # The one header the boundary may import. Its functions use Kestrel-native types only.
 KESTREL_ABI_HEADER = "kui_kestrel.h"
 

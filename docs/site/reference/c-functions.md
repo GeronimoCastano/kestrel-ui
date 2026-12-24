@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 512 functions in the public headers, with the comments from the source.
+The 520 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3035,6 +3035,76 @@ A named image with three consecutive 256-entry RGB lookup tables. Refer to the r
 Declared in `kui.h`.
 
 ## Other functions
+
+### `kui_agent_answer`
+
+```c
+void kui_agent_answer(const char *line);
+```
+
+Declared in `kui.h`.
+
+### `kui_agent_ask`
+
+```c
+int kui_agent_ask(const char *line);
+```
+
+Declared in `kui.h`.
+
+### `kui_agent_byte`
+
+```c
+int kui_agent_byte(int index);
+```
+
+A byte of the text that kui\_agent\_next or kui\_agent\_ask returned last.
+
+Declared in `kui.h`.
+
+### `kui_agent_close`
+
+```c
+void kui_agent_close(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_agent_connect`
+
+```c
+bool kui_agent_connect(const char *id);
+```
+
+The other end, for a copy that an agent started. kui\_agent\_connect is false when the app does not run, which kui\_agent\_start changes. kui\_agent\_ask sends a request and waits for the answer: its length, or -1 when the app ended.
+
+Declared in `kui.h`.
+
+### `kui_agent_listen`
+
+```c
+bool kui_agent_listen(KuiApp app, const char *id);
+```
+
+AI agents that use the running app, over a socket that only its user can open. kui\_agent\_listen opens it, and returns false when another copy of the app has it or on a phone. Each request is one line: kui\_agent\_next returns the length of the oldest, or -1, and kui\_agent\_answer sends one line back for it. Every request needs an answer.
+
+Declared in `kui.h`.
+
+### `kui_agent_next`
+
+```c
+int kui_agent_next(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_agent_start`
+
+```c
+bool kui_agent_start(void);
+```
+
+Declared in `kui.h`.
 
 ### `kui_biometry_available`
 

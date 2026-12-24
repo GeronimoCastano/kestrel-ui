@@ -1172,6 +1172,9 @@ static void trim_after_burst(KuiAppRec *app) {
 }
 #endif
 
+/* Whether this frame goes to a texture that can be read back, not to the window. */
+static bool draws_aside(const KuiAppRec *app) { return app->headless || app->picturing; }
+
 /* A hidden run draws into a texture of its own, which follows the app's size as a window's does. */
 static bool ensure_headless_target(KuiAppRec *app) {
     int width = (int)(app->width * app->render_scale), height = (int)(app->height * app->render_scale);
@@ -2827,7 +2830,7 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     if (app == NULL || app->gpu == NULL || command == NULL) {
         return;
     }
-    if (app->headless && !ensure_headless_target(app)) {
+    if (draws_aside(app) && !ensure_headless_target(app)) {
         SDL_SubmitGPUCommandBuffer(command);
         return;
     }
@@ -2857,7 +2860,7 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     }
     int pixel_width = (int)(app->width * app->render_scale);
     int pixel_height = (int)(app->height * app->render_scale);
-    if (!app->headless) {
+    if (!draws_aside(app)) {
         SDL_GetWindowSizeInPixels(app->window, &pixel_width, &pixel_height);
     }
     float css_per_pixel = pixel_width > 0 ? (float)app->width / (float)pixel_width : 1.0f;
@@ -2918,7 +2921,7 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     }
 
     SDL_GPUTexture *target = app->gpu_target;
-    if (!app->headless) {
+    if (!draws_aside(app)) {
         Uint64 acquire_start = SDL_GetTicksNS();
         SDL_WaitForGPUSwapchain(app->gpu, app->window);
         Uint64 fence_end = SDL_GetTicksNS();
@@ -2978,7 +2981,7 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         SDL_BlitGPUTexture(command, &blit);
     }
     app->drawn_frame = app->frame;
-    if (SDL_SubmitGPUCommandBuffer(command) && packed == count) app->shown_frame = app->drawing_frame;
+    if (SDL_SubmitGPUCommandBuffer(command) && packed == count && !app->picturing) app->shown_frame = app->drawing_frame;
     settle(app);
 }
 
@@ -2987,6 +2990,21 @@ void kui_gpu_keep_frame(KuiAppRec *app) {
     if (app->gpu == NULL) return;
     shrink_instance_buffer(app);
     settle(app);
+}
+
+/* The pixels of a window cannot be read back, so a picture of it draws its last frame once more into a
+ * texture. It takes the quads that the window shows and leaves the window as it is. */
+bool kui_gpu_picture(KuiAppRec *app, SDL_Surface **out_surface) {
+    *out_surface = NULL;
+    SDL_GPUCommandBuffer *command = NULL;
+    if (app->gpu == NULL || !kui_gpu_begin(app, &command)) return false;
+    app->picturing = true;
+    kui_gpu_draw(app, command, app->quads, app->quad_count);
+    app->picturing = false;
+    bool read = kui_gpu_readback(app, out_surface);
+    SDL_ReleaseGPUTexture(app->gpu, app->gpu_target);
+    app->gpu_target = NULL;
+    return read;
 }
 
 bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface) {

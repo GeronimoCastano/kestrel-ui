@@ -681,6 +681,8 @@ typedef int64_t KuiDb;
 /* The system asks the app to open a link or a file, or someone started the app again.
  * kui_opened_next returns what to open. */
 #define KUI_EVENT_OPEN 25
+/* An agent sent a request. kui_agent_next returns it. */
+#define KUI_EVENT_AGENT 26
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4
@@ -734,6 +736,23 @@ int kui_opened_byte(int index);
 bool kui_instance_claim(const char *id);
 void kui_instance_listen(KuiApp app);
 void kui_instance_release(void);
+
+/* AI agents that use the running app, over a socket that only its user can open. kui_agent_listen
+ * opens it, and returns false when another copy of the app has it or on a phone. Each request is one
+ * line: kui_agent_next returns the length of the oldest, or -1, and kui_agent_answer sends one line
+ * back for it. Every request needs an answer. */
+bool kui_agent_listen(KuiApp app, const char *id);
+int kui_agent_next(void);
+void kui_agent_answer(const char *line);
+void kui_agent_close(void);
+/* The other end, for a copy that an agent started. kui_agent_connect is false when the app does not
+ * run, which kui_agent_start changes. kui_agent_ask sends a request and waits for the answer: its
+ * length, or -1 when the app ended. */
+bool kui_agent_connect(const char *id);
+bool kui_agent_start(void);
+int kui_agent_ask(const char *line);
+/* A byte of the text that kui_agent_next or kui_agent_ask returned last. */
+int kui_agent_byte(int index);
 
 /* Crash reports. From kui_crash_watch until kui_crash_done, a crash or a Kestrel error that ends the
  * app leaves crash.txt in folder, which must end with a slash. app is its name and version. Standard

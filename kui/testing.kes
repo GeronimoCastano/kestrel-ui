@@ -5,65 +5,16 @@ boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
 import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
-import kui.keyboard.{Key, scan}
-import kui.session.{AppRef, appleKeys, intFromNative, running}
+import kui.keyboard.{Key}
+import kui.screen as screen
+import kui.session.{AppRef, eventsLeft, intFromNative, running}
 import kui.ui.{Node}
 import std.json
 
-// What to ask the engine for: the KUI_TEST_ values of kui.h.
-const DEPTH : Int = 0
-
-const X : Int = 1
-
-const Y : Int = 2
-
-const WIDTH : Int = 3
-
-const HEIGHT : Int = 4
-
-const FOCUSED : Int = 5
-
-const DISABLED : Int = 6
-
-const SELECTED : Int = 7
-
-const REACHABLE : Int = 8
-
-const UNCOVERED : Int = 9
-
 const FRAME_MS : double = 16.0
 
-/// One thing on screen, as `find` and `all` return it.
-public record Item(
-    /// The node's key, or an empty text.
-    key : String,
-    /// The accessibility role, such as `button`.
-    role : String,
-    /// The accessibility label.
-    label : String,
-    /// What the node shows, or the value of a text field. A password field gives an empty text.
-    text : String,
-    /// The left edge in logical points from the left of the window, after scrolling and transforms.
-    x : double,
-    /// The top edge in logical points from the top of the window, after scrolling and transforms.
-    y : double,
-    /// The width in logical points.
-    width : double,
-    /// The height in logical points.
-    height : double,
-    /// Whether the node has the keyboard focus.
-    focused : Bool,
-    /// Whether the node is disabled.
-    disabled : Bool,
-    /// Whether the node is selected.
-    selected : Bool,
-    /// Whether a press at the middle of the node would reach it, or something inside it.
-    reachable : Bool,
-    /// How many nodes contain this one.
-    depth : Int,
-    /// Whether the pointer meets the node at its middle, even when a click does nothing there.
-    uncovered : Bool,
-)
+/// One thing on screen, as `find` and `all` return it. `kui.screen.Shown` describes its fields.
+public alias Item = Shown
 
 /// An app that a test drives. Make one with `testApp` or `testMessages`.
 ///
@@ -122,53 +73,14 @@ public class TestApp[S, M : Equals + Copy] {
 
     mut function send(event : json.Json) : void or Error with Effects {
         if !running(this.app) { return Error("The app has closed") }
-        let _ := kk_test_event(this.app.toDouble(), json.stringify(event))
-        while kk_test_pending(this.app.toDouble()) && running(this.app) { this.step()? }
+        screen.queueEvent(this.app, event)
+        while eventsLeft(this.app) && running(this.app) { this.step()? }
         // The event's own changes are on the next frame.
         if running(this.app) { this.step()? }
     }
 
     /// Everything on screen, in the order a screen reader meets it.
-    public function all() : List[Item] with Effects {
-        let app := this.app.toDouble()
-        let items : Array[Item] := Array.empty()
-        for (i in range(intFromNative(kk_test_nodes(app)))) {
-            let at := i.toDouble()
-            let number := (what : Int) => kk_test_number(app, at, what.toDouble())
-            let text := (what : Int) => {
-                let size := intFromNative(kk_test_text_length(app, at, what.toDouble()))
-                let bytes :=
-                    [
-                        intFromNative(kk_test_text_byte(app, at, what.toDouble(), j.toDouble())) for j in range(
-                            size,
-                        )
-                    ]
-                match Bytes(bytes) {
-                    Error(_) => "",
-                    data => match data.decodeUtf8() { Error(_) => "", read => read },
-                }
-            }
-            items.append(
-                Item(
-                    text(0),
-                    text(1),
-                    text(2),
-                    text(3),
-                    number(X),
-                    number(Y),
-                    number(WIDTH),
-                    number(HEIGHT),
-                    number(FOCUSED) != 0.0,
-                    number(DISABLED) != 0.0,
-                    number(SELECTED) != 0.0,
-                    number(REACHABLE) != 0.0,
-                    intFromNative(number(DEPTH)),
-                    number(UNCOVERED) != 0.0,
-                ),
-            )
-        }
-        items.toList()
-    }
+    public function all() : List[Item] with Effects = screen.itemsOf(this.app)
 
     /// The thing with this name, or `None` when nothing on screen has it.
     ///
@@ -179,25 +91,38 @@ public class TestApp[S, M : Equals + Copy] {
     ///
     /// ## Errors
     /// An Error when several things have the name. Give one of them a `key` and use that.
-    public function find(name : String) : Option[Item] or Error with Effects {
-        let items := this.all()
-        let mut found := matching(items, item => item.key == name)
-        if found.isEmpty() {
-            found = matching(items, item => item.label == name || item.text == name)
-        }
-        if found.length() > 1 {
-            return Error(
-                f"{found.length()} things on screen are called \"{name}\". Give one a key and use the key",
-            )
-        }
-        found.get(0)
-    }
+    public function find(name : String) : Option[Item] or Error with Effects =
+        screen.itemNamed(this.all(), name)
+
+    /// What is on screen as text, one thing on each line.
+    ///
+    /// ## Example
+    /// ```kestrel ignore
+    /// assertEq(app.outline(), """
+    ///     textbox "New note" = "Buy milk" [draft] (focused)
+    ///     button "Add"
+    ///     scroll [notes]
+    ///       text "Call Ana"
+    ///     """.trim())
+    /// ```
+    ///
+    /// ## Discussion
+    /// Each line has the role, the label or the text, the value of a field, the key in square brackets, and
+    /// `focused`, `selected`, `disabled` or `out of sight`. An agent reads the same text through `screen_read`
+    /// of `kui.agents.offer`. A password field never shows its text.
+    ///
+    /// ## Return value
+    /// The lines, joined with line breaks. A thing inside another is indented below it.
+    public function outline() : String with Effects = screen.outline(this.all())
 
     // The thing with this name, which must be there.
-    function need(name : String) : Item or Error with Effects {
-        match this.find(name)?{
-            Some(item) => item,
-            None => Error(f"Nothing on screen is called \"{name}\". On screen: {names(this.all())}"),
+    function need(name : String) : Item or Error with Effects = screen.neededItem(this.all(), name)
+
+    // Sends events one by one. The first may be the one that closes the app.
+    mut function act(events : List[json.Json]) : void or Error with Effects {
+        for (event in events) {
+            this.send(event)?
+            if !running(this.app) { return }
         }
     }
 
@@ -221,22 +146,8 @@ public class TestApp[S, M : Equals + Copy] {
     /// ## Errors
     /// An Error when the thing is not there, is disabled, or cannot be reached because something
     /// covers it or it is scrolled out of view.
-    public mut function click(name : String, clicks : Int = 1) : void or Error with Effects {
-        let item := this.need(name)?
-        if item.disabled { return Error(f"\"{name}\" is disabled") }
-        if !item.reachable {
-            return Error(
-                f"A click cannot reach \"{name}\": something covers it, or it is outside the window",
-            )
-        }
-        let (x, y) := (item.x + item.width / 2.0, item.y + item.height / 2.0)
-        for (n in 1..=clicks) {
-            this.send(event("pointer_down", [("x", x), ("y", y), ("clicks", n.toDouble())]))?
-            if running(this.app) {
-                this.send(event("pointer_up", [("x", x), ("y", y), ("clicks", n.toDouble())]))?
-            }
-        }
-    }
+    public mut function click(name : String, clicks : Int = 1) : void or Error with Effects =
+        this.act(screen.clicksOn(this.need(name)?, clicks, name)?)
 
     /// Clicks the middle of the thing with this name with the right mouse button.
     ///
@@ -247,11 +158,8 @@ public class TestApp[S, M : Equals + Copy] {
     ///
     /// ## Errors
     /// An Error when the thing is not there or cannot be reached.
-    public mut function rightClick(name : String) : void or Error with Effects {
-        let item := this.need(name)?
-        if !item.uncovered { return Error(f"The pointer cannot reach \"{name}\"") }
-        this.send(event("context_menu", [("x", item.x + item.width / 2.0), ("y", item.y + item.height / 2.0)]))?
-    }
+    public mut function rightClick(name : String) : void or Error with Effects =
+        this.act(screen.rightClickOn(this.need(name)?, name)?)
 
     /// Moves the pointer over the thing with this name, as a mouse does.
     ///
@@ -265,7 +173,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function hover(name : String) : void or Error with Effects {
         let item := this.need(name)?
         if !item.uncovered { return Error(f"The pointer cannot reach \"{name}\"") }
-        this.send(event("pointer_move", [("x", item.x + item.width / 2.0), ("y", item.y + item.height / 2.0)]))?
+        this.send(screen.event("pointer_move", screen.middle(item)))?
     }
 
     /// Presses the middle of the thing with this name, moves the pointer and lets go.
@@ -283,11 +191,11 @@ public class TestApp[S, M : Equals + Copy] {
         let item := this.need(name)?
         if !item.uncovered { return Error(f"The pointer cannot reach \"{name}\"") }
         let (x, y) := (item.x + item.width / 2.0, item.y + item.height / 2.0)
-        this.send(event("pointer_down", [("x", x), ("y", y), ("clicks", 1.0)]))?
+        this.send(screen.event("pointer_down", [("x", x), ("y", y), ("clicks", 1.0)]))?
         for (part in [0.25, 0.5, 0.75, 1.0]) {
-            this.send(event("pointer_move", [("x", x + right * part), ("y", y + down * part)]))?
+            this.send(screen.event("pointer_move", [("x", x + right * part), ("y", y + down * part)]))?
         }
-        this.send(event("pointer_up", [("x", x + right), ("y", y + down), ("clicks", 1.0)]))?
+        this.send(screen.event("pointer_up", [("x", x + right), ("y", y + down), ("clicks", 1.0)]))?
     }
 
     /// Types text into the field that has the focus, one character at a time.
@@ -303,16 +211,7 @@ public class TestApp[S, M : Equals + Copy] {
         if !this.all().any(item => item.focused) {
             return Error("Nothing has the focus, so there is nowhere to type. Click a field first")
         }
-        for (character in text) {
-            this.send(
-                json.Json.JObject(
-                    [
-                        ("type", json.Json.JString("text")),
-                        ("text", json.Json.JString(f"{character}")),
-                    ],
-                ),
-            )?
-        }
+        this.act(screen.typing(text))?
     }
 
     /// Presses and releases a key. `primary` is Command on a Mac and Control elsewhere.
@@ -329,20 +228,7 @@ public class TestApp[S, M : Equals + Copy] {
         shift : Bool = false,
         primary : Bool = false,
         alt : Bool = false,
-    ) : void or
-        Error with Effects {
-            let command := if appleKeys() then 8 else 2
-            let mods :=
-                (if shift then 1 else 0) + (if primary then command else 0) + (if alt then 4 else 0)
-            let values :=
-                [
-                    ("key", keycode(key).toDouble()),
-                    ("scancode", scan(key).toDouble()),
-                    ("mods", mods.toDouble()),
-                ]
-            this.send(event("key", values))?
-            if running(this.app) { this.send(event("key_up", values))? }
-        }
+    ) : void or Error with Effects = this.act(screen.pressing(key, shift, primary, alt))
 
     /// Turns the wheel over the thing with this name; a positive `down` moves further down the content.
     ///
@@ -351,20 +237,8 @@ public class TestApp[S, M : Equals + Copy] {
     /// | --- | --- | --- | --- |
     /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
     /// | `down` | `double` | Required | Logical points; a negative value moves back up. |
-    public mut function scroll(name : String, down : double) : void or Error with Effects {
-        let item := this.need(name)?
-        this.send(
-            event(
-                "scroll",
-                [
-                    ("x", item.x + item.width / 2.0),
-                    ("y", item.y + item.height / 2.0),
-                    ("py", -down),
-                    ("precise", 1.0),
-                ],
-            ),
-        )
-    }
+    public mut function scroll(name : String, down : double) : void or Error with Effects =
+        this.send(screen.scrolling(this.need(name)?, down))
 
     /// Lets the app run for this long: timers fire, animations move and background tasks finish.
     ///
@@ -388,11 +262,8 @@ public class TestApp[S, M : Equals + Copy] {
     /// | Name | Type | Default | Unit and edge cases |
     /// | --- | --- | --- | --- |
     /// | `path` | `String` | Required | The PNG file to write; a file already there is replaced. |
-    public function snapshot(path : String) : void or Error with Effects {
-        if !(kk_snapshot(this.app.toDouble(), path) != 0.0) {
-            return Error("Could not write the snapshot to " + path)
-        }
-    }
+    public function snapshot(path : String) : void or Error with Effects =
+        screen.savePicture(this.app, path)
 }
 
 /// Opens an app for a test, without a window.
@@ -505,61 +376,4 @@ function open[S, M : Equals + Copy](
     let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame)
     test.step()?
     test
-}
-
-// A label inside a button has the same text as the button, so a match inside a match is the same thing.
-function matching(items : List[Item], test : (item : Item) -> Bool) : List[Item] {
-    let found : Array[Item] := Array.empty()
-    let mut inside := -1
-    for (item in items) {
-        if inside >= 0 && item.depth > inside { continue }
-        inside = -1
-        if test(item) { found.append(item); inside = item.depth }
-    }
-    found.toList()
-}
-
-function event(kind : String, values : List[(String, double)]) : json.Json =
-    json.Json.JObject(
-        [("type", json.Json.JString(kind))] +
-            [(name, json.Json.JNumber(value)) for (name, value) in values],
-    )
-
-function names(items : List[Item]) : String {
-    let mut seen : List[String] := []
-    for (item in items) {
-        let name :=
-            if item.label != "" then item.label else if item.text != "" then item.text else item.key
-        if name != "" && !seen.contains(name) && seen.length() < 30 { seen = seen + [name] }
-    }
-    if seen.length() == 0 then "nothing with a name"
-        else [f"\"{name}\"" for name in seen].join(", ")
-}
-
-// The SDL key code of a key on a US keyboard.
-function keycode(key : Key) : Int {
-    let position := scan(key)
-    if position >= 4 && position <= 29 { return position + 93 }
-    if position >= 30 && position <= 38 { return position + 19 }
-    match key {
-        Digit0 => 48,
-        Enter => 13,
-        Escape => 27,
-        Backspace => 8,
-        Tab => 9,
-        Space => 32,
-        Minus => 45,
-        Equal => 61,
-        LeftBracket => 91,
-        RightBracket => 93,
-        Backslash => 92,
-        Semicolon => 59,
-        Quote => 39,
-        Grave => 96,
-        Comma => 44,
-        Period => 46,
-        Delete => 127,
-        Slash => 47,
-        _ => 1073741824 + position,
-    }
 }

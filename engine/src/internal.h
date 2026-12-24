@@ -1164,6 +1164,8 @@ typedef struct KuiAppRec {
     SDL_GPUTransferBuffer *upload;
     Uint32 vbo_capacity;
     SDL_GPUTexture *gpu_target;
+    /* kui_gpu_picture is drawing into gpu_target although the app has a window. */
+    bool picturing;
     int gpu_target_width;
     int gpu_target_height;
     SDL_GPUTextureFormat gpu_format;
@@ -1987,6 +1989,10 @@ void kui_gpu_shutdown(KuiAppRec *app);
 KuiAppRec *kui_internal_app(KuiApp handle);
 /* Queues KUI_EVENT_OPEN. Safe from any thread. */
 void kui_app_post_open(KuiApp handle);
+/* Queues KUI_EVENT_AGENT. Safe from any thread. */
+void kui_app_post_agent(KuiApp handle);
+/* A short name for an app's id, for a socket or a mutex. */
+uint64_t kui_name_hash(const char *id);
 /* Keeps the file of a watched app's messages small. */
 void kui_crash_trim(void);
 void kui_biometry_complete(KuiApp app, int state, const char *error);
@@ -2001,6 +2007,7 @@ void kui_native_menu_platform_prepare(void);
 bool kui_gpu_begin(KuiAppRec *app, SDL_GPUCommandBuffer **out_command);
 void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads, int count);
 bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface);
+bool kui_gpu_picture(KuiAppRec *app, SDL_Surface **out_surface);
 
 /* render.c */
 /* Mixes a block of memory into a hash. Each step is a bijection of its lane, so blocks that differ in

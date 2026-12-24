@@ -50,9 +50,18 @@ int kui_write_snapshot(KuiAppRec *app, const char *path) {
         return SDL_SavePNG(app->soft_target, path) ? 1 : 0;
     }
     SDL_Surface *surface = NULL;
-    if (!kui_gpu_readback(app, &surface) || surface == NULL) {
-        return 0;
+    if (app->headless) {
+        if (!kui_gpu_readback(app, &surface)) return 0;
+    } else if (!app->software) {
+        if (!kui_gpu_picture(app, &surface)) return 0;
+    } else {
+        /* The software renderer keeps the pixels that it gave to the window. */
+        int width = 0, height = 0;
+        SDL_GetWindowSizeInPixels(app->window, &width, &height);
+        if (app->soft_pixels == NULL || app->soft_pixels_size != (size_t)width * (size_t)height * 4) return 0;
+        surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, app->soft_pixels, width * 4);
     }
+    if (surface == NULL) return 0;
     ensure_parent(path);
     bool ok = SDL_SavePNG(surface, path);
     SDL_DestroySurface(surface);

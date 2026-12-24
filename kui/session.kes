@@ -4632,6 +4632,29 @@ package function claimInstance(id : String) : Bool with Effects = kk_instance_cl
 package function listenForOpens(app : AppRef) : void with Effects = kk_instance_listen(app.toDouble())
 package function releaseInstance() : void with Effects = kk_instance_release()
 
+// The engine side of kui.agents: requests of AI agents to this app, and the other end of the line for
+// the copy that an agent starts.
+const AGENT_EVENT : Int = 26
+package function agentAsks(app : AppRef) : Bool with Effects = eventIs(app, AGENT_EVENT)
+package function agentListen(app : AppRef, id : String) : Bool with Effects = kk_agent_listen(app.toDouble(), id)
+package function agentRequest() : Option[String] with Effects = agentText(intFromNative(kk_agent_next()))
+package function agentAnswer(line : String) : void with Effects = kk_agent_answer(line)
+// Whether events of a test or an agent still wait for the app.
+package function eventsLeft(app : AppRef) : Bool with Effects = kk_test_pending(app.toDouble())
+package function agentClose() : void with Effects = kk_agent_close()
+package function agentConnect(id : String) : Bool with Effects = kk_agent_connect(id)
+package function agentStart() : Bool with Effects = kk_agent_start()
+package function agentAsk(line : String) : Option[String] with Effects = agentText(intFromNative(kk_agent_ask(line)))
+function agentText(length : Int) : Option[String] with Effects {
+    if length < 0 { return None }
+    let bytes : Array[Int] = Array.empty()
+    for (i in range(length)) { bytes.append(intFromNative(kk_agent_byte(i.toDouble()))) }
+    match Bytes(bytes.toList()) {
+        Error(_) => None,
+        data => match data.decodeUtf8() { Error(_) => None, text => Some(text) },
+    }
+}
+
 // The engine side of kui.crashes.
 package function crashWatch(folder : String, app : String) : Bool with Effects = kk_crash_watch(folder, app)
 package function crashDone() : void with Effects = kk_crash_done()

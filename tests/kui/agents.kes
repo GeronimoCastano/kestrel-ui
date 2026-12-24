@@ -1,0 +1,94 @@
+// What an app offers to agents, without a window or an agent.
+import kui.agents.{AgentAccess, AgentTool, offer, tool}
+import kui.app.{Ui}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, column, scroll, text}
+import kui.widgets.{W_DISABLED, button}
+import std.mcp
+import std.test.{assertEq, assertTrue}
+
+record Item(
+    /// What to buy.
+    name : String,
+    amount : Int = 1,
+)
+
+class Shop {
+    public var items : List[Item] = []
+    public var closed : Bool = false
+}
+
+function access() : AgentAccess[Shop] = offer([
+    tool("buy", "Puts something on the list.", (s, item : Item) => {
+        if s.closed { return Error("The shop is closed") }
+        s.items = s.items + [item]
+    }),
+    tool("items", "The list.", s => s.items, readOnly = true),
+    tool("last", "The last thing.", s => match s.items.last() { Some(item) => item, None => return Error("The list is empty") }),
+    tool("close", "Closes the shop.", s => { s.closed = true; "Good night" }),
+], about = "A shopping list.")
+
+function said(parts : List[Content]) : String = match parts.first() {
+    Some(Content.Text(words)) => words,
+    _ => "no text",
+}
+
+function problem(answer : List[Content] or Error) : String = match answer { Error(e) => e.message(), _ => "none" }
+
+@test
+function aToolTakesARecordAndChangesTheState() : void or Error with Effects {
+    let shop := Shop()
+    let offered := access()
+    assertEq(said(offered.call(shop, "buy", "{\"name\":\"Milk\"}")?), "Done.")
+    assertEq(said(offered.call(shop, "buy", "{\"name\":\"Eggs\",\"amount\":12}")?), "Done.")
+    assertEq(shop.items, [Item("Milk"), Item("Eggs", 12)])
+    assertEq(said(offered.call(shop, "items")?), "[{\"name\":\"Milk\",\"amount\":1},{\"name\":\"Eggs\",\"amount\":12}]")
+    assertEq(said(offered.call(shop, "last")?), "{\"name\":\"Eggs\",\"amount\":12}")
+    assertEq(said(offered.call(shop, "close")?), "Good night")
+}
+
+@test
+function aToolThatFailsSaysWhy() : void or Error with Effects {
+    let shop := Shop()
+    let offered := access()
+    assertEq(problem(offered.call(shop, "last")), "The list is empty")
+    assertEq(problem(offered.call(shop, "sell")), "The app has no tool sell")
+    assertTrue(problem(offered.call(shop, "buy", "{\"amount\":2}")).contains("name"))
+    let _ := offered.call(shop, "close")?
+    assertEq(problem(offered.call(shop, "buy", "{\"name\":\"Milk\"}")), "The shop is closed")
+    assertEq(shop.items, [])
+}
+
+@test
+function aToolDescribesItself() : void or Error with Effects {
+    let tools := access().tools
+    assertEq([made.name for made in tools], ["buy", "items", "last", "close"])
+    assertTrue(tools[0].input.contains("\"required\":[\"name\"]"))
+    assertTrue(tools[0].input.contains("What to buy."))
+    assertEq([made.readOnly for made in tools], [false, true, false, false])
+    assertEq([made.output.isSome() for made in tools], [false, false, true, false])
+}
+
+function view(s : Shop, mut ui : Ui[Shop]) : Node or Error = column(width = ui.width, height = ui.height, children = [
+    button("Close", ui.on(move shop => { shop.closed = true })?, key = "close"),
+    button("Open", ui.on(move shop => { shop.closed = false })?, state = if s.closed then 0 else W_DISABLED),
+    ui.input("search", "mi\"lk", move (_shop, _words) => {}, label = "Search"),
+    ui.input("code", "1234", move (_shop, _words) => {}, label = "Code", secure = true),
+    scroll(key = "list", height = 40.0, children = [text(f"Row {i}", height = 30.0) for i in 1..=3]),
+    text(""),
+])
+
+@test
+function theOutlineSaysWhatAPersonSees() : void or Error with Effects {
+    let app := testApp(Shop(), view)?
+    assertEq(app.outline().split("\n").toList(), [
+        "button \"Close\" [close]",
+        "button \"Open\" (disabled)",
+        "textbox \"Search\" = \"mi\\\"lk\" [search]",
+        "textbox \"Code\" [code]",
+        "scroll [list]",
+        "  text \"Row 1\"",
+        "  text \"Row 2\" (out of sight)",
+        "  text \"Row 3\" (out of sight)",
+    ])
+}

@@ -1,0 +1,72 @@
+// The app that tests/tools/test_agents.py runs and an agent uses.
+import kui.agents.{AgentTool, offer, tool}
+import kui.app.{run, Ui}
+import kui.session.{AppRef, stopRuntime}
+import kui.ui.{Node, column, scroll, text}
+import kui.widgets.{W_DISABLED, button, checkbox}
+import std.fs as fs
+import std.mcp
+import std.process
+
+record NewNote(
+    /// The words of the note.
+    text : String,
+    /// Put it first.
+    first : Bool = false,
+)
+record Count(notes : Int, words : Int)
+
+class Notes {
+    public var all : List[String] = ["Buy milk"]
+    public var draft : String = ""
+    public var secret : String = "hunter2"
+    public var open : Bool = false
+    public var quiet : Bool = false
+    public var over : Bool = false
+}
+
+function view(s : Notes, mut ui : Ui[Notes]) : Node or Error {
+    ui.command("Clear all", move n => { n.all = [] }, about = "Removes every note")?
+    ui.command("Fail", move _n => Error("The command failed on purpose"))?
+    if s.open {
+        let yes := ui.on(move n => { n.all = []; n.open = false })?
+        ui.dialog("sure", column(padding = 16.0, children = [text("Remove every note?"), button("Yes", yes)]),
+            move n => { n.open = false })?
+    }
+    column(width = ui.width, height = ui.height, padding = 16.0, gap = 8.0, children = [
+        ui.input("draft", s.draft, move (n, words) => { n.draft = words }, label = "New note"),
+        ui.input("password", s.secret, move (n, words) => { n.secret = words }, label = "Password", secure = true),
+        button("Add", ui.on(move n => { n.all = n.all + [n.draft]; n.draft = "" })?, state = if s.draft == "" then W_DISABLED else 0),
+        checkbox("Quiet", s.quiet, ui.on(move n => { n.quiet = !n.quiet })?),
+        button("Remove all", ui.on(move n => { n.open = true })?, key = "remove"),
+        scroll(height = 120.0, key = "notes", children = [text(note, height = 24.0) for note in s.all]),
+    ])
+}
+
+let tools : List[AgentTool[Notes]] = [
+    tool("add_note", "Adds a note to the list.", (s, note : NewNote) => {
+        s.all = if note.first then [note.text] + s.all else s.all + [note.text]
+    }),
+    tool("list_notes", "The notes, in order.", s => s.all, readOnly = true),
+    tool("count", "Counts the notes and their words.", s =>
+        Count(s.all.length(), s.all.map(note => note.words().length()).sum()), readOnly = true),
+    tool("remove_note", "Removes the note with these words.", (s, note : NewNote) => {
+        if !s.all.contains(note.text) { return Error(f"There is no note \"{note.text}\"") }
+        s.all = s.all.filter(other => other != note.text).toList()
+        "Removed " + note.text
+    }),
+    AgentTool("dot", "A picture of one dot.", (_s, _input) => [Image(Bytes([137, 80, 78, 71])?, "image/png")]),
+    tool("quit", "Closes the app.", s => { s.over = true; "Bye" }),
+]
+function started(mut _s : Notes, _app : AppRef) : void or Error with Effects {
+    match process.env("KUI_TEST_STARTED") { Some(path) => fs.writeFile(path, "started")?, _ => {} }
+}
+
+function frame(mut s : Notes, app : AppRef, _ms : double) : Bool or Error with Effects {
+    if s.over { stopRuntime(app) }
+    false
+}
+
+let title := match process.env("KUI_TEST_TITLE") { Some(name) => name, _ => "Agent notes" }
+run(title, 420, 420, Notes(), view, onStart = started, onFrame = frame,
+    agents = offer(tools, about = "A list of notes.", screen = true))?

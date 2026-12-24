@@ -1,0 +1,282 @@
+boundary
+// What is on screen, and the events of a person who uses it. kui.testing and kui.agents share them.
+import trusted "../engine/include/kui/kui_kestrel.h"
+import kui.keyboard.{Key, scan}
+import kui.session.{AppRef, appleKeys, intFromNative}
+import std.json
+
+// What to ask the engine for: the KUI_TEST_ values of kui.h.
+const DEPTH : Int = 0
+
+const X : Int = 1
+
+const Y : Int = 2
+
+const WIDTH : Int = 3
+
+const HEIGHT : Int = 4
+
+const FOCUSED : Int = 5
+
+const DISABLED : Int = 6
+
+const SELECTED : Int = 7
+
+const REACHABLE : Int = 8
+
+const UNCOVERED : Int = 9
+
+/// One thing on screen, as `find` and `all` return it.
+public record Shown(
+    /// The node's key, or an empty text.
+    key : String,
+    /// The accessibility role, such as `button`.
+    role : String,
+    /// The accessibility label.
+    label : String,
+    /// What the node shows, or the value of a text field. A password field gives an empty text.
+    text : String,
+    /// The left edge in logical points from the left of the window, after scrolling and transforms.
+    x : double,
+    /// The top edge in logical points from the top of the window, after scrolling and transforms.
+    y : double,
+    /// The width in logical points.
+    width : double,
+    /// The height in logical points.
+    height : double,
+    /// Whether the node has the keyboard focus.
+    focused : Bool,
+    /// Whether the node is disabled.
+    disabled : Bool,
+    /// Whether the node is selected.
+    selected : Bool,
+    /// Whether a press at the middle of the node would reach it, or something inside it.
+    reachable : Bool,
+    /// How many nodes contain this one.
+    depth : Int,
+    /// Whether the pointer meets the node at its middle, even when a click does nothing there.
+    uncovered : Bool,
+)
+
+// Everything on screen, in the order a screen reader meets it.
+package function itemsOf(app : AppRef) : List[Shown] with Effects {
+    let handle := app.toDouble()
+    let items : Array[Shown] := Array.empty()
+    for (i in range(intFromNative(kk_test_nodes(handle)))) {
+        let at := i.toDouble()
+        let number := (what : Int) => kk_test_number(handle, at, what.toDouble())
+        let text := (what : Int) => {
+            let size := intFromNative(kk_test_text_length(handle, at, what.toDouble()))
+            let bytes :=
+                [
+                    intFromNative(kk_test_text_byte(handle, at, what.toDouble(), j.toDouble())) for j in range(
+                        size,
+                    )
+                ]
+            match Bytes(bytes) {
+                Error(_) => "",
+                data => match data.decodeUtf8() { Error(_) => "", read => read },
+            }
+        }
+        items.append(
+            Shown(
+                text(0),
+                text(1),
+                text(2),
+                text(3),
+                number(X),
+                number(Y),
+                number(WIDTH),
+                number(HEIGHT),
+                number(FOCUSED) != 0.0,
+                number(DISABLED) != 0.0,
+                number(SELECTED) != 0.0,
+                number(REACHABLE) != 0.0,
+                intFromNative(number(DEPTH)),
+                number(UNCOVERED) != 0.0,
+            ),
+        )
+    }
+    items.toList()
+}
+
+// The thing with this name: a node's key, or else a label or a text on screen.
+package function itemNamed(items : List[Shown], name : String) : Option[Shown] or Error {
+    let mut found := matching(items, item => item.key == name)
+    if found.isEmpty() {
+        found = matching(items, item => item.label == name || item.text == name)
+    }
+    if found.length() > 1 {
+        return Error(
+            f"{found.length()} things on screen are called \"{name}\". Give one a key and use the key",
+        )
+    }
+    found.get(0)
+}
+
+// The same for a thing that must be there.
+package function neededItem(items : List[Shown], name : String) : Shown or Error {
+    match itemNamed(items, name)? {
+        Some(item) => item,
+        None => Error(f"Nothing on screen is called \"{name}\". On screen: {names(items)}"),
+    }
+}
+
+// What is on screen as text for an agent, one thing on each line below what holds it. The name to click
+// comes first in quotes, or else in square brackets.
+package function outline(items : List[Shown]) : String {
+    let lines : Array[String] := Array.empty()
+    // The things that hold the current one and have a line of their own.
+    let holders : Array[Shown] := Array.empty()
+    for (item in items) {
+        while !holders.isEmpty() && holders[holders.length() - 1].depth >= item.depth { holders.pop() }
+        let name := if item.label != "" then item.label else item.text
+        // A box that only arranges other things says nothing, and neither does an empty text.
+        if name == "" && ["", "group", "text"].contains(item.role) { continue }
+        // The text inside a button says what the button said.
+        if name != "" && holders.any(holder => holder.label == name || holder.text == name) { continue }
+        let mut line := "  " * holders.length() + (if item.role == "" then "-" else item.role)
+        if name != "" { line = line + f" {json.stringify(json.Json.JString(name))}" }
+        if item.label != "" && item.text != "" && item.text != item.label {
+            line = line + f" = {json.stringify(json.Json.JString(item.text))}"
+        }
+        if item.key != "" { line = line + f" [{item.key}]" }
+        let state := [
+            word
+            for (word, is) in [
+                ("focused", item.focused),
+                ("selected", item.selected),
+                ("disabled", item.disabled),
+                ("out of sight", !item.uncovered && !item.disabled),
+            ]
+            if is
+        ]
+        if !state.isEmpty() { line = line + f" ({state.join(", ")})" }
+        lines.append(line)
+        holders.append(item)
+    }
+    lines.toList().join("\n")
+}
+
+// A label inside a button has the same text as the button, so a match inside a match is the same thing.
+function matching(items : List[Shown], test : (item : Shown) -> Bool) : List[Shown] {
+    let found : Array[Shown] := Array.empty()
+    let mut inside := -1
+    for (item in items) {
+        if inside >= 0 && item.depth > inside { continue }
+        inside = -1
+        if test(item) { found.append(item); inside = item.depth }
+    }
+    found.toList()
+}
+
+package function clicksOn(item : Shown, clicks : Int, name : String) : List[json.Json] or Error {
+    if item.disabled { return Error(f"\"{name}\" is disabled") }
+    if !item.reachable {
+        return Error(
+            f"A click cannot reach \"{name}\": something covers it, or it is outside the window",
+        )
+    }
+    let mut events : List[json.Json] := []
+    for (n in 1..=clicks) {
+        for (kind in ["pointer_down", "pointer_up"]) {
+            events = events + [event(kind, middle(item) + [("clicks", n.toDouble())])]
+        }
+    }
+    events
+}
+
+package function rightClickOn(item : Shown, name : String) : List[json.Json] or Error {
+    if !item.uncovered { return Error(f"The pointer cannot reach \"{name}\"") }
+    [event("context_menu", middle(item))]
+}
+
+package function typing(text : String) : List[json.Json] =
+    [
+        json.Json.JObject(
+            [("type", json.Json.JString("text")), ("text", json.Json.JString(f"{character}"))],
+        ) for character in text
+    ]
+
+package function pressing(
+    key : Key,
+    shift : Bool = false,
+    primary : Bool = false,
+    alt : Bool = false,
+) : List[json.Json] with Effects {
+    let command := if appleKeys() then 8 else 2
+    let mods :=
+        (if shift then 1 else 0) + (if primary then command else 0) + (if alt then 4 else 0)
+    let values :=
+        [
+            ("key", keycode(key).toDouble()),
+            ("scancode", scan(key).toDouble()),
+            ("mods", mods.toDouble()),
+        ]
+    [event("key", values), event("key_up", values)]
+}
+
+package function scrolling(item : Shown, down : double) : json.Json =
+    event("scroll", middle(item) + [("py", -down), ("precise", 1.0)])
+
+package function middle(item : Shown) : List[(String, double)] =
+    [("x", item.x + item.width / 2.0), ("y", item.y + item.height / 2.0)]
+
+// The app gets the event before its next frame.
+package function queueEvent(app : AppRef, event : json.Json) : void with Effects {
+    let _ := kk_test_event(app.toDouble(), json.stringify(event))
+}
+
+// Writes the last frame as a PNG file.
+package function savePicture(app : AppRef, path : String) : void or Error with Effects {
+    if !(kk_snapshot(app.toDouble(), path) != 0.0) {
+        return Error("Could not write the picture to " + path)
+    }
+}
+
+package function event(kind : String, values : List[(String, double)]) : json.Json =
+    json.Json.JObject(
+        [("type", json.Json.JString(kind))] +
+            [(name, json.Json.JNumber(value)) for (name, value) in values],
+    )
+
+package function names(items : List[Shown]) : String {
+    let mut seen : List[String] := []
+    for (item in items) {
+        let name :=
+            if item.label != "" then item.label else if item.text != "" then item.text else item.key
+        // The parts of a widget without a key have keys such as "-box".
+        if name == "" || name.startsWith("-") || seen.contains(name) { continue }
+        if seen.length() < 30 { seen = seen + [name] }
+    }
+    if seen.length() == 0 then "nothing with a name"
+        else [f"\"{name}\"" for name in seen].join(", ")
+}
+
+// The SDL key code of a key on a US keyboard.
+function keycode(key : Key) : Int {
+    let position := scan(key)
+    if position >= 4 && position <= 29 { return position + 93 }
+    if position >= 30 && position <= 38 { return position + 19 }
+    match key {
+        Digit0 => 48,
+        Enter => 13,
+        Escape => 27,
+        Backspace => 8,
+        Tab => 9,
+        Space => 32,
+        Minus => 45,
+        Equal => 61,
+        LeftBracket => 91,
+        RightBracket => 93,
+        Backslash => 92,
+        Semicolon => 59,
+        Quote => 39,
+        Grave => 96,
+        Comma => 44,
+        Period => 46,
+        Delete => 127,
+        Slash => 47,
+        _ => 1073741824 + position,
+    }
+}

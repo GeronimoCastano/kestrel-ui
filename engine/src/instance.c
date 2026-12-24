@@ -126,14 +126,14 @@ void kui_open_argument(const char *argument) {
     add(SDL_strdup(argument));
 }
 
-#if defined(KUI_INSTANCE_WINDOWS) || defined(KUI_INSTANCE_LINUX)
 /* App ids hold characters that a socket or mutex name cannot, and socket names are short. */
-static uint64_t hash_of(const char *id) {
+uint64_t kui_name_hash(const char *id) {
     uint64_t hash = 14695981039346656037ull;
     for (const char *c = id; *c != '\0'; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211ull;
     return hash;
 }
 
+#if defined(KUI_INSTANCE_WINDOWS) || defined(KUI_INSTANCE_LINUX)
 /* Each text with its end marker, one after another. */
 static char *pack(size_t *size) {
     *size = 0;
@@ -191,7 +191,7 @@ static int listen_main(void *data) {
 
 bool kui_instance_claim(const char *id) {
     if (id == NULL || g_mutex != NULL) return true;
-    swprintf(g_name, 64, L"kui-%016llx", (unsigned long long)hash_of(id));
+    swprintf(g_name, 64, L"kui-%016llx", (unsigned long long)kui_name_hash(id));
     /* Unnamed prefixes are per session, so another signed-in user has a copy of their own. */
     g_mutex = CreateMutexW(NULL, FALSE, g_name);
     if (g_mutex == NULL) return true;
@@ -249,7 +249,7 @@ static bool address_of(const char *id, char *lock, size_t lock_size, struct sock
     const char *runtime = getenv("XDG_RUNTIME_DIR");
     char *own = runtime == NULL || runtime[0] != '/' ? SDL_GetPrefPath("KestrelUI", id) : NULL;
     const char *folder = own != NULL ? own : runtime;
-    unsigned long long hash = hash_of(id);
+    unsigned long long hash = kui_name_hash(id);
     address->sun_family = AF_UNIX;
     bool fits = folder != NULL && folder[0] == '/' &&
         snprintf(lock, lock_size, "%s/kui-%016llx.lock", folder, hash) < (int)lock_size &&

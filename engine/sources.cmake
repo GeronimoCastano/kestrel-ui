@@ -1,6 +1,7 @@
 # The engine sources that every build shares: the main CMakeLists.txt and platform/*. Add a new
 # engine file here, not to one platform's list, or the others stop linking.
 set(KUI_PORTABLE_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/src/agent.c
     ${CMAKE_CURRENT_LIST_DIR}/src/app.c
     ${CMAKE_CURRENT_LIST_DIR}/src/audio.c
     ${CMAKE_CURRENT_LIST_DIR}/src/biometry.c
@@ -37,6 +38,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/update.c
     ${CMAKE_CURRENT_LIST_DIR}/src/worker.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_agent.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_app.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_audio.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_biometry.c

@@ -379,49 +379,64 @@ static void hot_window_write(KuiAppRec *app) {
     fclose(file);
 }
 
-/* A stop request (SIGTERM or SIGINT) ends the session as a window close does, so the Kestrel state is
- * written and the window's place is saved. The signal handler only writes a byte to a pipe; a thread
- * reads it and wakes the event loop. */
+/* Ctrl+C or kill ends an app as its window's close button does, so it can save or ask first. An app
+ * that waits for its next event must wake for that, and a signal handler may do almost nothing, so it
+ * writes a byte to a pipe and a thread does the rest. A second signal ends the app at once. While a
+ * hot build runs, the session ends without a question: the state is written and comes back. */
 #if !defined(_WIN32)
-static int hot_stop_pipe[2] = {-1, -1};
-static KuiApp hot_stop_app = 0;
+static int stop_pipe[2] = {-1, -1};
+static KuiApp stop_app = 0;
+static bool stop_hot = false;
 
-static void hot_stop_signal(int signal_number) {
+static void stop_signal(int signal_number) {
     (void)signal_number;
     char byte = 1;
-    ssize_t written = write(hot_stop_pipe[1], &byte, 1);
+    ssize_t written = write(stop_pipe[1], &byte, 1);
     (void)written;
 }
 
-static int hot_stop_watch(void *data) {
+static int stop_watch(void *data) {
     (void)data;
     char byte = 0;
-    if (read(hot_stop_pipe[0], &byte, 1) == 1) {
-        kui_app_stop(hot_stop_app);
-        kui_wake(hot_stop_app);
+    while (read(stop_pipe[0], &byte, 1) == 1) {
+        if (stop_app == 0) continue;
+        if (stop_hot) {
+            kui_app_stop(stop_app);
+            kui_wake(stop_app);
+        } else {
+            SDL_PushEvent(&(SDL_Event){.type = SDL_EVENT_QUIT});
+        }
     }
     return 0;
 }
 
-static void hot_stop_forget(KuiApp handle) {
-    if (handle == hot_stop_app) hot_stop_app = 0;
+static void stop_forget(KuiApp handle) {
+    if (handle != stop_app) return;
+    stop_app = 0;
+    /* What the program does after its window belongs to the program. */
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
 }
 
-static void hot_stop_install(KuiApp handle) {
-    if (hot_stop_pipe[0] >= 0 || pipe(hot_stop_pipe) != 0) return;
-    hot_stop_app = handle;
+static void stop_install(KuiApp handle, bool hot) {
+    if (stop_pipe[0] < 0) {
+        if (pipe(stop_pipe) != 0) return;
+        SDL_Thread *thread = SDL_CreateThread(stop_watch, "kui-stop", NULL);
+        if (thread != NULL) SDL_DetachThread(thread);
+    }
+    stop_app = handle;
+    stop_hot = hot;
     struct sigaction action;
     memset(&action, 0, sizeof(action));
-    action.sa_handler = hot_stop_signal;
+    action.sa_handler = stop_signal;
+    action.sa_flags = SA_RESETHAND;
     sigemptyset(&action.sa_mask);
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGTERM, &action, NULL);
-    SDL_Thread *thread = SDL_CreateThread(hot_stop_watch, "kui-hot-stop", NULL);
-    if (thread != NULL) SDL_DetachThread(thread);
 }
 #else
-static void hot_stop_install(KuiApp handle) { (void)handle; }
-static void hot_stop_forget(KuiApp handle) { (void)handle; }
+static void stop_install(KuiApp handle, bool hot) { (void)handle; (void)hot; }
+static void stop_forget(KuiApp handle) { (void)handle; }
 #endif
 
 KuiApp kui_app_create_with_font(const char *title, int width, int height, int flags, const char *font) {
@@ -583,7 +598,12 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         free(app);
         return 0;
     }
-    if (app->hot_window_path[0] != '\0') hot_stop_install(handle);
+    bool hot = app->hot_window_path[0] != '\0';
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
+    if (hot) stop_install(handle, true);
+#else
+    if (hot || !app->headless) stop_install(handle, hot);
+#endif
     return handle;
 }
 
@@ -2089,7 +2109,7 @@ void kui_app_destroy(KuiApp handle) {
     if (app->headless && app->headless_dump_pending) headless_dump(app);
     if (app->hot_window_path[0] != '\0') {
         if (!app->headless && app->window != NULL) hot_window_write(app);
-        hot_stop_forget(handle);
+        stop_forget(handle);
     }
     kui_live_close(app);
     kui_http_shutdown(handle);
@@ -2288,6 +2308,8 @@ void kui_app_request_close(KuiApp handle) {
 }
 
 void kui_app_post_open(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_OPEN); }
+
+void kui_app_post_agent(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_AGENT); }
 
 bool kui_simulated_time;
 

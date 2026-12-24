@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- AI agents such as Claude can use an app. `run(.., agents = offer([tool("add_note", ..)]))` says
+  which functions they may call, `--mcp` connects an agent, and `--call` does the same for a script.
+  With `screen = true` an agent can also read the window, click and type. The guide AI agents shows
+  how.
+- `app.outline()` in `kui.testing` gives what is on screen as text.
+- Fixed: Ctrl+C and `kill` had no effect on an app that waited for its next event.
+- Fixed: `snapshot` of a real window failed. It worked only in hidden runs.
 - `kui.controls` has controls that open, close and move by themselves, with the pointer, a finger or
   the keyboard: `textInput`, `select`, `menuButton`, `contextMenu`, `datePicker`, `table`, `tree`,
   `commandPalette` and `toast`. A table or a tree builds only the rows on screen. The guide Controls
