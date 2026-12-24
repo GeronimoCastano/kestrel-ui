@@ -82,7 +82,8 @@ void kui_accessibility_update(KuiAppRec *app) {
         CGRect frame = CGRectMake(visual[0], visual[1], visual[2], visual[3]);
         [snapshot addObject:@[[NSString stringWithUTF8String:label],
             @(traits_for(node, disabled)), @(node->msg),
-            [NSValue valueWithCGRect:frame], [NSString stringWithUTF8String:node->key]]];
+            [NSValue valueWithCGRect:frame], [NSString stringWithUTF8String:node->key],
+            [NSString stringWithUTF8String:node->secure ? "" : node->value_text]]];
     }
     if ([overlay.snapshot isEqualToArray:snapshot]) return;
     /* Retained elements from the previous tree cannot activate new content. */
@@ -97,6 +98,7 @@ void kui_accessibility_update(KuiAppRec *app) {
         element.message = [entry[2] intValue];
         element.accessibilityFrameInContainerSpace = [entry[3] CGRectValue];
         element.accessibilityIdentifier = entry[4];
+        if ([entry[5] length] > 0) element.accessibilityValue = entry[5];
         [elements addObject:element];
     }
     overlay.snapshot = snapshot;

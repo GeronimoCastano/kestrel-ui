@@ -682,7 +682,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `run`
 
 ```kestrel
-public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, updates : UpdateSource = fromUrl("", ""), onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, crashes : CrashReports = CrashReports("", true), windowsMenu : Bool = true) : void or Error with Effects
+public function run[S](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, updates : UpdateSource = fromUrl("", ""), onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, crashes : CrashReports = CrashReports("", true), windowsMenu : Bool = true, onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false) : void or Error with Effects
 ```
 
 Opens a window and runs your app until someone closes it.
@@ -718,6 +718,7 @@ page declares `@font-face` before its first paint.
 | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
 | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
+| `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. For a value that eases to a goal, `ui.animate` is simpler. |
 
 ## Return value
 `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
@@ -731,7 +732,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `runMessages`
 
 ```kestrel
-public function runMessages[S, M : Equals + Copy](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, update : (mut state : S, message : M) -> void or Error with Effects, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, updates : UpdateSource = fromUrl("", ""), onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, crashes : CrashReports = CrashReports("", true), windowsMenu : Bool = true) : void or Error with Effects
+public function runMessages[S, M : Equals + Copy](title : String, width : Int, height : Int, mut state : S, view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, update : (mut state : S, message : M) -> void or Error with Effects, barColor : Int = 0, textColor : Int = 0xFFFFFFFF, mode : Int = 0, onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, fontSmoothing : Bool = true, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, updates : UpdateSource = fromUrl("", ""), onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, crashes : CrashReports = CrashReports("", true), windowsMenu : Bool = true, onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false) : void or Error with Effects
 ```
 
 Opens a window and runs an app whose controls send values of an enum you write.
@@ -766,6 +767,7 @@ changes what it captured, and `send` records each message.
 | `crashes` | `CrashReports` | none | Where reports go when the packaged app crashes, from `kui.crashes.toGitHub`, `toEmail` or `toUrl`. The next launch asks the person first. |
 | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
+| `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. For a value that eases to a goal, `ui.animate` is simpler. |
 
 ## Return value
 `void` when the window closes, or the first `Error`.

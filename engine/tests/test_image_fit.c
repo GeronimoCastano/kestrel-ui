@@ -54,7 +54,8 @@ static void check_far_images(void) {
     kui_image_trim(rec, 0);
     CHECK(rec->image_count == 1);
     /* One large SVG exceeds the budget on its own. It must survive its
-     * visible frame and be evicted even if the next frame loads nothing. */
+     * visible frame and the second after it, so a picture that comes back is not drawn again. Then it
+     * is evicted even if no later frame loads anything. */
     int width = 0, height = 0;
     rec->frame++;
     kui_frame_begin(app);
@@ -62,12 +63,15 @@ static void check_far_images(void) {
     CHECK(kui_image_get(rec, NULL, KUI_SOURCE_DIR "/assets/icons/archive.svg",
                         1600, 1600, true, false, &width, &height) != NULL);
     kui_frame_end(app);
-    CHECK(rec->image_count == 1);
+    CHECK(rec->image_count == 2);
     CHECK(rec->image_budget_pending);
-    kui_frame_begin(app);
-    kui_node(app, KUI_COLUMN, 0, "root");
-    kui_frame_end(app);
-    CHECK(rec->image_count == 0);
+    for (int frame = 0; frame < 62; frame++) {
+        kui_frame_begin(app);
+        kui_node(app, KUI_COLUMN, 0, "root");
+        kui_frame_end(app);
+        if (frame == 0) CHECK(rec->image_count == 2);
+    }
+    CHECK(rec->image_count <= 1);
     CHECK(!rec->image_budget_pending);
     remove(snapshot);
     kui_app_destroy(app);

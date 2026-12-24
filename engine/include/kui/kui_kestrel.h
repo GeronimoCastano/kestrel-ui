@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 471 functions. Not exposed: 31.
+ * Exposed: 473 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -418,6 +418,7 @@ void kk_node_role(double app, double node, const char *role);
 double kk_node_scroll_y(double app, double node);
 void kk_node_secure(double app, double node, bool secure);
 void kk_node_selection(double app, double node, double start, double end);
+bool kk_node_shape(double app, double node, const char *data, double stroke_width);
 void kk_node_svg(double app, double node, const char *markup, double fit);
 void kk_node_svg_color(double app, double node, const char *markup, double color, double fit);
 void kk_node_svg_filter(double app, double node, const char *markup);
@@ -428,6 +429,7 @@ void kk_node_transition(double app, double node, double prop, double to, double 
 bool kk_node_transitioning(double app, double node);
 void kk_node_triangle(double app, double node, double x0, double y0, double x1, double y1, double x2, double y2);
 double kk_node_under(double app, double x, double y);
+void kk_node_value_text(double app, double node, const char *value);
 void kk_node_vector(double app, double node, double x0, double y0, double x1, double y1, double radius);
 double kk_node_viewport_y(double app, double node);
 double kk_node_w(double app, double node);

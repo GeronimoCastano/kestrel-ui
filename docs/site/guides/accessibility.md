@@ -9,6 +9,8 @@ dump the same tree with `KUI_TREE`.
   a meaningful `label`. A visible `text` child becomes the fallback label.
 - Put `selected`, `disabled` and `expanded` on the node whose state they
   describe. `aria`-style hidden naming is not needed.
+- Give a control with a value a `valueText`, such as `40%`; a screen reader says it
+  after the label. `slider` from `kui.widgets` does so by itself.
 - Use `labelFor` and `focusScope` to associate labels and keep Tab inside a
   dialog. `trapFocus` remembers the previous focus; call `restoreFocus`.
 - Images need alt text through `label`; decorative images use an empty role.

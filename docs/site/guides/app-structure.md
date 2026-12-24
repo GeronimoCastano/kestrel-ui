@@ -4,10 +4,12 @@ An app is a state class, a view function and a message loop. `kui.app.run`
 owns the window and the per-frame event loop.
 
 ```kestrel
-public function run[S](title : String, width : Int, height : Int,
-    mut state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
-    barColor : Int = 0, textColor : Int = 0xFFFFFFFF) : void or Error with Effects
+run("Counter", 320, 180, Counter(), view, onStart = start, onEvent = handle)?
 ```
+
+`onStart` runs once before the first frame, `onEvent` sees each event before the
+controls do, and `onFrame` runs before each view while something moves. The
+[reference of `run`](../reference/kui/app.md) lists every argument.
 
 The flow is one way. A pointer or key event selects a message id. The handler
 registered by `ui.on` changes state. `view` builds a new tree, the engine diffs

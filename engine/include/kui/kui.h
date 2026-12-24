@@ -818,6 +818,11 @@ void kui_node_svg_color(KuiApp app, KuiNode node, const char *markup, unsigned i
 void kui_node_vector(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double radius);
 /* Local strokes share one retained node and a bounded per-frame arena. */
 bool kui_node_path_line(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double radius);
+/* Fills and strokes SVG path data in a KUI_PATH node, in the node's own points. The fill is
+ * KUI_PROP_FILL and the stroke KUI_PROP_BORDER_COLOR; ends and corners are round. The points can change
+ * every frame, since no texture is made. False means the data holds no path, or the frame's shapes are
+ * full. */
+bool kui_node_shape(KuiApp app, KuiNode node, const char *data, double stroke_width);
 void kui_node_triangle(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double x2, double y2);
 void kui_node_msg(KuiApp app, KuiNode node, int msg_id);
 void kui_node_role(KuiApp app, KuiNode node, const char *role);
@@ -834,6 +839,8 @@ bool kui_node_contains(KuiApp app, KuiNode node, double x, double y);
  * ends asks this each frame; the answer is the state after the last transition pass. */
 bool kui_node_transitioning(KuiApp app, KuiNode node);
 void kui_node_label(KuiApp app, KuiNode node, const char *label);
+/* What a screen reader says for the control's current value: "40%" on a slider. The name stays the label. */
+void kui_node_value_text(KuiApp app, KuiNode node, const char *value);
 void kui_node_hint(KuiApp app, KuiNode node, const char *hint);
 void kui_node_class(KuiApp app, KuiNode node, int class_id);
 void kui_node_flag(KuiApp app, KuiNode node, int flag, bool on);

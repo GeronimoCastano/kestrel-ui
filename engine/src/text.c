@@ -1070,7 +1070,7 @@ bool kui_text_frame_begin(KuiAppRec *app) {
     app->atlas_wants_color = false;
     if (recolor) app->atlas_colored = true;
     if (!recolor && app->atlas_width >= 1024 &&
-        (app->atlas_reset_frame == 0 || app->frame - app->atlas_reset_frame > KUI_ATLAS_REUSE_FRAMES)) {
+        (app->atlas_reset_frame == 0 || app->frame > app->atlas_reset_frame + KUI_ATLAS_REUSE_FRAMES)) {
         app->atlas_reset_frame = app->frame > 0 ? app->frame : 1;
         atlas_reset(app);
         return true;
@@ -1796,6 +1796,96 @@ static void shaping_window(KuiAppRec *app, const char *text, int start, int end,
 
 /* Shapes text[start, end). Writes quads to `out`, clusters to `geometry`, the advance to `width` and
  * the places a line can end to `cuts`; each may be NULL. */
+typedef struct KuiOutlineSink {
+    KuiTextOutline *out;
+    int capacity;
+    float scale; /* user units for each point the text was shaped at */
+    double origin_x, origin_y, shear;
+    float last[2];
+} KuiOutlineSink;
+
+static void sink_put(KuiOutlineSink *sink, int op, const FT_Vector *points, double unit, int count) {
+    KuiTextOutline *out = sink->out;
+    if (out->count + 8 > sink->capacity) {
+        int capacity = sink->capacity ? sink->capacity * 2 : 1024;
+        float *grown = realloc(out->points, (size_t)capacity * sizeof(float));
+        if (grown == NULL) return;
+        out->points = grown;
+        sink->capacity = capacity;
+    }
+    out->points[out->count++] = (float)op;
+    out->points[out->count++] = (float)out->letters;
+    for (int i = 0; i < count; i++) {
+        double x = points[i].x * unit, y = points[i].y * unit;
+        sink->last[0] = (float)((sink->origin_x + x + y * sink->shear) * sink->scale);
+        sink->last[1] = (float)((sink->origin_y - y) * sink->scale);
+        out->points[out->count++] = sink->last[0];
+        out->points[out->count++] = sink->last[1];
+    }
+}
+
+/* Takes a glyph's outline in font units, so the letters keep their exact shape at any size. */
+static void sink_glyph(KuiAppRec *app, int face_index, unsigned int glyph_id, int size64, double x, double y) {
+    KuiOutlineSink *sink = app->text_sink;
+    FT_Face face = app->faces[face_index];
+    if (!FT_IS_SCALABLE(face) || face->units_per_EM <= 0 ||
+        FT_Load_Glyph(face, glyph_id, FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0 ||
+        face->glyph->format != FT_GLYPH_FORMAT_OUTLINE) return;
+    FT_Outline *outline = &face->glyph->outline;
+    FT_Pos bold = (FT_Pos)llround(app->face_embolden[face_index] * face->units_per_EM);
+    if (bold != 0) {
+        FT_Outline_Embolden(outline, bold);
+        FT_Outline_Translate(outline, -bold / 2, -bold / 2);
+    }
+    sink->origin_x = x;
+    sink->origin_y = y;
+    sink->shear = app->text_italic && !app->face_italic[face_index] ? 0.21 : 0.0;
+    double unit = size64 / 64.0 / face->units_per_EM;
+    int first = 0;
+    for (int c = 0; c < outline->n_contours; c++) {
+        int n = outline->contours[c] - first + 1;
+        const FT_Vector *p = &outline->points[first];
+        const unsigned char *tags = (const unsigned char *)&outline->tags[first];
+        first += n;
+        if (n < 2) continue;
+        /* Start on a point of the curve; two control points in a row have one half way between them. */
+        #define ON(i) (FT_CURVE_TAG(tags[(i) % n]) == FT_CURVE_TAG_ON)
+        #define AT(i) p[(i) % n]
+        #define HALF(a, b) (FT_Vector){((a).x + (b).x) / 2, ((a).y + (b).y) / 2}
+        int begin = 0;
+        while (begin < n && !ON(begin)) begin++;
+        FT_Vector here = begin < n ? AT(begin) : HALF(AT(0), AT(n - 1));
+        if (begin == n) begin = -1;
+        sink_put(sink, KUI_OUTLINE_MOVE, &here, unit, 1);
+        for (int i = begin + 1, left = begin < 0 ? n : n - 1; left >= 0; ) {
+            if (left == 0) break; /* the caller closes the contour */
+            if (ON(i)) {
+                here = AT(i);
+                sink_put(sink, KUI_OUTLINE_LINE, &here, unit, 1);
+                i++, left--;
+            } else if (FT_CURVE_TAG(tags[i % n]) == FT_CURVE_TAG_CUBIC) {
+                FT_Vector curve[3] = {AT(i), AT(i + 1), AT(i + 2)};
+                sink_put(sink, KUI_OUTLINE_CURVE, curve, unit, 3);
+                here = curve[2];
+                i += 3, left = left > 3 ? left - 3 : 0;
+            } else {
+                FT_Vector control = AT(i), next = ON(i + 1) ? AT(i + 1) : HALF(control, AT(i + 1));
+                /* The same curve with two handles. Thirds of a font unit are too fine for whole numbers. */
+                FT_Vector curve[3] = {{(here.x + 2 * control.x) * 64 / 3, (here.y + 2 * control.y) * 64 / 3},
+                                      {(next.x + 2 * control.x) * 64 / 3, (next.y + 2 * control.y) * 64 / 3},
+                                      {next.x * 64, next.y * 64}};
+                sink_put(sink, KUI_OUTLINE_CURVE, curve, unit / 64.0, 3);
+                here = next;
+                int used = ON(i + 1) ? 2 : 1;
+                i += used, left = left > used ? left - used : 0;
+            }
+        }
+        #undef ON
+        #undef AT
+        #undef HALF
+    }
+}
+
 static int shape_text(KuiAppRec *app, const char *text, int start, int end, int size,
                       double x, double y, uint32_t color, KuiQuad *out, int capacity,
                       TextGeometry *geometry, TextCuts *cuts, double *width) {
@@ -2028,6 +2118,9 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
             }
             for (unsigned int g = i; g < next; g++) {
                 double glyph_x = x + pen;
+                if (app->text_sink != NULL)
+                    sink_glyph(app, run->face, info[g].codepoint, run->size64,
+                               pen + (double)pos[g].x_offset / 64.0, -(double)pos[g].y_offset / 64.0);
                 if (out != NULL && produced < capacity &&
                     (!app->text_cull || (glyph_x > app->text_window[0] && glyph_x < app->text_window[2]))) {
                     double density = face_density(app, app->faces[run->face]);
@@ -2087,6 +2180,7 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                 pen += tab > 0.0 && text[info[g].cluster] == '\t' ? tab - fmod(pen, tab) :
                        fabs((double)pos[g].x_advance / 64.0);
             }
+            if (app->text_sink != NULL) app->text_sink->out->letters++;
             pen += app->text_letter_spacing;
             if (cluster_start < length && normalized[cluster_start - base] == ' ')
                 pen += app->text_word_spacing;
@@ -3172,6 +3266,73 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
     app->text_word_break = saved_break;
 }
 
+/* The face for a CSS font-family list: a font the app loaded, by its own name, or a generic family. */
+static int face_named(KuiAppRec *app, const char *families, bool italic) {
+    static const struct { const char *name; int family; } generic[] = {
+        {"monospace", 5}, {"ui-monospace", 5}, {"serif", 2}, {"sans-serif", 3}, {"system-ui", 4},
+        {"ui-sans-serif", 4}, {"-apple-system", 4}, {"ui-rounded", 6}};
+    while (*families != '\0') {
+        families += strspn(families, " \t\r\n,'\"");
+        size_t length = strcspn(families, ",'\"");
+        while (length > 0 && families[length - 1] == ' ') length--;
+        int upright = -1;
+        for (int slot = KUI_FONT_SLOT_FIRST; length > 0 && slot < KUI_FONT_SLOT_FIRST + KUI_FONT_SLOT_COUNT; slot++) {
+            const char *name = app->faces[slot] != NULL ? app->faces[slot]->family_name : NULL;
+            if (name == NULL || strlen(name) != length || SDL_strncasecmp(name, families, length) != 0) continue;
+            if (app->face_italic[slot] == italic) return slot;
+            if (upright < 0) upright = slot;
+        }
+        if (upright >= 0) return upright;
+        for (size_t i = 0; length > 0 && i < sizeof(generic) / sizeof(generic[0]); i++)
+            if (strlen(generic[i].name) == length && SDL_strncasecmp(generic[i].name, families, length) == 0)
+                return kui_family_face_for(app, generic[i].family, italic);
+        families += strcspn(families, ",");
+    }
+    return kui_family_face_for(app, 0, italic);
+}
+
+KuiTextOutline kui_text_outline(KuiAppRec *app, const char *text, double size, const char *families, int weight,
+                                bool italic, double letter_spacing) {
+    KuiTextOutline out = {0};
+    int saved_face = app->text_face, saved_weight = app->text_font_weight, saved_italic = app->text_italic;
+    int saved_spans = app->text_span_count;
+    bool saved_tabular = app->text_tabular_nums, saved_vertical = app->text_vertical;
+    double saved_spacing = app->text_letter_spacing, saved_word_spacing = app->text_word_spacing;
+    /* The shaper counts in 64ths of a point, too coarse for the tiny units some drawings use. */
+    int shaped = (int)fmin(fmax(round(size), 24.0), 200.0);
+    app->text_font_weight = weight;
+    app->text_italic = italic;
+    app->text_face = face_named(app, families, italic);
+    app->text_span_count = 0;
+    app->text_tabular_nums = false;
+    app->text_vertical = false;
+    app->text_letter_spacing = letter_spacing * shaped / size;
+    app->text_word_spacing = 0.0;
+    KuiOutlineSink sink = {.out = &out, .scale = (float)(size / shaped)};
+    double width = 0.0;
+    app->text_sink = &sink;
+    shape_text(app, text, 0, (int)strlen(text), shaped, 0.0, 0.0, 0, NULL, 0, NULL, NULL, &width);
+    app->text_sink = NULL;
+    FT_Face face = app->faces[app->text_face];
+    if (face != NULL && face->units_per_EM > 0) {
+        out.ascent = (float)(face->ascender * size / face->units_per_EM);
+        out.descent = (float)(-face->descender * size / face->units_per_EM);
+        if (FT_Load_Char(face, 'x', FT_LOAD_NO_SCALE | FT_LOAD_NO_BITMAP) == 0)
+            out.x_height = (float)(face->glyph->metrics.horiBearingY * size / face->units_per_EM);
+    }
+    /* CSS puts letter spacing after every letter, the last one too, and an anchored text counts it. */
+    out.width = (float)(width * size / shaped);
+    app->text_face = saved_face;
+    app->text_font_weight = saved_weight;
+    app->text_italic = saved_italic;
+    app->text_span_count = saved_spans;
+    app->text_tabular_nums = saved_tabular;
+    app->text_vertical = saved_vertical;
+    app->text_letter_spacing = saved_spacing;
+    app->text_word_spacing = saved_word_spacing;
+    return out;
+}
+
 /* Width of one unwrapped line in a font family. The family, weight and italic are the caller's, and
  * the text state the layout uses (spacing, indent, face) is set aside for the measure, so the width
  * depends on those three alone. */
@@ -3192,7 +3353,7 @@ double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int fam
     app->text_indent = 0.0;
     double width = 0.0;
     double height = 0.0;
-    measure_width_mode(app, text, size, 0.0, KUI_WHITE_SPACE_NATIVE, NULL, &width, &height);
+    measure_width_mode(app, text, size, 0.0, KUI_WHITE_SPACE_PRE, NULL, &width, &height);
     app->text_face = saved_face;
     app->text_font_weight = saved_weight;
     app->text_italic = saved_italic;

@@ -80,6 +80,7 @@ public class TestApp[S, M : Equals + Copy] {
     var view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error
     var update : (mut state : S, message : M) -> void or Error with Effects
     var onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects
+    var onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects
 
     package new(
         move state : S,
@@ -88,6 +89,7 @@ public class TestApp[S, M : Equals + Copy] {
         move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,
         move update : (mut state : S, message : M) -> void or Error with Effects,
         move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
+        move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
     ) {
         this.state = state
         this.app = app
@@ -97,6 +99,7 @@ public class TestApp[S, M : Equals + Copy] {
         this.view = view
         this.update = update
         this.onEvent = onEvent
+        this.onFrame = onFrame
     }
 
     // Draws one frame, after the event at the front of the queue.
@@ -109,6 +112,7 @@ public class TestApp[S, M : Equals + Copy] {
             this.messages,
             this.update,
             this.onEvent,
+            this.onFrame,
             this.clock,
         )
 
@@ -363,6 +367,7 @@ public class TestApp[S, M : Equals + Copy] {
 /// | `height` | `Int` | `600` | Height in logical points. |
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | does nothing | As in `run`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
+/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 ///
 /// ## Return value
 /// The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -375,6 +380,8 @@ public function testApp[S](
         (mut s : S, a : AppRef) => false,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
         (mut s : S, a : AppRef) => {},
+    move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
+        (mut s : S, a : AppRef, ms : double) => false,
 ) : TestApp[S, Int] or Error with Effects =
     open(
         state,
@@ -384,6 +391,7 @@ public function testApp[S](
         height,
         onEvent,
         onStart,
+        onFrame,
     )
 
 /// Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -398,6 +406,7 @@ public function testApp[S](
 /// | `height` | `Int` | `600` | Window height in logical points. |
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
+/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 public function testMessages[S, M : Equals + Copy](
     move state : S,
     move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error,
@@ -408,6 +417,8 @@ public function testMessages[S, M : Equals + Copy](
         (mut s : S, a : AppRef) => false,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
         (mut s : S, a : AppRef) => {},
+    move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
+        (mut s : S, a : AppRef, ms : double) => false,
 ) : TestApp[S, M] or Error with Effects =
     open(
         state,
@@ -417,6 +428,7 @@ public function testMessages[S, M : Equals + Copy](
         height,
         onEvent,
         onStart,
+        onFrame,
     )
 
 function open[S, M : Equals + Copy](
@@ -427,12 +439,13 @@ function open[S, M : Equals + Copy](
     height : Int,
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
+    move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
 ) : TestApp[S, M] or Error with Effects {
     kk_test_prepare()
     let mut opened := state
     let mut ui := Ui[S]()
     let app := testSession("Test", width, height, opened, ui, onStart)?
-    let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent)
+    let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame)
     test.step()?
     test
 }

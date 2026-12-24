@@ -147,3 +147,20 @@ function aTimerFollowsTheClockOfTheTest() : void or Error with Effects {
     assertEq(app.state.runs, 4)
     assertTrue(app.shows("Ticks: 4"))
 }
+
+class Motion {
+    public var position : double = 0.0
+    public var moving : Bool = false
+}
+
+@test
+function framesMoveOnlyWhileTheAppAsks() : void or Error with Effects {
+    let mut app := testApp(Motion(), (s, mut ui) => text(f"At {s.position}"), width = 200, height = 100,
+        onFrame = (mut s, a, ms) => { s.position += ms; s.moving && s.position < 64.0 })?
+    app.wait(160.0)?
+    assertEq(app.state.position, 0.0)
+    app.state.moving = true
+    app.wait(160.0)?
+    assertEq(app.state.position, 64.0)
+    assertTrue(app.shows("At 64"))
+}

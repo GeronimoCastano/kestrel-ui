@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 508 functions in the public headers, with the comments from the source.
+The 510 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1008,6 +1008,16 @@ void kui_node_selection(KuiApp app, KuiNode node, int start, int end);
 
 Declared in `kui.h`.
 
+### `kui_node_shape`
+
+```c
+bool kui_node_shape(KuiApp app, KuiNode node, const char *data, double stroke_width);
+```
+
+Fills and strokes SVG path data in a KUI\_PATH node, in the node's own points. The fill is KUI\_PROP\_FILL and the stroke KUI\_PROP\_BORDER\_COLOR; ends and corners are round. The points can change every frame, since no texture is made. False means the data holds no path, or the frame's shapes are full.
+
+Declared in `kui.h`.
+
 ### `kui_node_svg`
 
 ```c
@@ -1105,6 +1115,16 @@ Declared in `kui.h`.
 ```c
 int64_t kui_node_value(KuiNode node);
 ```
+
+Declared in `kui.h`.
+
+### `kui_node_value_text`
+
+```c
+void kui_node_value_text(KuiApp app, KuiNode node, const char *value);
+```
+
+What a screen reader says for the control's current value: "40%" on a slider. The name stays the label.
 
 Declared in `kui.h`.
 

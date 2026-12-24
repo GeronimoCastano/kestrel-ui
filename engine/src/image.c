@@ -197,10 +197,17 @@ static size_t image_texture_bytes(const KuiImageEntry *entry) {
 }
 
 /* Lets go of the pictures unused for longest until the rest fit in `budget`; those of the frame
- * being drawn always stay. */
+ * being drawn always stay. A screen can need more than the budget by itself, and then a picture that
+ * skips one frame, or alternates between two sizes, would be drawn again each time it returns. So a
+ * budget that is not zero also spares KUI_IMAGE_RECENT bytes of what the last second showed. */
 void kui_image_trim(KuiAppRec *app, size_t budget) {
-    size_t total = 0;
-    for (int i = 0; i < app->image_count; i++) total += image_texture_bytes(&app->images[i]);
+    size_t total = 0, shown = 0;
+    for (int i = 0; i < app->image_count; i++) {
+        size_t bytes = image_texture_bytes(&app->images[i]);
+        total += bytes;
+        if (app->images[i].last_used >= app->frame) shown += bytes;
+    }
+    size_t spared = budget == 0 ? 0 : (shown > budget ? shown : budget) + KUI_IMAGE_RECENT;
     while (total > budget) {
         int oldest = -1;
         unsigned long long oldest_used = 0;
@@ -210,6 +217,7 @@ void kui_image_trim(KuiAppRec *app, size_t budget) {
             if (oldest < 0 || entry->last_used < oldest_used) { oldest = i; oldest_used = entry->last_used; }
         }
         if (oldest < 0) break;
+        if (total <= spared && oldest_used + 60 >= app->frame) break;
         total -= image_texture_bytes(&app->images[oldest]);
         release_texture(app, app->images[oldest].texture);
         app->images[oldest] = app->images[app->image_count - 1];
@@ -305,6 +313,8 @@ static bool svg_path(const char *path) {
     return length >= 4 && strcasecmp(path + length - 4, ".svg") == 0;
 }
 
+bool kui_image_vector(const char *path) { return svg_path(path); }
+
 /* Reads the natural size of an image file into the cache. Passing an existing
  * entry re-reads it in place; passing NULL adds one. */
 static KuiIntrinsicEntry *probe_intrinsic(const char *path, KuiIntrinsicEntry *entry) {
@@ -364,7 +374,7 @@ static NSVGimage *svg_parse_cached(KuiAppRec *app, const char *path) {
     for (int i = 0; i < app->svg_cache_count; i++) {
         if (strcmp(app->svg_cache[i].path, path) == 0) return (NSVGimage *)app->svg_cache[i].image;
     }
-    NSVGimage *svg = nsvgParseFromFile(path, "px", 96.0f);
+    NSVGimage *svg = svg_parse_file(app, path);
     if (svg == NULL) return NULL;
     int capacity = (int)(sizeof(app->svg_cache) / sizeof(app->svg_cache[0]));
     int slot = app->svg_cache_count < capacity ? app->svg_cache_count++
@@ -484,7 +494,7 @@ static bool svg_document_parse(KuiAppRec *app, KuiSvgDocument *document) {
 /* Dynamic inline SVG (a live dial arc, a waveform cursor, a generated plot) gets a fresh
  * content hash whenever its markup changes. Keep recent documents for reuse, but never let
  * history grow without bound: once the frame moves on, retire the oldest unused documents
- * and their raster textures. Documents used in the current frame are never taken away. */
+ * and their raster textures. Documents used in this frame or the last are never taken away. */
 #define KUI_SVG_DOCUMENT_HISTORY 16
 static uint64_t inline_svg_hash(const char *key);
 
@@ -518,9 +528,9 @@ KuiSvgDocument *kui_svg_document_register(KuiAppRec *app, uint64_t hash, const c
         int victim = -1;
         for (int i = 0; i < app->svg_document_count; i++) {
             KuiSvgDocument *candidate = &app->svg_documents[i];
-            /* Only history from an earlier frame is eligible. If every slot belongs to this
-             * frame's tree, grow as before so a wide static screen keeps all its artwork. */
-            if (candidate->last_frame >= app->frame) continue;
+            /* The tree is still being built, so a document the last frame showed may be the next
+             * one asked for. Only older history goes; a wide screen grows the list instead. */
+            if (candidate->last_frame + 1 >= app->frame) continue;
             if (victim < 0 || candidate->last_frame < app->svg_documents[victim].last_frame) victim = i;
         }
         if (victim < 0) break;
@@ -605,6 +615,36 @@ static bool parse_dash(const char *path, SvgDash *dash) {
     for (int i = 0; i < 4; i++) dash->values[i] = v[1 + i];
     dash->offset = v[5];
     return true;
+}
+
+bool kui_shape_parse(const char *data, float **points, int *count) {
+    *points = NULL;
+    *count = 0;
+    static const char head[] = "<svg width='1' height='1' viewBox='0 0 1 1'><path d='", tail[] = "'/></svg>";
+    size_t length = strlen(data);
+    if (length > (size_t)KUI_MAX_SHAPE_DATA * 4 || strpbrk(data, "'\"<>&") != NULL) return false;
+    char *markup = malloc(length + sizeof(head) + sizeof(tail));
+    if (markup == NULL) return false;
+    snprintf(markup, length + sizeof(head) + sizeof(tail), "%s%s%s", head, data, tail);
+    NSVGimage *svg = nsvgParse(markup, "px", 96.0f);
+    free(markup);
+    if (svg == NULL) return false;
+    size_t total = 0;
+    for (NSVGshape *shape = svg->shapes; shape; shape = shape->next)
+        for (NSVGpath *path = shape->paths; path; path = path->next) total += 2 + (size_t)path->npts * 2;
+    float *out = total > 0 && total <= KUI_MAX_SHAPE_DATA ? malloc(total * sizeof(float)) : NULL;
+    size_t at = 0;
+    for (NSVGshape *shape = out ? svg->shapes : NULL; shape; shape = shape->next)
+        for (NSVGpath *path = shape->paths; path; path = path->next) {
+            out[at++] = (float)path->npts;
+            out[at++] = path->closed ? 1.0f : 0.0f;
+            memcpy(out + at, path->pts, sizeof(float) * (size_t)path->npts * 2);
+            at += (size_t)path->npts * 2;
+        }
+    nsvgDelete(svg);
+    *points = out;
+    *count = (int)at;
+    return total == 0 || out != NULL;
 }
 
 static unsigned char *svg_document_pixels(KuiSvgDocument *document, int phase, const SvgDash *dash,
@@ -1070,6 +1110,8 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
             if (strncmp(app->images[i].path, path, base) == 0 && strstr(app->images[i].path, suffix) != NULL) variants++;
         for (int i = 0; i < app->image_count && variants >= KUI_DASH_VARIANTS; i++) {
             if (strncmp(app->images[i].path, path, base) != 0 || strstr(app->images[i].path, suffix) == NULL) continue;
+            /* A quad of this frame may already hold the texture: the same drawing with another dash. */
+            if (app->images[i].last_used >= app->frame) continue;
             release_texture(app, app->images[i].texture);
             memmove(&app->images[i], &app->images[i + 1], (size_t)(app->image_count - i - 1) * sizeof(app->images[0]));
             app->image_count--;
@@ -1096,9 +1138,11 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     bool svg = document != NULL || svg_path(asset);
     unsigned char *pixels = NULL;
     if (document != NULL) {
+        app->svg_rasters++;
         pixels = svg_document_pixels(document, strchr(path, '#') ? atoi(strchr(path, '#') + 1) : 0,
                                      parse_dash(path, &dash) ? &dash : NULL, target_width, target_height, &w, &h);
     } else if (svg) {
+        app->svg_rasters++;
         pixels = svg_pixels(app, asset, target_width, target_height, &w, &h);
     } else if (asset != NULL) {
         /* A row avatar or cover thumbnail asks for a display size well below the file's: ask

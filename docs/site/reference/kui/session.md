@@ -699,7 +699,7 @@ Caps the frame loop at hz, between 24 and the refresh rate. False when hz is out
 ## `tick`
 
 ```kestrel
-public function tick(app : AppRef, seconds : double) : void with Effects
+public function tick(app : AppRef, deltaMs : double) : void with Effects
 ```
 
 Advances the animation clock by a delta in milliseconds and steps active animations.
@@ -712,7 +712,7 @@ advanced by `waitFrame` from real time instead.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-| `seconds` | `double` | Required | Milliseconds added to the animation clock (the name is a legacy misnomer; the value is passed to the engine's `dt_ms`). Negative values are ignored. |
+| `deltaMs` | `double` | Required | Milliseconds added to the animation clock. Negative values are ignored. |
 
 ## See also
 - `time`
@@ -4742,7 +4742,7 @@ or no face was loaded. Load faces before building the first frame.
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 | `slot` | `Int` | Required | Custom face slot in the inclusive range `17` to `39`; out-of-range slots return `false`. |
-| `path` | `String` | Required | Filesystem path to a `.ttf`, `.otf` or `.ttc` font file; unreadable or invalid fonts return `false` and leave fallback text on the sans face. |
+| `path` | `String` | Required | Filesystem path to a `.ttf`, `.otf`, `.ttc`, `.woff` or `.woff2` font file; unreadable or invalid fonts return `false` and leave fallback text on the sans face. |
 | `weight` | `Int` | Required | Declared face weight in `1` to `1000`; values outside that range fall back to `400`. |
 | `italic` | `Bool` | Required | Whether this file declares the italic face; default is whatever the caller passes. |
 

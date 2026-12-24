@@ -119,7 +119,7 @@ How many nodes contain this one.
 ```kestrel
 public class TestApp[S, M : Equals + Copy] {
     public var state : S
-    package new(move state : S, app : AppRef, move ui : Ui[S], move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects)
+    package new(move state : S, app : AppRef, move ui : Ui[S], move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects)
     public function all() : List[Item] with Effects
     public function find(name : String) : Option[Item] or Error with Effects
     public function shows(text : String) : Bool with Effects
@@ -289,7 +289,7 @@ Writes the last frame as a PNG file.
 ## `testApp`
 
 ```kestrel
-public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}) : TestApp[S, Int] or Error with Effects
+public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false) : TestApp[S, Int] or Error with Effects
 ```
 
 Opens an app for a test, without a window.
@@ -321,6 +321,7 @@ of its own, so one test never sees what another left behind.
 | `height` | `Int` | `600` | Height in logical points. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | does nothing | As in `run`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
+| `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 
 ## Return value
 The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -328,7 +329,7 @@ The app with its first frame drawn, or an Error from `onStart` or `view`.
 ## `testMessages`
 
 ```kestrel
-public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}) : TestApp[S, M] or Error with Effects
+public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false) : TestApp[S, M] or Error with Effects
 ```
 
 Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -343,3 +344,4 @@ Opens an app that uses `runMessages` for a test. The arguments are the ones `run
 | `height` | `Int` | `600` | Window height in logical points. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
+| `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |

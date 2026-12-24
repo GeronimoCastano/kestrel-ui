@@ -155,6 +155,22 @@ The rendered slider example.
     --8<-- "examples/ui/slider/level.kes"
     ```
 
+## Shape
+
+```kestrel
+let crest := smoothPath(points)
+box(width = 320.0, height = 120.0, position = 3, clip = true, children = [
+    shape(crest + "V120H0Z", fill = 0x2C93E6FF, position = 1, left = 0.0, top = 0.0),
+    shape(crest, key = "crest", stroke = 0xFFFFFFFF, strokeWidth = 6.0, position = 1, left = 0.0, top = 0.0),
+])
+```
+
+??? example "Complete Kestrel source · wave.kes"
+
+    ```kestrel title="wave.kes"
+    --8<-- "examples/ui/shape/wave.kes"
+    ```
+
 ## Row and column
 
 ```kestrel

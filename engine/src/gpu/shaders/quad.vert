@@ -23,7 +23,7 @@ layout(location=7) out vec4 f_params;
 layout(location=8) out vec4 f_points0;
 layout(location=9) out vec4 f_points1;
 layout(location=10) out vec4 f_xform;
-layout(location=11) out vec2 f_screen_pos;
+layout(location=11) noperspective out vec2 f_screen_pos;
 layout(location=12) out vec4 f_mask0;
 layout(location=13) out vec4 f_mask1;
 layout(set=1, binding=0) uniform View { vec4 view; } u;

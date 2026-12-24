@@ -32,6 +32,36 @@
 - `run` and `runMessages` take `windowsMenu = false`, which keeps Kestrel UI's own items
   (Settings, Check for Updates and About) out of the Windows menu bar. An app with no
   menus of its own then has no bar there, and Ctrl+Comma still opens its settings.
+- `shape(d, fill, stroke, strokeWidth)` draws SVG path data that can change on every frame, and
+  `smoothPath(points)` makes path data for a curve through points. A wave as wide as a window took
+  tens of milliseconds a frame as an `svg` with new markup; as a shape the GPU draws it.
+- `run` and `runMessages` take `onFrame`, which runs before each `view` with the milliseconds since
+  the last frame. An app that moves all the time no longer needs a loop of its own. `testApp` and
+  `testMessages` take it too.
+- SVG documents draw `<text>` in the app's fonts, with `text-anchor`, `textLength`, `letter-spacing`,
+  `dominant-baseline` and `<tspan>`, and they draw `<mask>`.
+- `svg` takes `visualScale`.
+- `valueText` on `box`, `row`, `column`, `text` and `button` gives a control the value that a screen
+  reader says. `slider` sets it.
+- `ZERO_SIZE` is a width or height for an empty box. `0.0` still leaves the size to the layout.
+- `tick` names its second parameter `deltaMs`. It was `seconds`, and it always took milliseconds. Code
+  that passes it by name has to change the name.
+- Faster SVG drawing: the rasteriser skips the rows and pixels that a shape does not reach, pictures
+  shown in the last second stay in memory past the 8 MB budget, and a page with more than 16 SVG
+  documents no longer draws all of them again when one changes.
+- An SVG inside a scaled box is drawn at the size it shows at, so it stays sharp.
+- Fixed: an app whose first frame filled the glyph atlas with large text never showed that frame.
+- Fixed: more than six dash offsets of one SVG in a frame crashed the app.
+- Fixed: a tilted box far from the left edge disappeared, rounded clips inside tilted boxes cut in the
+  wrong place, a `rotateY` alone was lost on some frames, and a tilted box inside another was placed
+  wrongly.
+- Fixed: an inset shadow with a negative `spread` drew nothing.
+- Fixed: an SVG arc just short of a full circle drew a sliver, a `clip-path` on a group moved with the
+  group's children, `clip-path` did nothing in an SVG file, and a gradient with plain numbers such as
+  `x2="1"` was one unit wide.
+- Fixed: `textWidth` left out spaces at the end of the text, and a text of only spaces was 0 wide.
+- The docs of `pointerEvents` now say what it does: `false` also blocks the children, except those with
+  `pointerEventsAuto`. `fontLoad` documents that it opens WOFF and WOFF2 files.
 
 ## 1.5.0 - 2026-12-23
 

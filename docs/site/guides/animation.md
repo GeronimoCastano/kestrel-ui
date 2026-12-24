@@ -16,6 +16,20 @@ value when the target changes and marks the scene as moving until it arrives.
 `ui.now` is the scene time in milliseconds. In headless runs the clock uses
 `KUI_FRAME_MS` and is deterministic.
 
+For things that never come to rest, such as a clock, a game or a simulation,
+give `run` an `onFrame`. It runs before each `view` with the milliseconds since
+the last frame. Return `true` to be called again for the next frame, and `false`
+to let the app rest until something happens.
+
+```kestrel
+function advance(mut s : Game, app : AppRef, elapsedMs : double) : Bool or Error with Effects {
+    if !s.paused { s.move(elapsedMs / 1000.0) }
+    !s.paused
+}
+
+run("Game", 480, 320, Game(), view, onFrame = advance)?
+```
+
 `kui.sketch` provides keyframes and state helpers, including
 `keyframes`, `Keyframes` and `sketch`. Prefer a transition for layout, colour,
 opacity and transforms; use a keyframe or `ui.animate` for numbers and

@@ -279,6 +279,8 @@ static void ax_rebuild(KuiAppRec *app) {
             BOOL is_enabled = enabled(app, i), is_focused = i == app->focused;
             uint64_t described = mix(mix(1469598103934665603ULL, name), node->role);
             if (shows_text && !node->secure) described = mix(described, node->text);
+            BOOL speaks_value = !shows_text && node->value_text[0] != '\0';
+            if (speaks_value) described = mix(described, node->value_text);
             uint64_t flags = (uint64_t)shows_text | (uint64_t)(node->secure != 0) << 1 | (uint64_t)is_enabled << 2 |
                              (uint64_t)is_focused << 3 | (uint64_t)(node->selected != 0) << 4 |
                              (uint64_t)(node->msg != 0) << 5;
@@ -295,6 +297,7 @@ static void ax_rebuild(KuiAppRec *app) {
                 id value = nil;
                 if (shows_text)
                     value = node->secure ? @"" : [NSString stringWithUTF8String:node->text];
+                else if (speaks_value) value = [NSString stringWithUTF8String:node->value_text];
                 else if ([element.accessibilityRole isEqualToString:NSAccessibilityCheckBoxRole] ||
                          [element.accessibilityRole isEqualToString:NSAccessibilityRadioButtonRole]) value = @(node->selected);
                 [element setAccessibilityValue:value];

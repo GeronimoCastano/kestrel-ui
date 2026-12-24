@@ -187,7 +187,8 @@ static void test_camera(KuiApp app) {
     rec->pointer_present = false;
     camera_frame(app, false);
     int body = index_of_key(app, "body");
-    CHECK(fabs(rec->nodes[body].transform.a - 1.25) < 1e-5);
+    KuiTransform camera = rec->nodes[body].transform;
+    CHECK(fabs(camera.a / (1 + camera.pw) - 1.25) < 1e-5);
     CHECK(red_at(app, 60, 60) == 0);
     CHECK(red_at(app, 60, 100) > 200);
     rec->pointer_present = true;

@@ -164,6 +164,10 @@ typedef struct NSVGshape
 	float xform[6];				// Root transformation for fill/stroke gradient
 	NSVGpath* clipPaths; /* user-space clip geometry, in the referencing shape’s coordinates */
 	char clipRef[64];
+	float clipXform[6]; /* the coordinates of the element that names the clip: this shape or a group around it */
+	struct NSVGshape* maskShapes; /* Kestrel: what the mask draws, in the image's coordinates */
+	char maskRef[64];
+	float maskXform[6];
 	NSVGpath* paths;			// Linked list of paths in the image.
 	struct NSVGshape* next;		// Pointer to next shape, or NULL if last element.
 } NSVGshape;
@@ -251,8 +255,7 @@ static void nsvg__parseContent(char* s,
 							   void (*contentCb)(void* ud, const char* s),
 							   void* ud)
 {
-	// Trim start white spaces
-	while (*s && nsvg__isspace(*s)) s++;
+	// Kestrel: the space before a word belongs to <text>, so the callback gets it.
 	if (!*s) return;
 
 	if (contentCb)
@@ -424,6 +427,17 @@ typedef struct NSVGgradientData
 typedef struct NSVGattrib
 {
 	char clipRef[64];
+	char clipHere;				// Kestrel: this element names the clip, so its own transform applies to it
+	float clipXform[6];
+	char maskRef[64];			// Kestrel: the same for a mask
+	char maskHere;
+	float maskXform[6];
+	char fontFamily[128];		// Kestrel: what <text> inherits
+	int fontWeight;
+	char fontItalic;
+	char textAnchor;			// 0 start, 1 middle, 2 end
+	char textBaseline;			// 0 alphabetic, 1 middle, 2 central, 3 hanging
+	float letterSpacing;
 	char id[64];
 	float xform[6];
 	unsigned int fillColor;
@@ -787,6 +801,13 @@ static void nsvg__pushAttr(NSVGparser* p)
 	if (p->attrHead < NSVG_MAX_ATTR-1) {
 		p->attrHead++;
 		memcpy(&p->attr[p->attrHead], &p->attr[p->attrHead-1], sizeof(NSVGattrib));
+		// Kestrel: a clip stays in the coordinates of the group that names it.
+		if (p->attr[p->attrHead].clipHere)
+			memcpy(p->attr[p->attrHead].clipXform, p->attr[p->attrHead-1].xform, sizeof(float)*6);
+		p->attr[p->attrHead].clipHere = 0;
+		if (p->attr[p->attrHead].maskHere)
+			memcpy(p->attr[p->attrHead].maskXform, p->attr[p->attrHead-1].xform, sizeof(float)*6);
+		p->attr[p->attrHead].maskHere = 0;
 	}
 }
 
@@ -866,6 +887,22 @@ static NSVGgradient* nsvg__createGradient(NSVGparser* p, const char* id, const f
 
 	data = nsvg__findGradientData(p, id);
 	if (data == NULL) return NULL;
+
+	// Kestrel: in the units of the shape's box a plain number is a fraction, so 1 is the whole box.
+	NSVGgradientData fractions;
+	if (data->units == NSVG_OBJECT_SPACE) {
+		NSVGcoordinate* c;
+		int n;
+		fractions = *data;
+		c = data->type == NSVG_PAINT_LINEAR_GRADIENT ? &fractions.linear.x1 : &fractions.radial.cx;
+		n = data->type == NSVG_PAINT_LINEAR_GRADIENT ? 4 : 5;
+		for (int i = 0; i < n; i++)
+			if (c[i].units == NSVG_UNITS_USER) {
+				c[i].value *= 100.0f;
+				c[i].units = NSVG_UNITS_PERCENT;
+			}
+		data = &fractions;
+	}
 
 	// TODO: use ref to fill in all unset values too.
 	ref = data;
@@ -1011,6 +1048,9 @@ static void nsvg__addShape(NSVGparser* p)
     shape->paintOrder = attr->paintOrder;
 
 	memcpy(shape->clipRef, attr->clipRef, sizeof(shape->clipRef));
+	memcpy(shape->clipXform, attr->clipHere ? attr->xform : attr->clipXform, sizeof(shape->clipXform));
+	memcpy(shape->maskRef, attr->maskRef, sizeof(shape->maskRef));
+	memcpy(shape->maskXform, attr->maskHere ? attr->xform : attr->maskXform, sizeof(shape->maskXform));
 	shape->paths = p->plist;
 	p->plist = NULL;
 
@@ -1871,8 +1911,29 @@ static int nsvg__parseAttr(NSVGparser* p, const char* name, const char* value)
 		nsvg__parseStyle(p, value);
 	} else if (strcmp(name, "clip-path") == 0) {
         attr->clipRef[0] = 0;
+        attr->clipHere = 1;
         if (strncmp(value, "url(#", 5) == 0)
             sscanf(value + 5, "%63[^)]", attr->clipRef);
+    } else if (strcmp(name, "mask") == 0) {
+        attr->maskRef[0] = 0;
+        attr->maskHere = 1;
+        if (strncmp(value, "url(#", 5) == 0)
+            sscanf(value + 5, "%63[^)]", attr->maskRef);
+    } else if (strcmp(name, "font-family") == 0) {
+        strncpy(attr->fontFamily, value, sizeof(attr->fontFamily) - 1);
+        attr->fontFamily[sizeof(attr->fontFamily) - 1] = 0;
+    } else if (strcmp(name, "font-weight") == 0) {
+        attr->fontWeight = strcmp(value, "bold") == 0 ? 700 : strcmp(value, "normal") == 0 ? 400 : atoi(value);
+        if (attr->fontWeight < 1 || attr->fontWeight > 1000) attr->fontWeight = 400;
+    } else if (strcmp(name, "font-style") == 0) {
+        attr->fontItalic = strcmp(value, "normal") != 0;
+    } else if (strcmp(name, "text-anchor") == 0) {
+        attr->textAnchor = strcmp(value, "middle") == 0 ? 1 : strcmp(value, "end") == 0 ? 2 : 0;
+    } else if (strcmp(name, "dominant-baseline") == 0) {
+        attr->textBaseline = strcmp(value, "middle") == 0 ? 1 : strcmp(value, "central") == 0 ? 2 :
+                             strcmp(value, "hanging") == 0 ? 3 : 0;
+    } else if (strcmp(name, "letter-spacing") == 0) {
+        attr->letterSpacing = strcmp(value, "normal") == 0 ? 0.0f : nsvg__parseCoordinate(p, value, 0.0f, attr->fontSize);
     } else if (strcmp(name, "display") == 0) {
 		if (strcmp(value, "none") == 0)
 			attr->visible = 0;
@@ -2219,10 +2280,9 @@ static float nsvg__vecrat(float ux, float uy, float vx, float vy)
 
 static float nsvg__vecang(float ux, float uy, float vx, float vy)
 {
-	float r = nsvg__vecrat(ux,uy, vx,vy);
-	if (r < -1.0f) r = -1.0f;
-	if (r > 1.0f) r = 1.0f;
-	return ((ux*vy < uy*vx) ? -1.0f : 1.0f) * acosf(r);
+	// Kestrel: acosf rounds the angle between two nearly equal vectors to zero, which loses an arc
+	// that goes almost all the way round.
+	return atan2f(ux*vy - uy*vx, ux*vx + uy*vy);
 }
 
 static void nsvg__pathArcTo(NSVGparser* p, float* cpx, float* cpy, float* args, int rel)
@@ -3058,13 +3118,11 @@ static void nsvg__scaleGradient(NSVGgradient* grad, float tx, float ty, float sx
 	nsvg__xformMultiply (grad->xform, t);
 }
 
+static void nsvg__scaleShapes(NSVGshape* shape, float tx, float ty, float sx, float sy);
+
 static void nsvg__scaleToViewbox(NSVGparser* p, const char* units)
 {
-	NSVGshape* shape;
-	NSVGpath* path;
-	float tx, ty, sx, sy, us, bounds[4], t[6], avgs;
-	int i;
-	float* pt;
+	float tx, ty, sx, sy, us, bounds[4];
 
 	// Guess image size if not set completely.
 	nsvg__imageBounds(p, bounds);
@@ -3113,8 +3171,18 @@ static void nsvg__scaleToViewbox(NSVGparser* p, const char* units)
 	// Transform
 	sx *= us;
 	sy *= us;
-	avgs = (sx+sy) / 2.0f;
-	for (shape = p->image->shapes; shape != NULL; shape = shape->next) {
+	nsvg__scaleShapes(p->image->shapes, tx, ty, sx, sy);
+}
+
+static void nsvg__scaleShapes(NSVGshape* shape, float tx, float ty, float sx, float sy)
+{
+	NSVGpath* path;
+	float t[6], avgs = (sx+sy) / 2.0f;
+	int i;
+	float* pt;
+
+	for (; shape != NULL; shape = shape->next) {
+		nsvg__scaleShapes(shape->maskShapes, tx, ty, sx, sy);
 		shape->bounds[0] = (shape->bounds[0] + tx) * sx;
 		shape->bounds[1] = (shape->bounds[1] + ty) * sy;
 		shape->bounds[2] = (shape->bounds[2] + tx) * sx;
@@ -3267,13 +3335,12 @@ error:
     return NULL;
 }
 
-void nsvgDelete(NSVGimage* image)
+static void nsvg__deleteShapes(NSVGshape* shape)
 {
-	NSVGshape *snext, *shape;
-	if (image == NULL) return;
-	shape = image->shapes;
+	NSVGshape *snext;
 	while (shape != NULL) {
 		snext = shape->next;
+		nsvg__deleteShapes(shape->maskShapes);
 		nsvg__deletePaths(shape->clipPaths);
 		nsvg__deletePaths(shape->paths);
 		nsvg__deletePaint(&shape->fill);
@@ -3281,6 +3348,12 @@ void nsvgDelete(NSVGimage* image)
 		free(shape);
 		shape = snext;
 	}
+}
+
+void nsvgDelete(NSVGimage* image)
+{
+	if (image == NULL) return;
+	nsvg__deleteShapes(image->shapes);
 	free(image);
 }
 

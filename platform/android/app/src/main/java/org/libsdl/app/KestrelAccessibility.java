@@ -17,7 +17,7 @@ public final class KestrelAccessibility {
 
     private static KestrelAccessibilityView overlay;
 
-    public static void update(final String[] labels, final int[] types,
+    public static void update(final String[] labels, final String[] values, final int[] types,
                               final float[] bounds, final int[] messages) {
         final Activity activity = SDLActivity.mSingleton;
         if (activity == null) return;
@@ -51,12 +51,13 @@ public final class KestrelAccessibility {
             overlay.bringToFront();
             overlay.setContentDescription("Kestrel surface " + labels.length);
             overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            overlay.setNodes(labels, types, bounds, messages);
+            overlay.setNodes(labels, values, types, bounds, messages);
         });
     }
 
     private static final class KestrelAccessibilityView extends View {
         private String[] labels = new String[0];
+        private String[] values = new String[0];
         private int[] types = new int[0];
         private float[] bounds = new float[0];
         private int[] messages = new int[0];
@@ -66,8 +67,9 @@ public final class KestrelAccessibility {
             setWillNotDraw(true);
         }
 
-        void setNodes(String[] labels, int[] types, float[] bounds, int[] messages) {
+        void setNodes(String[] labels, String[] values, int[] types, float[] bounds, int[] messages) {
             this.labels = labels;
+            this.values = values;
             this.types = types;
             this.bounds = bounds;
             this.messages = messages;
@@ -104,6 +106,7 @@ public final class KestrelAccessibility {
                     }
                     node.setText(labels[virtualViewId]);
                     node.setContentDescription(labels[virtualViewId]);
+                    if (!values[virtualViewId].isEmpty()) node.setStateDescription(values[virtualViewId]);
                     node.setClickable(messages[virtualViewId] != 0);
                     node.setEnabled(true);
                     int base = virtualViewId * 4;
