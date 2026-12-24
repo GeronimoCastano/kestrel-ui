@@ -90,6 +90,13 @@ class Portability(unittest.TestCase):
                 self.assertTrue(guard is not None or inline,
                                 f"{path.relative_to(ROOT)}:{number} calls a macOS service on every platform")
 
+    def test_engine_uses_constants_that_every_compiler_has(self):
+        # Microsoft's math.h leaves M_PI and its relatives out. SDL has SDL_PI_D and SDL_PI_F.
+        for path in sorted((ROOT / "engine/src").rglob("*.[chm]")):
+            text = path.read_text(encoding="utf-8")
+            if "#ifndef M_PI" not in text:
+                self.assertIsNone(re.search(r"\bM_(PI|E|SQRT|LN|LOG)\w*\b", text), path.relative_to(ROOT))
+
 
 if __name__ == "__main__":
     unittest.main()

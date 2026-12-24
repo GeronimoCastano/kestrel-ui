@@ -121,7 +121,7 @@ static void add_offset(Shape *s, bool closed, bool backward, double radius, doub
         Point p = s->line[i], before = s->line[(i - step + n) % n], after = s->line[(i + step + n) % n];
         double a = first ? 0 : atan2(p.y - before.y, p.x - before.x), b = last ? a : atan2(after.y - p.y, after.x - p.x);
         if (first) a = b;
-        double turn = remainder(b - a, 2.0 * M_PI), normal = a - M_PI * 0.5;
+        double turn = remainder(b - a, 2.0 * SDL_PI_D), normal = a - SDL_PI_D * 0.5;
         if (first || last) {
             add_side(s, p.x + cos(normal) * radius, p.y + sin(normal) * radius);
         } else if (fabs(turn) < 0.25) {
@@ -135,7 +135,7 @@ static void add_offset(Shape *s, bool closed, bool backward, double radius, doub
             add_side(s, p.x, p.y);
             add_side(s, p.x + cos(normal + turn) * radius, p.y + sin(normal + turn) * radius);
         }
-        if (last) add_arc(s, p, radius, normal, M_PI, scale);
+        if (last) add_arc(s, p, radius, normal, SDL_PI_D, scale);
     }
 }
 
@@ -146,7 +146,7 @@ static void add_stroke(Shape *s, bool closed, double radius, double scale) {
     }
     s->side_count = 0;
     if (s->line_count == 1) {
-        add_arc(s, s->line[0], radius, 0, 2.0 * M_PI, scale);
+        add_arc(s, s->line[0], radius, 0, 2.0 * SDL_PI_D, scale);
     } else if (closed && s->line_count > 2) {
         add_offset(s, true, false, radius, scale);
         if (!s->failed) add_loop(s, s->side, s->side_count);

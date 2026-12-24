@@ -20,6 +20,9 @@
         _live = live;
         _queue = [NSOperationQueue new];
         _queue.maxConcurrentOperationCount = 1;
+        /* Someone waits for these messages. At a low priority the system also drops the message
+         * that closes a connection, and the server then takes the end for a failure. */
+        _queue.qualityOfService = NSQualityOfServiceUserInteractive;
     }
     return self;
 }
