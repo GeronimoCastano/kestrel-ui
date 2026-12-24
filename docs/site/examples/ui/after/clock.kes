@@ -1,0 +1,17 @@
+// A clock that wakes the app once a second and lets it sleep in between.
+import std.datetime
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK}
+
+class Clock { public var time : DateTime = DateTime(2026, 1, 1, 0, 0, 0) }
+
+function view(s : Clock, mut ui : Ui[Clock]) : Node or Error {
+    ui.after("tick", 1000.0, move c => { c.time = datetime.now() })
+    column(width = ui.width, height = ui.height, align = ALIGN.center, justify = JUSTIFY.center,
+           fillColor = W_DARK.canvas, children = [
+        text(f"{s.time.hour:02d}:{s.time.minute:02d}:{s.time.second:02d}", size = 56.0, textColor = W_DARK.text),
+    ])
+}
+
+run("Clock", 360, 200, Clock(), view, onStart = (mut s, _app) => { s.time = datetime.now() })?

@@ -348,6 +348,11 @@ public class Ui[S] {
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
+    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0) : Node
+    public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
+    public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "") : Int or Error
+    public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
+    public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
 }
 ```
 
@@ -678,6 +683,200 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.list.visibleRows`
 - `kui.ui.scroll`
+
+### `input`
+
+```kestrel
+public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0) : Node
+```
+
+Creates a text field for text that your state holds.
+
+## Example
+[A search field](../../examples/ui/input/search.kes)
+
+## Discussion
+Pass the text on every scene and store the new one in `onChange`. The framework keeps the
+cursor, the selection and the undo history while the field stays in the view. When `onChange`
+refuses or alters the text, the field shows your value with the cursor at its end.
+
+Use `textField` with a `TextBinding` when the app itself needs the selection.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Name of the field, one for each. |
+| `value` | `String` | required | The text now. |
+| `onChange` | `(mut state : S, text : String) -> void or Error with Effects` | required | Runs with the new text after each edit. |
+| `label` | `String` | `""` | Name for screen readers. An empty label uses the placeholder. |
+| `placeholder` | `String` | `""` | Shown while the field is empty. |
+| `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs when someone presses Enter in a field of one line. |
+| `secure` | `Bool` | `false` | Hides the text, for passwords. |
+| `multiline` | `Bool` | `false` | Allows line breaks. |
+| `width` | `double` | `280.0` | Width in points. |
+| `height` | `double` | `44.0` | Height in points. |
+| `fillColor` | `Int` | `0x383A40FF` | Background as `0xRRGGBBAA`. |
+| `textColor` | `Int` | `0xDBDEE1FF` | Text as `0xRRGGBBAA`. |
+| `placeholderColor` | `Int` | `0` | Placeholder as `0xRRGGBBAA`. `0` takes the default. |
+| `fontSize` | `double` | `16.0` | Text size in points. |
+| `borderColor` | `Int` | `0` | Border as `0xRRGGBBAA`. |
+| `borderWidth` | `double` | `0.0` | Border in points. |
+| `focusColor` | `Int` | `0x2E6BFFFF` | Border and glow while the field has the focus. |
+| `radius` | `double` | `8.0` | Corner radius in points. |
+| `paddingX` | `double` | `-1.0` | Room beside the text in points. Below zero takes the default. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.controls.textInput`
+- `kui.app.Ui.textField`
+
+### `after`
+
+```kestrel
+public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
+```
+
+Runs something once, after its key has been in the view for some time.
+
+## Example
+[A clock](../../examples/ui/after/clock.kes)
+
+## Discussion
+Call it while building the view. The time starts with the first view that names the key and stops
+when a view leaves it out, so a condition around the call also cancels it. Use a new key to
+start again, such as `f"tick-{s.seconds}"`. The app sleeps until then.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Name of the timer, one for each. |
+| `ms` | `double` | required | Time in milliseconds. Zero and below run it at once. |
+| `run` | `(mut state : S) -> void or Error with Effects` | required | Runs once. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.animate`
+
+### `command`
+
+```kestrel
+public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "") : Int or Error
+```
+
+Names something the app can do, so that people reach it from the keyboard and the command palette.
+
+## Example
+[Commands with shortcuts](../../examples/ui/palette/commands.kes)
+
+## Discussion
+Call it while building the view, for each command that makes sense now. A command that the
+view leaves out has no shortcut and is not in the palette.
+
+The shortcut is Command and the key on a Mac, and Control and the key elsewhere. It rests while
+a menu or a dialog is open.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | required | What the command does, such as `New note`. |
+| `run` | `(mut state : S) -> void or Error with Effects` | required | Does it. |
+| `key` | `Key` | `Key.Unknown` | Key of the shortcut. `Key.Unknown` gives none. |
+| `shift` | `Bool` | `false` | Whether the shortcut needs Shift. |
+| `alt` | `Bool` | `false` | Whether the shortcut needs Option or Alt. |
+| `about` | `String` | `""` | One sentence more about it. |
+
+## Return value
+The message that runs the command, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.controls.commandPalette`
+
+### `popover`
+
+```kestrel
+public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
+```
+
+Shows a panel above the scene, beside the element it belongs to, until someone closes it.
+
+## Example
+[Open a panel beside a button](../../examples/ui/popover/filter.kes)
+
+## Discussion
+Call it while building the view, for as long as the panel is open. It goes below the element
+whose key is `anchor`, or above it when there is more room, and it stays inside the window. Give
+`left` and `top` instead for a menu at the pointer.
+
+Escape and a press anywhere else run `onClose`, where you set the state that keeps the panel
+open. The panel takes the keyboard focus, Tab stays inside it, and closing it gives the focus
+back. Colours, borders and shadows are up to `content`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Name of the panel, one for each. |
+| `content` | `Node` | required | What the panel shows. |
+| `onClose` | `(mut state : S) -> void or Error with Effects` | required | Runs when someone closes the panel. |
+| `anchor` | `String` | `""` | Key of an element that the last frame drew. |
+| `left` | `double` | `-1.0` | Left edge in points when there is no anchor. |
+| `top` | `double` | `-1.0` | Top edge in points when there is no anchor. |
+| `width` | `double` | `0.0` | Width in points. `0` takes the width of the anchor. |
+| `height` | `double` | `0.0` | Height that the content needs, which decides the side. `0` stands for 240. The panel is never taller than the room there. |
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.dialog`
+
+### `dialog`
+
+```kestrel
+public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
+```
+
+Shows a dialog in the middle of the window, over the dimmed scene, until someone closes it.
+
+## Example
+[Ask before deleting](../../examples/ui/dialog/confirm.kes)
+
+## Discussion
+Call it while building the view, for as long as the dialog is open. Escape and a press beside
+the dialog run `onClose`, where you set the state that keeps it open. The dialog takes the
+keyboard focus, Tab stays inside it, and closing it gives the focus back.
+
+For a short question with buttons, `kui.dialogs.alert` asks with the system's own window.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Name of the dialog, one for each. |
+| `content` | `Node` | required | What the dialog shows. Give it a width. |
+| `onClose` | `(mut state : S) -> void or Error with Effects` | required | Runs when someone closes the dialog. |
+| `shade` | `Int` | `0x0B0D1299` | Colour over the scene, as `0xRRGGBBAA`. |
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.popover`
+- `kui.widgets.dialog`
 
 ## `run`
 

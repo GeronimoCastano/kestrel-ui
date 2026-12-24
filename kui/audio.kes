@@ -1,6 +1,4 @@
-boundary
-import trusted "../engine/include/kui/kui_kestrel.h"
-import kui.session.{AppRef, intFromNative}
+import kui.session.{AppRef}
 import kui.session as host
 
 /// One owner for the shared MIDI instrument. Close it before opening another owner.
@@ -119,7 +117,7 @@ public class Recorder {
         }
         if sampleRate < 8000 || sampleRate > 192000 { return Error("The sample rate must be from 8000 to 192000") }
         this.path = path
-        let _ := kk_record_start(app.toDouble(), path, sampleRate.toDouble())
+        let _ := host.recordStart(app, path, sampleRate)
         match this.state() {
             Refused => Error("This app may not use the microphone. Allow it in the privacy settings of the computer"),
             Failed(why) => Error(why),
@@ -129,7 +127,7 @@ public class Recorder {
 
     /// What the recorder is doing now.
     public function state() : RecorderState with Effects =
-        match intFromNative(kk_record_state()) {
+        match host.recordState() {
             0 => RecorderState.Idle,
             1 => RecorderState.Asking,
             2 => RecorderState.Recording,
@@ -138,10 +136,10 @@ public class Recorder {
         }
 
     /// How long the recording is, in seconds; `0.0` when nothing is being recorded.
-    public function seconds() : double with Effects = kk_record_seconds()
+    public function seconds() : double with Effects = host.recordSeconds()
 
     /// The loudest sound since the last call, from `0.0` to `1.0`. Read it once a frame, for a meter.
-    public function level() : double with Effects = kk_record_level()
+    public function level() : double with Effects = host.recordLevel()
 
     /// Turns the microphone off, completes the file and returns its path.
     ///
@@ -153,18 +151,12 @@ public class Recorder {
             Failed(why) => { return Error(why) },
             _ => { return Error("Nothing is being recorded") },
         }
-        if !kk_record_finish() { return Error(problem()) }
+        if !host.recordFinish() { return Error(problem()) }
         this.path
     }
 
     /// Turns the microphone off and deletes what was recorded.
-    public mut function cancel() : void with Effects = kk_record_cancel()
+    public mut function cancel() : void with Effects = host.recordCancel()
 }
 
-function problem() : String with Effects {
-    let bytes := [intFromNative(kk_record_error_byte(i.toDouble())) for i in range(intFromNative(kk_record_error_length()))]
-    match Bytes(bytes) {
-        Error(_) => "The recording failed",
-        data => match data.decodeUtf8() { Error(_) => "The recording failed", words => words },
-    }
-}
+function problem() : String with Effects = host.recordProblem()

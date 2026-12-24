@@ -29,6 +29,8 @@ const SELECTED : Int = 7
 
 const REACHABLE : Int = 8
 
+const UNCOVERED : Int = 9
+
 const FRAME_MS : double = 16.0
 
 /// One thing on screen, as `find` and `all` return it.
@@ -59,6 +61,8 @@ public record Item(
     reachable : Bool,
     /// How many nodes contain this one.
     depth : Int,
+    /// Whether the pointer meets the node at its middle, even when a click does nothing there.
+    uncovered : Bool,
 )
 
 /// An app that a test drives. Make one with `testApp` or `testMessages`.
@@ -159,6 +163,7 @@ public class TestApp[S, M : Equals + Copy] {
                     number(SELECTED) != 0.0,
                     number(REACHABLE) != 0.0,
                     intFromNative(number(DEPTH)),
+                    number(UNCOVERED) != 0.0,
                 ),
             )
         }
@@ -231,6 +236,58 @@ public class TestApp[S, M : Equals + Copy] {
                 this.send(event("pointer_up", [("x", x), ("y", y), ("clicks", n.toDouble())]))?
             }
         }
+    }
+
+    /// Clicks the middle of the thing with this name with the right mouse button.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    ///
+    /// ## Errors
+    /// An Error when the thing is not there or cannot be reached.
+    public mut function rightClick(name : String) : void or Error with Effects {
+        let item := this.need(name)?
+        if !item.uncovered { return Error(f"The pointer cannot reach \"{name}\"") }
+        this.send(event("context_menu", [("x", item.x + item.width / 2.0), ("y", item.y + item.height / 2.0)]))?
+    }
+
+    /// Moves the pointer over the thing with this name, as a mouse does.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    ///
+    /// ## Errors
+    /// An Error when the thing is not there or cannot be reached.
+    public mut function hover(name : String) : void or Error with Effects {
+        let item := this.need(name)?
+        if !item.uncovered { return Error(f"The pointer cannot reach \"{name}\"") }
+        this.send(event("pointer_move", [("x", item.x + item.width / 2.0), ("y", item.y + item.height / 2.0)]))?
+    }
+
+    /// Presses the middle of the thing with this name, moves the pointer and lets go.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    /// | `right` | `double` | `0.0` | Logical points; a negative value moves left. |
+    /// | `down` | `double` | `0.0` | Logical points; a negative value moves up. |
+    ///
+    /// ## Errors
+    /// An Error when the thing is not there or cannot be reached.
+    public mut function drag(name : String, right : double = 0.0, down : double = 0.0) : void or Error with Effects {
+        let item := this.need(name)?
+        if !item.uncovered { return Error(f"The pointer cannot reach \"{name}\"") }
+        let (x, y) := (item.x + item.width / 2.0, item.y + item.height / 2.0)
+        this.send(event("pointer_down", [("x", x), ("y", y), ("clicks", 1.0)]))?
+        for (part in [0.25, 0.5, 0.75, 1.0]) {
+            this.send(event("pointer_move", [("x", x + right * part), ("y", y + down * part)]))?
+        }
+        this.send(event("pointer_up", [("x", x + right), ("y", y + down), ("clicks", 1.0)]))?
     }
 
     /// Types text into the field that has the focus, one character at a time.

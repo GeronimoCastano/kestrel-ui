@@ -18,10 +18,10 @@ import kui.keyboard.{Key}
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{AppRef, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
-    waitFrame, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
+    waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow,
     openArgument, openedNext, claimInstance, listenForOpens, releaseInstance}
-import kui.layers.{Placed, Spot, beside, layer, panel, shade, sheet, stage}
+import kui.layers.{Placed, Spot, beside, hint, label, layer, panel, shade, sheet, stage, tray}
 import kui.look.{look}
 import kui.list.{visibleRows}
 import kui.bindings.{TextBinding}
@@ -268,6 +268,21 @@ function rowSlot(list : String, index : Int, height : double, item : List[Node])
     column(key = name, height = height, shrink = 0.0, children = item)
 }
 
+// Something that runs once its time has come, from `ui.after`.
+class Timer {
+    public final key : String
+    public final due : double
+    public var shown : Bool = true
+    public var ran : Bool = false
+    // Its place in `Ui.dueRuns`, or -1 for the component state below.
+    public var run : Int = -1
+    public var local : String = ""
+    new(key : String, due : double) {
+        this.key = key
+        this.due = due
+    }
+}
+
 // Something the app can do, from `ui.command`.
 package record Command(
     name : String,
@@ -364,6 +379,20 @@ public class Ui[S] {
     private var layers : Array[Layer]
     package var commands : List[Command]
     private var contents : Array[Node]
+    // Messages at the bottom. They take neither the focus nor the keys.
+    private var floats : Array[Node]
+    private var floatKeys : List[String]
+    // The tooltip under the pointer, where it goes, when it shows, and whether a press closed it.
+    private var tip : String = ""
+    private var tipAt : Spot = Spot(0.0, 0.0, 0.0, 0.0)
+    private var tipDue : double = 0.0
+    private var tipShown : Bool = false
+    private var timers : Array[Timer]
+    // Whether a list needs one more scene, once its height is known.
+    package var unsettled : Bool = false
+    private var dueRuns : Array[(mut state : S) -> void or Error with Effects]
+    // The time that timers count from, in milliseconds.
+    private var clock : double
     // The layers that hold the keyboard focus, from the lowest.
     private var trapped : Array[String]
     // The time of this scene, in milliseconds.
@@ -403,9 +432,14 @@ public class Ui[S] {
         this.settingsHandler = 0
         this.savers = Array.empty()
         this.workName = ""
+        this.timers = Array.empty()
+        this.clock = 0.0
         this.layers = Array.empty()
         this.commands = []
         this.contents = Array.empty()
+        this.floats = Array.empty()
+        this.floatKeys = []
+        this.dueRuns = Array.empty()
         this.trapped = Array.empty()
         this.now = 0.0
         this.width = 0.0
@@ -664,15 +698,20 @@ public class Ui[S] {
         let mut offset := this.lists[at].offset
         // A list that was not in the last frame tells the engine where it was.
         let mut moveTo := if drawn then -1.0 else offset
+        let mut unsure := false
         if reveal >= 0 && reveal < count && reveal != this.lists[at].revealed {
             let top := padding + reveal.toDouble() * rowHeight
             let bottom := top + rowHeight
-            let visible := if height > 0.0 then height else if drawn then this.lists[at].height else rowHeight
+            // The layout has not said yet how high a new list is. A row that the window has room for
+            // stays where it is, and the next frame looks again.
+            unsure = height <= 0.0 && !drawn && bottom <= offset + this.height
+            let visible := if height > 0.0 then height else if drawn then this.lists[at].height else if unsure then this.height else rowHeight
             if top < offset { moveTo = if reveal == 0 then 0.0 else top }
             else if bottom > offset + visible { moveTo = bottom - visible }
             if moveTo >= 0.0 { offset = moveTo }
         }
-        this.lists[at].revealed = reveal
+        this.lists[at].revealed = if unsure then -1 else reveal
+        if unsure { this.unsettled = true }
         // The layout decides the height after this. Rows for the whole window leave no gap in any case.
         let shown := visibleRows(count, offset - padding, if height > 0.0 then height else this.height, rowHeight,
                                  overscan = overscan)
@@ -757,6 +796,34 @@ public class Ui[S] {
         this.fields[at].binding.input(width = width, height = height, multiline = multiline, fillColor = fillColor,
             textColor = textColor, fontSize = fontSize, borderColor = borderColor, borderWidth = borderWidth, radius = radius,
             placeholderText = placeholder, placeholderColor = placeholderColor, paddingX = paddingX, focusColor = focusColor)
+    }
+
+    /// Runs something once, after its key has been in the view for some time.
+    ///
+    /// ## Example
+    /// [A clock](../../examples/ui/after/clock.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view. The time starts with the first view that names the key and stops
+    /// when a view leaves it out, so a condition around the call also cancels it. Use a new key to
+    /// start again, such as `f"tick-{s.seconds}"`. The app sleeps until then.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Name of the timer, one for each. |
+    /// | `ms` | `double` | required | Time in milliseconds. Zero and below run it at once. |
+    /// | `run` | `(mut state : S) -> void or Error with Effects` | required | Runs once. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.animate`
+    public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void {
+        let at := this.timer(key, ms)
+        this.timers[at].run = this.dueRuns.length()
+        this.dueRuns.append(run)
     }
 
     /// Names something the app can do, so that people reach it from the keyboard and the command palette.
@@ -886,12 +953,12 @@ public class Ui[S] {
 
     // Where the open layers go, by the geometry of the last frame.
     package function placeLayers(app : AppRef) : List[Placed] with Effects {
-        let free := Spot(0.0, this.safeTop, this.width, this.height - this.safeTop - this.safeBottom)
+        let free := this.free()
         let mut places : List[Placed] := []
         for (i in range(this.layers.length())) {
             let anchor := nodeFind(app, this.layers[i].anchor)
             let spot := if nodeIsNull(anchor) then this.layers[i].spot
-                else Spot(nodeLeft(app, anchor), nodeViewportY(app, anchor), nodeWidth(app, anchor), nodeHeight(app, anchor))
+                else spotOf(app, anchor)
             places = places + [beside(spot, free, this.height, width = this.layers[i].width, height = this.layers[i].height)]
         }
         places
@@ -909,6 +976,88 @@ public class Ui[S] {
             } else { emitNode(app, panel(key, places.at(i)), above)? }
             let _ := emitNode(app, this.contents[i], space)?
         }
+        let free := this.free()
+        for (i in range(this.floats.length())) {
+            let space := emitNode(app, tray(this.floatKeys.at(i), this.width, this.safeBottom, this.layers.length() + i), root)?
+            let _ := emitNode(app, this.floats[i], space)?
+        }
+        if this.tipShown {
+            let space := emitNode(app, hint("kui-tooltip", this.tipAt, free, this.height, this.layers.length() + this.floats.length()), root)?
+            let _ := emitNode(app, label(this.tip), space)?
+        }
+    }
+
+    // The part of the window that the system leaves free.
+    function free() : Spot = Spot(0.0, this.safeTop, this.width, this.height - this.safeTop - this.safeBottom)
+
+    // Follows the tooltip under the pointer, which shows after a moment. Returns whether the one on
+    // screen has to go.
+    package mut function watchTooltip(app : AppRef, now : double) : Bool with Effects {
+        let found := pointerTooltip(app)
+        let over := this.tipShown && found != this.tip
+        if found != this.tip {
+            this.tip = found
+            this.tipShown = false
+            this.tipDue = if found == "" then 0.0 else now + TOOLTIP_MS
+        }
+        // The pointer's picture is about 20 points high, and the label goes under it.
+        if this.tipDue > 0.0 && !this.tipShown { this.tipAt = Spot(pointerX(app), pointerY(app), 1.0, 14.0) }
+        over
+    }
+
+    // A press or a key closes the tooltip until the pointer comes back.
+    package mut function closeTooltip(app : AppRef) : void with Effects {
+        if this.tip != "" && (eventIs(app, EventKind.PointerDown) || eventIs(app, EventKind.KeyDown)) {
+            this.tipShown = false
+            this.tipDue = 0.0
+        }
+    }
+
+    // Shows a message at the bottom of the window.
+    package mut function float(key : String, move content : Node) : void {
+        this.floats.append(content)
+        this.floatKeys = this.floatKeys + [key]
+    }
+
+    mut function timer(key : String, ms : double) : Int {
+        let mut at := 0
+        while at < this.timers.length() && this.timers[at].key != key { at += 1 }
+        if at == this.timers.length() { this.timers.append(Timer(key, this.clock + ms.max(0.0))) }
+        this.timers[at].shown = true
+        at
+    }
+
+    // Marks the component state `local` with "1" once the timer is due.
+    package mut function markAfter(key : String, ms : double, local : String) : void {
+        let at := this.timer(key, ms)
+        this.timers[at].local = local
+    }
+
+    // How long the app may sleep before a timer is due, or -1 when none waits.
+    package function sleep(now : double) : double {
+        let mut wait := if this.tipDue > 0.0 && !this.tipShown then (this.tipDue - now).max(0.0) else -1.0
+        for (i in range(this.timers.length())) {
+            if this.timers[i].shown && !this.timers[i].ran {
+                let left := (this.timers[i].due - now).max(0.0)
+                if wait < 0.0 || left < wait { wait = left }
+            }
+        }
+        wait
+    }
+
+    // Runs what is due. Returns whether anything was.
+    package mut function runDue(now : double, mut state : S) : Bool or Error with Effects {
+        let mut ran := this.tipDue > 0.0 && !this.tipShown && this.tipDue <= now
+        if ran { this.tipShown = true }
+        for (i in range(this.timers.length())) {
+            if this.timers[i].shown && !this.timers[i].ran && this.timers[i].due <= now {
+                this.timers[i].ran = true
+                ran = true
+                if this.timers[i].local != "" { this.components.update(this.timers[i].local, "1") }
+                else { this.dueRuns[this.timers[i].run](state)? }
+            }
+        }
+        ran
     }
 
     // Keeps the focus inside a layer that just opened. The engine gives it back when the layer is
@@ -961,7 +1110,17 @@ public class Ui[S] {
         }
         this.handlers = Array.empty()
         this.components.begin()
-        this.jobs.begin(jobTime(app, this.simulated))
+        this.clock = jobTime(app, this.simulated)
+        this.jobs.begin(this.clock)
+        let mut timer := this.timers.length()
+        while timer > 0 {
+            timer -= 1
+            if this.timers[timer].shown { this.timers[timer].shown = false }
+            else {
+                this.timers.swap(timer, this.timers.length() - 1)
+                let _ := this.timers.pop()
+            }
+        }
         this.events.reset()
         this.first = this.nextId
         // A field that the last scene left out is gone, with its undo history.
@@ -982,6 +1141,10 @@ public class Ui[S] {
         this.layers = Array.empty()
         this.commands = []
         this.contents = Array.empty()
+        this.floats = Array.empty()
+        this.floatKeys = []
+        this.dueRuns = Array.empty()
+        this.unsettled = false
         this.now = frameTimeMs(app)
         this.width = width(app).toDouble()
         this.height = height(app).toDouble()
@@ -1354,6 +1517,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     if clock.moving { clock.redraw = true }
     if ui.updates.step(app)? { clock.redraw = true }
     ui.crashes.step(app)
+    if ui.runDue(jobTime(app, ui.simulated), state)? { clock.redraw = true }
     if clock.redraw || ui.moving() || headless(app) {
         draw(app,state,view,ui,messages,clock)?
         // The question about a crash needs a window with something in it behind it.
@@ -1362,12 +1526,15 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     if !running(app) { return }
     if !busy && ui.jobs.pending() && ui.jobs.ready(jobTime(app, ui.simulated))>=0 { return }
     let mut wait := if ui.moving() || clock.moving || animating(app) || headless(app) then 0.0 else if busy || ui.jobs.pending() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
+    let sleep := ui.sleep(jobTime(app, ui.simulated))
+    if sleep >= 0.0 && (wait < 0.0 || sleep < wait) { wait = sleep }
     let routed := ui.events.active()
     routeEvents(app,routed)
     while poll(app, wait) {
         wait = 0.0
         clock.redraw = true
         ui.events.observe(app)
+        ui.closeTooltip(app)
         if ui.updates.handle(app)? || ui.crashes.handle(app)? { continue }
         if eventIs(app, EventKind.Open) {
             raiseWindow(app)
@@ -1425,6 +1592,7 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
     let drawn := drawScene(app, scene, ui, places)
     endFrame(app)
     let moved := ui.focusLayers(app)
+    let left := (ui.simulated || drawsTooltips()) && ui.watchTooltip(app, jobTime(app, ui.simulated))
     messages.endScene()
     ui.components.dispose(false)
     drawn?
@@ -1437,10 +1605,21 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
         io.eprint(f"frame view={built-start} draw={draw} layout={layout} allocations={allocs} builds={ui.components.builds} hits={ui.components.hits} jobs={ui.jobs.pending()}{ui.components.report}")
     }
     if clock.tree!="" { let _ := inspectTree(app,clock.tree) }
-    clock.redraw = moved
+    clock.redraw = moved || left || ui.unsettled
 }
 
-// The time a debounced job counts from, in milliseconds.
+// macOS has a tooltip of its own, and a finger does not hover.
+function drawsTooltips() : Bool {
+    when target.os == "windows" || target.os == "linux" { return true }
+    false
+}
+
+const TOOLTIP_MS : double = 600.0
+
+function spotOf(app : AppRef, node : NodeRef) : Spot with Effects =
+    Spot(nodeLeft(app, node), nodeViewportY(app, node), nodeWidth(app, node), nodeHeight(app, node))
+
+// The time that jobs and timers count from, in milliseconds.
 function jobTime(app : AppRef, simulated : Bool) : double with Effects = if simulated then frameTimeMs(app) else profileClock()
 
 // Whether an environment variable is set, for the development switches.

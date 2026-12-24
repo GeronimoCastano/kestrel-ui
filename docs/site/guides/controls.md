@@ -1,0 +1,125 @@
+# Controls and forms
+
+`kui.controls` holds the controls that open, close and move by themselves: fields,
+drop-downs, menus, a calendar, tables, trees and a command palette. Each one works with the
+pointer, with a finger and with the keyboard, and tells a screen reader what it is.
+
+Your state holds the values. The control tells you about a change, and you store it:
+
+```kestrel title="country.kes"
+--8<-- "examples/ui/select/country.kes"
+```
+
+Whether the list is open, which row the keyboard is on and how wide a column became are the
+control's own business. You store none of it. That is why each control takes `ui` and a `key`.
+
+Pass `theme = W_LIGHT`, or your own `WidgetTheme`, to change the colours.
+
+## Forms
+
+`textInput` takes the reason a text cannot be used in `problem`. The field turns red, shows the
+reason below, and a screen reader says it. An empty reason means that all is well.
+
+```kestrel title="account.kes"
+--8<-- "examples/ui/form/account.kes"
+```
+
+The form waits for the first try before it complains. Nobody wants to read that an address is
+wrong while they still type it.
+
+`ui.input` is the same field without the theme, the label above and the problem below. Use it
+when the design is your own.
+
+## Dates
+
+`datePicker` opens a calendar. The arrow keys move by a day or a week, Page Up and Page Down by
+a month. `earliest` and `latest` close the days outside them.
+
+```kestrel title="departure.kes"
+--8<-- "examples/ui/date/departure.kes"
+```
+
+![A calendar open below its field](../assets/shots/control-date.png){ width="420" }
+
+## Tables and trees
+
+`table` asks for the text of a cell when the cell comes on screen, so ten thousand rows cost as
+much as twenty. A press on a title asks for another order, and your state sorts. People drag the
+edge of a title to resize a column, and a double click there undoes it.
+
+```kestrel title="files.kes"
+--8<-- "examples/ui/table/files.kes"
+```
+
+![A table of files sorted by size](../assets/shots/control-table.png){ width="560" }
+
+`tree` takes the ids at the top and a function that says what is inside an id. It asks only for
+the folders that are open.
+
+```kestrel title="folder.kes"
+--8<-- "examples/ui/tree/folder.kes"
+```
+
+## Menus
+
+`menuButton` opens its menu below the button. `contextMenu` opens one where someone right-clicks
+an element, or holds a finger on it.
+
+```kestrel title="actions.kes"
+--8<-- "examples/ui/menu/actions.kes"
+```
+
+## Commands and shortcuts
+
+`ui.command` names something the app can do. It gives you a message for a button, and it can have
+a shortcut: Command and a key on a Mac, Control and the key elsewhere. `commandPalette` lists
+every command and searches them.
+
+```kestrel title="commands.kes"
+--8<-- "examples/ui/palette/commands.kes"
+```
+
+![The command palette](../assets/shots/control-palette.png){ width="640" }
+
+Name a command only while it makes sense. The example has nothing to delete at first, so the
+palette does not offer it.
+
+## Panels and dialogs of your own
+
+`ui.popover` shows any node beside an element, and `ui.dialog` shows one in the middle of the
+window. Both keep the Tab key inside, close with Escape and give the focus back. You say when they
+are open, and `onClose` tells you that someone closed them.
+
+```kestrel title="confirm.kes"
+--8<-- "examples/ui/dialog/confirm.kes"
+```
+
+A press beside a popover only closes it. It does not reach what is below.
+
+## Messages that leave
+
+`toast` shows a message at the bottom of the window and closes it after five seconds. Give it a
+way back when something is gone.
+
+```kestrel title="undo.kes"
+--8<-- "examples/ui/toast/undo.kes"
+```
+
+`ui.after(key, milliseconds, run)` is the timer below it. The app sleeps until then.
+
+## Tooltips
+
+Pass `tooltip` to a button or a box. It shows after the pointer rests there for a moment. macOS
+draws its own; on Windows and Linux Kestrel UI draws one. Phones have no pointer, so never put
+something there that people need.
+
+## Testing
+
+`kui.testing` drives these controls as a person does. See [Testing](testing.md).
+
+```kestrel ignore
+app.click("country")?
+app.press(Key.Down)?
+app.press(Key.Enter)?
+assertEq(app.state.country, 0)
+```

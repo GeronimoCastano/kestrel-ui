@@ -1,0 +1,16 @@
+// A drop-down that opens by itself.
+import kui.app.{run, Ui}
+import kui.controls.{select}
+import kui.ui.{Node, column}
+import kui.widgets.{W_DARK}
+
+const COUNTRIES : List[String] = ["Austria", "Brazil", "Chile", "Egypt", "Germany", "Japan"]
+
+class Address { public var country : Int = -1 }
+
+function view(s : Address, mut ui : Ui[Address]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 24.0, fillColor = W_DARK.canvas, children = [
+        select(ui, "country", COUNTRIES, s.country, move (a, i) => { a.country = i }, label = "Country"),
+    ])
+
+run("Address", 480, 360, Address(), view)?

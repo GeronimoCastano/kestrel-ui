@@ -1,16 +1,24 @@
 // Controls that work by themselves. They take the scene builder, so the framework remembers whether
 // a list is open and moves the focus, and the app keeps only the choice. `kui.widgets` has the
 // controls that only draw what the app tells them.
+import std.datetime
 import kui.app.{Ui}
-import kui.events.{Kind}
+import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
 import kui.session as host
-import kui.ui.{Node, EASE, box, column, row, scroll, text}
-import kui.widgets.{W_DARK, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, quietButton}
+import kui.ui.{Node, EASE, box, button, column, row, scroll, text}
+import kui.widgets.{W_DARK, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, chevronRight, quietButton}
 
+const START : Int = 1
 const CENTER : Int = 2
+const END : Int = 3
 const SPACE_BETWEEN : Int = 4
+const ABSOLUTE : Int = 1
+const RELATIVE : Int = 3
 const POINTER : Int = 1
+const RESIZE : Int = 6
+const NO_WRAP : Int = 2
+const ELLIPSIS : Int = 1
 
 const ROW_HEIGHT : double = 36.0
 const LIST_PADDING : double = 6.0
@@ -348,8 +356,9 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
     let commands := ui.commands
     let found := matching([command.name for command in commands], query)
     let at := whole(ui.components.state(chosen, "0")).min(found.length() - 1).max(0)
+    let width := PALETTE_WIDTH.min(ui.width - 16.0)
     let field := ui.input(f"{name}-text", query, (mut _s, _t) => {}, label = placeholder, placeholder = placeholder,
-        width = PALETTE_WIDTH - 2.0, height = 52.0, fillColor = theme.surface, textColor = theme.text,
+        width = width - 2.0, height = 52.0, fillColor = theme.surface, textColor = theme.text,
         placeholderColor = theme.muted, fontSize = 16.0, radius = 0.0, paddingX = 18.0)
     ui.keepText(f"{name}-text", typed)
     let numbers := [commands.at(i).run for i in found]
@@ -373,10 +382,12 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
         let command := commands.at(found.at(i))
         let rowKey := f"{name}-row-{i}"
         ui.events.on(rowKey, Kind.Click, move (_s, e) => { e.setState(opened, "") })
+        // A pointer that rests does not take the choice from the keyboard.
+        ui.events.on(rowKey, Kind.PointerMove, move (_s, e) => { e.setState(chosen, f"{i}") })
         drawn = drawn + [row(
             key = rowKey, msg = command.run, role = "option", label = command.name, selected = i == at, height = 40.0, shrink = 0.0,
             paddingLeft = 12.0, paddingRight = 12.0, gap = 12.0, radius = 8.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
-            fillColor = if i == at then theme.hover else clear(theme), hoverFillColor = theme.hover, children = [
+            fillColor = if i == at then theme.hover else clear(theme), activeFillColor = theme.press, children = [
                 row(gap = 10.0, align = CENTER, shrink = 1.0, children = [
                     text(command.name, size = 14.0, textColor = theme.text),
                     if command.about != "" { text(command.about, size = 13.0, textColor = theme.muted) },
@@ -384,15 +395,525 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
                 if command.key != Key.Unknown { text(hint(command.key, command.shift, command.alt), size = 12.0, textColor = theme.muted) },
             ])]
     }
-    ui.ownPopover(name, column(key = name, width = PALETTE_WIDTH, radius = 14.0, clip = true, fillColor = theme.surface, borderWidth = 1.0,
+    ui.ownPopover(name, column(key = name, width = width, radius = 14.0, clip = true, fillColor = theme.surface, borderWidth = 1.0,
         borderColor = theme.border, shadowColor = 0x00000055, shadowY = 20.0, shadowBlur = 60.0, role = "dialog", label = "Commands", children = [
             field,
             box(height = 1.0, fillColor = theme.border),
             column(padding = 6.0, role = "listbox", label = "Commands", children = if drawn.length() > 0 then drawn else [
                 text("No command has that name", size = 14.0, textColor = theme.muted, marginLeft = 12.0, marginTop = 10.0, marginBottom = 10.0)]),
-        ]), opened, "", first = f"{name}-text", left = (ui.width - PALETTE_WIDTH) / 2.0, top = ui.height * 0.16, width = PALETTE_WIDTH)
+        ]), opened, "", first = f"{name}-text", left = (ui.width - width) / 2.0, top = ui.height * 0.16, width = width)
 }
 
 function whole(text : String) : Int = match parseInt(text) { Error(_) => 0, value => value }
 
 function hint(key : Key, shift : Bool, alt : Bool) : String = shortcutLabel(fallback(key), shift = shift, option = alt)
+
+/// Shows a short message at the bottom of the window, which leaves by itself.
+///
+/// ## Example
+/// [Undo a deletion](../../examples/ui/toast/undo.kes)
+///
+/// ## Discussion
+/// Keep the message in your state and clear it in `onClose`. A screen reader says it, and the focus
+/// stays where it is. The time starts again when the message changes. Give at most one action, such as
+/// Undo.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `message` | `String` | required | The text. An empty one shows nothing. |
+/// | `onClose` | `(mut state : S) -> void or Error with Effects` | required | Runs when the time is over or someone closes it. |
+/// | `action` | `String` | `""` | Name of the button. An empty name leaves it out. |
+/// | `onAction` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs before `onClose` when someone presses the button. |
+/// | `ms` | `double` | `5000.0` | How long it stays, in milliseconds. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the message. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.after`
+public function toast[S](mut ui : Ui[S], message : String, move onClose : (mut state : S) -> void or Error with Effects,
+                         action : String = "", move onAction : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
+                         ms : double = 5000.0, theme : WidgetTheme = W_DARK) : void {
+    if message == "" { return }
+    let key := "toast"
+    let act := ui.events.action(f"{key}-action", move (s, _e) => {
+        onAction(s)?
+        onClose(s)?
+    })
+    let close := ui.events.action(f"{key}-close", move (s, _e) => { onClose(s)? })
+    ui.after(f"{key}/{message}", ms, onClose)
+    ui.float(key, row(key = key, maxWidth = (ui.width - 32.0).min(480.0), minHeight = 48.0, paddingLeft = 16.0, paddingRight = 6.0, gap = 8.0,
+        radius = 12.0, align = CENTER, fillColor = theme.raised, borderWidth = 1.0, borderColor = theme.border, shadowColor = 0x00000055,
+        shadowY = 12.0, shadowBlur = 32.0, pointerEventsAuto = true, role = "status", label = message, children = [
+            text(message, key = f"{key}-text", size = 14.0, lineHeight = 1.45, shrink = 1.0, textColor = theme.text),
+            if action != "" { small(action, act, f"{key}-action", theme.accent, theme) },
+            small("Close", close, f"{key}-close", theme.muted, theme),
+        ]))
+}
+
+function small(label : String, msg : Int, key : String, color : Int, theme : WidgetTheme) : Node =
+    button(label, msg, key = key, height = 36.0, paddingLeft = 10.0, paddingRight = 10.0, radius = 8.0, fontSize = 14.0, textColor = color,
+           fillColor = clear(theme), hoverFillColor = theme.hover, activeFillColor = theme.press, cursor = POINTER, shrink = 0.0)
+
+/// A column of a `table`.
+///
+/// ## Topics
+/// Controls
+public record Column(
+    /// Title above the column.
+    name : String,
+    /// Width in points at first. `0` shares the room that the other columns leave.
+    width : double = 0.0,
+    /// Whether the text goes to the right, as numbers do.
+    numeric : Bool = false,
+    /// Whether a press on the title asks the app to sort.
+    sorts : Bool = false
+)
+
+/// How a `table` is sorted.
+///
+/// ## Topics
+/// Controls
+public record Sort(
+    /// Index of the column, or `-1` for the app's own order.
+    column : Int = -1,
+    /// Whether the greatest value comes first.
+    descending : Bool = false
+)
+
+const LEAST_WIDTH : double = 48.0
+const TABLE_ROW : double = 36.0
+const PAGE : Int = 10
+
+// Where the keyboard takes the choice in a list of `count`, or -1 for a key that does not move it.
+function moved(code : Key, at : Int, count : Int) : Int {
+    let last := count - 1
+    if last < 0 { return -1 }
+    match code {
+        Key.Down => (at + 1).min(last),
+        Key.Up => (at - 1).max(0),
+        Key.PageDown => (at + PAGE).min(last),
+        Key.PageUp => (at - PAGE).max(0),
+        Key.Home => 0,
+        Key.End => last,
+        _ => -1,
+    }
+}
+
+/// Creates a table that sorts, resizes its columns and moves its choice with the keyboard.
+///
+/// ## Example
+/// [Files with sizes](../../examples/ui/table/files.kes)
+///
+/// ## Discussion
+/// Only the rows on screen are built, so a table may have a million rows. Your state holds the rows,
+/// their order and the choice. `onSort` gets the order that someone asked for; sort the rows there, once.
+///
+/// Drag the edge of a title to resize a column, and press the edge twice to undo that. Up, Down, Page Up,
+/// Page Down, Home and End move the choice. Enter and a double click open a row.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the table, one for each. |
+/// | `columns` | `List[Column]` | required | The columns, from the left. |
+/// | `count` | `Int` | required | How many rows there are. |
+/// | `cell` | `(row : Int, column : Int) -> String` | required | The text of a cell. |
+/// | `chosen` | `Int` | `-1` | Index of the chosen row, or `-1` for none. |
+/// | `onChoose` | `(mut state : S, row : Int) -> void or Error with Effects` | does nothing | Runs when the choice moves. |
+/// | `onOpen` | `(mut state : S, row : Int) -> void or Error with Effects` | does nothing | Runs on Enter and a double click. |
+/// | `sort` | `Sort` | `Sort()` | The order now, for the arrow in the title. |
+/// | `onSort` | `(mut state : S, sort : Sort) -> void or Error with Effects` | does nothing | Runs when someone asks for another order. |
+/// | `width` | `double` | `0.0` | Width in points. `0` takes the width of the parent. |
+/// | `height` | `double` | `0.0` | Height in points. `0` takes the free room of the parent. |
+/// | `label` | `String` | `"Table"` | Name for screen readers. |
+/// | `empty` | `String` | `"Nothing here yet"` | Shown when there are no rows. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the table. |
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.list`
+public function table[S](mut ui : Ui[S], key : String, columns : List[Column], count : Int, cell : (row : Int, column : Int) -> String,
+                         chosen : Int = -1, move onChoose : (mut state : S, row : Int) -> void or Error with Effects = (mut _s : S, _i) => {},
+                         move onOpen : (mut state : S, row : Int) -> void or Error with Effects = (mut _s : S, _i) => {},
+                         sort : Sort = Sort(), move onSort : (mut state : S, sort : Sort) -> void or Error with Effects = (mut _s : S, _o) => {},
+                         width : double = 0.0, height : double = 0.0, label : String = "Table", empty : String = "Nothing here yet",
+                         theme : WidgetTheme = W_DARK) : Node or Error {
+    let widths := [points(ui.components.state(f"{key}/width-{c}", f"{columns.at(c).width}")) for c in range(columns.length())]
+    let titles := [title(ui, key, c, columns.at(c), widths.at(c), sort, onSort, theme) for c in range(columns.length())]
+    let focus := ui.events.action(key, (mut _s, _e) => {})
+    ui.events.on(key, Kind.KeyDown, move (s, e) => {
+        let next := if e.primary then -1 else moved(e.code, chosen, count)
+        if next >= 0 {
+            e.preventDefault()
+            if next != chosen { onChoose(s, next)? }
+        } else if e.code == Key.Enter && chosen >= 0 && chosen < count {
+            e.preventDefault()
+            onOpen(s, chosen)?
+        }
+    })
+    let body := if count == 0 {
+        column(padding = 24.0, align = CENTER, grow = 1.0, children = [text(empty, key = f"{key}-empty", size = 14.0, textColor = theme.muted)])
+    } else {
+        ui.list(f"{key}-rows", count, TABLE_ROW, (mut inner, i) => {
+            let name := f"{key}-row-{i}"
+            inner.events.on(name, Kind.Click, move (s, _e) => { onChoose(s, i)? })
+            inner.events.on(name, Kind.DoubleClick, move (s, _e) => { onOpen(s, i)? })
+            row(key = name, height = TABLE_ROW, align = CENTER, role = "row", label = cell(i, 0), selected = i == chosen,
+                fillColor = if i == chosen then theme.press else clear(theme), hoverFillColor = if i == chosen then 0 else theme.hover,
+                children = [cellOf(cell(i, c), columns.at(c), widths.at(c), f"{name}-{c}", theme) for c in range(columns.length())])
+        }, reveal = chosen, label = label, role = "rowgroup")?
+    }
+    column(key = key, msg = focus, width = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
+           radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "table", label = label,
+           valueText = if chosen >= 0 && chosen < count then [cell(chosen, c) for c in range(columns.length())].join(", ") else "", children = [
+        row(key = f"{key}-head", height = TABLE_ROW, shrink = 0.0, fillColor = theme.raised, role = "row", children = titles),
+        box(height = 1.0, shrink = 0.0, fillColor = theme.border),
+        body,
+    ])
+}
+
+// One cell. Its width follows the rule of `title`, so both stay in line.
+function cellOf(value : String, column : Column, width : double, key : String, theme : WidgetTheme) : Node =
+    row(key = key, width = width, grow = if width > 0.0 then 0.0 else 1.0, shrink = 1.0, flexBasis = if width > 0.0 then -1.0 else 0.0,
+        height = TABLE_ROW, minWidth = 0.0, paddingLeft = 12.0, paddingRight = 12.0, align = CENTER, justify = if column.numeric then END else START,
+        clip = true, role = "cell", children = [
+            text(value, key = f"{key}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0)])
+
+function title[S](mut ui : Ui[S], key : String, at : Int, column : Column, width : double, sort : Sort,
+                  move onSort : (mut state : S, sort : Sort) -> void or Error with Effects, theme : WidgetTheme) : Node {
+    let name := f"{key}-title-{at}"
+    let edge := f"{key}-edge-{at}"
+    let (saved, drag) := (f"{key}/width-{at}", f"{key}/drag")
+    let _ := ui.components.state(drag, "")
+    let mine := sort.column == at
+    let press := if column.sorts then ui.events.action(name, move (s, _e) => { onSort(s, Sort(at, mine && !sort.descending))? }) else 0
+    // Where the drag began and how wide the column was, so the edge stays under the pointer. The second
+    // press of a double click goes back to the first width.
+    ui.events.on(edge, Kind.PointerDown, move (_s, e) => {
+        e.capturePointer()
+        e.preventDefault()
+        e.stopPropagation()
+        if host.eventClicks(e.app) == 2 { e.setState(saved, f"{column.width}") }
+        else { e.setState(drag, f"{e.x} {host.nodeWidth(e.app, host.nodeFind(e.app, name))}") }
+    })
+    ui.events.on(edge, Kind.PointerMove, move (_s, e) => {
+        let from := e.state(drag).split(" ")
+        if from.length() == 2 { e.setState(saved, f"{(points(from.at(1)) + e.x - points(from.at(0))).max(LEAST_WIDTH)}") }
+    })
+    ui.events.on(edge, Kind.PointerUp, move (_s, e) => {
+        e.releasePointer()
+        e.setState(drag, "")
+    })
+    row(key = name, msg = press, width = width, grow = if width > 0.0 then 0.0 else 1.0, shrink = 1.0, flexBasis = if width > 0.0 then -1.0 else 0.0,
+        position = RELATIVE, height = TABLE_ROW, minWidth = 0.0, paddingLeft = 12.0, paddingRight = 12.0, gap = 4.0, align = CENTER, justify = if column.numeric then END else START,
+        hoverFillColor = if column.sorts then theme.hover else 0, role = "columnheader", label = column.name,
+        valueText = if !mine then "" else if sort.descending then "sorted down" else "sorted up", children = [
+            text(column.name, key = f"{name}-text", size = 12.0, fontWeight = 600.0, textColor = if mine then theme.text else theme.muted,
+                 whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
+            if mine { mark(if sort.descending then [6.0, 9.0, 12.0, 15.0, 12.0, 15.0, 18.0, 9.0] else [6.0, 15.0, 12.0, 9.0, 12.0, 9.0, 18.0, 15.0],
+                           f"{name}-arrow", 14.0, theme.text) },
+            box(key = edge, position = ABSOLUTE, right = 0.0, top = 0.0, width = 9.0, height = TABLE_ROW, align = CENTER, justify = CENTER, cursor = RESIZE,
+                children = [box(width = 1.0, height = 16.0, fillColor = theme.border)]),
+        ])
+}
+
+// A visible row of a `tree`.
+record Branch(id : String, depth : Int, parent : Bool, open : Bool, above : String)
+
+// The rows that open parents show, from the top. A child names its parent so that Left finds it.
+function branches[S](mut ui : Ui[S], key : String, ids : List[String], children : (id : String) -> List[String],
+                     open : List[String], depth : Int, above : String) : List[Branch] {
+    let mut found : List[Branch] := []
+    for (id in ids) {
+        let inside := children(id)
+        let isOpen := inside.length() > 0 && ui.components.state(f"{key}/{id}", if open.contains(id) then "1" else "") != ""
+        found = found + [Branch(id, depth, inside.length() > 0, isOpen, above)]
+        if isOpen { found = found + branches(ui, key, inside, children, open, depth + 1, id) }
+    }
+    found
+}
+
+/// Creates a tree whose parents open and close.
+///
+/// ## Example
+/// [A folder of files](../../examples/ui/tree/folder.kes)
+///
+/// ## Discussion
+/// Every item has an id of its own, such as a path. The tree asks `children` only for items that it
+/// shows, so a large tree costs what is open. It remembers what is open while it stays in the view.
+///
+/// Up and Down move the choice. Right opens a parent or goes to its first child, and Left closes it or
+/// goes to the parent. A double click opens and closes too.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the tree, one for each. |
+/// | `roots` | `List[String]` | required | The ids at the top. |
+/// | `children` | `(id : String) -> List[String]` | required | The ids inside an item. An empty list makes it a leaf. |
+/// | `name` | `(id : String) -> String` | required | The text of an item. |
+/// | `chosen` | `String` | `""` | Id of the chosen item, or nothing. |
+/// | `onChoose` | `(mut state : S, id : String) -> void or Error with Effects` | does nothing | Runs when the choice moves. |
+/// | `onOpen` | `(mut state : S, id : String) -> void or Error with Effects` | does nothing | Runs on Enter and a double click on a leaf. |
+/// | `open` | `List[String]` | `[]` | Ids that are open at first. |
+/// | `width` | `double` | `0.0` | Width in points. `0` takes the width of the parent. |
+/// | `height` | `double` | `0.0` | Height in points. `0` takes the free room of the parent. |
+/// | `label` | `String` | `"Tree"` | Name for screen readers. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the tree. |
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function tree[S](mut ui : Ui[S], key : String, roots : List[String], children : (id : String) -> List[String],
+                        name : (id : String) -> String, chosen : String = "",
+                        move onChoose : (mut state : S, id : String) -> void or Error with Effects = (mut _s : S, _i) => {},
+                        move onOpen : (mut state : S, id : String) -> void or Error with Effects = (mut _s : S, _i) => {},
+                        open : List[String] = [], width : double = 0.0, height : double = 0.0, label : String = "Tree",
+                        theme : WidgetTheme = W_DARK) : Node or Error {
+    let shown := branches(ui, key, roots, children, open, 0, "")
+    let at := [item.id for item in shown].index(chosen) ?? -1
+    let focus := ui.events.action(key, (mut _s, _e) => {})
+    ui.events.on(key, Kind.KeyDown, move (s, e) => {
+        let mut next := if e.primary then -1 else moved(e.code, at, shown.length())
+        if at >= 0 && !e.primary {
+            let here := shown.at(at)
+            if e.code == Key.Right && here.parent {
+                e.preventDefault()
+                if here.open { next = at + 1 } else { e.setState(f"{key}/{here.id}", "1") }
+            }
+            if e.code == Key.Left {
+                e.preventDefault()
+                if here.open { e.setState(f"{key}/{here.id}", "") }
+                else if here.above != "" { onChoose(s, here.above)? }
+            }
+            if e.code == Key.Enter {
+                e.preventDefault()
+                if here.parent { e.setState(f"{key}/{here.id}", if here.open then "" else "1") } else { onOpen(s, here.id)? }
+            }
+        }
+        if next >= 0 {
+            e.preventDefault()
+            if next != at { onChoose(s, shown.at(next).id)? }
+        }
+    })
+    let rows := ui.list(f"{key}-rows", shown.length(), TREE_ROW, (mut inner, i) => {
+        let item := shown.at(i)
+        let place := f"{key}-item-{item.id}"
+        let turn := f"{key}/{item.id}"
+        inner.events.on(place, Kind.Click, move (s, _e) => { onChoose(s, item.id)? })
+        inner.events.on(place, Kind.DoubleClick, move (s, e) => {
+            if item.parent { e.setState(turn, if item.open then "" else "1") } else { onOpen(s, item.id)? }
+        })
+        // A press on the arrow only turns it. Two quick ones turn it twice.
+        for (kind in [Kind.Click, Kind.DoubleClick]) {
+            inner.events.on(f"{place}-arrow", kind, move (_s, e) => {
+                e.stopPropagation()
+                if kind == Kind.Click { e.setState(turn, if e.state(turn) == "" then "1" else "") }
+            })
+        }
+        row(key = place, height = TREE_ROW, align = CENTER, gap = 4.0, paddingLeft = 6.0 + 16.0 * item.depth.toDouble(), paddingRight = 10.0,
+            radius = 6.0, role = "treeitem", label = name(item.id), selected = i == at,
+            valueText = if !item.parent then "" else if item.open then "open" else "closed",
+            fillColor = if i == at then theme.press else clear(theme), hoverFillColor = if i == at then 0 else theme.hover, children = [
+                box(key = f"{place}-arrow", width = 20.0, height = TREE_ROW, align = CENTER, justify = CENTER, shrink = 0.0,
+                    children = [if item.parent { if item.open then chevronDown(f"{place}-mark", theme) else chevronRight(f"{place}-mark", theme) }]),
+                text(name(item.id), key = f"{place}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
+            ])
+    }, reveal = at, padding = 6.0, label = label, role = "group")?
+    column(key = key, msg = focus, width = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
+           radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "tree", label = label,
+           valueText = if at >= 0 then name(chosen) else "", children = [rows])
+}
+
+const TREE_ROW : double = 32.0
+
+const MONTHS : List[String] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const WEEKDAYS : List[String] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+const DAY : double = 36.0
+
+// A day as text, which component state keeps. The order of the text is the order of the days.
+function dayText(date : DateTime) : String = datetime.formatDate(date)
+
+function dayOf(text : String) : DateTime = match datetime.parse(f"{text}T00:00:00Z") { Error(_) => datetime.fromUnix(0), date => date }
+
+// The same day in a month that is `step` months away, or its last day in a shorter month.
+package function monthsAway(date : DateTime, step : Int) : DateTime {
+    let months := date.year * 12 + date.month - 1 + step
+    let (year, month) := (months / 12, months % 12 + 1)
+    DateTime(year, month, date.day.min(datetime.daysInMonth(year, month)), 0, 0, 0)
+}
+
+/// Creates a control that picks a day from a calendar.
+///
+/// ## Example
+/// [A departure date](../../examples/ui/date/departure.kes)
+///
+/// ## Discussion
+/// Your state holds the day. The arrows move by a day and a week, Page Up and Page Down by a month, Home
+/// and End to the ends of the week; Enter picks and Escape closes. The hour, the minute and the second
+/// of the picked date are 0.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the control, one for each. |
+/// | `date` | `Option[DateTime]` | required | The day now, or `None`. |
+/// | `onChoose` | `(mut state : S, date : DateTime) -> void or Error with Effects` | required | Runs with the picked day. |
+/// | `label` | `String` | `"Date"` | Name for screen readers. |
+/// | `placeholder` | `String` | `"Choose a day"` | Shown while there is no day. |
+/// | `earliest` | `Option[DateTime]` | `None` | First day that can be picked. |
+/// | `latest` | `Option[DateTime]` | `None` | Last day that can be picked. |
+/// | `sundayFirst` | `Bool` | `false` | Whether a week starts on Sunday instead of Monday. |
+/// | `width` | `double` | `240.0` | Width in points. |
+/// | `state` | `Int` | `W_DEFAULT` | One of the `W_` states. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTime],
+                              move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects,
+                              label : String = "Date", placeholder : String = "Choose a day",
+                              earliest : Option[DateTime] = None, latest : Option[DateTime] = None, sundayFirst : Bool = false,
+                              width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
+    let (opened, day, today) := (f"{key}/open", f"{key}/day", f"{key}/today")
+    let picked := match date { Some(value) => dayText(value), None => "" }
+    let first := match earliest { Some(value) => dayText(value), None => "" }
+    let last := match latest { Some(value) => dayText(value), None => "9999-12-31" }
+    let isOpen := ui.components.state(opened, "") != ""
+    let (marked, now) := (ui.components.state(day, ""), ui.components.state(today, ""))
+    let usable := state != W_DISABLED && state != W_LOADING
+    if usable {
+        ui.events.on(key, Kind.KeyDown, move (_s, e) => {
+            if e.code == Key.Down || e.code == Key.Up {
+                e.preventDefault()
+                openCalendar(e, key, picked, first, last)
+            }
+        })
+    }
+    let toggle := if usable then ui.events.action(key, move (_s, e) => { openCalendar(e, key, picked, first, last) }) else 0
+    if isOpen && marked != "" {
+        ui.ownPopover(key, calendar(ui, key, opened, day, marked, picked, now, first, last, sundayFirst, theme, onChoose), opened, key,
+                      first = f"{key}-days", width = 7.0 * DAY + 26.0, height = 7.0 * DAY + 80.0)
+    }
+    let value := match date { Some(at) => f"{at.day} {MONTHS.at(at.month - 1).slice(0, 3)} {at.year}", None => placeholder }
+    row(key = key, width = width, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
+        align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
+        borderWidth = 1.0, borderColor = if isOpen then theme.accent else edge(state, theme), transitionMs = 150.0, ease = EASE,
+        cursor = hand(state), opacity = dim(state), role = "combobox", label = label, valueText = value,
+        disabled = state == W_DISABLED, msg = toggle, children = [
+        text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked != "" then ink(state, theme) else theme.muted),
+        chevronDown(f"{key}-arrow", theme),
+    ])
+}
+
+// Opens the calendar on the picked day, or on today.
+function openCalendar(mut e : Event, key : String, picked : String, first : String, last : String) : void with Effects {
+    let t := datetime.now()
+    let today := dayText(datetime.addSeconds(t, datetime.localOffset(datetime.toUnix(t))))
+    e.setState(f"{key}/today", today)
+    e.setState(f"{key}/day", if picked != "" then picked else within(today, first, last))
+    e.setState(f"{key}/open", "1")
+}
+
+function within(day : String, first : String, last : String) : String = if day < first then first else if day > last then last else day
+
+// The column of a day in its week, from 0.
+function slotOf(date : DateTime, sundayFirst : Bool) : Int = (datetime.dayOfWeek(date) + (if sundayFirst then 1 else 0)).mod(7)
+
+function monthButton[S](mut ui : Ui[S], key : String, day : String, target : String, name : String, label : String,
+                        path : List[double], theme : WidgetTheme) : Node {
+    let msg := ui.events.action(f"{key}-{name}", move (_s, e) => { e.setState(day, target) })
+    box(key = f"{key}-{name}", msg = msg, width = 32.0, height = 32.0, radius = 8.0, align = CENTER, justify = CENTER, cursor = POINTER,
+        fillColor = clear(theme), hoverFillColor = theme.hover, activeFillColor = theme.press, role = "button", label = label,
+        children = [mark(path, f"{key}-{name}-mark", 16.0, theme.text)])
+}
+
+// The month of the marked day. The days hold the focus together, and the arrows move the mark.
+function calendar[S](mut ui : Ui[S], key : String, opened : String, day : String, marked : String, picked : String, today : String,
+                     first : String, last : String, sundayFirst : Bool, theme : WidgetTheme,
+                     move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects) : Node {
+    let at := dayOf(marked)
+    let back := monthButton(ui, key, day, within(dayText(monthsAway(at, -1)), first, last), "back", "Previous month",
+                            [15.0, 6.0, 9.0, 12.0, 9.0, 12.0, 15.0, 18.0], theme)
+    let next := monthButton(ui, key, day, within(dayText(monthsAway(at, 1)), first, last), "next", "Next month",
+                            [9.0, 6.0, 15.0, 12.0, 15.0, 12.0, 9.0, 18.0], theme)
+    let slot := slotOf(at, sundayFirst)
+    let focus := ui.events.action(f"{key}-days", (mut _s, _e) => {})
+    ui.events.on(f"{key}-days", Kind.KeyDown, move (s, e) => {
+        let there := match e.code {
+            Key.Left => dayText(datetime.addDays(at, -1)),
+            Key.Right => dayText(datetime.addDays(at, 1)),
+            Key.Up => dayText(datetime.addDays(at, -7)),
+            Key.Down => dayText(datetime.addDays(at, 7)),
+            Key.PageUp => dayText(monthsAway(at, -1)),
+            Key.PageDown => dayText(monthsAway(at, 1)),
+            Key.Home => dayText(datetime.addDays(at, -slot)),
+            Key.End => dayText(datetime.addDays(at, 6 - slot)),
+            _ => "",
+        }
+        if there != "" {
+            e.preventDefault()
+            e.setState(day, within(there, first, last))
+        }
+        if e.code == Key.Enter || e.code == Key.Space {
+            e.preventDefault()
+            e.setState(opened, "")
+            onChoose(s, at)?
+        }
+    })
+    let start := DateTime(at.year, at.month, 1, 0, 0, 0)
+    let before := slotOf(start, sundayFirst)
+    let mut weeks : List[Node] := []
+    for (week in range((before + datetime.daysInMonth(at.year, at.month) + 6) / 7)) {
+        let mut days : List[Node] := []
+        for (place in range(7)) {
+            let number := week * 7 + place - before + 1
+            if number < 1 || number > datetime.daysInMonth(at.year, at.month) {
+                days = days + [box(width = DAY, height = DAY)]
+                continue
+            }
+            let date := DateTime(at.year, at.month, number, 0, 0, 0)
+            let name := dayText(date)
+            let open := name >= first && name <= last
+            if open {
+                ui.events.on(f"{key}-{name}", Kind.Click, move (s, e) => {
+                    e.setState(opened, "")
+                    onChoose(s, date)?
+                })
+            }
+            let on := name == picked
+            days = days + [box(key = f"{key}-{name}", width = DAY, height = DAY, radius = DAY / 2.0, align = CENTER, justify = CENTER,
+                fillColor = if on then theme.accent else clear(theme), hoverFillColor = if on || !open then 0 else theme.hover,
+                borderWidth = if name == marked then 1.5 else 0.0, borderColor = if on then theme.text else theme.accent,
+                cursor = if open then POINTER else 0, opacity = if open then 1.0 else 0.35, role = "gridcell", selected = on,
+                label = f"{number} {MONTHS.at(at.month - 1)} {at.year}", children = [
+                    text(f"{number}", key = f"{key}-{name}-text", size = 13.0, fontWeight = if name == today then 700.0 else 400.0,
+                         textColor = if on then theme.onAccent else if name == today then theme.accent else theme.text)])]
+        }
+        weeks = weeks + [row(children = days)]
+    }
+    let names := if sundayFirst then [WEEKDAYS.at(6)] + WEEKDAYS.take(6).toList() else WEEKDAYS
+    column(key = f"{key}-calendar", padding = 12.0, gap = 6.0, radius = 12.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border,
+           shadowColor = 0x00000040, shadowY = 12.0, shadowBlur = 32.0, role = "dialog", label = "Calendar", children = [
+        row(align = CENTER, justify = SPACE_BETWEEN, children = [
+            back, text(f"{MONTHS.at(at.month - 1)} {at.year}", key = f"{key}-month", size = 14.0, fontWeight = 600.0, textColor = theme.text), next]),
+        row(children = [box(width = DAY, height = 24.0, align = CENTER, justify = CENTER, children = [
+            text(name, size = 11.0, textColor = theme.muted)]) for name in names]),
+        column(key = f"{key}-days", msg = focus, role = "grid", label = "Days", noFocusRing = true,
+               valueText = f"{at.day} {MONTHS.at(at.month - 1)} {at.year}", children = weeks),
+    ])
+}

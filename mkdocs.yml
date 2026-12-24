@@ -86,6 +86,7 @@ nav:
       - Animation and motion: guides/animation.md
       - Gestures and input: guides/gestures.md
       - Navigation and routing: guides/navigation.md
+      - Controls and forms: guides/controls.md
       - Native controls: guides/native-controls.md
       - Accessibility: guides/accessibility.md
       - Persistence and secrets: guides/persistence.md
@@ -122,12 +123,14 @@ nav:
           - Overview: reference/kui/index.md
           - actions: reference/kui/actions.md
           - app: reference/kui/app.md
+          - appinfo: reference/kui/appinfo.md
           - application: reference/kui/application.md
           - bindings: reference/kui/bindings.md
           - chart: reference/kui/chart.md
           - audio: reference/kui/audio.md
           - clipboard: reference/kui/clipboard.md
           - components: reference/kui/components.md
+          - controls: reference/kui/controls.md
           - dialogs: reference/kui/dialogs.md
           - events: reference/kui/events.md
           - keyboard: reference/kui/keyboard.md
@@ -140,6 +143,7 @@ nav:
           - gesture: reference/kui/gesture.md
           - icons: reference/kui/icons.md
           - ios-services: reference/kui/ios-services.md
+          - layers: reference/kui/layers.md
           - list: reference/kui/list.md
           - look: reference/kui/look.md
           - painttext: reference/kui/painttext.md

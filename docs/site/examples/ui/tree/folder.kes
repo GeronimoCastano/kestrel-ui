@@ -1,0 +1,34 @@
+// Folders that open and close.
+import kui.app.{run, Ui}
+import kui.controls.{tree}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK}
+
+const FILES : List[String] = ["src/app.kes", "src/ui/view.kes", "src/ui/theme.kes", "tests/app.kes"]
+
+class Project { public var file : String = "" }
+
+// What is directly inside a folder. A folder's id ends in a slash.
+function inside(folder : String) : List[String] {
+    if folder != "" && !folder.endsWith("/") { return [] }
+    let mut found : List[String] := []
+    for (path in FILES) {
+        if !path.startsWith(folder) { continue }
+        let rest := path.slice(folder.length(), path.length())
+        let slash := rest.find("/")
+        let id := if slash < 0 then path else folder + rest.slice(0, slash + 1)
+        if !found.contains(id) { found = found + [id] }
+    }
+    found
+}
+
+function name(id : String) : String = id.split("/").filter(part => part != "").last() ?? ""
+
+function view(s : Project, mut ui : Ui[Project]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 16.0, gap = 10.0, fillColor = W_DARK.canvas, children = [
+        tree(ui, "files", inside(""), inside, name, chosen = s.file, onChoose = move (p, id) => { p.file = id },
+             open = ["src/"], height = 240.0, label = "Files")?,
+        text(s.file, textColor = W_DARK.muted),
+    ])
+
+run("Project", 420, 340, Project(), view)?

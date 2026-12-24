@@ -1248,6 +1248,10 @@ bool kui_node_is_hovered(KuiApp app, const char *key);
 bool kui_node_hover_state(KuiApp app, KuiNode node);
 bool kui_node_is_pressed(KuiApp app, const char *key);
 void kui_node_tooltip(KuiApp app, KuiNode node, const char *text);
+/* The tooltip of the element under the pointer, or of the nearest one around it. An app draws it on
+ * systems that have no tooltip of their own. */
+int kui_tooltip_len(KuiApp app);
+int kui_tooltip_byte(KuiApp app, int index);
 void kui_node_hover_scope(KuiApp app, KuiNode node, const char *key);
 /* HTML `<label for>`: a press on this node, or inside it, focuses the node with this key. */
 void kui_node_label_for(KuiApp app, KuiNode node, const char *key);
@@ -1575,6 +1579,7 @@ double kui_last_layout_ms(KuiApp app);
 #define KUI_TEST_DISABLED 6
 #define KUI_TEST_SELECTED 7
 #define KUI_TEST_REACHABLE 8
+#define KUI_TEST_UNCOVERED 9
 #define KUI_TEST_KEY 0
 #define KUI_TEST_ROLE 1
 #define KUI_TEST_LABEL 2

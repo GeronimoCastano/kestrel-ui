@@ -1,0 +1,31 @@
+// A form that says what is wrong once someone tries to send it.
+import kui.app.{run, Ui}
+import kui.controls.{textInput}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+
+class Account {
+    public var email : String = ""
+    public var password : String = ""
+    public var tried : Bool = false
+    public var done : Bool = false
+
+    public function emailProblem() : String = if this.email.contains("@") then "" else "Write the whole address"
+    public function passwordProblem() : String = if this.password.length() >= 12 then "" else "Use 12 characters or more"
+    public mut function send() : void {
+        this.tried = true
+        this.done = this.emailProblem() == "" && this.passwordProblem() == ""
+    }
+}
+
+function view(s : Account, mut ui : Ui[Account]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 14.0, fillColor = W_DARK.canvas, children = [
+        textInput(ui, "email", s.email, move (a, words) => { a.email = words }, label = "Email",
+                  placeholder = "ada@example.com", problem = if s.tried then s.emailProblem() else ""),
+        textInput(ui, "password", s.password, move (a, words) => { a.password = words }, label = "Password",
+                  problem = if s.tried then s.passwordProblem() else "", onSubmit = move a => { a.send() }, secure = true),
+        button("Create account", ui.on(move a => { a.send() })?, key = "send"),
+        if s.done { text("Welcome", textColor = W_DARK.text) },
+    ])
+
+run("Account", 420, 360, Account(), view)?

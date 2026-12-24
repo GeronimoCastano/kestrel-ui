@@ -129,3 +129,31 @@ function oneMenuCanReplaceAnother() : void or Error with Effects {
     app.click("Start")?
     assertEq(app.state.open, "first")
 }
+
+class Quiet { new() {} }
+
+function quiet(_s : Quiet, mut ui : Ui[Quiet]) : Node or Error =
+    column(width = 400.0, height = 300.0, padding = 20.0, children = [
+        button("Save", ui.on(move _q => {})?, key = "save", width = 100.0, height = 40.0, tooltip = "Writes the file"),
+        button("Send", ui.on(move _q => {})?, key = "send", width = 100.0, height = 40.0),
+    ])
+
+@test
+function aTooltipShowsAfterAMomentAndAPressClosesIt() : void or Error with Effects {
+    let mut app := testApp(Quiet(), quiet, width = 400, height = 300)?
+    app.hover("save")?
+    app.wait(300.0)?
+    assertEq(app.shows("Writes the file"), false)
+    app.wait(500.0)?
+    assertTrue(app.shows("Writes the file"))
+    app.click("save")?
+    assertEq(app.shows("Writes the file"), false)
+    app.hover("send")?
+    app.wait(1000.0)?
+    app.hover("save")?
+    app.wait(1000.0)?
+    assertTrue(app.shows("Writes the file"))
+    app.hover("send")?
+    app.wait(20.0)?
+    assertEq(app.shows("Writes the file"), false)
+}

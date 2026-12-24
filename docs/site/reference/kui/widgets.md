@@ -560,6 +560,8 @@ the border to the accent colour with a soft 3-point glow. `W_LOADING` replaces t
 value with `Loading`; `W_ERROR` turns the border and glow red; `W_DISABLED` disables the field
 and dims it to 0.55 opacity.
 
+Your app routes the typing. `kui.controls.textInput` keeps the text in your state by itself.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -627,6 +629,8 @@ under the pointer. It always posts message `1`; there is no message parameter. `
 replaces the value with `Loading`; `W_ERROR` turns the border red; `W_DISABLED` disables the row
 and dims it to 0.55 opacity.
 
+This only draws the control. `kui.controls.select` is the one that works by itself.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -661,6 +665,8 @@ row with 10-point padding, 6-point corners and 14-point text, keyed `{key}-item-
 `msgBase + i`. An item has no fill until the pointer is over it. `W_DISABLED` disables every
 item and dims it to 0.55 opacity; `W_LOADING` replaces each label with `Loading`; `W_ERROR`
 paints the labels red; an empty list builds an empty menu.
+
+This only draws the control. `kui.controls.menuButton` is the one that works by itself.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -731,6 +737,9 @@ and holds `Cancel` (message `2`, key `{key}-cancel`) and `Confirm` (message `1`,
 `W_DISABLED` mutes the title and disables Confirm, and `W_ERROR` draws a red border and a red
 Confirm. Cancel stays default and enabled, and the dialog column itself is not marked disabled.
 
+This draws a dialog that is always in the scene. `Ui.dialog` opens one over the app, keeps the
+focus inside and closes with Escape.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -764,6 +773,8 @@ raised-surface fill and a 1-point border. Its 14-point text wraps in the space l
 `Dismiss` button, which posts message `3` with key `{key}-dismiss`. `W_LOADING` replaces the
 message with `Loading`; `W_ERROR` turns the border red; `W_DISABLED` dims the row to 0.55
 opacity and disables Dismiss while the row itself is not marked disabled.
+
+This only draws the control. `kui.controls.toast` is the one that works by itself.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -874,6 +885,8 @@ raised-surface fill. `W_LOADING` and `W_ERROR` replace the body with the single 
 `Loading table` and `Table failed`, respectively, while keeping the headers. `W_DISABLED` only
 dims the whole table to 0.55 opacity.
 
+This only draws the control. `kui.controls.table` is the one that works by itself.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -908,6 +921,8 @@ item is a `treeitem` row with 8-point padding, 6-point corners, a muted disclosu
 1 is marked selected and has a raised-surface fill; the other rows have no fill until the
 pointer is over them. `W_LOADING` and `W_ERROR` replace the rows with `Loading tree` and red
 `Tree failed`; `W_DISABLED` only dims the tree to 0.55 opacity.
+
+This only draws the control. `kui.controls.tree` is the one that works by itself.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -1118,6 +1133,8 @@ forwarded to both children: `W_DISABLED` disables and dims both children, `W_LOA
 `Loading` in the search field and every command row, and `W_ERROR` turns the field's border and
 the commands red.
 
+This only draws the control. `kui.controls.commandPalette` is the one that works by itself.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -1149,6 +1166,9 @@ The box has `tooltip` role, 10 points of space on each side, 6-point corners, ac
 from `label` and 12-point text in the canvas colour. Its fill is the text colour normally, red
 in `W_ERROR`, and it falls to 0.55 opacity in `W_DISABLED`; `W_LOADING` replaces both label and
 text with `Loading`.
+
+This draws a tooltip that is always in the scene. The `tooltip` parameter of a node shows one while
+the pointer rests there.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |

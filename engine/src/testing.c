@@ -85,6 +85,12 @@ static bool reachable(KuiAppRec *app, int index, double x, double y) {
     return hit >= 0 && (inside(app, hit, index) || inside(app, index, hit));
 }
 
+/* The pointer meets the node at its middle, whether or not a click does something there. */
+static bool uncovered(KuiAppRec *app, int index, double x, double y) {
+    int under = kui_hover_test(app, x, y);
+    return under >= 0 && inside(app, under, index);
+}
+
 double kui_test_number(KuiApp handle, int position, int what) {
     KuiAppRec *app = kui_internal_app(handle);
     KuiNodeRec *node = shown_node(app, position);
@@ -102,6 +108,7 @@ double kui_test_number(KuiApp handle, int position, int what) {
     case KUI_TEST_DISABLED: return node->disabled;
     case KUI_TEST_SELECTED: return node->selected;
     case KUI_TEST_REACHABLE: return reachable(app, index, frame[0] + frame[2] * 0.5, frame[1] + frame[3] * 0.5);
+    case KUI_TEST_UNCOVERED: return uncovered(app, index, frame[0] + frame[2] * 0.5, frame[1] + frame[3] * 0.5);
     default: return 0.0;
     }
 }

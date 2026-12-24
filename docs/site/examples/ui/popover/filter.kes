@@ -1,0 +1,24 @@
+// A panel that opens beside its button.
+import kui.app.{run, Ui}
+import kui.ui.{Node, column}
+import kui.widgets.{W_DARK, button, checkbox}
+
+class Mail {
+    public var filtering : Bool = false
+    public var unread : Bool = false
+    public var files : Bool = false
+}
+
+function view(s : Mail, mut ui : Ui[Mail]) : Node or Error {
+    if s.filtering {
+        ui.popover("filter", column(padding = 12.0, gap = 10.0, fillColor = W_DARK.surface, radius = 10.0, children = [
+            checkbox("Unread", s.unread, ui.on(move m => { m.unread = !m.unread })?),
+            checkbox("With files", s.files, ui.on(move m => { m.files = !m.files })?),
+        ]), move m => { m.filtering = false }, anchor = "filters", width = 220.0)?
+    }
+    column(width = ui.width, height = ui.height, padding = 24.0, fillColor = W_DARK.canvas, children = [
+        button("Filters", ui.on(move m => { m.filtering = true })?, key = "filters"),
+    ])
+}
+
+run("Mail", 480, 320, Mail(), view)?

@@ -1,0 +1,30 @@
+// Files in a table that sorts by any column.
+import kui.app.{run, Ui}
+import kui.controls.{Column, Sort, table}
+import kui.ui.{Node, column}
+import kui.widgets.{W_DARK}
+
+record File(name : String, size : Int)
+
+class Folder {
+    public var files : List[File] = [File(f"photo-{i}.jpg", (i * 7919).mod(4000)) for i in range(10000)]
+    public var sort : Sort = Sort()
+    public var chosen : Int = -1
+
+    public mut function order(by : Sort) : void {
+        this.sort = by
+        this.files = if by.column == 1 then this.files.sorted(key = f => f.size) else this.files.sorted(key = f => f.name)
+        if by.descending { this.files = this.files.reversed().toList() }
+        this.chosen = -1
+    }
+}
+
+function view(s : Folder, mut ui : Ui[Folder]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 16.0, fillColor = W_DARK.canvas, children = [
+        table(ui, "files", [Column("Name", sorts = true), Column("Size", width = 110.0, numeric = true, sorts = true)],
+              s.files.length(), (row, at) => if at == 0 then s.files.at(row).name else f"{s.files.at(row).size} kB",
+              chosen = s.chosen, onChoose = move (f, row) => { f.chosen = row },
+              sort = s.sort, onSort = move (f, by) => { f.order(by) }, label = "Files")?,
+    ])
+
+run("Folder", 560, 420, Folder(), view)?

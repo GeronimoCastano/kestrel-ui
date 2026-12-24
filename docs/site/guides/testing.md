@@ -29,6 +29,8 @@ them. An app that uses `runMessages` opens with `testMessages`, which also takes
 | `click(name)` | Clicks the middle of a control; `clicks = 2` double-clicks. |
 | `type(text)` | Types into the field that has the focus. |
 | `press(key)` | Presses a key. `primary = true` holds Command on a Mac and Control elsewhere. |
+| `hover(name)`, `rightClick(name)` | Moves the pointer there, or presses the right button. |
+| `drag(name, right, down)` | Presses, moves by that many points and lets go. |
 | `scroll(name, down)` | Turns the wheel over a list, in points. |
 | `wait(milliseconds)` | Lets timers, animations and background jobs run. |
 | `find(name)`, `all()`, `shows(text)` | Read what is on screen. |

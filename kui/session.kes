@@ -1961,6 +1961,33 @@ public function eventText(app : AppRef, clipboard : Bool) : String or Error with
     data.decodeUtf8()
 }
 
+// The recorder of `kui.audio`.
+package function recordStart(app : AppRef, path : String, sampleRate : Int) : void with Effects {
+    let _ := kk_record_start(app.toDouble(), path, sampleRate.toDouble())
+}
+package function recordState() : Int with Effects = intFromNative(kk_record_state())
+package function recordSeconds() : double with Effects = kk_record_seconds()
+package function recordLevel() : double with Effects = kk_record_level()
+package function recordFinish() : Bool with Effects = kk_record_finish()
+package function recordCancel() : void with Effects = kk_record_cancel()
+package function recordProblem() : String with Effects {
+    let bytes := [intFromNative(kk_record_error_byte(i.toDouble())) for i in range(intFromNative(kk_record_error_length()))]
+    match Bytes(bytes) {
+        Error(_) => "The recording failed",
+        data => match data.decodeUtf8() { Error(_) => "The recording failed", words => words },
+    }
+}
+
+// The tooltip of the element under the pointer, or nothing.
+package function pointerTooltip(app : AppRef) : String with Effects {
+    let length := intFromNative(kk_tooltip_len(app.toDouble()))
+    if length == 0 { return "" }
+    match Bytes([intFromNative(kk_tooltip_byte(app.toDouble(), i.toDouble())) for i in range(length)]) {
+        Error(_) => "",
+        data => match data.decodeUtf8() { Error(_) => "", text => text },
+    }
+}
+
 // Text editing keys, as NSTextView binds them: Command and Option arrows, word and line
 // deletion, and the Emacs keys (Control-A, E, B, F, D, H, K) where Control is not primary.
 function editShortcut(app : AppRef, node : NodeRef, mut buffer : TextBuffer, key : Int, shift : Bool) : Bool with Effects {

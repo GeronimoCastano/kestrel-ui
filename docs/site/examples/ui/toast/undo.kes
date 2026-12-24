@@ -1,0 +1,24 @@
+// A message that leaves by itself, with a way back.
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.controls.{toast}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+
+class Notes {
+    public var count : Int = 3
+    public var deleted : Bool = false
+}
+
+function view(s : Notes, mut ui : Ui[Notes]) : Node or Error {
+    if s.deleted {
+        toast(ui, "Note deleted", move n => { n.deleted = false }, action = "Undo",
+              onAction = move n => { n.count += 1; n.deleted = false })
+    }
+    column(width = ui.width, height = ui.height, gap = 12.0, align = ALIGN.center, justify = JUSTIFY.center,
+           fillColor = W_DARK.canvas, children = [
+        text(f"Notes: {s.count}", size = 24.0, textColor = W_DARK.text),
+        button("Delete one", ui.on(move n => { if n.count > 0 { n.count -= 1; n.deleted = true } })?, key = "delete"),
+    ])
+}
+
+run("Notes", 480, 320, Notes(), view)?

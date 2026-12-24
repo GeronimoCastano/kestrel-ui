@@ -1455,6 +1455,17 @@ double kk_text_range_rect_y(double app, double index) {
     return kui_text_range_rect_y(c_app, c_index);
 }
 
+double kk_tooltip_byte(double app, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_tooltip_byte(c_app, c_index);
+}
+
+double kk_tooltip_len(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_tooltip_len(c_app);
+}
+
 double kk_tree_json(double app, const char *path) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_tree_json(c_app, path);

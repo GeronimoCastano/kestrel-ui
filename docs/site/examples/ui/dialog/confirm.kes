@@ -1,0 +1,30 @@
+// Asks before it deletes something.
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.ui.{Node, column, row, text}
+import kui.widgets.{W_DARK, button}
+
+class Notes {
+    public var count : Int = 3
+    public var asking : Bool = false
+}
+
+function question(count : Int, mut ui : Ui[Notes]) : Node or Error =
+    column(width = 340.0, padding = 20.0, gap = 16.0, fillColor = W_DARK.surface, radius = 14.0, children = [
+        text(f"Delete {count} notes?", size = 18.0, textColor = W_DARK.text),
+        text("Nobody can bring them back.", textColor = W_DARK.muted),
+        row(gap = 8.0, justify = JUSTIFY.end, children = [
+            button("Keep them", ui.on(move n => { n.asking = false })?, key = "keep"),
+            button("Delete", ui.on(move n => { n.count = 0; n.asking = false })?, key = "delete"),
+        ]),
+    ])
+
+function view(s : Notes, mut ui : Ui[Notes]) : Node or Error {
+    if s.asking { ui.dialog("delete", question(s.count, ui)?, move n => { n.asking = false })? }
+    column(width = ui.width, height = ui.height, gap = 12.0, align = ALIGN.center, justify = JUSTIFY.center,
+           fillColor = W_DARK.canvas, children = [
+        text(f"Notes: {s.count}", size = 24.0, textColor = W_DARK.text),
+        button("Delete all", ui.on(move n => { n.asking = true })?, key = "ask"),
+    ])
+}
+
+run("Notes", 480, 320, Notes(), view)?

@@ -1,6 +1,6 @@
 // Where a menu, a picker or a dialog goes above the scene. `kui.app` shows them with `ui.popover`
 // and `ui.dialog`; this module holds the geometry, which needs no window.
-import kui.ui.{Node, Ease, INSET_UNSET, box, column, cubicBezier}
+import kui.ui.{Node, Ease, INSET_UNSET, box, column, cubicBezier, text}
 
 // Room between a layer and what it belongs to, and between a layer and the edge of the window.
 const GAP : double = 6.0
@@ -9,7 +9,11 @@ const MARGIN : double = 8.0
 const USUAL_HEIGHT : double = 240.0
 const ABSOLUTE : Int = 1
 const FIXED : Int = 4
+const START : Int = 1
 const CENTER : Int = 2
+const END : Int = 3
+const HINT_WIDTH : double = 280.0
+const HINT_HEIGHT : double = 32.0
 const FIRST_Z : Int = 1000
 const SETTLE : Ease = cubicBezier(0.32, 0.72, 0.0, 1.0)
 
@@ -97,6 +101,27 @@ package function panel(key : String, at : Placed) : Node =
 package function stage(key : String, width : double, height : double) : Node =
     box(key = f"{key}-stage", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, padding = MARGIN,
         align = CENTER, justify = CENTER, pointerEvents = false)
+
+// A small label beside its element, in the middle of it where the window has room. The pointer passes.
+package function hint(key : String, anchor : Spot, window : Spot, windowHeight : double, index : Int) : Node {
+    let at := beside(anchor, window, windowHeight, width = HINT_WIDTH, height = HINT_HEIGHT)
+    let last := window.left + window.width - MARGIN - at.width
+    let middle := anchor.left + (anchor.width - at.width) / 2.0
+    let left := middle.min(last).max(window.left + MARGIN)
+    column([], key = f"{key}-hint", position = FIXED, left = left, top = at.top, bottom = at.bottom, width = at.width,
+           align = if left > middle then START else if left < middle then END else CENTER, pointerEvents = false,
+           zIndex = FIRST_Z + index, startOpacity = 0.0, transitionMs = 120.0)
+}
+
+// A tooltip in the colours of the one that Windows and Linux desktops draw.
+package function label(value : String) : Node =
+    text(value, size = 12.0, lineHeight = 1.4, textColor = 0xF2F3F5FF, fillColor = 0x2B2D31F5, borderWidth = 1.0, borderColor = 0xFFFFFF1F,
+         radius = 6.0, paddingLeft = 8.0, paddingRight = 8.0, paddingTop = 5.0, paddingBottom = 5.0, role = "tooltip", label = value)
+
+// The bottom of the window, where messages come up. The pointer passes beside them.
+package function tray(key : String, width : double, bottom : double, index : Int) : Node =
+    column([], key = f"{key}-tray", position = FIXED, left = 0.0, bottom = bottom + 2.0 * MARGIN, width = width, align = CENTER,
+           pointerEvents = false, zIndex = FIRST_Z + index, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 200.0, ease = SETTLE)
 
 package function sheet(key : String, width : double, height : double) : Node =
     column([], key = f"{key}-panel", maxWidth = width - 2.0 * MARGIN, maxHeight = height - 2.0 * MARGIN,

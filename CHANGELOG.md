@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `kui.controls` has controls that open, close and move by themselves, with the pointer, a finger or
+  the keyboard: `textInput`, `select`, `menuButton`, `contextMenu`, `datePicker`, `table`, `tree`,
+  `commandPalette` and `toast`. A table or a tree builds only the rows on screen. The guide Controls
+  and forms shows them.
+- `ui.popover` and `ui.dialog` show a node above the scene. They keep the focus inside, close with
+  Escape and give the focus back.
+- `ui.input` is a text field whose text stays in the app's state, `ui.command` names something the app
+  can do and gives it a shortcut, and `ui.after` runs a handler after some time.
+- The `tooltip` of a node shows on Windows and Linux too. Nothing drew it there.
+- `kui.testing` can `hover`, `rightClick` and `drag`, and an item says whether it is `uncovered`.
+- Fixed: a test script's Command or Control key never reached a shortcut.
 - `kui.testing` tests an app from `kestrel test`, without a window. `testApp` and
   `testMessages` take what `run` and `runMessages` take, and the test can `click`,
   `type`, `press`, `scroll`, `wait`, `find` and read `app.state`. Time moves only as

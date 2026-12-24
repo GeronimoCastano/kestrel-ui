@@ -1,0 +1,19 @@
+// A search field. The app's state holds the text.
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK}
+
+const CITIES : List[String] = ["Berlin", "Bogotá", "Lagos", "Lima", "London", "Osaka"]
+
+class Search { public var words : String = "" }
+
+function view(s : Search, mut ui : Ui[Search]) : Node or Error {
+    let found := CITIES.filter(city => city.toLower().contains(s.words.toLower()))
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 10.0, fillColor = W_DARK.canvas, children = [
+        ui.input("words", s.words, move (q, words) => { q.words = words }, label = "Search",
+                 placeholder = "Search cities", fillColor = W_DARK.raised, textColor = W_DARK.text),
+        ..[text(city, textColor = W_DARK.text) for city in found],
+    ])
+}
+
+run("Cities", 480, 360, Search(), view)?

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 510 functions in the public headers, with the comments from the source.
+The 512 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4181,6 +4181,24 @@ Declared in `kui.h`.
 ```c
 int kui_test_text_length(KuiApp app, int position, int what);
 ```
+
+Declared in `kui.h`.
+
+### `kui_tooltip_byte`
+
+```c
+int kui_tooltip_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_tooltip_len`
+
+```c
+int kui_tooltip_len(KuiApp app);
+```
+
+The tooltip of the element under the pointer, or of the nearest one around it. An app draws it on systems that have no tooltip of their own.
 
 Declared in `kui.h`.
 

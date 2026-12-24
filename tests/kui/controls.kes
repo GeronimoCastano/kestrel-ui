@@ -159,3 +159,22 @@ function theBestMatchComesFirst() : void {
     assertEq(matching(names, ""), [0, 1, 2, 3, 4])
     assertEq(matching(names, "qq"), [])
 }
+
+@test
+function aRightClickOpensTheMenuAtThePointer() : void or Error with Effects {
+    let mut app := testApp(Form(), form, width = 500, height = 600)?
+    app.rightClick("file")?
+    let first := app.find("Rename")?
+    let file := app.find("file")?
+    match (first, file) {
+        (Some(item), Some(under)) => {
+            assertTrue(item.x >= under.x + under.width / 2.0)
+            assertTrue(item.y >= under.y + under.height / 2.0)
+        },
+        _ => { assertTrue(false) },
+    }
+    app.press(Key.Down)?
+    app.press(Key.Enter)?
+    assertEq(app.state.last, "context 1")
+    assertEq(app.shows("Rename"), false)
+}

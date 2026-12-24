@@ -1,0 +1,186 @@
+// A table, a tree, a calendar, a message and timers, driven as a person drives them.
+import std.datetime
+import std.test.{assertEq, assertTrue}
+import kui.app.{Ui}
+import kui.controls.{Column, Sort, datePicker, monthsAway, table, toast, tree}
+import kui.keyboard.{Key}
+import kui.testing.{testApp}
+import kui.ui.{Node, column}
+
+class Files {
+    public var names : List[String] = [f"file {i}" for i in range(5000)]
+    public var chosen : Int = -1
+    public var sort : Sort = Sort()
+    public var opened : List[Int] = []
+    public var built : Int = 0
+}
+
+function files(s : Files, mut ui : Ui[Files]) : Node or Error =
+    column(width = 600.0, height = 400.0, children = [
+        table(ui, "files", [Column("Name", sorts = true), Column("Size", width = 120.0, numeric = true, sorts = true)], s.names.length(),
+              (row, at) => if at == 0 then s.names.at(row) else f"{row} kB", chosen = s.chosen,
+              onChoose = move (f, row) => { f.chosen = row }, onOpen = move (f, row) => { f.opened = f.opened + [row] },
+              sort = s.sort, onSort = move (f, sort) => {
+                  f.sort = sort
+                  f.names = f.names.reversed().toList()
+              })?,
+    ])
+
+@test
+function aTableMovesItsChoiceAndOpensRows() : void or Error with Effects {
+    let mut app := testApp(Files(), files, width = 600, height = 400)?
+    // Only the rows on screen exist.
+    assertTrue(app.all().length() < 200)
+    app.click("file 2")?
+    assertEq(app.state.chosen, 2)
+    app.press(Key.Down)?
+    app.press(Key.PageDown)?
+    app.press(Key.Enter)?
+    assertEq((app.state.chosen, app.state.opened), (13, [13]))
+    app.press(Key.End)?
+    assertEq(app.state.chosen, 4999)
+    assertTrue(app.shows("file 4999"))
+    app.press(Key.Home)?
+    app.press(Key.Up)?
+    assertEq(app.state.chosen, 0)
+}
+
+@test
+function aTitleAsksForAnOrder() : void or Error with Effects {
+    let mut app := testApp(Files(), files, width = 600, height = 400)?
+    app.click("Size")?
+    assertEq(app.state.sort, Sort(1, false))
+    app.click("files-title-1")?
+    assertEq(app.state.sort, Sort(1, true))
+    app.click("files-title-0")?
+    assertEq(app.state.sort, Sort(0, false))
+    assertTrue(app.shows("file 4999"))
+}
+
+@test
+function aTitleEdgeResizesItsColumn() : void or Error with Effects {
+    let mut app := testApp(Files(), files, width = 600, height = 400)?
+    let cellWidth := app.find("files-row-0-1")?
+    assertEq(cellWidth.map(item => item.width), Some(120.0))
+    app.drag("files-edge-1", right = -40.0)?
+    let smaller := app.find("files-row-0-1")?
+    assertEq(smaller.map(item => item.width), Some(80.0))
+    // The press on the edge sorts nothing.
+    assertEq(app.state.sort, Sort())
+    app.drag("files-edge-1", right = -400.0)?
+    let least := app.find("files-title-1")?
+    assertEq(least.map(item => item.width), Some(48.0))
+    app.click("files-edge-1", clicks = 2)?
+    let again := app.find("files-title-1")?
+    assertEq(again.map(item => item.width), Some(120.0))
+}
+
+@test
+function aNewTableStaysAtItsTopWhenTheChoiceFits() : void or Error with Effects {
+    let state := Files()
+    state.chosen = 3
+    let mut app := testApp(state, files, width = 600, height = 400)?
+    assertTrue(app.shows("file 0"))
+    let far := Files()
+    far.chosen = 3000
+    let mut other := testApp(far, files, width = 600, height = 400)?
+    assertTrue(other.shows("file 3000"))
+}
+
+class Folder { public var chosen : String = ""; public var opened : String = "" }
+
+function inside(id : String) : List[String] = match id {
+    "src" => ["src/app.kes", "src/ui"],
+    "src/ui" => ["src/ui/view.kes"],
+    _ => [],
+}
+
+function folder(s : Folder, mut ui : Ui[Folder]) : Node or Error =
+    column(width = 300.0, height = 300.0, children = [
+        tree(ui, "tree", ["src", "README.md"], id => inside(id), id => id.split("/").last() ?? id, chosen = s.chosen,
+             onChoose = move (f, id) => { f.chosen = id }, onOpen = move (f, id) => { f.opened = id })?,
+    ])
+
+@test
+function aTreeOpensClosesAndMoves() : void or Error with Effects {
+    let mut app := testApp(Folder(), folder, width = 300, height = 300)?
+    assertEq(app.shows("app.kes"), false)
+    app.click("src")?
+    app.press(Key.Right)?
+    assertTrue(app.shows("app.kes"))
+    app.press(Key.Right)?
+    assertEq(app.state.chosen, "src/app.kes")
+    app.press(Key.Enter)?
+    assertEq(app.state.opened, "src/app.kes")
+    app.press(Key.Down)?
+    app.press(Key.Enter)?
+    app.press(Key.Down)?
+    assertEq(app.state.chosen, "src/ui/view.kes")
+    app.press(Key.Left)?
+    assertEq(app.state.chosen, "src/ui")
+    app.press(Key.Left)?
+    app.press(Key.Left)?
+    assertEq(app.state.chosen, "src")
+    app.click("tree-item-src-arrow")?
+    assertEq(app.shows("app.kes"), false)
+}
+
+class Trip { public var day : Option[DateTime] = Some(DateTime(2026, 1, 31, 0, 0, 0)) }
+
+function trip(s : Trip, mut ui : Ui[Trip]) : Node or Error =
+    column(width = 500.0, height = 500.0, padding = 20.0, children = [
+        datePicker(ui, "day", s.day, move (t, day) => { t.day = Some(day) }, earliest = Some(DateTime(2026, 1, 10, 0, 0, 0))),
+    ])
+
+@test
+function aCalendarPicksADay() : void or Error with Effects {
+    let mut app := testApp(Trip(), trip, width = 500, height = 500)?
+    assertTrue(app.shows("31 Jan 2026"))
+    app.click("day")?
+    assertTrue(app.shows("January 2026"))
+    // A month later is the last day of February.
+    app.press(Key.PageDown)?
+    assertTrue(app.shows("February 2026"))
+    app.press(Key.Enter)?
+    assertEq(app.state.day, Some(DateTime(2026, 2, 28, 0, 0, 0)))
+    assertEq(app.shows("February 2026"), false)
+    app.click("day")?
+    app.click("day-back")?
+    app.click("day-2026-01-15")?
+    assertEq(app.state.day, Some(DateTime(2026, 1, 15, 0, 0, 0)))
+    // Nothing before the first day that is allowed.
+    app.press(Key.Down)?
+    app.press(Key.Up)?
+    app.press(Key.Up)?
+    app.press(Key.Enter)?
+    assertEq(app.state.day, Some(DateTime(2026, 1, 10, 0, 0, 0)))
+}
+
+@test
+function aMonthAwayKeepsTheDayOrTakesTheLast() : void {
+    assertEq(monthsAway(DateTime(2026, 1, 31, 0, 0, 0), 1), DateTime(2026, 2, 28, 0, 0, 0))
+    assertEq(monthsAway(DateTime(2024, 1, 31, 0, 0, 0), 1), DateTime(2024, 2, 29, 0, 0, 0))
+    assertEq(monthsAway(DateTime(2026, 1, 5, 0, 0, 0), -1), DateTime(2025, 12, 5, 0, 0, 0))
+    assertEq(monthsAway(DateTime(2026, 12, 5, 0, 0, 0), 13), DateTime(2028, 1, 5, 0, 0, 0))
+}
+
+class Mail { public var notice : String = "Deleted"; public var undone : Bool = false; public var ticks : Int = 0 }
+
+function mail(s : Mail, mut ui : Ui[Mail]) : Node or Error {
+    toast(ui, s.notice, move m => { m.notice = "" }, action = "Undo", onAction = move m => { m.undone = true })
+    if s.ticks < 3 { ui.after(f"tick-{s.ticks}", 1000.0, move m => { m.ticks += 1 }) }
+    column(width = 400.0, height = 300.0, children = [])
+}
+
+@test
+function aMessageLeavesByItselfAndTimersCount() : void or Error with Effects {
+    let mut app := testApp(Mail(), mail, width = 400, height = 300)?
+    app.wait(1500.0)?
+    assertEq((app.state.ticks, app.shows("Deleted")), (1, true))
+    app.wait(4000.0)?
+    assertEq((app.state.ticks, app.shows("Deleted")), (3, false))
+    app.state.notice = "Moved"
+    app.wait(20.0)?
+    app.click("Undo")?
+    assertEq((app.state.undone, app.state.notice), (true, ""))
+}

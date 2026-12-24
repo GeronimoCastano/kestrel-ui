@@ -6878,6 +6878,24 @@ static void migrate_node_state(KuiAppRec *app) {
     free(now); free(table); free(same); free(next); free(taken); free(placed);
 }
 
+static const char *pointer_tooltip(const KuiAppRec *app) {
+    for (int index = app->hovered; index >= 0 && index < app->node_count; index = app->nodes[index].parent) {
+        if (app->nodes[index].tooltip[0] != '\0') return app->nodes[index].tooltip;
+    }
+    return "";
+}
+
+int kui_tooltip_len(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app != NULL ? (int)strlen(pointer_tooltip(app)) : 0;
+}
+
+int kui_tooltip_byte(KuiApp handle, int index) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || index < 0 || index >= (int)strlen(pointer_tooltip(app))) return 0;
+    return (unsigned char)pointer_tooltip(app)[index];
+}
+
 static void frame_end(KuiAppRec *app, KuiApp handle) {
     app->in_frame = false;
     resolve_pending_scopes(app);
@@ -6970,11 +6988,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     }
     app->hit_extent = app->node_count;
     kui_platform_sync_cursor(app);
-    const char *tooltip = "";
-    for (int index = app->hovered; index >= 0 && index < app->node_count; index = app->nodes[index].parent) {
-        if (app->nodes[index].tooltip[0] != '\0') { tooltip = app->nodes[index].tooltip; break; }
-    }
-    kui_platform_tooltip(app, tooltip);
+    kui_platform_tooltip(app, pointer_tooltip(app));
     Uint64 layout_end = SDL_GetPerformanceCounter();
     app->layout_ms = (double)(layout_end - layout_start) * 1000.0 /
                      (double)SDL_GetPerformanceFrequency();

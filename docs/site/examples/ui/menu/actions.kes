@@ -1,0 +1,23 @@
+// The same actions from a button and from a right-click.
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.controls.{contextMenu, menuButton}
+import kui.ui.{Node, column, row, text}
+import kui.widgets.{W_DARK}
+
+const ACTIONS : List[String] = ["Rename", "Copy", "Delete"]
+
+class Folder { public var last : String = "Right-click the file" }
+
+function view(s : Folder, mut ui : Ui[Folder]) : Node or Error {
+    contextMenu(ui, "file", ACTIONS, move (f, i) => { f.last = ACTIONS.at(i) })
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        row(key = "file", height = 56.0, paddingLeft = 14.0, paddingRight = 14.0, align = ALIGN.center, justify = JUSTIFY.spaceBetween, fillColor = W_DARK.raised,
+            radius = 10.0, children = [
+            text("report.pdf", textColor = W_DARK.text),
+            menuButton(ui, "more", "Actions", ACTIONS, move (f, i) => { f.last = ACTIONS.at(i) }),
+        ]),
+        text(s.last, textColor = W_DARK.muted),
+    ])
+}
+
+run("Files", 480, 320, Folder(), view)?

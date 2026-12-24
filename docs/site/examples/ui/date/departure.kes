@@ -1,0 +1,20 @@
+// A calendar for a day in the future.
+import std.datetime
+import kui.app.{run, Ui}
+import kui.controls.{datePicker}
+import kui.ui.{Node, column}
+import kui.widgets.{W_DARK}
+
+class Trip {
+    public var today : DateTime
+    public var day : Option[DateTime] = None
+    new(today : DateTime) { this.today = today }
+}
+
+function view(s : Trip, mut ui : Ui[Trip]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 24.0, fillColor = W_DARK.canvas, children = [
+        datePicker(ui, "day", s.day, move (t, day) => { t.day = Some(day) }, label = "Departure",
+                   earliest = Some(s.today)),
+    ])
+
+run("Trip", 420, 460, Trip(datetime.now()), view)?

@@ -60,6 +60,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_update.c
 )
 
@@ -74,7 +75,6 @@ set(KUI_DESKTOP_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_git.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_lsp.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_pty.c
-    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_ts_highlight.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/tree-sitter/lib/src/lib.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/tree-sitter-c/src/parser.c
