@@ -1,0 +1,213 @@
+// Live connections: the server and the app send each other messages at any time. The other side is
+// http.serve(..., live = room) of Kestrel, or any server that speaks WebSocket.
+import kui.session as host
+
+/// Where a live connection stands.
+public enum LiveStatus {
+    /// There is no connection, and the app has not asked for one or the server ended it for good.
+    Closed
+    /// The app is connecting, or it waits a moment before it tries again.
+    Connecting
+    /// Messages travel in both directions.
+    Open
+}
+
+// Ids of the events that belong to live connections. Handler ids are even, so no handler has one.
+const NEWS : Int = 2147483511
+const AGAIN : Int = 2147483509
+
+// Milliseconds before the first new attempt and the longest wait between two.
+const SOON : double = 1000.0
+const LATEST : double = 30000.0
+
+/// A connection to a server that stays open, for chat, games, shared documents and live numbers.
+///
+/// ## Discussion
+/// Keep one in the app's state. Call `open` in `onStart` and pass every event to `handle` in `onEvent`.
+/// After `handle` returns `true`, `messages` holds what has just arrived.
+///
+/// A lost connection comes back by itself: the app tries again after a second, and then waits longer each
+/// time, up to 30 seconds. It does not try again after a refusal such as status 401, or after the server
+/// closed the connection on purpose.
+///
+/// Messages that others sent while the app was away are not repeated. `connections` grows with each
+/// successful connection, so ask the server for what you missed when it changes.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android. A phone ends connections of an app in the background, and they
+/// come back with the app.
+///
+/// ## Example
+/// [A chat room](../../examples/ui/live/room.kes)
+///
+/// ## See also
+/// - `kui.signin`
+/// - `httpRequest`
+///
+/// ## Topics
+/// Networking
+public class Live {
+    /// Where the connection stands.
+    public var status : LiveStatus
+    /// The messages that arrived with the event that `handle` has just taken, oldest first.
+    public var messages : List[String]
+    /// How often the connection has opened since `open`.
+    public var connections : Int
+    /// Why the connection is not open, as a sentence to show, or an empty string.
+    public var problem : String
+    /// The WebSocket close code or the HTTP status that ended the last connection, or 0 when the network failed.
+    public var code : Int
+    private var window : Option[host.AppRef]
+    private var url : String
+    private var headers : String
+    private var id : Int
+    private var timer : Int
+    private var wait : double
+
+    /// Creates a connection that is still closed.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `url` | `String` | Required | The address, such as `wss://chat.example/rooms/7`. It must use `wss` or `https`, except on the same computer. |
+    new(url : String) {
+        this.status = LiveStatus.Closed
+        this.messages = []
+        this.connections = 0
+        this.problem = ""
+        this.code = 0
+        this.window = None
+        this.url = url
+        this.headers = ""
+        this.id = 0
+        this.timer = 0
+        this.wait = SOON
+    }
+
+    /// Connects in the background. An open connection is closed first.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    /// | `headers` | `String` | `""` | `Name: value` lines that go with every attempt, such as `SignIn.headers()`. |
+    ///
+    /// ## Errors
+    /// `RuntimeError.Io` when the engine cannot start a connection.
+    public mut function open(app : host.AppRef, headers : String = "") : void or Error with Effects {
+        this.close()
+        this.window = Some(app)
+        this.headers = headers
+        this.connections = 0
+        this.wait = SOON
+        if !safe(this.url) { this.problem = "The server must use a secure address."; return }
+        this.connect(app)?
+    }
+
+    /// Sends a message and returns at once.
+    ///
+    /// ## Discussion
+    /// A message can still be lost when the connection breaks on the way. Let the server answer the messages
+    /// that matter, and send them again when the answer does not come.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `text` | `String` | Required | The message, for example `json.encode(value)`. |
+    ///
+    /// ## Return value
+    /// `false` when the connection is not open. Keep the message then.
+    public function send(text : String) : Bool with Effects = match this.window {
+        Some(app) => this.status == LiveStatus.Open && host.socketSend(app, this.id, text),
+        None => false,
+    }
+
+    /// Closes the connection for good. Messages sent before still leave.
+    public mut function close() : void with Effects {
+        match this.window {
+            Some(app) => {
+                if this.timer != 0 { host.cancelTimer(app, this.timer) }
+                if this.id != 0 { host.socketClose(app, this.id) }
+            },
+            None => {},
+        }
+        this.timer = 0
+        this.id = 0
+        this.messages = []
+        this.problem = ""
+        this.status = LiveStatus.Closed
+    }
+
+    /// Handles the current event when it belongs to this connection. Call it in `onEvent`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    ///
+    /// ## Return value
+    /// `true` when `messages`, `status` or `problem` may have changed. The app has nothing left to do with the
+    /// event itself.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Io` when the engine cannot start another attempt.
+    public mut function handle(app : host.AppRef) : Bool or Error with Effects {
+        if this.messages.length() > 0 { this.messages = [] }
+        if host.eventIs(app, host.EventKind.Timer) && host.eventMsg(app) == AGAIN && host.eventTimer(app) == this.timer {
+            host.cancelTimer(app, this.timer)
+            this.timer = 0
+            this.connect(app)?
+            return true
+        }
+        if !host.eventIs(app, host.EventKind.Worker) || host.eventMsg(app) != NEWS || this.id == 0 || host.eventHttp(app) != this.id { return false }
+        // The state comes first: a message that beat the end of the connection is in the queue by then.
+        let state := host.socketState(app, this.id)
+        // A connection that opened and ended before this event still counts, because it may have left messages.
+        if (state == 1 || state == 3) && this.status != LiveStatus.Open {
+            this.status = LiveStatus.Open
+            this.connections += 1
+            this.problem = ""
+            this.wait = SOON
+        }
+        let arrived : Array[String] = Array.empty()
+        let mut length := host.socketNext(app, this.id)
+        while length >= 0 {
+            arrived.append(host.socketText(app, this.id, length)?)
+            length = host.socketNext(app, this.id)
+        }
+        this.messages = arrived.toList()
+        if state >= 2 { this.ended(app)? }
+        true
+    }
+
+    private mut function connect(app : host.AppRef) : void or Error with Effects {
+        this.status = LiveStatus.Connecting
+        this.id = host.socketOpen(app, this.url, this.headers, NEWS)?
+    }
+
+    private mut function ended(app : host.AppRef) : void or Error with Effects {
+        this.code = host.socketCode(app, this.id)
+        let reason := host.socketReason(app, this.id)
+        host.socketClose(app, this.id)
+        this.id = 0
+        if this.code == 1000 || !passing(this.code) {
+            this.status = LiveStatus.Closed
+            this.problem = if this.code == 1000 then reason else if reason != "" then reason else "The server closed the connection."
+            return
+        }
+        this.status = LiveStatus.Connecting
+        this.problem = "The connection was lost. Trying again."
+        // Each app waits a little less or more, so a server that comes back is not met by all of them at once.
+        let part := 0.75 + host.secureRandomByte().max(0).toDouble() / 512.0
+        this.timer = host.every(app, this.wait * part, AGAIN)?
+        this.wait = (this.wait * 2.0).min(LATEST)
+    }
+}
+
+// Whether trying again can help: the network failed, the server restarts, or it is too busy.
+function passing(code : Int) : Bool =
+    code == 0 || code == 408 || code == 429 || (code >= 500 && code < 600) || code == 1001 || code == 1005 || code == 1006 || (code >= 1011 && code <= 1015)
+
+function safe(url : String) : Bool =
+    url.startsWith("wss://") || url.startsWith("https://") || ["ws", "http"].any(scheme =>
+        url.startsWith(scheme + "://127.0.0.1:") || url.startsWith(scheme + "://localhost:"))

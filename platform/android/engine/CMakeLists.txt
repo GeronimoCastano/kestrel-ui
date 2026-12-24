@@ -56,15 +56,9 @@ target_link_libraries(kui PRIVATE
     ${VCPKG_PREFIX}/lib/libsqlite3.a
 )
 
-# HTTP: libcurl from vcpkg when installed for the triplet; without it requests fail with status 0.
 # WebP artwork decodes through libwebp where the build finds it (vcpkg install libwebp).
 find_package(WebP CONFIG QUIET)
 if(WebP_FOUND)
     target_compile_definitions(kui PRIVATE KUI_HAVE_WEBP)
     target_link_libraries(kui PRIVATE WebP::webp)
-endif()
-find_package(CURL CONFIG QUIET)
-if(CURL_FOUND)
-    target_compile_definitions(kui PRIVATE KUI_HAVE_CURL)
-    target_link_libraries(kui PRIVATE CURL::libcurl)
 endif()

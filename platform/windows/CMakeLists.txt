@@ -26,6 +26,7 @@ add_library(kui STATIC
     ../../engine/src/platform/biometry_stub.c
     ../../engine/src/platform/microphone_stub.c
     ../../engine/src/net/http_win32.c
+    ../../engine/src/net/socket_win32.c
     ../../engine/src/platform/menu_win32.c
     ../../engine/src/platform/native_ui_win32.c
     ../../engine/src/platform/scroll_stub.c

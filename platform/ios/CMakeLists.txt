@@ -22,7 +22,7 @@ endif()
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../engine/sources.cmake)
 add_library(kui STATIC
     ${KUI_PORTABLE_SOURCES}
-    ../../engine/src/net/http_apple.m
+    ../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m
     ../../engine/src/media/decode_apple.m
     ../../engine/src/platform/biometry_apple.m
     ../../engine/src/platform/microphone_apple.m
@@ -34,11 +34,12 @@ add_library(kui STATIC
     ../../engine/src/platform/text_fallback_apple.m
     ../../engine/src/platform/system_font_apple.m
     ../../engine/src/platform/chrome_uikit.m
+    ../../engine/src/platform/signin_uikit.m
     ../../engine/src/platform/instrument_synth.c
     ../../engine/src/platform/secret_apple.c
     ${KUI_ACCESSIBILITY}
 )
-set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 
 target_include_directories(kui
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/include
@@ -67,4 +68,4 @@ target_link_libraries(kui PRIVATE
 )
 
 # UIKit native control coordinators use explicit ARC bridge ownership.
-set_source_files_properties(../../engine/src/platform/native_ui_uikit.m ../../engine/src/platform/scroll_uikit.m ../../engine/src/platform/accessibility_uikit.m ../../engine/src/platform/chrome_uikit.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(../../engine/src/platform/native_ui_uikit.m ../../engine/src/platform/scroll_uikit.m ../../engine/src/platform/accessibility_uikit.m ../../engine/src/platform/chrome_uikit.m ../../engine/src/platform/signin_uikit.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

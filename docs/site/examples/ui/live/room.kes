@@ -1,0 +1,39 @@
+// A chat room. Its server is the chat room on Kestrel's std.http page, running on this computer.
+import kui.app.{run, Ui}
+import kui.bindings.{TextBinding}
+import kui.live.{Live, LiveStatus}
+import kui.session.{AppRef}
+import kui.ui.{Node, column, button, row, scroll, text}
+
+class Room {
+    public var line : Live
+    public var draft : TextBinding
+    public var said : List[String] = []
+    new() {
+        this.line = Live("ws://localhost:8080/room")
+        this.draft = TextBinding("draft", "")
+    }
+}
+
+// The text stays in the field while there is no connection.
+function post(mut s : Room) : void with Effects {
+    if s.line.send(s.draft.value()) { s.draft.setValue("") }
+}
+
+function view(s : Room, mut ui : Ui[Room]) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, padding = 16.0, gap = 12.0, children = [
+        text(if s.line.status == LiveStatus.Open then "Connected" else s.line.problem, key = "status"),
+        scroll([text(line) for line in s.said], grow = 1.0, gap = 6.0),
+        row(gap = 8.0, children = [
+            s.draft.input(width = ui.safeWidth - 112.0, placeholderText = "Message"),
+            button("Send", ui.on((mut room) => { post(room) })?, key = "send", width = 72.0, height = 44.0),
+        ]),
+    ])
+
+function event(mut s : Room, app : AppRef) : Bool or Error with Effects {
+    if !s.line.handle(app)? { return s.draft.applyEvent(app) }
+    s.said = s.said + s.line.messages
+    true
+}
+
+run("Room", 420, 520, Room(), view, onStart = (mut s, app) => s.line.open(app)?, onEvent = event)?

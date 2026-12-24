@@ -1,0 +1,36 @@
+// Signs in through examples/signin of Kestrel, running on this computer.
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.session.{AppRef}
+import kui.signin.{SignIn, SignInStatus}
+import kui.ui.{Node, column, button, text}
+
+class Page {
+    public var account : SignIn
+    new() { this.account = SignIn("http://localhost:8080", ["apple", "google", "github"], scheme = "com.example.shop") }
+}
+
+function buttons(account : SignIn) : List[Node] or Error = match account.status {
+    SignedOut => [
+        button("Sign in with Apple", account.start("apple"), key = "apple", height = 44.0),
+        button("Sign in with Google", account.start("google"), key = "google", height = 44.0),
+        button("Sign in with GitHub", account.start("github"), key = "github", height = 44.0),
+    ],
+    Waiting => [
+        text("Finish in your browser."),
+        button("Cancel", account.cancel(), key = "cancel", height = 44.0),
+    ],
+    SignedIn => [
+        text(f"Hello {account.name}", size = 24.0),
+        button("Sign out", account.signOut(), key = "sign-out", height = 44.0),
+        button("Delete my account", account.remove(), key = "remove", height = 44.0),
+    ],
+}
+
+function view(s : Page, mut ui : Ui[Page]) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, gap = 12.0, align = ALIGN.center, justify = JUSTIFY.center,
+           children = [..buttons(s.account)?, text(s.account.problem, key = "problem")])
+
+run("Account", 420, 420, Page(), view,
+    onStart = (mut s, app) => { s.account.open() },
+    onEvent = (mut s, app) => s.account.handle(app)?,
+    onOpen = (mut s, app, what) => { let _ := s.account.opened(app, what)? })?

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 497 functions in the public headers, with the comments from the source.
+The 508 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3410,13 +3410,21 @@ int kui_loopback_length(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_loopback_port`
+
+```c
+int kui_loopback_port(KuiApp app);
+```
+
+Declared in `kui.h`.
+
 ### `kui_loopback_start`
 
 ```c
 bool kui_loopback_start(KuiApp app, int port, int msg, const char *reply_html);
 ```
 
-Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with reply\_html and posts msg. The request target ("/callback?code=...") is then readable.
+Listens on 127.0.0.1:port for one browser request (an OAuth redirect), answers it with reply\_html and posts msg. The request target ("/callback?code=...") is then readable. Port 0 takes a free port, which kui\_loopback\_port names. False when the port is taken.
 
 Declared in `kui.h`.
 
@@ -4008,10 +4016,94 @@ One byte from the operating system's cryptographic random generator, or -1.
 
 Declared in `kui.h`.
 
+### `kui_signin_open`
+
+```c
+bool kui_signin_open(KuiApp app, const char *url, const char *scheme);
+```
+
+Shows a sign-in page. iOS shows Apple's sheet, which takes the address that starts with scheme and passes it to the app like an opened link. Other systems open the browser.
+
+Declared in `kui.h`.
+
 ### `kui_snapshot`
 
 ```c
 int kui_snapshot(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_byte`
+
+```c
+int kui_socket_byte(KuiApp app, int id, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_close`
+
+```c
+void kui_socket_close(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_code`
+
+```c
+int kui_socket_code(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_next`
+
+```c
+int kui_socket_next(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_open`
+
+```c
+int kui_socket_open(KuiApp app, const char *url, const char *headers, int msg);
+```
+
+A live connection (WebSocket) to a server. kui\_socket\_open connects in the background and returns an id, or 0 for an address that is not http, https, ws or wss. News posts one worker event with msg, and kui\_event\_http gives the id: read the state (0 connecting, 1 open, 2 over, 3 over after it was open), then call kui\_socket\_next until it returns -1. It gives the byte length of the next message, which kui\_socket\_byte reads. Once over, kui\_socket\_code is the WebSocket close code, the HTTP status of a refusal, or 0 when the network failed. kui\_socket\_send queues text and returns at once. Close every connection, also one that is over. Headless runs stay offline as for requests.
+
+Declared in `kui.h`.
+
+### `kui_socket_reason_byte`
+
+```c
+int kui_socket_reason_byte(KuiApp app, int id, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_send`
+
+```c
+bool kui_socket_send(KuiApp app, int id, const char *text);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_shutdown`
+
+```c
+void kui_socket_shutdown(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_state`
+
+```c
+int kui_socket_state(KuiApp app, int id);
 ```
 
 Declared in `kui.h`.

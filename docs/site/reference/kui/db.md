@@ -27,6 +27,51 @@ macOS, Windows, Linux, iOS, and Android.
 - `kui.db.execDatabase`
 - `kui.db.queryDatabase`
 
+## `databaseAddress`
+
+```kestrel
+public function databaseAddress(name : String, overrideEnv : String = "") : String or Error with Effects
+```
+
+Returns the address of the app's database for `std.sql`.
+
+## Discussion
+Use `std.sql` in new code. It returns rows that you read by column name, reports each failure as
+an `Error`, runs transactions, and also speaks to PostgreSQL, so an app and its server share one
+way to write SQL. The file is the one that `openDatabaseOrNone` opens, and `migrate` counts its
+steps as `migrateDatabase` does, so an existing app can change over one screen at a time.
+
+Connect once, when the app starts, and keep the value. Tasks can use it at the same time.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | Required | Application namespace. The file is `state.sqlite3` in the app's preferences directory. |
+| `overrideEnv` | `String` | `""` | Name of an environment variable that can give another file. |
+
+## Return value
+`sqlite:` and the path of the file, which exists afterwards and which only its owner can read.
+With `KUI_HEADLESS` set it is `sqlite::memory:`, so tests start empty.
+
+## Errors
+The file cannot be opened.
+
+## Availability
+macOS, Windows, Linux, iOS, and Android. `std.sql` needs a Kestrel compiler after 0.11.
+
+## Example
+```kestrel ignore
+import std.sql
+import kui.db.{databaseAddress}
+
+let db := sql.connect(databaseAddress("notes")?)?
+db.migrate(["CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"])?
+for (row in db.query("SELECT body FROM notes ORDER BY id")?) { print(row.text("body")?) }
+```
+
+## See also
+- `openDatabaseOrNone`
+
 ## `openDatabaseOrNone`
 
 ```kestrel

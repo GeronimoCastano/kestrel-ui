@@ -2092,6 +2092,7 @@ void kui_app_destroy(KuiApp handle) {
     }
     kui_live_close(app);
     kui_http_shutdown(handle);
+    kui_socket_shutdown(handle);
     const char *metrics_path = getenv("KUI_INPUT_METRICS");
     if (metrics_path != NULL && app->input_latency_count > 0) {
         double sorted[1024];

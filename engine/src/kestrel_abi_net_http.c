@@ -84,6 +84,11 @@ double kk_loopback_length(double app) {
     return (double)kui_loopback_length(c_app);
 }
 
+double kk_loopback_port(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_loopback_port(c_app);
+}
+
 bool kk_loopback_start(double app, double port, double msg, const char *reply_html) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_port = kkimpl_int_in(port);
@@ -98,4 +103,9 @@ void kk_loopback_stop(double app) {
 
 double kk_secure_random_byte(void) {
     return (double)kui_secure_random_byte();
+}
+
+bool kk_signin_open(double app, const char *url, const char *scheme) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_signin_open(c_app, url, scheme);
 }

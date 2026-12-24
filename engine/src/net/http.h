@@ -37,4 +37,7 @@ void kui_http_progress(KuiHttpRequest *request, size_t bytes);
 void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *data, size_t length,
                      const char *headers, size_t headers_length);
 
+/* iOS: Apple's sign-in sheet. The address it ends on reaches the app through kui_open_push. */
+bool kui_signin_sheet(KuiApp app, const char *url, const char *scheme);
+
 #endif

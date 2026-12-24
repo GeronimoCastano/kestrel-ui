@@ -15,6 +15,20 @@
   `ffmpeg` writes; on a Mac without it the recording goes as an ordinary audio message.
 - Kestrel Chat shows each message at the time of its own date, so a message from before
   a clock change keeps the hour it was sent.
+- `kui.signin` signs people in with Apple, Google, GitHub or any company that your server
+  accepts. The guide Sign-in shows an app and a server. iOS shows Apple's sign-in sheet,
+  which nobody has tried on a device yet.
+- `kui.live` keeps a connection to a server open, for chat, games and shared documents. It
+  comes back by itself after a loss. The guide Live connections shows an app and a server.
+- Android apps reach the network. The template lacked the permission, and the engine had no way
+  to send a request there, so each one ended with status 0. Requests and live connections now
+  go through the system's own classes, with its certificates and proxy.
+- `loopbackStart` returns `false` when another program has the port. Before, it returned
+  `true` and the app waited forever. Port `0` takes a free port, and `loopbackPort` names it.
+- The guide Payments shows how an app takes payments through its server.
+- `databaseAddress(name)` in `kui.db` gives the address of the app's database for
+  `sql.connect` of the standard library. New code can use `std.sql` with its named columns,
+  errors and transactions, on the same file as `kui.db`.
 - `run` and `runMessages` take `windowsMenu = false`, which keeps Kestrel UI's own items
   (Settings, Check for Updates and About) out of the Windows menu bar. An app with no
   menus of its own then has no bar there, and Ctrl+Comma still opens its settings.

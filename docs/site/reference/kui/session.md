@@ -6299,7 +6299,7 @@ Queues an asynchronous HTTP request and returns its request id.
 ## Discussion
 The request runs on a background thread; completion posts a worker event whose `eventHttp` is the
 returned id. Read `httpStatus` then `httpText` (or the saved file), and call `httpFree` to release
-the request. Apple platforms use NSURLSession, Windows uses WinHTTP and others use libcurl when available; headless
+the request. Apple platforms use NSURLSession, Windows uses WinHTTP, Android uses HttpURLConnection and Linux uses libcurl; headless
 runs settle immediately without network access unless `KUI_HTTP_LIVE` is set.
 
 ## Parameters
@@ -6503,19 +6503,19 @@ redirect target.
 ## Discussion
 Used for desktop OAuth authorization flows (RFC 8252): a browser redirect to the loopback address is
 accepted once, its URL target is stored for `loopbackTarget`, and the listener posts `msg`. Starting
-a new listener stops any previous one.
+a new listener stops any previous one. `kui.signin` does this for an app with its own server.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-| `port` | `Int` | Required | TCP port to listen on in `1..65535`; values outside that range return `false`. |
+| `port` | `Int` | Required | TCP port to listen on in `1..65535`, or `0` for a free port, which `loopbackPort` names; other values return `false`. |
 | `msg` | `Int` | Required | Message id posted to the app when the listener receives a request and captures its target; must fit a signed 32-bit Int. |
 | `html` | `String` | Required | HTML body returned to the browser request; empty string sends an empty body. |
 
 ## Return value
-`true` when the listener thread started; `false` for an invalid port, allocation/thread failure or
-invalid handle.
+`true` when the app is listening; `false` when another program has the port, and for an invalid port,
+allocation/thread failure or invalid handle.
 
 ## Errors
 `RuntimeError.Arithmetic` when `port` or `msg` is outside the signed 32-bit Int range.
@@ -6526,6 +6526,28 @@ Desktop and mobile platforms with loopback sockets; headless tests can use it to
 ## See also
 - `loopbackTarget`
 - `loopbackStop`
+
+## `loopbackPort`
+
+```kestrel
+public function loopbackPort(app : AppRef) : Int with Effects
+```
+
+Returns the port that the loopback listener uses.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+The port, also after `loopbackStart` chose a free one, or `0` when the app has no listener.
+
+## Availability
+All platforms with the loopback listener.
+
+## See also
+- `loopbackStart`
 
 ## `loopbackTarget`
 
