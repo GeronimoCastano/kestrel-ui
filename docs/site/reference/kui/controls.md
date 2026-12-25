@@ -364,7 +364,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `datePicker`
 
 ```kestrel
-public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTime], move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects, label : String = "Date", placeholder : String = "Choose a day", earliest : Option[DateTime] = None, latest : Option[DateTime] = None, sundayFirst : Bool = false, width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
+public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTime], move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects, label : String = "Date", placeholder : String = "Choose a day", earliest : Option[DateTime] = None, latest : Option[DateTime] = None, locale : Locale = chooseLocale(["en-GB"]), width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node
 ```
 
 Creates a control that picks a day from a calendar.
@@ -388,7 +388,7 @@ of the picked date are 0.
 | `placeholder` | `String` | `"Choose a day"` | Shown while there is no day. |
 | `earliest` | `Option[DateTime]` | `None` | First day that can be picked. |
 | `latest` | `Option[DateTime]` | `None` | Last day that can be picked. |
-| `sundayFirst` | `Bool` | `false` | Whether a week starts on Sunday instead of Monday. |
+| `locale` | `Locale` | British English | The words, the digits and the first day of the week, from `std.locale`. |
 | `width` | `double` | `240.0` | Width in points. |
 | `state` | `Int` | `W_DEFAULT` | One of the `W_` states. |
 | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |

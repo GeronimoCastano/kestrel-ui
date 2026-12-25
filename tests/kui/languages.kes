@@ -1,0 +1,59 @@
+// The person's languages reach the view, and the calendar speaks them.
+import std.datetime
+import std.locale.{chooseLocale}
+import std.test.{assertEq, assertTrue}
+import kui.app.{Ui}
+import kui.controls.{datePicker}
+import kui.keyboard.{Key}
+import kui.testing.{testApp}
+import kui.ui.{Node, column, text}
+
+class Trip { public var day : Option[DateTime] = Some(DateTime(2026, 3, 5, 0, 0, 0)) }
+
+function view(s : Trip, mut ui : Ui[Trip]) : Node or Error {
+    let l := chooseLocale(ui.languages, among = ["en", "de", "ar"])
+    column(width = 500.0, height = 500.0, padding = 20.0, children = [
+        text(ui.languages.join(" ")),
+        text(l.tag),
+        datePicker(ui, "day", s.day, move (t, day) => { t.day = Some(day) }, locale = l),
+    ])
+}
+
+@test
+function aTestHasTheLanguagesItAsksFor() : void or Error with Effects {
+    assertTrue(testApp(Trip(), view)?.shows("en-US"))
+    let app := testApp(Trip(), view, languages = ["fr", "de-CH", "en"])?
+    assertTrue(app.shows("fr de-CH en"))
+    assertTrue(app.shows("de-CH"))
+    // More than the engine keeps for one line of text.
+    let many := [f"en-{100 + i}" for i in 0..40].toList()
+    assertTrue(testApp(Trip(), view, languages = many)?.shows("en-100"))
+}
+
+@test
+function theCalendarHasTheWordsAndTheWeekOfTheLanguage() : void or Error with Effects {
+    let mut german := testApp(Trip(), view, width = 500, height = 500, languages = ["de"])?
+    assertTrue(german.shows("05.03.2026"))
+    german.click("day")?
+    assertTrue(german.shows("März 2026"))
+    assertTrue(german.shows("Mo."))
+    german.press(Key.Home)?
+    german.press(Key.Enter)?
+    assertEq(german.state.day, Some(DateTime(2026, 3, 2, 0, 0, 0)))
+
+    // A week starts on Sunday in the United States.
+    let mut american := testApp(Trip(), view, width = 500, height = 500, languages = ["en-US"])?
+    assertTrue(american.shows("Mar 5, 2026"))
+    american.click("day")?
+    match (american.find("day-2026-03-01")?, american.find("day-2026-03-02")?) {
+        (Some(sunday), Some(monday)) => assertTrue(sunday.x < monday.x && sunday.y == monday.y),
+        _ => assertTrue(false),
+    }
+    american.press(Key.Home)?
+    american.press(Key.Enter)?
+    assertEq(american.state.day, Some(DateTime(2026, 3, 1, 0, 0, 0)))
+
+    let mut arabic := testApp(Trip(), view, width = 500, height = 500, languages = ["ar-EG"])?
+    arabic.click("day")?
+    assertTrue(arabic.shows("مارس ٢٠٢٦"))
+}

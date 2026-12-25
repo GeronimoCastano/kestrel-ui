@@ -2,6 +2,7 @@
 // a list is open and moves the focus, and the app keeps only the choice. `kui.widgets` has the
 // controls that only draw what the app tells them.
 import std.datetime
+import std.locale.{DateStyle, Locale, chooseLocale}
 import kui.app.{Ui}
 import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
@@ -740,8 +741,6 @@ public function tree[S](mut ui : Ui[S], key : String, roots : List[String], chil
 
 const TREE_ROW : double = 32.0
 
-const MONTHS : List[String] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-const WEEKDAYS : List[String] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
 const DAY : double = 36.0
 
 // A day as text, which component state keeps. The order of the text is the order of the days.
@@ -777,7 +776,7 @@ package function monthsAway(date : DateTime, step : Int) : DateTime {
 /// | `placeholder` | `String` | `"Choose a day"` | Shown while there is no day. |
 /// | `earliest` | `Option[DateTime]` | `None` | First day that can be picked. |
 /// | `latest` | `Option[DateTime]` | `None` | Last day that can be picked. |
-/// | `sundayFirst` | `Bool` | `false` | Whether a week starts on Sunday instead of Monday. |
+/// | `locale` | `Locale` | British English | The words, the digits and the first day of the week, from `std.locale`. |
 /// | `width` | `double` | `240.0` | Width in points. |
 /// | `state` | `Int` | `W_DEFAULT` | One of the `W_` states. |
 /// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
@@ -787,7 +786,7 @@ package function monthsAway(date : DateTime, step : Int) : DateTime {
 public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTime],
                               move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects,
                               label : String = "Date", placeholder : String = "Choose a day",
-                              earliest : Option[DateTime] = None, latest : Option[DateTime] = None, sundayFirst : Bool = false,
+                              earliest : Option[DateTime] = None, latest : Option[DateTime] = None, locale : Locale = chooseLocale(["en-GB"]),
                               width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
     let (opened, day, today) := (f"{key}/open", f"{key}/day", f"{key}/today")
     let picked := match date { Some(value) => dayText(value), None => "" }
@@ -806,10 +805,10 @@ public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTi
     }
     let toggle := if usable then ui.events.action(key, move (_s, e) => { openCalendar(e, key, picked, first, last) }) else 0
     if isOpen && marked != "" {
-        ui.ownPopover(key, calendar(ui, key, opened, day, marked, picked, now, first, last, sundayFirst, theme, onChoose), opened, key,
+        ui.ownPopover(key, calendar(ui, key, opened, day, marked, picked, now, first, last, locale, theme, onChoose), opened, key,
                       first = f"{key}-days", width = 7.0 * DAY + 26.0, height = 7.0 * DAY + 80.0)
     }
-    let value := match date { Some(at) => f"{at.day} {MONTHS.at(at.month - 1).slice(0, 3)} {at.year}", None => placeholder }
+    let value := match date { Some(at) => locale.date(at), None => placeholder }
     row(key = key, width = width, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
         align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
         borderWidth = 1.0, borderColor = if isOpen then theme.accent else edge(state, theme), transitionMs = 150.0, ease = EASE,
@@ -832,7 +831,7 @@ function openCalendar(mut e : Event, key : String, picked : String, first : Stri
 function within(day : String, first : String, last : String) : String = if day < first then first else if day > last then last else day
 
 // The column of a day in its week, from 0.
-function slotOf(date : DateTime, sundayFirst : Bool) : Int = (datetime.dayOfWeek(date) + (if sundayFirst then 1 else 0)).mod(7)
+function slotOf(date : DateTime, locale : Locale) : Int = (datetime.dayOfWeek(date) - locale.firstWeekday()).mod(7)
 
 function monthButton[S](mut ui : Ui[S], key : String, day : String, target : String, name : String, label : String,
                         path : List[double], theme : WidgetTheme) : Node {
@@ -844,14 +843,15 @@ function monthButton[S](mut ui : Ui[S], key : String, day : String, target : Str
 
 // The month of the marked day. The days hold the focus together, and the arrows move the mark.
 function calendar[S](mut ui : Ui[S], key : String, opened : String, day : String, marked : String, picked : String, today : String,
-                     first : String, last : String, sundayFirst : Bool, theme : WidgetTheme,
+                     first : String, last : String, locale : Locale, theme : WidgetTheme,
                      move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects) : Node {
     let at := dayOf(marked)
-    let back := monthButton(ui, key, day, within(dayText(monthsAway(at, -1)), first, last), "back", "Previous month",
+    let (before, after) := (monthsAway(at, -1), monthsAway(at, 1))
+    let back := monthButton(ui, key, day, within(dayText(before), first, last), "back", locale.date(before, DateStyle.Month),
                             [15.0, 6.0, 9.0, 12.0, 9.0, 12.0, 15.0, 18.0], theme)
-    let next := monthButton(ui, key, day, within(dayText(monthsAway(at, 1)), first, last), "next", "Next month",
+    let next := monthButton(ui, key, day, within(dayText(after), first, last), "next", locale.date(after, DateStyle.Month),
                             [9.0, 6.0, 15.0, 12.0, 15.0, 12.0, 9.0, 18.0], theme)
-    let slot := slotOf(at, sundayFirst)
+    let slot := slotOf(at, locale)
     let focus := ui.events.action(f"{key}-days", (mut _s, _e) => {})
     ui.events.on(f"{key}-days", Kind.KeyDown, move (s, e) => {
         let there := match e.code {
@@ -876,12 +876,12 @@ function calendar[S](mut ui : Ui[S], key : String, opened : String, day : String
         }
     })
     let start := DateTime(at.year, at.month, 1, 0, 0, 0)
-    let before := slotOf(start, sundayFirst)
+    let blank := slotOf(start, locale)
     let mut weeks : List[Node] := []
-    for (week in range((before + datetime.daysInMonth(at.year, at.month) + 6) / 7)) {
+    for (week in range((blank + datetime.daysInMonth(at.year, at.month) + 6) / 7)) {
         let mut days : List[Node] := []
         for (place in range(7)) {
-            let number := week * 7 + place - before + 1
+            let number := week * 7 + place - blank + 1
             if number < 1 || number > datetime.daysInMonth(at.year, at.month) {
                 days = days + [box(width = DAY, height = DAY)]
                 continue
@@ -900,20 +900,21 @@ function calendar[S](mut ui : Ui[S], key : String, opened : String, day : String
                 fillColor = if on then theme.accent else clear(theme), hoverFillColor = if on || !open then 0 else theme.hover,
                 borderWidth = if name == marked then 1.5 else 0.0, borderColor = if on then theme.text else theme.accent,
                 cursor = if open then POINTER else 0, opacity = if open then 1.0 else 0.35, role = "gridcell", selected = on,
-                label = f"{number} {MONTHS.at(at.month - 1)} {at.year}", children = [
-                    text(f"{number}", key = f"{key}-{name}-text", size = 13.0, fontWeight = if name == today then 700.0 else 400.0,
+                label = locale.date(date, DateStyle.Long), children = [
+                    text(locale.number(number), key = f"{key}-{name}-text", size = 13.0, fontWeight = if name == today then 700.0 else 400.0,
                          textColor = if on then theme.onAccent else if name == today then theme.accent else theme.text)])]
         }
         weeks = weeks + [row(children = days)]
     }
-    let names := if sundayFirst then [WEEKDAYS.at(6)] + WEEKDAYS.take(6).toList() else WEEKDAYS
+    let names := locale.shortWeekdays()
+    let title := locale.date(at, DateStyle.Month)
     column(key = f"{key}-calendar", padding = 12.0, gap = 6.0, radius = 12.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border,
-           shadowColor = 0x00000040, shadowY = 12.0, shadowBlur = 32.0, role = "dialog", label = "Calendar", children = [
+           shadowColor = 0x00000040, shadowY = 12.0, shadowBlur = 32.0, role = "dialog", label = title, children = [
         row(align = CENTER, justify = SPACE_BETWEEN, children = [
-            back, text(f"{MONTHS.at(at.month - 1)} {at.year}", key = f"{key}-month", size = 14.0, fontWeight = 600.0, textColor = theme.text), next]),
+            back, text(title, key = f"{key}-month", size = 14.0, fontWeight = 600.0, textColor = theme.text), next]),
         row(children = [box(width = DAY, height = 24.0, align = CENTER, justify = CENTER, children = [
-            text(name, size = 11.0, textColor = theme.muted)]) for name in names]),
-        column(key = f"{key}-days", msg = focus, role = "grid", label = "Days", noFocusRing = true,
-               valueText = f"{at.day} {MONTHS.at(at.month - 1)} {at.year}", children = weeks),
+            text(name, size = 11.0, textColor = theme.muted)]) for name in names[locale.firstWeekday():] + names[:locale.firstWeekday()]]),
+        column(key = f"{key}-days", msg = focus, role = "grid", label = title, noFocusRing = true,
+               valueText = locale.date(at, DateStyle.Long), children = weeks),
     ])
 }

@@ -17,7 +17,7 @@ import kui.keyboard.{Key, physical, scan}
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
-    eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
+    eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance}
@@ -450,6 +450,9 @@ public class Ui[S] {
     public var safeTop : double
     /// The bottom system safe-area inset in logical points (home indicator) for the current scene.
     public var safeBottom : double
+    /// The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
+    /// the best of the ones that the app has. The app draws again when the system's setting changes.
+    public var languages : List[String] = []
 
     /// Creates an empty scene builder with zeroed time and size fields.
     new() {
@@ -1521,6 +1524,7 @@ public class Ui[S] {
         this.safeHeight = safeHeight(app)
         this.safeTop = safeTop(app)
         this.safeBottom = safeBottom(app)
+        this.languages = languages(app)
     }
 
     package function moving() : Bool = this.inFlight

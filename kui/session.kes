@@ -4666,6 +4666,17 @@ package function nativeProblem(app : AppRef) : String or Error with Effects {
     Bytes(bytes)?.decodeUtf8()
 }
 
+// The person's languages as tags, with the favourite first.
+package function languages(app : AppRef) : List[String] with Effects {
+    let length := intFromNative(kk_languages_length(app.toDouble()))
+    let bytes := [intFromNative(kk_languages_byte(app.toDouble(), i.toDouble())) for i in range(length)]
+    match Bytes(bytes) {
+        Error(_) => [],
+        data => match data.decodeUtf8() { Error(_) => [], text => if text == "" then [] else text.split(",") },
+    }
+}
+package function setLanguages(app : AppRef, tags : List[String]) : void with Effects { kk_languages_set(app.toDouble(), tags.join(",")) }
+
 // The engine side of kui.system. An answer that comes later arrives as an event of kind ANSWER_EVENT.
 const ANSWER_EVENT : Int = 27
 package record SystemAnswer(question : Int, state : Int, text : String)

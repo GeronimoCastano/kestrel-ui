@@ -640,6 +640,22 @@ double kk_key_length(double app, double node) {
     return (double)kui_key_length(c_app, c_node);
 }
 
+double kk_languages_byte(double app, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_languages_byte(c_app, c_index);
+}
+
+double kk_languages_length(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_languages_length(c_app);
+}
+
+void kk_languages_set(double app, const char *languages) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_languages_set(c_app, languages);
+}
+
 double kk_last_layout_ms(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_last_layout_ms(c_app);

@@ -2237,6 +2237,46 @@ int kui_app_system_theme(KuiApp app_handle) {
     return theme == SDL_SYSTEM_THEME_LIGHT ? 1 : theme == SDL_SYSTEM_THEME_DARK ? 2 : 0;
 }
 
+static const char *languages(KuiAppRec *app) {
+    if (app == NULL) return "";
+    if (app->languages_known) return app->languages;
+    app->languages_known = true;
+    app->languages[0] = '\0';
+    /* KUI_LANGUAGES=de-CH,en stands in for the system's list, for tests and headless runs. */
+    const char *forced = getenv("KUI_LANGUAGES");
+    if (forced != NULL || app->headless) {
+        SDL_strlcpy(app->languages, forced != NULL ? forced : "en-US", sizeof(app->languages));
+        return app->languages;
+    }
+    SDL_Locale **found = SDL_GetPreferredLocales(NULL);
+    for (int i = 0; found != NULL && found[i] != NULL; ++i) {
+        char tag[64];
+        const char *country = found[i]->country;
+        if (found[i]->language == NULL) continue;
+        SDL_snprintf(tag, sizeof(tag), "%s%s%s%s", app->languages[0] != '\0' ? "," : "", found[i]->language,
+                     country != NULL ? "-" : "", country != NULL ? country : "");
+        /* A list without room for a whole tag ends before it. */
+        if (strlen(app->languages) + strlen(tag) >= sizeof(app->languages)) break;
+        SDL_strlcat(app->languages, tag, sizeof(app->languages));
+    }
+    SDL_free(found);
+    return app->languages;
+}
+
+int kui_languages_length(KuiApp app) { return (int)strlen(languages(app_from(app))); }
+
+int kui_languages_byte(KuiApp app, int index) {
+    const char *text = languages(app_from(app));
+    return index < 0 || index >= (int)strlen(text) ? 0 : (unsigned char)text[index];
+}
+
+void kui_languages_set(KuiApp app_handle, const char *text) {
+    KuiAppRec *app = app_from(app_handle);
+    if (app == NULL) return;
+    app->languages_given = app->languages_known = text != NULL && text[0] != '\0';
+    SDL_strlcpy(app->languages, text != NULL ? text : "", sizeof(app->languages));
+}
+
 bool kui_platform_apple_keys(void) {
 #if defined(__APPLE__)
     return true;

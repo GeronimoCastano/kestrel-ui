@@ -1165,6 +1165,11 @@ void kui_child_stop(KuiApp app);
 void kui_app_set_app_icon(KuiApp app, const char *path);
 /* The system's appearance setting: 0 unknown, 1 light, 2 dark. It can change while the app runs. */
 int kui_app_system_theme(KuiApp app);
+/* The person's languages as tags with commas between them, such as "de-CH,en", with the favourite first.
+ * A change arrives as a resize event. kui_languages_set stands in for the system's list; "" ends that. */
+int kui_languages_length(KuiApp app);
+int kui_languages_byte(KuiApp app, int index);
+void kui_languages_set(KuiApp app, const char *languages);
 /* True on Apple platforms, where MOD_PRIMARY is Command: for showing shortcuts as ⌘N, not Ctrl+N. */
 bool kui_platform_apple_keys(void);
 

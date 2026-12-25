@@ -33,7 +33,8 @@ when the design is your own.
 ## Dates
 
 `datePicker` opens a calendar. The arrow keys move by a day or a week, Page Up and Page Down by
-a month. `earliest` and `latest` close the days outside them.
+a month. `earliest` and `latest` close the days outside them. `locale` gives it the words, the
+digits and the first weekday of a [language](languages.md).
 
 ```kestrel title="departure.kes"
 --8<-- "examples/ui/date/departure.kes"

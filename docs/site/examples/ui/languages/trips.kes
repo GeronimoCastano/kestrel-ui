@@ -1,0 +1,41 @@
+// A trip in the person's language, with their dates and amounts.
+import std.datetime
+import std.locale.{DateStyle, Locale, chooseLocale}
+import kui.app.{run, Ui}
+import kui.controls.{datePicker}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK}
+
+// Every text of the app. A language that leaves one out does not compile.
+record Texts(title : String, leave : String, choose : String, nights : (l : Locale, n : Int) -> String)
+
+let ENGLISH := Texts(
+    title = "Your trip",
+    leave = "Departure",
+    choose = "Choose a day",
+    nights = (l, n) => l.plural(n, one = "1 night", other = f"{l.number(n)} nights"),
+)
+
+let GERMAN := Texts(
+    title = "Deine Reise",
+    leave = "Abreise",
+    choose = "Tag wählen",
+    nights = (l, n) => l.plural(n, one = "1 Nacht", other = f"{l.number(n)} Nächte"),
+)
+
+class Trip {
+    public var day : Option[DateTime] = Some(DateTime(2026, 7, 4, 0, 0, 0))
+    public var nights : Int = 3
+}
+
+public function view(s : Trip, mut ui : Ui[Trip]) : Node or Error {
+    let l := chooseLocale(ui.languages, among = ["en", "de"])
+    let t := match l.language { "de" => GERMAN, _ => ENGLISH }
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 14.0, fillColor = W_DARK.canvas, children = [
+        text(t.title, size = 24.0, fontWeight = 700.0, textColor = W_DARK.text),
+        datePicker(ui, "day", s.day, move (trip, day) => { trip.day = Some(day) }, label = t.leave, placeholder = t.choose, locale = l),
+        text(f"{t.nights(l, s.nights)} · {l.money(s.nights.toDouble() * 429.5, "EUR")}", size = 15.0, textColor = W_DARK.muted),
+    ])
+}
+
+run("Trip", 420, 460, Trip(), view)?

@@ -89,6 +89,7 @@ nav:
       - Controls and forms: guides/controls.md
       - Native controls: guides/native-controls.md
       - Accessibility: guides/accessibility.md
+      - Languages: guides/languages.md
       - Persistence and secrets: guides/persistence.md
       - Files, links and unsaved work: guides/documents.md
       - Networking: guides/networking.md

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 544 functions in the public headers, with the comments from the source.
+The 547 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3573,6 +3573,32 @@ bool kui_keymap_changed(void);
 ```
 
 True once the system changes its keyboard layout, until kui\_keymap\_accept.
+
+Declared in `kui.h`.
+
+### `kui_languages_byte`
+
+```c
+int kui_languages_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_languages_length`
+
+```c
+int kui_languages_length(KuiApp app);
+```
+
+The person's languages as tags with commas between them, such as "de-CH,en", with the favourite first. A change arrives as a resize event. kui\_languages\_set stands in for the system's list; "" ends that.
+
+Declared in `kui.h`.
+
+### `kui_languages_set`
+
+```c
+void kui_languages_set(KuiApp app, const char *languages);
+```
 
 Declared in `kui.h`.
 

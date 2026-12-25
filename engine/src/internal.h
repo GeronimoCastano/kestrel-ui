@@ -1259,6 +1259,8 @@ typedef struct KuiAppRec {
     bool plain_glyphs;       /* no font smoothing: CSS -webkit-font-smoothing: antialiased */
     bool round_line_height;
     char native_error[192];
+    char languages[256]; /* the person's languages, read when first asked for */
+    bool languages_known, languages_given;
     int native_glass_selection;
     bool dom_style_sync;
     /* Apple adapters retain a per-app tab coordinator; released before window teardown. */

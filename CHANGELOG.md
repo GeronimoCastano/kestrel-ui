@@ -4,6 +4,10 @@
 
 - `markdown` in `kui.markdown` shows Markdown: headings, lists, tasks, tables, quotes, links and code
   with a button that copies it. The guide Text and fonts shows it.
+- `ui.languages` gives the person's languages, and the app draws again when they change. With
+  `chooseLocale` of `std.locale` an app speaks each of them, with its own dates, numbers and plurals.
+  `datePicker` takes a `locale`, and `testApp(.., languages = ["de"])` tests one. The guide Languages
+  shows how.
 - The Tab key and screen readers reach each link inside a text.
 - The Tab key scrolls to what it reaches. The focus could move to a button out of sight.
 - Long pages open faster. A text out of sight is no longer drawn, which took the first frame of a

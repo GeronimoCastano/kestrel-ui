@@ -341,6 +341,7 @@ public class Ui[S] {
     public var safeHeight : double
     public var safeTop : double
     public var safeBottom : double
+    public var languages : List[String] := []
     new()
     public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
@@ -462,6 +463,15 @@ public var safeBottom : double
 ```
 
 The bottom system safe-area inset in logical points (home indicator) for the current scene.
+
+### `languages`
+
+```kestrel
+public var languages : List[String] := []
+```
+
+The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
+the best of the ones that the app has. The app draws again when the system's setting changes.
 
 ### `new`
 

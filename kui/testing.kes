@@ -7,7 +7,7 @@ import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
-import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, windowVisible}
+import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setLanguages, windowVisible}
 import kui.ui.{Node}
 import std.json
 
@@ -429,6 +429,7 @@ public function testApp[S](
     move view : (state : S, mut ui : Ui[S]) -> Node or Error,
     width : Int = 800,
     height : Int = 600,
+    languages : List[String] = ["en-US"],
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
         (mut s : S, a : AppRef) => false,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
@@ -444,6 +445,7 @@ public function testApp[S](
         (mut _s : S, _m : Int) => {},
         width,
         height,
+        languages,
         onEvent,
         onStart,
         onFrame,
@@ -460,6 +462,7 @@ public function testApp[S](
 /// | `update` | `(mut state : S, message : M) -> void or Error with Effects` | Required | Changes the state for a message; an Error ends the step that caused it. |
 /// | `width` | `Int` | `800` | Window width in logical points. |
 /// | `height` | `Int` | `600` | Window height in logical points. |
+/// | `languages` | `List[String]` | `["en-US"]` | What `ui.languages` gives, such as `["de-CH", "en"]`. |
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
@@ -470,6 +473,7 @@ public function testMessages[S, M : Equals + Copy](
     move update : (mut state : S, message : M) -> void or Error with Effects,
     width : Int = 800,
     height : Int = 600,
+    languages : List[String] = ["en-US"],
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
         (mut s : S, a : AppRef) => false,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
@@ -485,6 +489,7 @@ public function testMessages[S, M : Equals + Copy](
         update,
         width,
         height,
+        languages,
         onEvent,
         onStart,
         onFrame,
@@ -497,6 +502,7 @@ function open[S, M : Equals + Copy](
     move update : (mut state : S, message : M) -> void or Error with Effects,
     width : Int,
     height : Int,
+    languages : List[String],
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
     move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
@@ -506,6 +512,7 @@ function open[S, M : Equals + Copy](
     let mut opened := state
     let mut ui := Ui[S]()
     let app := testSession("Test", width, height, opened, ui, onStart)?
+    setLanguages(app, languages)
     let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame, onOpen)
     test.step()?
     test
