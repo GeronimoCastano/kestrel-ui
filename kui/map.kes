@@ -1,6 +1,7 @@
 // Maps from picture tiles, in the way that OpenStreetMap and most map services give them. A square of the
 // world is one tile at zoom 0, and each zoom cuts every tile into four. The tiles are images of the scene, so
 // a map takes corners, layers and pins that are nodes like any other.
+import std.encoding.{sha256}
 import std.fs as fs
 import std.math.{PI, atan, exp, log, log2, sin, sqrt}
 import std.process
@@ -274,7 +275,8 @@ public class MapView {
             this.fitting = places
             return
         }
-        let lefts := [across(p.longitude) for p in places]
+        // Tokyo and San Francisco are closer over the date line.
+        let lefts := [near(across(p.longitude), across(places[0].longitude)) for p in places]
         let tops := [down(p.latitude) for p in places]
         let (west, east) := (lefts.min() ?? 0.0, lefts.max() ?? 0.0)
         let (north, south) := (tops.min() ?? 0.0, tops.max() ?? 0.0)
@@ -321,7 +323,10 @@ public class MapView {
         let (px, py) := (host.eventPointX(app) - left, host.eventPointY(app) - top)
         let here := host.inside(app, host.eventNode(app), map)
         if host.eventIs(app, host.EventKind.Pinch) {
-            return this.pinch(px - host.eventDx(app) / 2.0, py - host.eventDy(app) / 2.0, host.eventScale(app))
+            let (x, y) := (px - host.eventDx(app) / 2.0, py - host.eventDy(app) / 2.0)
+            // A dialog may lie over the map.
+            if !this.pinching && !host.inside(app, host.nodeUnder(app, x + left, y + top), map) { return false }
+            return this.pinch(x, y, host.eventScale(app))
         }
         if host.eventIs(app, host.EventKind.PinchEnd) {
             let mine := this.pinching
@@ -432,7 +437,6 @@ public class MapView {
 
     private mut function pinch(px : double, py : double, scale : double) : Bool with Effects {
         if !this.pinching {
-            if px.abs() > this.width / 2.0 || py.abs() > this.height / 2.0 { return false }
             this.pinching = true
             this.pinchZoom = this.level
             this.flight = None
@@ -512,6 +516,7 @@ public class MapView {
     }
 
     private mut function tick() : void with Effects {
+        this.sharp = host.pixelScale(this.app)
         let map := host.nodeFind(this.app, this.key)
         if !host.nodeIsNull(map) {
             let (width, height) := (host.nodeWidth(this.app, map), host.nodeHeight(this.app, map))
@@ -551,7 +556,7 @@ public class MapView {
 
     // Finds the folders of this week and the last one, and removes older ones.
     private mut function prepare() : void or Error with Effects {
-        let root := host.cacheDirectory(this.source.agent.split("/")[0])? + "tiles-" + plain(this.source.address.split("?")[0])
+        let root := host.cacheDirectory(this.source.agent.split("/")[0])? + "tiles-" + sha256(this.source.address).slice(0, 12)
         let week := (clock.now() / WEEK).floor().toInt()
         this.older = f"{root}/{week - 1}/"
         let folder := f"{root}/{week}/"
@@ -752,9 +757,12 @@ public class MapView {
         let mut written := ""
         let mut lastX := -1.0e9
         let mut lastY := -1.0e9
+        // Each step goes the short way around the world.
+        let mut before := this.x
         let last := route.places.length() - 1
         for ((i, place) in route.places.enumerate()) {
-            let (x, y) := (near(across(place.longitude), this.x) * scale - left, down(place.latitude) * scale - top)
+            before = near(across(place.longitude), before)
+            let (x, y) := (before * scale - left, down(place.latitude) * scale - top)
             if i != last && (x - lastX).abs() + (y - lastY).abs() < 2.0 { continue }
             written = written + f"{if i == 0 then "M" else "L"}{x:.1f} {y:.1f}"
             lastX = x
@@ -792,5 +800,3 @@ package function down(latitude : double) : double {
 }
 package function eastOf(x : double) : double = (x - x.floor()) * 360.0 - 180.0
 package function northOf(y : double) : double = (2.0 * atan(exp((1.0 - 2.0 * y) * PI)) - PI / 2.0) * 180.0 / PI
-
-function plain(text : String) : String = [c for c in text.replace("https://", "") if c.isalnum() || c == "."].join("").slice(0, 100)

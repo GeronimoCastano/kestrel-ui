@@ -1,6 +1,7 @@
 // A map without a window and without a network: where places lie, and how a person moves it.
 import std.test.{assertEq, assertNear, assertTrue}
 import kui.app.{Ui}
+import kui.keyboard.{Key}
 import kui.map.{MapView, Route, TileSource, across, down, eastOf, marker, northOf}
 import kui.system.{Place}
 import kui.testing.{TestApp, testApp}
@@ -104,6 +105,21 @@ function zoomsAndKeepsItsMiddle() : void or Error with Effects {
 }
 
 @test
+function theKeyboardMovesIt() : void or Error with Effects {
+    let app := atlas()?
+    app.click("Map")?
+    app.press(Key.Right)?
+    app.wait(300.0)?
+    assertNear(app.state.map.center().longitude, 13.4 + 96.0 / 262144.0 * 360.0, 0.0001)
+    app.press(Key.Down)?
+    app.wait(300.0)?
+    assertTrue(app.state.map.center().latitude < 52.45)
+    app.press(Key.Equal)?
+    app.wait(300.0)?
+    assertNear(app.state.map.zoom(), 11.0, 0.0001)
+}
+
+@test
 function showsAllPlaces() : void or Error with Effects {
     let app := atlas()?
     app.state.map.fit([BERLIN, PARIS])
@@ -111,6 +127,10 @@ function showsAllPlaces() : void or Error with Effects {
     let middle := app.state.map.center()
     assertTrue(middle.longitude > PARIS.longitude && middle.longitude < BERLIN.longitude)
     assertTrue(app.state.map.zoom() > 4.0 && app.state.map.zoom() < 8.0)
+    // These two lie on both sides of the date line, and the map shows the ocean between them.
+    app.state.map.fit([Place(35.7, 139.7), Place(37.8, -122.4)])
+    app.wait(1000.0)?
+    assertTrue(app.state.map.center().longitude.abs() > 170.0)
     // The short way from Tokyo to San Francisco crosses the date line.
     app.state.map.go(Place(35.7, 139.7), zoom = 3.0)
     app.wait(1000.0)?
