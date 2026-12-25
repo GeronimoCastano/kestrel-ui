@@ -170,8 +170,9 @@ static const char *fallback_fonts[] = {
     KUI_SOURCE_DIR "/assets/fonts/NotoNaskhArabic.ttf",
     /* The system's own Arabic face, so a package need not carry one. */
     "C:\\Windows\\Fonts\\segoeui.ttf",
-    "/system/fonts/NotoNaskhArabic-Regular.ttf",
+    /* The cut for labels first: Android gives its bold face, and the two stand on one line. */
     "/system/fonts/NotoNaskhArabicUI-Regular.ttf",
+    "/system/fonts/NotoNaskhArabic-Regular.ttf",
     "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
 };
 
@@ -267,7 +268,7 @@ static int color_emoji_face(KuiAppRec *app) {
         char path[1024] = "";
         char name[256] = "";
         int face_index = 0;
-        if (!kui_platform_fallback_face(0x1F600, path, sizeof(path), &face_index, name, sizeof(name))) return -1;
+        if (!kui_platform_fallback_face(0x1F600, false, path, sizeof(path), &face_index, name, sizeof(name))) return -1;
         if (!load_face_index_at(app, KUI_FACE_COLOR_EMOJI, path, face_index)) return -1;
         FT_Set_Pixel_Sizes(app->faces[KUI_FACE_COLOR_EMOJI], 0, 16);
         app->face_weights[KUI_FACE_COLOR_EMOJI] = -1;
@@ -691,7 +692,7 @@ static bool set_size64(KuiAppRec *app, int size64) {
             /* A static face is emboldened by the part of the requested weight its file does not supply.
              * A custom face already at the requested weight, or heavier, is not thinned. */
             int extra = weight - app->face_declared_weight[i];
-            if (i >= KUI_FONT_SLOT_FIRST && extra < 0) extra = 0;
+            if ((i >= KUI_FONT_SLOT_FIRST || app->face_declared_weight[i] > 400) && extra < 0) extra = 0;
             float embolden = (variable_weight || i == KUI_FACE_MONO_BOLD || i == KUI_FACE_SANS_BOLD) ? 0.0f
                 : (float)((double)extra / (300.0 * 24.0) * bold_scale);
             app->face_embolden[i] = embolden;
@@ -907,20 +908,21 @@ static int fallback_index_for(uint32_t cp) {
 /* The system font the platform's text system picks for a codepoint no loaded face maps:
  * CoreText on Apple, the font Chromium's fallback reaches there too. Each distinct font loads
  * once into a system slot, and each codepoint's answer is cached. 0 means no system face. */
-static int system_face_for(KuiAppRec *app, uint32_t cp) {
+static int system_face_for(KuiAppRec *app, uint32_t cp, bool bold) {
+    uint32_t key = cp << 1 | bold;
     size_t lo = 0, hi = app->system_fallback_count;
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2;
-        if (app->system_fallback[mid].cp < cp) lo = mid + 1;
+        if (app->system_fallback[mid].key < key) lo = mid + 1;
         else hi = mid;
     }
-    if (lo < app->system_fallback_count && app->system_fallback[lo].cp == cp)
+    if (lo < app->system_fallback_count && app->system_fallback[lo].key == key)
         return app->system_fallback[lo].face;
     int slot = 0;
     char path[1024] = "";
     char name[256] = "";
     int face_index = 0;
-    if (kui_platform_fallback_face(cp, path, sizeof(path), &face_index, name, sizeof(name))) {
+    if (kui_platform_fallback_face(cp, bold, path, sizeof(path), &face_index, name, sizeof(name))) {
         int free_slot = -1;
         for (int s = 0; s < KUI_SYSTEM_FACE_COUNT && slot == 0; s++) {
             int index = KUI_SYSTEM_FACE(s);
@@ -934,6 +936,9 @@ static int system_face_for(KuiAppRec *app, uint32_t cp) {
             load_face_index_at(app, KUI_SYSTEM_FACE(free_slot), path, face_index)) {
             int index = KUI_SYSTEM_FACE(free_slot);
             FT_Set_Pixel_Sizes(app->faces[index], 0, 16);
+            /* The file says how heavy it is, so a bold one is not made bolder. */
+            const TT_OS2 *os2 = bold ? FT_Get_Sfnt_Table(app->faces[index], FT_SFNT_OS2) : NULL;
+            app->face_declared_weight[index] = os2 != NULL && os2->usWeightClass > 400 ? os2->usWeightClass : 400;
             app->face_weights[index] = -1;
             app->face_sizes[index] = -1;
             snprintf(app->system_face_name[free_slot], sizeof(app->system_face_name[free_slot]), "%s", name);
@@ -951,7 +956,7 @@ static int system_face_for(KuiAppRec *app, uint32_t cp) {
     }
     struct KuiFallbackEntry *entries = app->system_fallback;
     memmove(entries + lo + 1, entries + lo, (app->system_fallback_count - lo) * sizeof(*entries));
-    entries[lo] = (struct KuiFallbackEntry){cp, slot};
+    entries[lo] = (struct KuiFallbackEntry){key, slot};
     app->system_fallback_count++;
     return slot;
 }
@@ -973,6 +978,19 @@ bool kui_emoji_codepoint(uint32_t cp) {
         if (cp >= ranges[i][0] && cp <= ranges[i][1]) return true;
     return false;
 }
+
+/* Bold text in a script that the app's own fonts do not have: the bold file of the same family, where the system
+ * keeps one. A variable font carries its weights itself. */
+static int heavier(KuiAppRec *app, int face, uint32_t cp) {
+    FT_Face regular = app->faces[face];
+    if (face == 0 || font_weight(app) < 600 || FT_HAS_MULTIPLE_MASTERS(regular) || FT_HAS_COLOR(regular)) return face;
+    int bold = system_face_for(app, cp, true);
+    if (bold == 0) return face;
+    const char *family = app->faces[bold]->family_name;
+    return family != NULL && regular->family_name != NULL && strcmp(family, regular->family_name) == 0 ? bold : face;
+}
+
+static int system_face(KuiAppRec *app, uint32_t cp) { return heavier(app, system_face_for(app, cp, false), cp); }
 
 static int face_for_preferred(KuiAppRec *app, int preferred, uint32_t cp) {
     if (kui_emoji_codepoint(cp)) {
@@ -998,11 +1016,11 @@ static int face_for_preferred(KuiAppRec *app, int preferred, uint32_t cp) {
     /* system-ui uses the platform cascade before bundled script fallbacks.
      * Its CJK symbols may have advances smaller than one em. */
     if (preferred == 8 && fallback_index_for(cp) == 4) {
-        int system = system_face_for(app, cp);
+        int system = system_face(app, cp);
         if (system) return system;
     }
     int wanted = fallback_index_for(cp);
-    if (wanted < 0) return system_face_for(app, cp);
+    if (wanted < 0) return system_face(app, cp);
     if (app->faces[wanted] == NULL) {
         const char *path = fallback_for(wanted);
         if (path != NULL && load_face_at(app, wanted, path)) {
@@ -1013,9 +1031,9 @@ static int face_for_preferred(KuiAppRec *app, int preferred, uint32_t cp) {
         }
     }
     if (app->faces[wanted] != NULL && FT_Get_Char_Index(app->faces[wanted], cp) != 0) {
-        return wanted;
+        return heavier(app, wanted, cp);
     }
-    return system_face_for(app, cp);
+    return system_face(app, cp);
 }
 /* KUI_ATLAS_TRACE=1 logs every atlas growth, reset and dropped glyph to stderr. */
 static bool atlas_trace(void) {

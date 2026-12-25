@@ -3,7 +3,7 @@
 #include <SDL3/SDL.h>
 #include "../internal.h"
 
-bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity,
+bool kui_platform_fallback_face(uint32_t codepoint, bool bold, char *path, size_t path_capacity,
                                 int *face_index, char *postscript, size_t postscript_capacity) {
     uint16_t text[3];
     uint32_t length = 0;
@@ -30,6 +30,7 @@ bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capa
     }
     SDL_free(wanted);
     if (locales[0] != '\0') AFontMatcher_setLocales(matcher, locales);
+    AFontMatcher_setStyle(matcher, bold ? AFONT_WEIGHT_BOLD : AFONT_WEIGHT_NORMAL, false);
     uint32_t run = 0;
     AFont *font = AFontMatcher_match(matcher, "sans-serif", text, length, &run);
     AFontMatcher_destroy(matcher);

@@ -13,7 +13,7 @@
 #endif
 #include "../internal.h"
 
-bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity,
+bool kui_platform_fallback_face(uint32_t codepoint, bool bold, char *path, size_t path_capacity,
                                 int *face_index, char *postscript, size_t postscript_capacity) {
     if (path == NULL || face_index == NULL || postscript == NULL || path_capacity == 0 ||
         postscript_capacity == 0 || codepoint == 0 || codepoint > 0x10FFFF ||
@@ -34,7 +34,7 @@ bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capa
         }
         /* The base is the system UI face, which the platform's own cascade starts from. */
         CFStringRef text = CFStringCreateWithCharacters(kCFAllocatorDefault, units, count);
-        CTFontRef base = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 12.0, NULL);
+        CTFontRef base = CTFontCreateUIFontForLanguage(bold ? kCTFontUIFontEmphasizedSystem : kCTFontUIFontSystem, 12.0, NULL);
         CTFontRef font = CTFontCreateForString(base, text, CFRangeMake(0, count));
         CFRelease(base);
         CFRelease(text);

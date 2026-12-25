@@ -1664,7 +1664,7 @@ typedef struct KuiAppRec {
     bool mono_probed, display_probed;
     int face_count;
     char system_face_name[KUI_SYSTEM_FACE_COUNT][256];
-    struct KuiFallbackEntry { uint32_t cp; int face; } *system_fallback;
+    struct KuiFallbackEntry { uint32_t key; int face; } *system_fallback; /* the codepoint, and whether it is bold */
     size_t system_fallback_count, system_fallback_capacity;
     bool ft_ready;
     unsigned char *atlas_pixels; /* the whole atlas, for the software renderer; NULL on a GPU */
@@ -1824,7 +1824,7 @@ int kui_family_face_for(KuiAppRec *app, int family, int italic);
  * font maps the codepoint. For a codepoint in kui_emoji_codepoint it prefers a font with colours. */
 /* Codepoints that are a colour picture unless the text asks for something else. */
 bool kui_emoji_codepoint(uint32_t codepoint);
-bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity,
+bool kui_platform_fallback_face(uint32_t codepoint, bool bold, char *path, size_t path_capacity,
                                 int *face_index, char *postscript, size_t postscript_capacity);
 
 /* The advances the platform's text system gives a font file's glyphs, in px, at a 26.6 size and

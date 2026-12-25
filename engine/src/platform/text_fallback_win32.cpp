@@ -8,7 +8,7 @@
 #include <string.h>
 
 extern "C" bool kui_emoji_codepoint(uint32_t codepoint);
-extern "C" bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity, int *face_index,
+extern "C" bool kui_platform_fallback_face(uint32_t codepoint, bool bold, char *path, size_t path_capacity, int *face_index,
                                            char *postscript, size_t postscript_capacity);
 
 namespace {
@@ -88,7 +88,7 @@ bool file_of(IDWriteFontFace *face, char *path, size_t capacity) {
 
 } // namespace
 
-bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity, int *face_index,
+bool kui_platform_fallback_face(uint32_t codepoint, bool bold, char *path, size_t path_capacity, int *face_index,
                                 char *postscript, size_t postscript_capacity) {
     static IDWriteFactory2 *factory = nullptr;
     static bool tried = false;
@@ -119,7 +119,8 @@ bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capa
     FLOAT scale = 1.0f;
     if (FAILED(factory->GetSystemFontFallback(&fallback.at)) ||
         FAILED(fallback->MapCharacters(&source, 0, length, nullptr, emoji ? L"Segoe UI Emoji" : L"Segoe UI",
-                                       DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                       bold ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                                       DWRITE_FONT_STRETCH_NORMAL,
                                        &mapped, &font.at, &scale)) ||
         font.at == nullptr || FAILED(font->CreateFontFace(&face.at)) || !file_of(face.at, path, path_capacity)) return false;
     *face_index = static_cast<int>(face->GetIndex());

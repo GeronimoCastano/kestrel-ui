@@ -7,7 +7,7 @@
  * starts where it is missing. The types and numbers below are part of its stable interface. */
 typedef struct FcPattern FcPattern;
 typedef struct FcCharSet FcCharSet;
-enum { MATCH_PATTERN = 0, FOUND = 0 };
+enum { MATCH_PATTERN = 0, FOUND = 0, WEIGHT_BOLD = 200 };
 
 static struct {
     bool tried, ready;
@@ -16,6 +16,7 @@ static struct {
     int (*add_charset)(FcPattern *, const char *, const FcCharSet *);
     int (*add_string)(FcPattern *, const char *, const unsigned char *);
     int (*add_bool)(FcPattern *, const char *, int);
+    int (*add_integer)(FcPattern *, const char *, int);
     FcCharSet *(*charset_create)(void);
     void (*charset_destroy)(FcCharSet *);
     int (*charset_add)(FcCharSet *, uint32_t);
@@ -36,7 +37,8 @@ static bool open_fontconfig(void) {
     struct { void **at; const char *name; } wanted[] = {
         {(void **)&fc.pattern_create, "FcPatternCreate"}, {(void **)&fc.pattern_destroy, "FcPatternDestroy"},
         {(void **)&fc.add_charset, "FcPatternAddCharSet"}, {(void **)&fc.add_string, "FcPatternAddString"},
-        {(void **)&fc.add_bool, "FcPatternAddBool"}, {(void **)&fc.charset_create, "FcCharSetCreate"},
+        {(void **)&fc.add_bool, "FcPatternAddBool"}, {(void **)&fc.add_integer, "FcPatternAddInteger"},
+        {(void **)&fc.charset_create, "FcCharSetCreate"},
         {(void **)&fc.charset_destroy, "FcCharSetDestroy"}, {(void **)&fc.charset_add, "FcCharSetAddChar"},
         {(void **)&fc.charset_has, "FcCharSetHasChar"}, {(void **)&fc.substitute, "FcConfigSubstitute"},
         {(void **)&fc.defaults, "FcDefaultSubstitute"}, {(void **)&fc.match, "FcFontMatch"},
@@ -52,7 +54,7 @@ static bool open_fontconfig(void) {
 }
 
 /* The best font of a family for the codepoint, in the person's language. */
-static bool find(uint32_t codepoint, const char *family, bool color, char *path, size_t path_capacity,
+static bool find(uint32_t codepoint, const char *family, bool color, bool bold, char *path, size_t path_capacity,
                  int *face_index, char *postscript, size_t postscript_capacity) {
     FcPattern *pattern = fc.pattern_create();
     FcCharSet *set = fc.charset_create();
@@ -62,6 +64,7 @@ static bool find(uint32_t codepoint, const char *family, bool color, char *path,
         fc.add_charset(pattern, "charset", set);
         fc.add_string(pattern, "family", (const unsigned char *)family);
         if (color) fc.add_bool(pattern, "color", 1);
+        if (bold) fc.add_integer(pattern, "weight", WEIGHT_BOLD);
         fc.substitute(NULL, pattern, MATCH_PATTERN);
         fc.defaults(pattern);
         int result = 0;
@@ -87,10 +90,10 @@ static bool find(uint32_t codepoint, const char *family, bool color, char *path,
     return found;
 }
 
-bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity,
+bool kui_platform_fallback_face(uint32_t codepoint, bool bold, char *path, size_t path_capacity,
                                 int *face_index, char *postscript, size_t postscript_capacity) {
     if (!open_fontconfig()) return false;
     if (kui_emoji_codepoint(codepoint) &&
-        find(codepoint, "emoji", true, path, path_capacity, face_index, postscript, postscript_capacity)) return true;
-    return find(codepoint, "sans-serif", false, path, path_capacity, face_index, postscript, postscript_capacity);
+        find(codepoint, "emoji", true, false, path, path_capacity, face_index, postscript, postscript_capacity)) return true;
+    return find(codepoint, "sans-serif", false, bold, path, path_capacity, face_index, postscript, postscript_capacity);
 }

@@ -239,6 +239,31 @@ int main(void) {
     }
     CHECK(variable_hebrew);
 
+    /* Bold text of a script that only the system has draws from the bold file of the same family, where there is
+     * one. Its glyphs are not made heavier a second time. */
+    char file[2][1024], name[2][256];
+    int at[2];
+    if (kui_platform_fallback_face(0xE01, false, file[0], sizeof(file[0]), &at[0], name[0], sizeof(name[0])) &&
+        kui_platform_fallback_face(0xE01, true, file[1], sizeof(file[1]), &at[1], name[1], sizeof(name[1])) &&
+        strcmp(file[0], file[1]) != 0) {
+        KuiNodeRec thai = {0};
+        thai.kind = KUI_TEXT;
+        thai.w = 400; thai.h = 80;
+        thai.style.font_size = 31;
+        thai.style.font_weight = 700;
+        thai.text = "\u0e01\u0e32\u0e23";
+        kui_text_node_emit(app, &thai, 0xFFFFFFFF, quads, 128);
+        int bold = 0, other = 0;
+        for (int i = 0; i < app->glyph_count; i++) {
+            const KuiGlyph *c = &app->glyphs[i];
+            if (!c->used || c->size != 31 * 64 || c->font_weight != 700) continue;
+            if (app->face_declared_weight[c->face_index] >= 600) bold++;
+            else other++;
+        }
+        fprintf(stderr, "bold Thai: %d glyphs of %s, %d of %s\n", bold, name[1], other, name[0]);
+        CHECK(bold > 0 && other == 0);
+    }
+
     /* Bold monospace text draws from Menlo Bold, the second face of Menlo.ttc, where Menlo is
      * installed. Its advances match the regular face's, its glyphs carry their own outlines, and
      * it takes no synthetic emboldening. */
