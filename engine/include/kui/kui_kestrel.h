@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 522 functions. Not exposed: 31.
+ * Exposed: 537 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -475,6 +475,21 @@ double kk_opened_next(void);
 double kk_package_dir_byte(double index);
 double kk_pick_photos(double app, double limit);
 bool kk_platform_apple_keys(void);
+double kk_player_buffered(double id);
+void kk_player_close(double id);
+double kk_player_duration(double id);
+double kk_player_height(double id);
+void kk_player_loop(double id, bool loops);
+double kk_player_open(double app, const char *address, double msg);
+void kk_player_play(double id, bool playing);
+double kk_player_position(double id);
+double kk_player_problem_byte(double id, double index);
+double kk_player_problem_length(double id);
+void kk_player_rate(double id, double rate);
+void kk_player_seek(double id, double seconds);
+double kk_player_state(double id);
+void kk_player_volume(double id, double volume);
+double kk_player_width(double id);
 double kk_pointer_x(double app);
 double kk_pointer_y(double app);
 void kk_prevent_activation(double app);

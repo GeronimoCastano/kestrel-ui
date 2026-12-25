@@ -38,6 +38,7 @@ add_library(kui STATIC
     ../../engine/src/platform/secret_win32.c
     ../../engine/src/platform/system_win32.c
     ../../engine/src/platform/desktop_win32.c
+    ../../engine/src/media/player_win32.c
 )
 
 target_include_directories(kui
@@ -66,7 +67,7 @@ target_link_libraries(kui PRIVATE
 )
 
 # HTTP goes through WinHTTP; the loopback listener needs Winsock.
-target_link_libraries(kui PRIVATE winhttp ws2_32 bcrypt crypt32)
+target_link_libraries(kui PRIVATE winhttp ws2_32 bcrypt crypt32 mfuuid windowscodecs ole32 oleaut32 uuid)
 # WebP artwork decodes through libwebp where the build finds it (vcpkg install libwebp).
 # Only the target triplet's copy: a host package (Homebrew's, on a Mac cross build) is not Windows code.
 find_package(WebP CONFIG QUIET PATHS "${VCPKG_PREFIX}" NO_DEFAULT_PATH)

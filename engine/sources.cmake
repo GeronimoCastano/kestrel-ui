@@ -21,6 +21,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/js_net.c
     ${CMAKE_CURRENT_LIST_DIR}/src/layout.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/decode.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/media/player.c
     ${CMAKE_CURRENT_LIST_DIR}/src/menu.c
     ${CMAKE_CURRENT_LIST_DIR}/src/mock.c
     ${CMAKE_CURRENT_LIST_DIR}/src/net/http.c
@@ -67,6 +68,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_child.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_pdf.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_media_player.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_system.c

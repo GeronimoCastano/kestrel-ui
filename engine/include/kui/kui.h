@@ -1153,6 +1153,32 @@ bool kui_record_finish(void);
 void kui_record_cancel(void);
 int kui_record_error_length(void);
 int kui_record_error_byte(int index);
+/* Plays video and sound with the player of the system. The address is a file or starts with https://. A
+ * player starts paused. It posts `msg` with its id as the data (kui_event_http reads it) when its state
+ * or size changes, and four times a second while it plays. The image "video:<id>" shows the picture.
+ * kui_player_open returns 0 when sixteen players are open. A headless app plays a minute of nothing by
+ * its own clock unless KUI_PLAYER_LIVE is set. */
+#define KUI_PLAYER_LOADING 0
+#define KUI_PLAYER_PAUSED 1
+#define KUI_PLAYER_PLAYING 2
+#define KUI_PLAYER_WAITING 3 /* it should play, and the network is too slow */
+#define KUI_PLAYER_ENDED 4
+#define KUI_PLAYER_FAILED 5
+int kui_player_open(KuiApp app, const char *address, int msg);
+void kui_player_close(int id);
+void kui_player_play(int id, bool playing); /* from the start again after the end */
+void kui_player_seek(int id, double seconds);
+void kui_player_volume(int id, double volume); /* 0 to 1 */
+void kui_player_rate(int id, double rate);     /* 0.25 to 4 */
+void kui_player_loop(int id, bool loops);
+int kui_player_state(int id);
+double kui_player_position(int id);
+double kui_player_duration(int id); /* 0 while it is unknown, and for a live stream */
+double kui_player_buffered(int id); /* what is loaded, as a position */
+int kui_player_width(int id);       /* 0 for sound alone */
+int kui_player_height(int id);
+int kui_player_problem_length(int id);
+int kui_player_problem_byte(int id, int index);
 /* Run a Git command in `dir`; output remains available until the next call. */
 int kui_ts_highlight(const char *source);
 int kui_ts_token_count(void);

@@ -41,6 +41,7 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_POINTER` | `x,y` | Headless only: hold the pointer at this point |
 | `KUI_POINTER_DELAY` | frames | Let the pointer of `KUI_POINTER` arrive after this many frames |
 | `KUI_PRESS` | set | Headless only: hold the node under `KUI_POINTER` pressed |
+| `KUI_PLAYER_LIVE` | set | Headless only: play the real file of a `kui.player.Player` instead of a pretend minute |
 | `KUI_FLICK_TEST` | `x,y` | macOS: send a trackpad flick at this point every four seconds |
 
 ## Window and appearance

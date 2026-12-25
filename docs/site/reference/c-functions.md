@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 559 functions in the public headers, with the comments from the source.
+The 574 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4035,6 +4035,138 @@ bool kui_platform_apple_keys(void);
 ```
 
 True on Apple platforms, where MOD\_PRIMARY is Command: for showing shortcuts as ⌘N, not Ctrl+N.
+
+Declared in `kui.h`.
+
+### `kui_player_buffered`
+
+```c
+double kui_player_buffered(int id);
+```
+
+0 while it is unknown, and for a live stream
+
+Declared in `kui.h`.
+
+### `kui_player_close`
+
+```c
+void kui_player_close(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_duration`
+
+```c
+double kui_player_duration(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_height`
+
+```c
+int kui_player_height(int id);
+```
+
+0 for sound alone
+
+Declared in `kui.h`.
+
+### `kui_player_loop`
+
+```c
+void kui_player_loop(int id, bool loops);
+```
+
+0.25 to 4
+
+Declared in `kui.h`.
+
+### `kui_player_open`
+
+```c
+int kui_player_open(KuiApp app, const char *address, int msg);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_play`
+
+```c
+void kui_player_play(int id, bool playing);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_position`
+
+```c
+double kui_player_position(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_problem_byte`
+
+```c
+int kui_player_problem_byte(int id, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_problem_length`
+
+```c
+int kui_player_problem_length(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_rate`
+
+```c
+void kui_player_rate(int id, double rate);
+```
+
+0 to 1
+
+Declared in `kui.h`.
+
+### `kui_player_seek`
+
+```c
+void kui_player_seek(int id, double seconds);
+```
+
+from the start again after the end
+
+Declared in `kui.h`.
+
+### `kui_player_state`
+
+```c
+int kui_player_state(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_volume`
+
+```c
+void kui_player_volume(int id, double volume);
+```
+
+Declared in `kui.h`.
+
+### `kui_player_width`
+
+```c
+int kui_player_width(int id);
+```
+
+what is loaded, as a position
 
 Declared in `kui.h`.
 

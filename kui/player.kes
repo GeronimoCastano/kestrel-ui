@@ -1,0 +1,354 @@
+// Video and sound. The player of the system decodes and streams, and each picture is an image of the
+// scene, so a video takes corners, layers and motion like any other node.
+import kui.session as host
+import kui.icons.{icon}
+import kui.slider.{Slider}
+import kui.ui.{Node, box, image, row, text}
+
+/// What a `Player` is doing.
+public enum PlayerStatus {
+    /// `open` was not called yet, or `close` was.
+    Closed
+    /// The file or the start of the stream is loading.
+    Loading
+    /// It is ready and stands still.
+    Paused
+    /// It plays.
+    Playing
+    /// It should play and waits for the network.
+    Waiting
+    /// It played to the end. `play` starts again.
+    Ended
+    /// It cannot play, and this says why.
+    Failed(String)
+}
+
+// Ids of the events that belong to players. Handler ids are even, so no handler has one.
+const NEWS : Int = 2147483503
+const TOGGLE : Int = 2147483501
+const SEEK : Int = 2147483499
+const MUTE : Int = 2147483497
+
+const WHITE : Int = 0xFFFFFFFF
+
+/// Plays a video or a sound from a file or from the web.
+///
+/// ## Discussion
+/// Keep one in the app's state. Call `open` in `onStart` and pass every event to `handle` in `onEvent`.
+/// `view` then draws the video with its controls. For your own look, use `picture` and the methods, such as
+/// `ui.on((mut s) => { s.film.toggle() })`.
+///
+/// The system's player does the work, so it uses the video hardware and streams HLS (`.m3u8`) as well as
+/// files. MP4 with H.264 and AAC plays on every system. A web address must use `https`, except on the same
+/// computer.
+///
+/// A sound has no picture: `width` and `height` stay 0, and `controls` works alone. An app can have
+/// sixteen players at a time.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android. Linux needs GStreamer with its base, good and libav plugins,
+/// which most desktops have.
+///
+/// ## Example
+/// [A video with controls](../../examples/ui/player/film.kes)
+///
+/// ## See also
+/// - `kui.audio.Recorder`
+/// - `audioPlay`
+///
+/// ## Topics
+/// Media
+public class Player {
+    /// What it is doing.
+    public var status : PlayerStatus
+    /// Where it stands, in seconds. It moves about four times a second while the player plays.
+    public var position : double
+    /// How long it is in seconds, or 0 while that is unknown and for a live stream.
+    public var duration : double
+    /// How far it is loaded, in seconds from the start.
+    public var buffered : double
+    /// The width of the picture in pixels, or 0 for a sound.
+    public var width : Int
+    /// The height of the picture in pixels, or 0 for a sound.
+    public var height : Int
+    /// The volume from 0 to 1.
+    public var volume : double
+    /// Whether the sound is off. The volume stays as it was.
+    public var muted : Bool
+    /// The speed: 1 is normal, and 0.25 to 4 are possible.
+    public var rate : double
+    private final address : String
+    private final key : String
+    private final loops : Bool
+    private var id : Int
+    private var bar : Slider
+    // It played before a drag of the slider, which holds it.
+    private var resumes : Bool
+
+    /// Creates a player that has not opened anything.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `address` | `String` | Required | A file, as for an image, or an address that starts with `https://`. |
+    /// | `key` | `String` | `"player"` | Names the nodes. Give each player of a window its own. |
+    /// | `loops` | `Bool` | `false` | Whether it starts again at the end by itself. |
+    new(address : String, key : String = "player", loops : Bool = false) {
+        this.status = PlayerStatus.Closed
+        this.position = 0.0
+        this.duration = 0.0
+        this.buffered = 0.0
+        this.width = 0
+        this.height = 0
+        this.volume = 1.0
+        this.muted = false
+        this.rate = 1.0
+        this.address = address
+        this.key = key
+        this.loops = loops
+        this.id = 0
+        this.bar = Slider(f"{key}-bar", "Position")
+        this.resumes = false
+    }
+
+    /// Loads the video or the sound. It stays paused until `play`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    public mut function open(app : host.AppRef) : void with Effects {
+        this.close()
+        this.id = host.playerOpen(app, this.address, NEWS)
+        if this.id == 0 { this.status = PlayerStatus.Failed("Too many players are open"); return }
+        host.playerLoop(this.id, this.loops)
+        host.playerRate(this.id, this.rate)
+        this.sound()
+        this.read()
+    }
+
+    /// Stops and gives the memory back. `open` starts anew.
+    public mut function close() : void with Effects {
+        if this.id != 0 { host.playerClose(this.id) }
+        this.id = 0
+        this.status = PlayerStatus.Closed
+        this.position = 0.0
+        this.duration = 0.0
+        this.buffered = 0.0
+        this.width = 0
+        this.height = 0
+    }
+
+    /// Plays from where it stands, or from the start after the end.
+    public mut function play() : void with Effects { host.playerPlay(this.id, true); this.read() }
+
+    /// Holds it where it stands.
+    public mut function pause() : void with Effects { host.playerPlay(this.id, false); this.read() }
+
+    /// Plays when it stands still, and pauses when it plays.
+    public mut function toggle() : void with Effects { if this.running() { this.pause() } else { this.play() } }
+
+    /// Whether it plays, or will as soon as the network allows.
+    ///
+    /// ## Return value
+    /// `true` for `Playing` and `Waiting`.
+    public function running() : Bool = this.status == PlayerStatus.Playing || this.status == PlayerStatus.Waiting
+
+    /// Goes to a moment and stays paused or keeps playing.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `seconds` | `double` | Required | Seconds from the start. A moment outside the video becomes its start or end. |
+    public mut function seek(seconds : double) : void with Effects { host.playerSeek(this.id, seconds); this.read() }
+
+    /// Sets the volume and turns the sound on.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `volume` | `double` | Required | 0 to 1. Values outside become the nearer end. |
+    public mut function setVolume(volume : double) : void with Effects {
+        this.volume = volume.max(0.0).min(1.0)
+        this.muted = false
+        this.sound()
+    }
+
+    /// Turns the sound off or on again.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `muted` | `Bool` | Required | `true` is silent. The volume stays as it was. |
+    public mut function mute(muted : Bool) : void with Effects { this.muted = muted; this.sound() }
+
+    /// Sets the speed. Voices keep their pitch.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `rate` | `double` | Required | 1 is normal. Values outside 0.25 to 4 become the nearer end. |
+    public mut function setRate(rate : double) : void with Effects {
+        this.rate = rate.max(0.25).min(4.0)
+        host.playerRate(this.id, this.rate)
+    }
+
+    /// Handles the current event when it belongs to this player. Call it in `onEvent`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    ///
+    /// ## Return value
+    /// `true` when the event was for this player and the app has nothing left to do with it.
+    ///
+    /// ## Errors
+    /// Propagates errors from the slider.
+    public mut function handle(app : host.AppRef) : Bool or Error with Effects {
+        if this.id == 0 { return false }
+        let message := host.eventMsg(app)
+        if host.eventIs(app, host.EventKind.Worker) && message == NEWS {
+            if host.eventHttp(app) != this.id { return false }
+            this.read()
+            return true
+        }
+        if this.duration > 0.0 {
+            let _ := this.bar.applyEvent(app, SEEK)?
+            if this.bar.began() { this.resumes = this.running(); this.pause() }
+            if this.bar.dragging() || this.bar.ended() || this.bar.adjusted() {
+                this.seek(this.bar.value() * this.duration)
+                if this.bar.ended() && this.resumes { this.resumes = false; this.play() }
+                return true
+            }
+        }
+        if !host.eventActivated(app) || !host.inside(app, host.eventNode(app), host.nodeFind(app, this.key)) { return false }
+        if message == TOGGLE { this.toggle(); return true }
+        if message == MUTE { this.mute(!this.muted); return true }
+        false
+    }
+
+    /// The picture alone. It is empty until the video has loaded.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | Required | Width in points. |
+    /// | `height` | `double` | Required | Height in points. |
+    /// | `fit` | `Int` | `0` | How the picture fills the box, as for `image`: 0 shows all of it, 1 covers the box and cuts the edges. |
+    /// | `radius` | `double` | `0.0` | Corner radius in points. |
+    /// | `label` | `String` | `"Video"` | What a screen reader says. |
+    ///
+    /// ## Return value
+    /// An image node.
+    public function picture(width : double, height : double, fit : Int = 0, radius : double = 0.0, label : String = "Video") : Node =
+        image(f"{this.key}-picture", if this.width > 0 then f"video:{this.id}" else "", width = width, height = height,
+            fit = fit, radius = radius, label = label, role = "img")
+
+    /// A bar with a play button, the position, the times and a mute button.
+    ///
+    /// ## Discussion
+    /// The bar is white on clear, for a dark ground. It works for a sound too.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | Required | Width in points. |
+    ///
+    /// ## Return value
+    /// A row, 44 points high.
+    public function controls(width : double) : Node = box(key = this.key, width = width, children = [this.buttons(width)])
+
+    /// The video on black with its controls over the lower edge.
+    ///
+    /// ## Discussion
+    /// The controls leave while the video plays and come back when it pauses or the pointer is over it. A
+    /// click on the picture plays or pauses.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | Required | Width in points. |
+    /// | `height` | `double` | Required | Height in points. |
+    /// | `radius` | `double` | `0.0` | Corner radius in points. |
+    /// | `label` | `String` | `"Video"` | What a screen reader says. |
+    ///
+    /// ## Return value
+    /// A box with the picture and the controls.
+    public function view(width : double, height : double, radius : double = 0.0, label : String = "Video") : Node {
+        let note := match this.status {
+            Failed(why) => why,
+            Loading => "Loading",
+            Waiting => "Waiting for the network",
+            _ => "",
+        }
+        let play := this.status == PlayerStatus.Playing
+        box(key = this.key, position = 3, width = width, height = height, radius = radius, clip = true, fillColor = 0x000000FF, children = [
+            box(key = f"{this.key}-touch", width = width, height = height, msg = TOGGLE, children = [this.picture(width, height, label = label)]),
+            if note != "" {
+                box(key = f"{this.key}-note", position = 1, left = 0.0, top = height / 2.0 - 12.0, width = width, height = 24.0, align = 2, children = [
+                    text(note, key = f"{this.key}-note-text", size = 14.0, textColor = WHITE),
+                ])
+            },
+            box(key = f"{this.key}-over", position = 1, left = 0.0, top = height - 64.0, width = width, height = 64.0, paddingTop = 20.0,
+                gradientMode = 1, gradientA = 0x00000000, gradientB = 0x000000B3, gradientAngle = 180.0,
+                opacity = if play then 0.0 else 1.0, hoverOpacity = 1.0, hoverScope = this.key,
+                transitionMs = 200.0, transitionOpacity = true, children = [this.buttons(width)]),
+        ])
+    }
+
+    private function buttons(width : double) : Node {
+        let live := this.duration <= 0.0
+        let part := if live then 0.0 else (this.position / this.duration).max(0.0).min(1.0)
+        let loaded := if live then 0.0 else (this.buffered / this.duration).max(0.0).min(1.0)
+        let times := if live then clock(this.position) else f"{clock(this.position)} / {clock(this.duration)}"
+        let rail := (width - 44.0 * 2.0 - 108.0 - 16.0).max(40.0)
+        row(key = f"{this.key}-row", width = width, height = 44.0, align = 2, paddingLeft = 4.0, paddingRight = 4.0, children = [
+            this.push(if this.running() then "pause" else "play", if this.running() then "Pause" else "Play", TOGGLE),
+            box(key = f"{this.key}-bar", width = rail, height = 44.0, justify = 2, role = "slider", label = "Position", valueText = times,
+                msg = if live then 0 else SEEK, disabled = live, cursor = 1, children = [
+                    box(key = f"{this.key}-rail", position = 3, width = rail, height = 4.0, radius = 2.0, clip = true, fillColor = 0xFFFFFF40, children = [
+                        box(key = f"{this.key}-loaded", position = 1, left = 0.0, top = 0.0, width = rail * loaded, height = 4.0, fillColor = 0xFFFFFF59),
+                        box(key = f"{this.key}-played", position = 1, left = 0.0, top = 0.0, width = rail * part, height = 4.0, fillColor = WHITE),
+                    ]),
+                ]),
+            box(key = f"{this.key}-times", width = 108.0, height = 44.0, align = 2, justify = 2, children = [
+                text(times, key = f"{this.key}-times-text", size = 12.0, textColor = WHITE),
+            ]),
+            this.push("speaker", if this.muted then "Turn the sound on" else "Turn the sound off", MUTE, dim = this.muted),
+        ])
+    }
+
+    private function push(name : String, label : String, message : Int, dim : Bool = false) : Node =
+        box(key = f"{this.key}-{name}", width = 44.0, height = 44.0, align = 2, justify = 2, radius = 22.0, msg = message,
+            role = "button", label = label, cursor = 1, hoverFillColor = 0xFFFFFF26, activeFillColor = 0xFFFFFF40,
+            children = [icon(name, f"{this.key}-{name}-icon", size = 22.0, color = if dim then 0xFFFFFF66 else WHITE)])
+
+    private function sound() : void with Effects { host.playerVolume(this.id, if this.muted then 0.0 else this.volume) }
+
+    private mut function read() : void with Effects {
+        this.status = match host.playerState(this.id) {
+            0 => PlayerStatus.Loading,
+            1 => PlayerStatus.Paused,
+            2 => PlayerStatus.Playing,
+            3 => PlayerStatus.Waiting,
+            4 => PlayerStatus.Ended,
+            _ => PlayerStatus.Failed(host.playerProblem(this.id)),
+        }
+        let (position, duration, buffered) := host.playerTimes(this.id)
+        this.position = position
+        this.duration = duration
+        this.buffered = buffered
+        let (width, height) := host.playerSize(this.id)
+        this.width = width
+        this.height = height
+        if duration > 0.0 && !this.bar.dragging() { let _ := this.bar.setValue(position / duration) }
+    }
+}
+
+// Seconds as 4:05, or 1:02:03 from an hour on.
+package function clock(seconds : double) : String {
+    let all := seconds.max(0.0).floor().toInt()
+    let rest := f"{all / 60 % 60:02d}:{all % 60:02d}"
+    if all >= 3600 then f"{all / 3600}:{rest}" else f"{all / 60}:{all % 60:02d}"
+}

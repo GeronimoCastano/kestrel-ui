@@ -33,6 +33,22 @@ let _ := s.line.send(json.encode(Move(1, 40.0, 80.0)))
 Read it with `json.decode` in `onEvent`. Treat a message that does not decode as a problem of
 the server, and do not stop the app for it.
 
+Take the list out first when the loop changes the state:
+
+```kestrel
+let news := s.line.messages
+for (message in news) {
+    let move : Move := json.decode(message)?
+    s.place(move)
+}
+```
+
+## Games
+
+Let the server decide what happened, and let the apps send only what a player wants to do. An
+app that sends its own score can send any score. Send positions about 20 times a second, and
+animate between them with `kui.motion`. Everyone in a room hears the messages in the same order.
+
 ## Lost connections
 
 A phone changes networks and a server restarts. `Live` tries again after a second, and then

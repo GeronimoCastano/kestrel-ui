@@ -76,7 +76,7 @@ XML
         "$V/lib/libbrotlicommon.a" "$V/lib/libzs.a" \
         -static -lstdc++ -lwinpthread -mwindows -lm \
         -lkernel32 -luser32 -lgdi32 -ldwmapi -lcomdlg32 -lwinmm -limm32 -lole32 -loleaut32 -lversion \
-        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -lwinhttp -lcrypt32 -o "$OUT/$name.exe"
+        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -lwinhttp -lcrypt32 -lmfuuid -lwindowscodecs -o "$OUT/$name.exe"
     rm -rf "$OUT/dist/$name"
     mkdir -p "$OUT/dist/$name"
     # The package carries this app's assets only, and an exe without symbols.

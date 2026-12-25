@@ -2139,7 +2139,7 @@ bool kui_app_animating(KuiApp handle) {
         if (kui_node_box_active(app, i)) return true;
         if (kui_node_state(app, i)->shadow_color_active) return true;
     }
-    if (side_transitions_running(app) || app->scroll_gliding) return true;
+    if (side_transitions_running(app) || app->scroll_gliding || kui_player_due(app)) return true;
     return kui_caret_blink_due(app);
 }
 
@@ -2186,6 +2186,7 @@ static void headless_dump(KuiAppRec *app) {
 void kui_app_destroy(KuiApp handle) {
     kui_child_stop(handle);
     kui_record_abandon(handle);
+    kui_player_abandon(handle);
     KuiAppRec *app = app_from(handle);
     if (app == NULL) {
         return;
@@ -7813,6 +7814,8 @@ static double event_wait_ms(KuiAppRec *app, double timeout_ms) {
     if (blink != UINT64_MAX && (timeout_ms < 0.0 || timeout_ms > blink / 1e6)) timeout_ms = blink / 1e6;
     double timer_ms = timer_wait_ms(app);
     if (timer_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > timer_ms)) timeout_ms = timer_ms;
+    double player_ms = kui_player_wait_ms(app);
+    if (player_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > player_ms)) timeout_ms = player_ms;
     double stale_ms = accessibility_wait_ms(app);
     if (stale_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > stale_ms)) timeout_ms = stale_ms;
     return timeout_ms;
@@ -7823,6 +7826,8 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
     if (app == NULL) {
         return false;
     }
+    kui_player_step(app);
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) kui_player_step(w);
     if (any_event_due(app)) return true;
     /* The display paces frames that people see. Ten a second keep a hidden window's state going. */
     bool unseen = kui_window_unseen(app);

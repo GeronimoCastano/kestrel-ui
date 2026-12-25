@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `Player` in `kui.player` plays video and sound from a file or the web on macOS, Windows, Linux, iOS and
+  Android, with controls or as a plain picture in your own layout. The guide Audio and media shows it.
+- The arrow keys, Page Up, Page Down, Home and End move a `Slider` that has the focus.
 - Screen readers read and press apps on Windows (Narrator, NVDA, JAWS) and Linux (Orca). AccessKit joins
   them, and the packagers put its library beside the app. The guide Accessibility tells more.
 - TalkBack on Android says whether a box is checked, a control is off or a text is a heading, and its

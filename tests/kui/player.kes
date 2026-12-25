@@ -1,0 +1,110 @@
+// The player of kui.player in an app without a window, which plays a minute of nothing by the app's clock.
+import std.test.{assertEq, assertNear, assertTrue}
+import kui.app.{Ui}
+import kui.keyboard.{Key}
+import kui.player.{Player, PlayerStatus, clock}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, column}
+
+const CLIP : String = "docs/site/assets/clips/ui-motion-ease.mp4"
+
+class Page {
+    public var one : Player
+    public var two : Player = Player(CLIP, key = "two")
+    new(address : String = CLIP, loops : Bool = false) { this.one = Player(address, key = "one", loops = loops) }
+}
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error = column([
+    page.one.view(ui.width, 300.0, label = "A ball"),
+    if page.two.status != PlayerStatus.Closed { page.two.controls(ui.width) },
+])
+
+function cinema(address : String = CLIP, loops : Bool = false, both : Bool = false) : TestApp[Page, Int] or Error with Effects =
+    testApp(Page(address, loops), view, onStart = (mut p, app) => { p.one.open(app); if both { p.two.open(app) } },
+        onEvent = (mut p, app) => p.one.handle(app)? || p.two.handle(app)?)
+
+@test
+function playsAndPauses() : void or Error with Effects {
+    let app := cinema()?
+    assertEq(app.state.one.status, PlayerStatus.Paused)
+    assertEq((app.state.one.width, app.state.one.height), (1280, 720))
+    assertTrue(app.shows("0:00 / 1:00"))
+    app.click("Play")?
+    app.wait(5300.0)?
+    assertEq(app.state.one.status, PlayerStatus.Playing)
+    assertTrue(app.shows("0:05 / 1:00"))
+    app.click("Pause")?
+    app.wait(5000.0)?
+    assertNear(app.state.one.position, 5.3, 0.3)
+    app.click("A ball")?
+    assertTrue(app.state.one.running())
+}
+
+@test
+function theBarSeeks() : void or Error with Effects {
+    let app := cinema()?
+    app.click("Position")?
+    assertNear(app.state.one.position, 30.0, 0.5)
+    assertEq(app.state.one.status, PlayerStatus.Paused)
+    app.click("Play")?
+    app.drag("Position", right = 100.0)?
+    // A drag holds a film that plays, and lets it go on after.
+    assertTrue(app.state.one.running())
+    assertTrue(app.state.one.position > 35.0)
+    let before := app.state.one.position
+    app.press(Key.Left)?
+    assertTrue(app.state.one.position < before)
+    app.press(Key.Home)?
+    assertNear(app.state.one.position, 0.0, 0.1)
+    app.click("Pause")?
+    app.click("Position")?
+    app.press(Key.Right)?
+    assertNear(app.state.one.position, 33.0, 0.5)
+}
+
+@test
+function endsOnceOrStartsAgain() : void or Error with Effects {
+    let once := cinema()?
+    once.state.one.seek(58.0)
+    once.click("Play")?
+    once.wait(3000.0)?
+    assertEq(once.state.one.status, PlayerStatus.Ended)
+    once.click("Play")?
+    once.wait(1000.0)?
+    assertNear(once.state.one.position, 1.0, 0.2)
+    let again := cinema(loops = true)?
+    again.state.one.seek(58.0)
+    again.click("Play")?
+    again.wait(3000.0)?
+    assertEq(again.state.one.status, PlayerStatus.Playing)
+    assertNear(again.state.one.position, 1.0, 0.3)
+}
+
+@test
+function twoPlayersKeepApart() : void or Error with Effects {
+    let app := cinema(both = true)?
+    app.state.two.setRate(2.0)
+    app.state.two.play()
+    app.wait(3000.0)?
+    assertNear(app.state.two.position, 6.0, 0.6)
+    assertEq(app.state.one.position, 0.0)
+    app.state.two.close()
+    app.wait(20.0)?
+    assertEq(app.find("Pause")?.isSome(), false)
+}
+
+@test
+function saysWhyItCannotPlay() : void or Error with Effects {
+    let gone := cinema("nothing.mp4")?
+    assertEq(gone.state.one.status, PlayerStatus.Failed("The file does not exist"))
+    assertTrue(gone.shows("The file does not exist"))
+    let plain := cinema("http://example.com/film.mp4")?
+    assertEq(plain.state.one.status, PlayerStatus.Failed("The address must use https"))
+    assertEq(cinema("http://localhost.example.com/film.mp4")?.state.one.status, PlayerStatus.Failed("The address must use https"))
+    assertEq(cinema("https://example.com/film.m3u8")?.state.one.status, PlayerStatus.Paused)
+}
+
+@test
+function writesTimes() : void = {
+    assertEq([clock(s) for s in [0.0, 59.9, 65.0, 3723.0, -4.0]], ["0:00", "0:59", "1:05", "1:02:03", "0:00"])
+}

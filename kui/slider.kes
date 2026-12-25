@@ -11,8 +11,8 @@
 // ancestors, not by reading the message: a pointer press carries no message, so
 // keying off eventMsg would never start a drag.
 
-import kui.session.{AppRef, eventIs, eventStep, eventMsg, eventX, eventY, eventNode,
-    focusKey, nodeFind, nodeX, nodeTop, nodeWidth, nodeHeight, nodeIsNull, inside}
+import kui.session.{AppRef, eventIs, eventKey, eventPrimary, eventStep, eventMsg, eventX, eventY, eventNode,
+    focused, focusKey, nodeFind, nodeX, nodeTop, nodeWidth, nodeHeight, nodeIsNull, inside}
 
 // Clamps to [0, 1] and, with notches, rounds to the nearest notch. The last notch
 // is the largest whole step that fits, so a track the step does not divide evenly
@@ -207,13 +207,13 @@ public class Slider {
     /// - `kui.slider.Slider.dragging`
     /// - `kui.slider.Slider.applyEvent`
     public function ended() : Bool = this.finished
-    // True when this event was an accessibility increment or decrement.
-    /// `adjusted` reports whether the most recent event was an accessibility increment or decrement for
-    /// this slider.
+    // True when this event was a key or a step from a screen reader.
+    /// `adjusted` reports whether the most recent event was a key or a screen reader's step for this
+    /// slider.
     ///
     /// ## Return value
-    /// True when `applyEvent` processed a non-zero accessibility step whose event message matched the
-    /// slider bar message; false otherwise.
+    /// True when `applyEvent` handled a key while the bar had the focus, or a screen reader's step whose
+    /// event message matched the bar's; false otherwise.
     ///
     /// ## Availability
     /// All supported platforms.
@@ -331,13 +331,14 @@ public class Slider {
     ///
     /// ## Discussion
     /// Call once per event before the app's own message dispatch. It resets the one-event `began`,
-    /// `ended` and `adjusted` flags, then handles accessibility steps, pointer press/move/release, and
+    /// `ended` and `adjusted` flags, then handles accessibility steps, keys, pointer press/move/release, and
     /// drag cancellation on blur or pointer cancel (events 10 and 23). A press (event 2) inside the
     /// node named by `key` starts a drag: pressing within `thumbRadius` of the current thumb leaves the
     /// value unchanged until the first move, otherwise it jumps to `fractionAt`. While dragging, a
     /// pointer move (1) or release (3) updates the value from the pointer; a release ends the drag. An
     /// accessibility step is handled when its message equals `msg`: one step is one notch when `notches
-    /// > 0`, otherwise `stepSize`.
+    /// > 0`, otherwise `stepSize`. While the bar has the focus, the arrow keys move the same step, Page Up
+    /// and Page Down a tenth of the bar or one notch, and Home and End go to its ends.
     ///
     /// ## Parameters
     /// | Name | Type | Default | Unit and edge cases |
@@ -364,11 +365,25 @@ public class Slider {
         this.started = false
         this.finished = false
         this.stepped = false
+        let unit := if this.notches > 0.0 then 1.0 / this.notches else this.stepSize
         let step := eventStep(app)
         if step != 0 && msg != 0 && eventMsg(app) == msg {
-            let unit := if this.notches > 0.0 then 1.0 / this.notches else this.stepSize
             this.stepped = true
             return this.setValue(this.fraction + unit * step.toDouble())
+        }
+        let press := if this.active || !eventIs(app, 4) || !focused(app, this.key) || eventPrimary(app) then 0 else eventKey(app)
+        let moved := match press {
+            1073741903 | 1073741906 => Some(this.fraction + unit),       // right and up
+            1073741904 | 1073741905 => Some(this.fraction - unit),       // left and down
+            1073741899 => Some(this.fraction + unit.max(0.1)),           // page up
+            1073741902 => Some(this.fraction - unit.max(0.1)),           // page down
+            1073741898 => Some(0.0),                                     // home
+            1073741901 => Some(1.0),                                     // end
+            _ => None,
+        }
+        if let Some(next) := moved {
+            this.stepped = true
+            return this.setValue(next)
         }
         if eventIs(app, 2) && inside(app, eventNode(app), nodeFind(app, this.key)) {
             this.active = true

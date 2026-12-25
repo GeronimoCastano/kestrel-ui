@@ -252,12 +252,12 @@ All supported platforms.
 public function adjusted() : Bool
 ```
 
-`adjusted` reports whether the most recent event was an accessibility increment or decrement for
-this slider.
+`adjusted` reports whether the most recent event was a key or a screen reader's step for this
+slider.
 
 ## Return value
-True when `applyEvent` processed a non-zero accessibility step whose event message matched the
-slider bar message; false otherwise.
+True when `applyEvent` handled a key while the bar had the focus, or a screen reader's step whose
+event message matched the bar's; false otherwise.
 
 ## Availability
 All supported platforms.
@@ -344,13 +344,14 @@ changed.
 
 ## Discussion
 Call once per event before the app's own message dispatch. It resets the one-event `began`,
-`ended` and `adjusted` flags, then handles accessibility steps, pointer press/move/release, and
+`ended` and `adjusted` flags, then handles accessibility steps, keys, pointer press/move/release, and
 drag cancellation on blur or pointer cancel (events 10 and 23). A press (event 2) inside the
 node named by `key` starts a drag: pressing within `thumbRadius` of the current thumb leaves the
 value unchanged until the first move, otherwise it jumps to `fractionAt`. While dragging, a
 pointer move (1) or release (3) updates the value from the pointer; a release ends the drag. An
 accessibility step is handled when its message equals `msg`: one step is one notch when `notches
-> 0`, otherwise `stepSize`.
+> 0`, otherwise `stepSize`. While the bar has the focus, the arrow keys move the same step, Page Up
+and Page Down a tenth of the bar or one notch, and Home and End go to its ends.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |

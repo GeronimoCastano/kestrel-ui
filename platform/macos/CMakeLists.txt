@@ -31,6 +31,7 @@ add_library(kui STATIC
     ../../engine/src/net/http_apple.m
     ../../engine/src/net/socket_apple.m
     ../../engine/src/media/decode_apple.m
+    ../../engine/src/media/player_apple.m
     ../../engine/src/platform/biometry_apple.m
     ../../engine/src/platform/microphone_apple.m
     ../../engine/src/platform/system_apple.m

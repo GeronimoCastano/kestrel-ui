@@ -15,6 +15,50 @@ The flagship music app loads a fixture library and plays a local preview. It
 does not call a music service. Use `imageAccentColor` for a cover tint, but do
 not fetch a remote image just to fill a fixture.
 
+## Play a video
+
+`Player` in `kui.player` plays a video or a sound with the player of the system. It uses the video hardware
+and streams from the web. Keep one in the state, open it in `onStart` and pass each event to `handle`:
+
+```kestrel
+--8<-- "examples/ui/player/film.kes"
+```
+
+`view` draws the picture with a play button, a position bar, the time and a mute button. The bar leaves
+while the video plays and comes back when the pointer is over it or the video pauses. A click on the
+picture plays or pauses, and the arrow keys move the position while the bar has the focus.
+
+For your own look, take the parts: `picture` is the video alone, and `controls` is the bar alone. A
+picture is an image, so round corners, layers and motion work on it.
+
+```kestrel
+column(gap = 8.0, children = [
+    page.film.picture(320.0, 180.0, radius = 12.0),
+    button(if page.film.running() then "Pause" else "Play", ui.on((mut p) => { p.film.toggle() })?),
+    button("Twice as fast", ui.on((mut p) => { p.film.setRate(2.0) })?),
+])
+```
+
+`film.status` says what it does, and `Failed(why)` holds the reason when it cannot play. A file goes under
+`assets/`, like an image, so that a package carries it. A web address must use `https`, except on the same
+computer.
+
+| | Plays |
+| --- | --- |
+| Everywhere | MP4 with H.264 and AAC, and MP3 |
+| macOS and iOS | also HEVC, and HLS streams (`.m3u8`) |
+| Android | also HEVC, VP9 and HLS streams |
+| Windows | also HEVC where its extension is installed, and HLS streams |
+| Linux | what the GStreamer plugins of the computer play |
+
+Linux needs GStreamer with its base, good and libav plugins. Most desktops have them, and the `.deb` package
+of an app with a player recommends them. Without them the status says what to install.
+
+On a phone the player falls silent while another app is in front, and goes on when yours comes back.
+
+Under `kestrel test` no player opens. The app sees a video of one minute that follows the test's clock, so
+`app.wait(5000.0)?` moves it by five seconds.
+
 ## Record the microphone
 
 `Recorder` in `kui.audio` writes what the microphone hears into a WAV file. The

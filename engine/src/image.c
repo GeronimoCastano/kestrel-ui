@@ -745,8 +745,7 @@ typedef struct KuiLookup {
     char *key, *path;
     int w, h, bins[4][256], source_bins[3][256];
     unsigned char *source, table[768];
-    SDL_GPUTexture *texture;
-    SDL_GPUTransferBuffer *transfer;
+    KuiLiveTexture live;
 } KuiLookup;
 
 static KuiLookup *lookup_find(KuiAppRec *app, const char *key) {
@@ -757,10 +756,7 @@ static KuiLookup *lookup_find(KuiAppRec *app, const char *key) {
 }
 
 static void lookup_free(KuiAppRec *app, KuiLookup *p) {
-    release_texture(app, p->texture);
-    if (app->gpu != NULL) {
-        if (p->transfer) SDL_ReleaseGPUTransferBuffer(app->gpu, p->transfer);
-    }
+    kui_live_texture_free(app, &p->live);
     stbi_image_free(p->source);
     SDL_free(p->key);
     SDL_free(p->path);
@@ -790,6 +786,7 @@ void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *heig
     if (app == NULL || path == NULL || path[0] == '\0') return;
     KuiLookup *lut = lookup_find(app, path);
     if (lut) { *width = lut->w; *height = lut->h; return; }
+    if (kui_player_image_size(path, width, height)) return;
     uint64_t hash = inline_svg_hash(path);
     if (hash != 0) {
         KuiSvgDocument *document = kui_svg_document_find(app, hash);
@@ -851,42 +848,59 @@ static SDL_GPUTexture *create_rgba_texture(KuiAppRec *app, const unsigned char *
     return texture;
 }
 
-/* A live curves update rewrites the whole lookup image every pointer frame. Keep one texture
- * and one transfer buffer for the named lookup, and write the mapped pixels straight into the
- * upload buffer, so a drag does not allocate GPU resources or copy an intermediate bitmap. */
-static unsigned char *start_lookup_upload(KuiAppRec *app, KuiLookup *p) {
-    app->texture_epoch++;
-    if (soft_images(app)) {
-        if (!p->texture) p->texture = soft_image(NULL, p->w, p->h);
-        return p->texture ? ((KuiSoftImage *)p->texture)->rgba : NULL;
+/* A live curves update or a video rewrites a whole picture every frame. Keep one texture and one
+ * transfer buffer for it, and write the pixels straight into the upload buffer, so a frame does not
+ * allocate GPU resources or copy an intermediate bitmap. */
+bool kui_live_texture_soft(const KuiAppRec *app) { return soft_images(app); }
+
+void kui_live_texture_free(KuiAppRec *app, KuiLiveTexture *live) {
+    if (app != NULL) {
+        release_texture(app, live->texture);
+        if (app->gpu != NULL && live->transfer != NULL) SDL_ReleaseGPUTransferBuffer(app->gpu, live->transfer);
     }
-    size_t bytes = (size_t)p->w * (size_t)p->h * 4;
-    if (p->texture == NULL) {
-        p->texture = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
+    memset(live, 0, sizeof(*live));
+}
+
+unsigned char *kui_live_texture_begin(KuiAppRec *app, KuiLiveTexture *live, int width, int height, bool bgra) {
+    app->texture_epoch++;
+    if (live->texture != NULL && (live->width != width || live->height != height || live->bgra != bgra))
+        kui_live_texture_free(app, live);
+    live->width = width;
+    live->height = height;
+    live->bgra = bgra;
+    if (soft_images(app)) {
+        if (!live->texture) live->texture = soft_image(NULL, width, height);
+        return live->texture ? ((KuiSoftImage *)live->texture)->rgba : NULL;
+    }
+    if (app->gpu == NULL) return NULL;
+    if (live->texture == NULL) {
+        live->texture = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
             .type = SDL_GPU_TEXTURETYPE_2D,
-            .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+            .format = bgra ? SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
             .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
-            .width = (Uint32)p->w,
-            .height = (Uint32)p->h,
+            .width = (Uint32)width,
+            .height = (Uint32)height,
             .layer_count_or_depth = 1,
             .num_levels = 1,
             .sample_count = SDL_GPU_SAMPLECOUNT_1,
         });
-        if (p->texture == NULL) return NULL;
+        if (live->texture == NULL) return NULL;
     }
-    if (p->transfer == NULL) {
-        p->transfer = SDL_CreateGPUTransferBuffer(app->gpu, &(SDL_GPUTransferBufferCreateInfo){
+    if (live->transfer == NULL) {
+        live->transfer = SDL_CreateGPUTransferBuffer(app->gpu, &(SDL_GPUTransferBufferCreateInfo){
             .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-            .size = (Uint32)bytes,
+            .size = (Uint32)width * (Uint32)height * 4,
         });
-        if (p->transfer == NULL) return NULL;
+        if (live->transfer == NULL) return NULL;
     }
-    return SDL_MapGPUTransferBuffer(app->gpu, p->transfer, false);
+    /* The GPU may still read the buffer of the last frame, so SDL takes another one then. */
+    return SDL_MapGPUTransferBuffer(app->gpu, live->transfer, true);
 }
 
-static bool finish_lookup_upload(KuiAppRec *app, KuiLookup *p) {
-    if (p->transfer == NULL || p->texture == NULL) return false;
-    SDL_UnmapGPUTransferBuffer(app->gpu, p->transfer);
+bool kui_live_texture_end(KuiAppRec *app, KuiLiveTexture *live) {
+    if (soft_images(app)) return live->texture != NULL;
+    if (live->transfer == NULL || live->texture == NULL) return false;
+    SDL_UnmapGPUTransferBuffer(app->gpu, live->transfer);
     SDL_GPUCommandBuffer *command = SDL_AcquireGPUCommandBuffer(app->gpu);
     if (command == NULL) return false;
     SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(command);
@@ -895,11 +909,11 @@ static bool finish_lookup_upload(KuiAppRec *app, KuiLookup *p) {
         return false;
     }
     SDL_UploadToGPUTexture(copy,
-                           &(SDL_GPUTextureTransferInfo){.transfer_buffer = p->transfer,
-                                                         .pixels_per_row = (Uint32)p->w,
-                                                         .rows_per_layer = (Uint32)p->h},
-                           &(SDL_GPUTextureRegion){.texture = p->texture, .w = (Uint32)p->w,
-                                                   .h = (Uint32)p->h, .d = 1},
+                           &(SDL_GPUTextureTransferInfo){.transfer_buffer = live->transfer,
+                                                         .pixels_per_row = (Uint32)live->width,
+                                                         .rows_per_layer = (Uint32)live->height},
+                           &(SDL_GPUTextureRegion){.texture = live->texture, .w = (Uint32)live->width,
+                                                   .h = (Uint32)live->height, .d = 1},
                            false);
     SDL_EndGPUCopyPass(copy);
     SDL_SubmitGPUCommandBuffer(command);
@@ -982,9 +996,9 @@ bool kui_image_lookup(KuiApp handle, int slot, const double *values, int count) 
         if (!isfinite(values[i]) || values[i] < 0 || values[i] > 255) return false;
         table[i] = (unsigned char)nearbyint(values[i]);
     }
-    if (p->texture && !memcmp(p->table, table, sizeof(table))) return true;
+    if (p->live.texture && !memcmp(p->table, table, sizeof(table))) return true;
     size_t size = (size_t)p->w * p->h * 4;
-    unsigned char *rgba = start_lookup_upload(app, p);
+    unsigned char *rgba = kui_live_texture_begin(app, &p->live, p->w, p->h, false);
     if (rgba == NULL) return false;
     int bins[4][256] = {{0}};
     const unsigned char *restrict src = p->source;
@@ -1015,7 +1029,7 @@ bool kui_image_lookup(KuiApp handle, int slot, const double *values, int count) 
         for (int v = 0; v < 256; v++)
             if (p->source_bins[c][v] != 0) bins[c+1][table[c * 256 + v]] += p->source_bins[c][v];
     }
-    if (!soft_images(app) && !finish_lookup_upload(app, p)) return false;
+    if (!kui_live_texture_end(app, &p->live)) return false;
     memcpy(p->bins, bins, sizeof(bins));
     memcpy(p->table, table, sizeof(table));
     return true;
@@ -1050,7 +1064,8 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         return NULL;
     }
     KuiLookup *lut = lookup_find(app, path);
-    if (lut) { *width = lut->w; *height = lut->h; return lut->texture; }
+    if (lut) { *width = lut->w; *height = lut->h; return lut->live.texture; }
+    if (strncmp(path, "video:", 6) == 0) return kui_player_image(app, path, target_width, target_height, width, height);
     int first = owner ? owner->first_child : -1;
     char variant[512];
     if (first >= 0) {
@@ -1271,6 +1286,7 @@ void kui_image_shutdown(KuiAppRec *app) {
         app->lookups = p->next;
         lookup_free(app, p);
     }
+    kui_player_forget_textures(app);
     for (int i = 0; i < app->image_count; i++) release_texture(app, app->images[i].texture);
     for (int i = 0; i < app->svg_cache_count; i++) {
         if (app->svg_cache[i].image != NULL) nsvgDelete((NSVGimage *)app->svg_cache[i].image);

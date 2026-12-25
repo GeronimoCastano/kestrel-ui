@@ -1,0 +1,14 @@
+// A video with its controls. Every image can carry it: round corners, layers and motion work.
+import kui.app.{run, Ui}
+import kui.player.{Player}
+import kui.ui.{Node, column}
+
+class Page {
+    public var film : Player = Player("docs/site/assets/clips/ui-motion-ease.mp4", loops = true)
+}
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error =
+    column(padding = 24.0, children = [page.film.view(ui.width - 48.0, ui.height - 48.0, radius = 16.0)])
+
+run("Film", 720, 460, Page(), view, onStart = (mut page, app) => { page.film.open(app); page.film.play() },
+    onEvent = (mut page, app) => page.film.handle(app)?)?

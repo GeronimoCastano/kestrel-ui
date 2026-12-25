@@ -165,6 +165,7 @@ nav:
           - signin: reference/kui/signin.md
           - live: reference/kui/live.md
           - outbox: reference/kui/outbox.md
+          - player: reference/kui/player.md
           - print: reference/kui/print.md
           - sketch: reference/kui/sketch.md
           - slider: reference/kui/slider.md

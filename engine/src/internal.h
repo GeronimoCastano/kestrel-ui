@@ -1096,6 +1096,14 @@ typedef struct KuiSoftImage {
     unsigned char *rgba;
 } KuiSoftImage;
 
+/* A picture that changes every frame: image.c writes it, and the lookup tables and media/player.c use it. */
+typedef struct KuiLiveTexture {
+    int width, height;
+    bool bgra;
+    SDL_GPUTexture *texture;
+    SDL_GPUTransferBuffer *transfer;
+} KuiLiveTexture;
+
 typedef struct KuiTextEntry {
     bool used;
     char *text;
@@ -2218,6 +2226,20 @@ void kui_microphone_ask(void);
 void kui_record_answer(bool allowed);
 /* Drops a recording that the app never finished, as the app goes away. */
 void kui_record_abandon(KuiApp app);
+bool kui_live_texture_soft(const KuiAppRec *app); /* the software renderer, which reads RGBA only */
+void kui_live_texture_free(KuiAppRec *app, KuiLiveTexture *live);
+/* The pixels to fill, or NULL. kui_live_texture_end shows them. */
+unsigned char *kui_live_texture_begin(KuiAppRec *app, KuiLiveTexture *live, int width, int height, bool bgra);
+bool kui_live_texture_end(KuiAppRec *app, KuiLiveTexture *live);
+/* media/player.c */
+void kui_player_abandon(KuiApp app);
+void kui_player_forget_textures(KuiAppRec *app);
+void kui_player_step(KuiAppRec *app);
+bool kui_player_due(KuiAppRec *app);
+double kui_player_wait_ms(KuiAppRec *app);
+bool kui_player_image_size(const char *name, int *width, int *height);
+SDL_GPUTexture *kui_player_image(KuiAppRec *app, const char *name, int target_width, int target_height,
+                                 int *width, int *height);
 /* Set by kui_test_prepare: timers count the time of the frames. */
 extern bool kui_simulated_time;
 int kui_hover_test(KuiAppRec *app, double x, double y);
