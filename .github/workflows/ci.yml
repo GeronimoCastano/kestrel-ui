@@ -184,8 +184,9 @@ jobs:
           cd "$RUNNER_TEMP/app"
           kestrel build -o counter counter.kes
           # The app runs until someone closes it, so reaching the time limit (124) is a pass.
-          status=0; xvfb-run -a timeout 5 ./counter || status=$?
-          test "$status" = 124
+          # xvfb-run replaces that status with its own when it cannot delete its folder.
+          xvfb-run -a sh -c 'timeout 5 ./counter; echo $? > status' || true
+          test "$(cat status)" = 124
 
   docs:
     runs-on: ubuntu-latest
