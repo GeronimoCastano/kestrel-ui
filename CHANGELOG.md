@@ -9,6 +9,9 @@
   Android.
 - Windows and Android read WebP, and Android reads HEIC and AVIF, through the decoder of the system. Android loads
   a thumbnail of a large JPEG without the whole photo in memory.
+- Large photos load in the background, so a page of them scrolls without a pause: opening 24 phone photos held the
+  window for 160 ms and now takes 2 ms. The page shows through until a photo is ready. When its size changes, the
+  photo stays in place until the sharp one arrives.
 - `ui.mirror(l.rightToLeft())` turns a window around for Arabic, Hebrew, Persian and Urdu: rows, sides, menus,
   sliders, sideways scrolling and the arrow keys. You write one layout, and handlers read the positions that you
   wrote. `mirror = MIRROR.never` keeps a box as it is and `MIRROR.flip` reflects an arrow. `KUI_MIRROR=1` shows

@@ -187,6 +187,40 @@ static void halve_to(unsigned char *pixels, int *width, int *height, int side) {
     *height = h;
 }
 
+unsigned char *kui_image_decode(const char *asset, int side, int *width, int *height) {
+    /* A row avatar or cover thumbnail asks for a display size well below the file's: ask
+     * the platform to decode straight to it, or every cover becomes a full-resolution
+     * texture with mips. */
+    unsigned char *pixels = kui_platform_decode_image_scaled(asset, side, width, height);
+    if (pixels != NULL) return pixels;
+    pixels = kui_image_pixels(asset, width, height);
+    if (pixels != NULL) halve_to(pixels, width, height, side);
+    return pixels;
+}
+
+/* A picture of this many pixels takes a few milliseconds to decode: longer than a frame can spare. */
+#define KUI_IMAGE_LARGE 1500000.0
+/* The first frame waits this long for its large pictures, so a window opens with them in place. */
+#define KUI_IMAGE_FIRST_NS (40 * SDL_NS_PER_MS)
+
+static bool loads_in_background(KuiAppRec *app, const char *path) {
+    double w = 0.0, h = 0.0;
+    if (app->pdf != NULL || !kui_image_intrinsic_size(path, &w, &h) || w * h < KUI_IMAGE_LARGE) return false;
+    /* A headless run shows the same frames each time, so its pictures are there at once. */
+    if (app->headless) return getenv("KUI_IMAGE_BACKGROUND") != NULL;
+    return app->frame > 1 || app->image_waited >= KUI_IMAGE_FIRST_NS;
+}
+
+/* The same picture at another size, for the time until the right one is there. */
+static KuiImageEntry *stand_in(KuiAppRec *app, const char *path) {
+    KuiImageEntry *best = NULL;
+    for (int i = 0; i < app->image_count; i++) {
+        KuiImageEntry *entry = &app->images[i];
+        if (entry->texture != NULL && (best == NULL || entry->width > best->width) && strcmp(entry->path, path) == 0) best = entry;
+    }
+    return best;
+}
+
 static size_t image_texture_bytes(const KuiImageEntry *entry) {
     if (entry->texture == NULL) return 0;
     /* A mip chain, where there is one, adds about a third to the base level. */
@@ -228,6 +262,7 @@ void kui_image_invalidate(KuiAppRec *app, const char *path) {
     if (path == NULL) return;
     forget_intrinsic(path);
     if (app == NULL) return;
+    kui_image_loader_drop(app, path);
     for (int i = app->image_count - 1; i >= 0; i--) {
         if (strcmp(app->images[i].path, path) != 0) continue;
         release_texture(app, app->images[i].texture);
@@ -1047,9 +1082,10 @@ static void theme_pixels(unsigned char *pixels, int width, int height) {
 }
 
 SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const char *path, int target_width,
-                              int target_height, bool exact, bool themed, int *width, int *height) {
+                              int target_height, bool exact, bool themed, bool *loading, int *width, int *height) {
     *width = 0;
     *height = 0;
+    *loading = false;
     if (!exact) {
         target_width = quantised_extent(target_width);
         target_height = quantised_extent(target_height);
@@ -1164,15 +1200,20 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         app->svg_rasters++;
         pixels = svg_pixels(app, asset, target_width, target_height, &w, &h);
     } else if (asset != NULL) {
-        /* A row avatar or cover thumbnail asks for a display size well below the file's: ask
-         * the platform to decode straight to it, or every cover becomes a full-resolution
-         * texture with mips. */
         /* The target is already in device pixels. */
         int wanted = decode_side(path, target_width, target_height);
-        pixels = kui_platform_decode_image_scaled(asset, wanted, &w, &h);
-        if (pixels == NULL) {
-            pixels = kui_image_pixels(asset, &w, &h);
-            if (pixels != NULL) halve_to(pixels, &w, &h, wanted);
+        if (!loads_in_background(app, path)) {
+            Uint64 start = SDL_GetTicksNS();
+            pixels = kui_image_decode(asset, wanted, &w, &h);
+            app->image_waited += SDL_GetTicksNS() - start;
+        } else if (!kui_image_loader_ask(app, path, asset, target_width, target_height, wanted, &pixels, &w, &h)) {
+            KuiImageEntry *other = stand_in(app, path);
+            *loading = true;
+            if (other == NULL) return NULL;
+            other->last_used = app->frame;
+            *width = other->width;
+            *height = other->height;
+            return other->texture;
         }
     }
     /* An SVG that only wraps a bitmap is a photo too. */
@@ -1277,6 +1318,7 @@ void kui_image_shutdown(KuiAppRec *app) {
     if (app == NULL) {
         return;
     }
+    kui_image_loader_stop(app);
     while (app->lookups) {
         KuiLookup *p = app->lookups;
         app->lookups = p->next;

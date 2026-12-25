@@ -81,6 +81,7 @@ not list, or when the page lists one the source no longer reads.
 
 | Variable | Value | Effect |
 |---|---|---|
+| `KUI_IMAGE_BACKGROUND` | `1` | With `KUI_HEADLESS`, load large pictures in the background, as a window does. Without it a headless run waits for each picture, so a snapshot shows them all |
 | `KUI_SOFTWARE` | `1` | Use the software renderer even when a GPU is available |
 | `KUI_COMPOSITING_SPACE` | `display-p3` | Blend colours in Display P3 |
 | `KUI_DRAWABLES` | `3` | Apple platforms: keep three frame buffers instead of two |

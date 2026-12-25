@@ -7437,6 +7437,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     }
     /* All visible textures have now been marked, including cache hits. */
     if (app->image_budget_pending) kui_image_trim(app, KUI_IMAGE_BUDGET);
+    kui_image_loader_drop(app, NULL);
     app->frame_present_counter = SDL_GetPerformanceCounter();
     if (!app->ready_written) {
         const char *ready = getenv("KUI_READY_FILE");

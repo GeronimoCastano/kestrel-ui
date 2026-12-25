@@ -18,6 +18,10 @@ follows that note, so the photo stands upright and has the right proportions. A 
 a stranger: Wuffs reads the formats of the first row, in a language that rules out reads and writes
 outside a buffer.
 
+A large photo loads in the background, so a page of photos scrolls without a pause. What lies behind
+the image shows until the photo is ready: put it in a box with a `fillColor` to reserve the space with
+a colour. Give the image a width and a height, so nothing around it moves.
+
 `imageRepeat`, `imageTileWidth`, `imageTileHeight`, `imageOffsetX/Y` and
 `imagePositionX/Y` control tiling and alignment. `tint` multiplies the image
 colour. `radius`, clipping and `transitionMs` work like a box node.

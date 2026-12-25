@@ -13,6 +13,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/gpu/device.c
     ${CMAKE_CURRENT_LIST_DIR}/src/headless.c
     ${CMAKE_CURRENT_LIST_DIR}/src/image.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/image_loader.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/focus.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/glide.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/selection.c

@@ -528,7 +528,8 @@ static void add_paint(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
     char key[128];
     SDL_snprintf(key, sizeof(key), "paint:%016llx:%dx%d", (unsigned long long)paint->hash, pixel_w, pixel_h);
     int iw = 0, ih = 0;
-    SDL_GPUTexture *texture = kui_image_get(app, NULL, key, pixel_w, pixel_h, false, g_light_theme, &iw, &ih);
+    bool loading = false;
+    SDL_GPUTexture *texture = kui_image_get(app, NULL, key, pixel_w, pixel_h, false, g_light_theme, &loading, &iw, &ih);
     if (texture == NULL) return;
     KuiQuad *quad = next_quad(app, clip);
     if (quad == NULL) return;
@@ -2232,12 +2233,13 @@ static void add_image(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
      * the cache draws it, and leaves a photo alone. Any other tint adapts as a text colour does. */
     uint32_t tint = node->style.text_color != 0 ? node->style.text_color : 0xFFFFFFFFu;
     bool own_colors = (tint >> 8) == 0xFFFFFFu;
-    SDL_GPUTexture *texture = kui_image_get(app, node->image_document ? node : NULL, image_key, target_width,
-                                            target_height, !resizing, g_light_theme && own_colors, &iw, &ih);
+    bool loading = false;
+    SDL_GPUTexture *texture = kui_image_get(app, node->image_document ? node : NULL, image_key, target_width, target_height,
+                                            !resizing, g_light_theme && own_colors, &loading, &iw, &ih);
     if (texture == NULL || iw <= 0 || ih <= 0) {
         /* Missing or undecodable assets paint a stable placeholder rather
          * than disappearing without a trace. A page of the web lies above its own. */
-        if (!kui_web_image_name(image_key)) add_fill_quad(app, node, opacity, clip, 0, 0x334155AA, 0x334155AA);
+        if (!loading && !kui_web_image_name(image_key)) add_fill_quad(app, node, opacity, clip, 0, 0x334155AA, 0x334155AA);
         return;
     }
     KuiQuad *quad = next_quad(app, clip);

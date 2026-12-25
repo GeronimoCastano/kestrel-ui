@@ -1671,6 +1671,8 @@ typedef struct KuiAppRec {
     struct KuiLookup *lookups;
     struct KuiImageEntry *images;
     bool image_budget_pending;
+    struct KuiImageLoader *image_loader; /* NULL until the first large picture */
+    Uint64 image_waited; /* nanoseconds that the first frame waited for large pictures */
     int image_count;
     int image_capacity;
     /* Parsed SVG documents, by path: an icon drawn at several sizes parses its file once. */
@@ -2242,10 +2244,20 @@ void kui_paint_shutdown(KuiAppRec *app);
 int kui_svg_filter_register(KuiAppRec *app, uint64_t hash, const char *markup);
 KuiSvgFilter *kui_svg_filter_get(KuiAppRec *app, int id);
 void kui_svg_filter_shutdown(KuiAppRec *app);
+/* The pixels of a file, no longer side much below `side` where the file is larger. Any thread may call it. */
+unsigned char *kui_image_decode(const char *asset, int side, int *width, int *height);
+/* image_loader.c: decodes on a thread. False while the picture is on its way; the finished pixels, NULL for a
+ * file that no decoder reads, belong to the caller. */
+typedef struct KuiImageLoader KuiImageLoader;
+bool kui_image_loader_ask(KuiAppRec *app, const char *path, const char *asset, int target_width, int target_height,
+                          int side, unsigned char **pixels, int *width, int *height);
+void kui_image_loader_drop(KuiAppRec *app, const char *path);
+void kui_image_loader_stop(KuiAppRec *app);
 /* exact: rasterise at the target size itself rather than on the coarse ladder a resizing image uses.
- * themed: SVG art and paints take the theme's colours. A photo ignores it. */
+ * themed: SVG art and paints take the theme's colours. A photo ignores it.
+ * loading: a large picture is on its way; the answer is the same one at another size, or NULL. */
 SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const char *path, int target_width,
-                              int target_height, bool exact, bool themed, int *width, int *height);
+                              int target_height, bool exact, bool themed, bool *loading, int *width, int *height);
 void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *height);
 void kui_image_invalidate(KuiAppRec *app, const char *path);
 #define KUI_IMAGE_BUDGET ((size_t)8 * 1024 * 1024)
