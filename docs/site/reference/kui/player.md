@@ -42,6 +42,9 @@ public class Player {
     public mut function setVolume(volume : double) : void with Effects
     public mut function mute(muted : Bool) : void with Effects
     public mut function setRate(rate : double) : void with Effects
+    public mut function nowPlaying(title : String, artist : String = "", album : String = "", cover : String = "", skips : Bool = false) : void with Effects
+    public function wantsNext() : Bool
+    public function wantsPrevious() : Bool
     public mut function handle(app : host.AppRef) : Bool or Error with Effects
     public function picture(width : double, height : double, fit : Int = 0, radius : double = 0.0, label : String = "Video") : Node
     public function controls(width : double) : Node
@@ -271,6 +274,65 @@ Sets the speed. Voices keep their pitch.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `rate` | `double` | Required | 1 is normal. Values outside 0.25 to 4 become the nearer end. |
+
+### `nowPlaying`
+
+```kestrel
+public mut function nowPlaying(title : String, artist : String = "", album : String = "", cover : String = "", skips : Bool = false) : void with Effects
+```
+
+Shows the sound on the lock screen, in the media controls of the system and to the media keys.
+
+## Discussion
+Call it after `open`, and again when the words change. The buttons there play, pause and seek without
+any code in the app. The keys of a keyboard and the buttons of a headset work the same way.
+
+A phone pauses every other player when the person opens another app or turns the screen off. The one on
+the lock screen plays on, and the app keeps running with it. Packaging sees the call and asks the
+system for this, so the app has nothing to set.
+
+The system shows one sound at a time: the last one that called this. For a list of songs, close one
+player and open the next. The controls stay for the three seconds in between.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `title` | `String` | Required | An empty title takes the sound away again. |
+| `artist` | `String` | `""` | Who made it. |
+| `album` | `String` | `""` | What it belongs to, such as the name of a podcast. |
+| `cover` | `String` | `""` | A picture file, as for an image. |
+| `skips` | `Bool` | `false` | Whether there is a next and a previous sound. `wantsNext` and `wantsPrevious` then report a press. |
+
+## Availability
+macOS, Windows, Linux desktops with MPRIS such as GNOME and KDE, iOS and Android.
+
+## Example
+[A list of songs](../../examples/ui/player/songs.kes)
+
+### `wantsNext`
+
+```kestrel
+public function wantsNext() : Bool
+```
+
+Whether the event that `handle` just took asks for the next sound.
+
+## Return value
+`true` once after a press on the lock screen, a keyboard or a headset. It needs `skips` in `nowPlaying`.
+
+### `wantsPrevious`
+
+```kestrel
+public function wantsPrevious() : Bool
+```
+
+Whether the event that `handle` just took asks for the sound before this one.
+
+## Discussion
+After the first three seconds of a sound, the button starts that sound again and this stays `false`.
+
+## Return value
+`true` once after a press on the lock screen, a keyboard or a headset. It needs `skips` in `nowPlaying`.
 
 ### `handle`
 

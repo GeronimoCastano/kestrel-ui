@@ -1,8 +1,7 @@
 /* Plays video and sound with the player of the system: AVPlayer on Apple platforms, MediaPlayer on Android,
  * Media Foundation on Windows and GStreamer on Linux. Each picture becomes the texture of the image
  * "video:<id>", so a video takes corners, clips, transforms and layers like any other image. */
-#include "../internal.h"
-#include "player.h"
+#include "now.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -30,6 +29,7 @@ typedef struct Player {
     KuiLiveTexture picture;
     unsigned long long drawn; /* the frame that last showed the picture */
     int want_w, want_h;
+    int skip; /* 1 or -1 when the person asked for the next or the previous sound */
     bool pretend; /* a headless run plays a minute of nothing by the app's clock */
     double pretend_ms;
 } Player;
@@ -52,20 +52,36 @@ static void fail(Player *p, const char *why) {
 
 void kui_player_woke(void) { kui_wake(g_woken); }
 
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
-/* A phone's app is silent while another one is in front, and goes on when it comes back. */
+static bool g_away; /* another app is in front of this phone app, which stays awake for its sound */
+
+/* A phone's app is silent while another one is in front, and goes on when it comes back. The sound that the
+ * system shows plays on. */
 static bool SDLCALL app_moved(void *data, SDL_Event *event) {
     (void)data;
-    bool away = event->type == SDL_EVENT_WILL_ENTER_BACKGROUND;
+    bool away = event->type == SDL_EVENT_DID_ENTER_BACKGROUND;
     if (!away && event->type != SDL_EVENT_DID_ENTER_FOREGROUND) return true;
+    bool stays = kui_now_system_stays();
+    g_away = away && stays;
     for (int i = 0; i < MOST_PLAYERS; i++) {
         Player *p = &g_players[i];
+        if (stays && p->id != 0 && p->id == kui_now_player()) continue;
         if (p->system != NULL && p->wanted && p->now.state != KUI_PLAYER_ENDED && p->now.state != KUI_PLAYER_FAILED)
             kui_player_system_play(p->system, !away);
     }
     return true;
 }
-#endif
+
+void kui_player_watch_app(void) { SDL_AddEventWatch(app_moved, NULL); }
+
+bool kui_player_away(void) { return g_away; }
+
+/* How long an app behind another one may sleep: until something happens, or for a second while it plays. */
+double kui_player_away_ms(double timeout_ms) {
+    const Player *p = find(kui_now_player());
+    if (p == NULL || !p->wanted || p->now.state == KUI_PLAYER_ENDED || p->now.state == KUI_PLAYER_FAILED)
+        return kui_now_wait_ms();
+    return timeout_ms < 0.0 ? timeout_ms : fmax(timeout_ms, 1000.0);
+}
 
 void kui_player_fit(int film_w, int film_h, int width, int height, int *want_w, int *want_h) {
     *want_w = *want_h = 0;
@@ -97,9 +113,6 @@ int kui_player_open(KuiApp handle, const char *address, int msg) {
     if (p == NULL) return 0;
     memset(p, 0, sizeof(*p));
     p->id = g_next++;
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
-    if (g_woken == 0) SDL_AddEventWatch(app_moved, NULL);
-#endif
     g_woken = handle;
     p->app = handle;
     p->msg = msg;
@@ -132,11 +145,18 @@ static void close_player(Player *p) {
 
 void kui_player_close(int id) {
     Player *p = find(id);
-    if (p != NULL) close_player(p);
+    if (p == NULL) return;
+    close_player(p);
+    kui_now_closed(id, false);
 }
 
 void kui_player_abandon(KuiApp handle) {
-    for (int i = 0; i < MOST_PLAYERS; i++) if (g_players[i].id != 0 && g_players[i].app == handle) close_player(&g_players[i]);
+    for (int i = 0; i < MOST_PLAYERS; i++) {
+        int id = g_players[i].id;
+        if (id == 0 || g_players[i].app != handle) continue;
+        close_player(&g_players[i]);
+        kui_now_closed(id, true);
+    }
 }
 
 /* The software renderer and the GPU each lose their textures with the window. */
@@ -157,6 +177,7 @@ void kui_player_seek(int id, double seconds) {
     if (p->now.duration > 0.0) seconds = fmin(seconds, p->now.duration);
     if (p->system != NULL) kui_player_system_seek(p->system, seconds);
     p->now.position = seconds;
+    kui_now_moved(id);
     p->fresh_until = clock_ms() + 1000.0;
     if (p->pretend && p->now.state == KUI_PLAYER_ENDED) p->now.state = KUI_PLAYER_PAUSED;
     changed(p);
@@ -195,6 +216,13 @@ void kui_player_loop(int id, bool loops) {
     if (p != NULL) p->loops = loops;
 }
 
+int kui_player_skip(int id) {
+    Player *p = find(id);
+    int skip = p != NULL ? p->skip : 0;
+    if (p != NULL) p->skip = 0;
+    return skip;
+}
+
 int kui_player_state(int id) { Player *p = find(id); return p != NULL ? p->now.state : KUI_PLAYER_FAILED; }
 double kui_player_position(int id) { Player *p = find(id); return p != NULL ? p->now.position : 0.0; }
 double kui_player_duration(int id) { Player *p = find(id); return p != NULL ? p->now.duration : 0.0; }
@@ -219,9 +247,35 @@ static bool on_screen(const Player *p, const KuiAppRec *app) {
     return p->drawn != 0 && p->drawn + 1 >= app->frame && !kui_window_unseen(app);
 }
 
+/* Does what the person pressed on the lock screen or on a keyboard. */
+static void obey(Player *p, int command, double seconds) {
+    switch (command) {
+    case KUI_NOW_PLAY: kui_player_play(p->id, true); break;
+    case KUI_NOW_PAUSE: kui_player_play(p->id, false); break;
+    case KUI_NOW_TOGGLE: kui_player_play(p->id, !p->wanted || p->now.state == KUI_PLAYER_ENDED); break;
+    case KUI_NOW_SEEK: kui_player_seek(p->id, seconds); break;
+    case KUI_NOW_MOVE: kui_player_seek(p->id, p->now.position + seconds); break;
+    case KUI_NOW_PREVIOUS:
+        /* As in every player: the start of this one first, then the one before it. */
+        if (p->now.position > 3.0) { kui_player_seek(p->id, 0.0); break; }
+        SDL_FALLTHROUGH;
+    case KUI_NOW_NEXT:
+        p->skip = command == KUI_NOW_NEXT ? 1 : -1;
+        changed(p);
+        break;
+    default: break;
+    }
+}
+
 /* Reads what the players do and posts the app's message about a change. The app's loop calls it before it
  * waits. */
 void kui_player_step(KuiAppRec *app) {
+    Player *shown = find(kui_now_player());
+    int command;
+    double seconds;
+    while ((shown == NULL || shown->app == app->handle) && kui_now_take(&command, &seconds))
+        if (shown != NULL && shown->now.state != KUI_PLAYER_FAILED) obey(shown, command, seconds);
+    kui_now_step(app, 0, NULL, false, 0.0, 0.0);
     for (int i = 0; i < MOST_PLAYERS; i++) {
         Player *p = &g_players[i];
         if (p->id == 0 || p->app != app->handle) continue;
@@ -241,6 +295,7 @@ void kui_player_step(KuiAppRec *app) {
             p->now.state = KUI_PLAYER_PLAYING;
         }
         double now = p->pretend ? app->time_ms : clock_ms();
+        kui_now_step(app, p->id, &p->now, p->wanted, p->rate, now);
         bool news = !p->told || before.state != p->now.state || before.duration != p->now.duration ||
                     before.width != p->now.width || before.height != p->now.height ||
                     (before.position != p->now.position && now - p->told_ms >= NEWS_MS) ||
@@ -263,7 +318,7 @@ bool kui_player_due(KuiAppRec *app) {
 
 /* How long the loop may sleep before it looks at the players again, or -1. */
 double kui_player_wait_ms(KuiAppRec *app) {
-    double least = -1.0;
+    double least = kui_now_wait_ms();
     for (int i = 0; i < MOST_PLAYERS; i++) {
         const Player *p = &g_players[i];
         if (p->system == NULL || p->app != app->handle || p->now.state == KUI_PLAYER_FAILED) continue;

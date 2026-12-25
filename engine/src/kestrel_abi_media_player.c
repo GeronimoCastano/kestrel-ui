@@ -65,6 +65,11 @@ void kk_player_seek(double id, double seconds) {
     kui_player_seek(c_id, seconds);
 }
 
+double kk_player_skip(double id) {
+    int c_id = kkimpl_int_in(id);
+    return (double)kui_player_skip(c_id);
+}
+
 double kk_player_state(double id) {
     int c_id = kkimpl_int_in(id);
     return (double)kui_player_state(c_id);

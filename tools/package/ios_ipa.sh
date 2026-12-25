@@ -82,13 +82,15 @@ $ICON_PLIST
 <key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string></array>
 </dict></plist>
 PLIST
+# An app that shows its sound on the lock screen plays on behind other apps.
+if grep -q 'kk_player_show(' "$COMPILE_SOURCE"; then APP_PLAYS_ON=1; export APP_PLAYS_ON; fi
 python3 tools/package/associations.py ios-plist "$APP/Info.plist"
 
 # The Keychain needs to know which app asks. A device build learns it from its signature
 # (ios_sign_device.sh); the simulator reads it from the program, where Xcode puts it too.
 ENTITLEMENTS=
 if [ "${IOS_PLATFORM:-device}" = simulator ]; then
-    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>SIMULATOR.%s</string></dict></plist>\n' "$BUNDLE" > "$OUT/$NAME.entitlements"
+    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>SIMULATOR0.%s</string></dict></plist>\n' "$BUNDLE" > "$OUT/$NAME.entitlements"
     ENTITLEMENTS="-Wl,-sectcreate,__TEXT,__entitlements,$OUT/$NAME.entitlements"
 fi
 

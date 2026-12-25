@@ -4,6 +4,9 @@
 
 - `Player` in `kui.player` plays video and sound from a file or the web on macOS, Windows, Linux, iOS and
   Android, with controls or as a plain picture in your own layout. The guide Audio and media shows it.
+- `Player.nowPlaying` shows a sound with its title and cover on the lock screen and in the media controls of
+  every system, and the media keys and headset buttons work. On a phone the sound plays on behind other apps.
+  The guide Audio and media shows it with a list of songs.
 - `WebPage` in `kui.web` shows a page that somebody else made, in a box of your app: a form, a help page
   or HTML that you have as text. It uses the web view of the system, opens the sites you name and sends
   every other link to the browser. The guide Web pages in the app shows it.
@@ -36,6 +39,8 @@
   passkeys and passwords, suggests a strong password and can use a phone. `choices()` gives the sign-in
   buttons with their labels, in the order that suits the system.
 - Fixed: closing a dialog on a phone opened the keyboard when nothing had the focus before.
+- Fixed on Linux: `make` could not link an app where the computer has the WebP library.
+- Fixed: an app in the iOS simulator had no name for the system's media services.
 - Emoji reach TalkBack, tabs and menus on Android. The text went to Java in an encoding that has none.
 - Android and iOS tell a screen reader what a field holds.
 - A dialog of `ui.dialog` tells a screen reader that it is one.

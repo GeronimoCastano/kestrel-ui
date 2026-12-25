@@ -87,6 +87,21 @@ class Associations(unittest.TestCase):
         # A store must not hide the app from a device without GPS.
         self.assertEqual({f.get(space + "required") for f in asked.iter("uses-feature")}, {"false"})
 
+    def test_sound_behind_other_apps(self):
+        self.assertEqual(self.plist("ios-plist", APP_PLAYS_ON="1")["UIBackgroundModes"], ["audio"])
+        self.assertNotIn("UIBackgroundModes", self.plist(APP_PLAYS_ON="1"))
+        self.assertNotIn("UIBackgroundModes", self.plist("ios-plist"))
+        space = "{http://schemas.android.com/apk/res/android}"
+        plays = ElementTree.fromstring(self.run_tool("android", APP_PLAYS_ON="1").stdout)
+        service = next(plays.iter("service"))
+        self.assertEqual(service.get(space + "foregroundServiceType"), "mediaPlayback")
+        self.assertEqual(service.get(space + "exported"), "false")
+        self.assertIn("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+                      [p.get(space + "name") for p in plays.iter("uses-permission")])
+        quiet = self.run_tool("android").stdout
+        self.assertNotIn("FOREGROUND_SERVICE", quiet)
+        self.assertNotIn("<service", quiet)
+
     def test_refuses_what_an_app_cannot_own(self):
         for settings in ({"APP_SCHEMES": "https"}, {"APP_SCHEMES": "Counter"}, {"APP_SCHEMES": "a\"b"},
                          {"APP_FILE_TYPES": ".md"}, {"APP_FILE_TYPES": "*"}):

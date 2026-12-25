@@ -84,6 +84,8 @@ public class Player {
     private var bar : Slider
     // It played before a drag of the slider, which holds it.
     private var resumes : Bool
+    // 1 or -1 after a press for the next or the previous sound.
+    private var skip : Int
 
     /// Creates a player that has not opened anything.
     ///
@@ -109,6 +111,7 @@ public class Player {
         this.id = 0
         this.bar = Slider(f"{key}-bar", "Position")
         this.resumes = false
+        this.skip = 0
     }
 
     /// Loads the video or the sound. It stays paused until `play`.
@@ -193,6 +196,52 @@ public class Player {
         host.playerRate(this.id, this.rate)
     }
 
+    /// Shows the sound on the lock screen, in the media controls of the system and to the media keys.
+    ///
+    /// ## Discussion
+    /// Call it after `open`, and again when the words change. The buttons there play, pause and seek without
+    /// any code in the app. The keys of a keyboard and the buttons of a headset work the same way.
+    ///
+    /// A phone pauses every other player when the person opens another app or turns the screen off. The one on
+    /// the lock screen plays on, and the app keeps running with it. Packaging sees the call and asks the
+    /// system for this, so the app has nothing to set.
+    ///
+    /// The system shows one sound at a time: the last one that called this. For a list of songs, close one
+    /// player and open the next. The controls stay for the three seconds in between.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `title` | `String` | Required | An empty title takes the sound away again. |
+    /// | `artist` | `String` | `""` | Who made it. |
+    /// | `album` | `String` | `""` | What it belongs to, such as the name of a podcast. |
+    /// | `cover` | `String` | `""` | A picture file, as for an image. |
+    /// | `skips` | `Bool` | `false` | Whether there is a next and a previous sound. `wantsNext` and `wantsPrevious` then report a press. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux desktops with MPRIS such as GNOME and KDE, iOS and Android.
+    ///
+    /// ## Example
+    /// [A list of songs](../../examples/ui/player/songs.kes)
+    public mut function nowPlaying(title : String, artist : String = "", album : String = "", cover : String = "", skips : Bool = false) : void with Effects {
+        host.playerShow(this.id, title, artist, album, cover, skips)
+    }
+
+    /// Whether the event that `handle` just took asks for the next sound.
+    ///
+    /// ## Return value
+    /// `true` once after a press on the lock screen, a keyboard or a headset. It needs `skips` in `nowPlaying`.
+    public function wantsNext() : Bool = this.skip > 0
+
+    /// Whether the event that `handle` just took asks for the sound before this one.
+    ///
+    /// ## Discussion
+    /// After the first three seconds of a sound, the button starts that sound again and this stays `false`.
+    ///
+    /// ## Return value
+    /// `true` once after a press on the lock screen, a keyboard or a headset. It needs `skips` in `nowPlaying`.
+    public function wantsPrevious() : Bool = this.skip < 0
+
     /// Handles the current event when it belongs to this player. Call it in `onEvent`.
     ///
     /// ## Parameters
@@ -206,10 +255,12 @@ public class Player {
     /// ## Errors
     /// Propagates errors from the slider.
     public mut function handle(app : host.AppRef) : Bool or Error with Effects {
+        this.skip = 0
         if this.id == 0 { return false }
         let message := host.eventMsg(app)
         if host.eventIs(app, host.EventKind.Worker) && message == NEWS {
             if host.eventHttp(app) != this.id { return false }
+            this.skip = host.playerSkip(this.id)
             this.read()
             return true
         }

@@ -1,0 +1,17 @@
+// An app that shows a sound in the system's media controls, for tests/tools/test_media_controls.py. "Next"
+// changes the title, and "previous" takes the sound away.
+import kui.app.{run}
+import kui.player.{Player}
+import kui.ui.{column, text}
+
+class Radio { public var player : Player = Player("docs/site/assets/clips/ui-input-type.mp4", loops = true) }
+
+run("Radio", 240, 80, Radio(), (radio, mut ui) => column([text("Radio")]), onStart = (mut radio, app) => {
+    radio.player.open(app)
+    radio.player.nowPlaying("Räin \"loud\"", "Somebody", album = "It's sky", cover = "docs/site/assets/poster.jpg", skips = true)
+}, onEvent = (mut radio, app) => {
+    if !radio.player.handle(app)? { return false }
+    if radio.player.wantsNext() { radio.player.nowPlaying("Wind", skips = true) }
+    if radio.player.wantsPrevious() { radio.player.nowPlaying("") }
+    true
+})?

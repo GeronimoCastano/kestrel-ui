@@ -2259,6 +2259,10 @@ void kui_player_forget_textures(KuiAppRec *app);
 void kui_player_step(KuiAppRec *app);
 bool kui_player_due(KuiAppRec *app);
 double kui_player_wait_ms(KuiAppRec *app);
+/* A phone app behind another one, which only a sound on the lock screen keeps awake. It draws nothing. */
+void kui_player_watch_app(void);
+bool kui_player_away(void);
+double kui_player_away_ms(double timeout_ms);
 bool kui_player_image_size(const char *name, int *width, int *height);
 SDL_GPUTexture *kui_player_image(KuiAppRec *app, const char *name, int target_width, int target_height,
                                  int *width, int *height);

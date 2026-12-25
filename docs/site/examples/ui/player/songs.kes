@@ -1,0 +1,45 @@
+// A list of songs that plays on behind other apps. The lock screen and the media keys play, pause, seek and skip.
+import kui.app.{run, Ui}
+import kui.player.{Player, PlayerStatus}
+import kui.session.{AppRef}
+import kui.ui.{Node, column, text}
+
+record Song(title : String, artist : String, file : String)
+
+const SONGS : List[Song] = [
+    Song("First light", "The Kestrels", "docs/site/assets/clips/ui-motion-ease.mp4"),
+    Song("Tailwind", "The Kestrels", "docs/site/assets/clips/ui-input-type.mp4"),
+]
+
+class Album {
+    public var player : Player = Player(SONGS[0].file)
+    public var at : Int = 0
+    new() {}
+
+    public mut function start(app : AppRef, at : Int) : void with Effects {
+        let song := SONGS[at]
+        this.at = at
+        this.player.close()
+        this.player = Player(song.file)
+        this.player.open(app)
+        this.player.nowPlaying(song.title, song.artist, album = "Open sky", skips = true)
+        this.player.play()
+    }
+}
+
+function follow(mut album : Album, app : AppRef) : Bool or Error with Effects {
+    if !album.player.handle(app)? { return false }
+    let step := if album.player.wantsPrevious() then -1
+        else if album.player.wantsNext() || album.player.status == PlayerStatus.Ended then 1 else 0
+    let next := album.at + step
+    if step != 0 && next >= 0 && next < SONGS.length() { album.start(app, next) }
+    true
+}
+
+function view(album : Album, mut ui : Ui[Album]) : Node or Error = column(gap = 16.0, padding = 24.0, children = [
+    text(SONGS[album.at].title, size = 22.0),
+    text(SONGS[album.at].artist),
+    album.player.controls(ui.width - 48.0),
+])
+
+run("Songs", 420, 220, Album(), view, onEvent = follow, onStart = (mut album, app) => album.start(app, 0))?

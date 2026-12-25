@@ -40,6 +40,7 @@ add_library(kui STATIC
     ../../engine/src/platform/system_win32.c
     ../../engine/src/platform/desktop_win32.c
     ../../engine/src/media/player_win32.c
+    ../../engine/src/media/now_win32.c
     ../../engine/src/web/web_win32.c
 )
 

@@ -108,3 +108,20 @@ function saysWhyItCannotPlay() : void or Error with Effects {
 function writesTimes() : void = {
     assertEq([clock(s) for s in [0.0, 59.9, 65.0, 3723.0, -4.0]], ["0:00", "0:59", "1:05", "1:02:03", "0:00"])
 }
+
+@test
+function showsOnTheLockScreen() : void or Error with Effects {
+    let app := cinema()?
+    app.state.one.nowPlaying("First light", "The Kestrels", album = "Open sky", cover = "assets/none.png", skips = true)
+    app.click("Play")?
+    app.wait(2000.0)?
+    // Nobody pressed a button there, and the sound plays as before.
+    assertEq((app.state.one.wantsNext(), app.state.one.wantsPrevious()), (false, false))
+    assertNear(app.state.one.position, 2.0, 0.3)
+    app.state.one.nowPlaying("")
+    app.wait(1000.0)?
+    assertEq(app.state.one.status, PlayerStatus.Playing)
+    // A player that is not open has nothing to show.
+    app.state.two.nowPlaying("Later")
+    assertTrue(!app.state.two.wantsNext())
+}

@@ -5,11 +5,9 @@
 decodes WAV, MP3, FLAC and OGG Vorbis in C. Playback is asynchronous and keeps
 the UI loop free. Check the returned status before assuming a file exists.
 
-For a media-heavy app, let the platform play audio in the background only when
-its manifest says so. On iOS this means the audio background mode; on Android
-a foreground service. Those capabilities are app decisions, not framework
-defaults. A local sample fixture in `assets/audio` is for tests; it is not a
-music catalogue.
+The audio service suits short sounds. For songs, podcasts and films use `Player`, below, which streams and
+can play on while another app is in front. A local sample fixture in `assets/audio` is for tests; it is not
+a music catalogue.
 
 The flagship music app loads a fixture library and plays a local preview. It
 does not call a music service. Use `imageAccentColor` for a cover tint, but do
@@ -54,10 +52,37 @@ computer.
 Linux needs GStreamer with its base, good and libav plugins. Most desktops have them, and the `.deb` package
 of an app with a player recommends them. Without them the status says what to install.
 
-On a phone the player falls silent while another app is in front, and goes on when yours comes back.
+On a phone the player falls silent while another app is in front, and goes on when yours comes back. To play
+on, show the sound on the lock screen, as the next part tells.
 
 Under `kestrel test` no player opens. The app sees a video of one minute that follows the test's clock, so
 `app.wait(5000.0)?` moves it by five seconds.
+
+## Play on behind other apps
+
+`nowPlaying` shows the sound on the lock screen and in the media controls of the system. The keys of a
+keyboard and the buttons of a headset work too. Play, pause and seek need no code in the app. With
+`skips = true` there are buttons for the next and the previous sound, and the app decides what follows:
+
+```kestrel
+--8<-- "examples/ui/player/songs.kes"
+```
+
+Give it a `cover` as well, a picture file such as `assets/cover.png`. An empty title takes the sound away
+from the lock screen again.
+
+An app that calls `nowPlaying` keeps playing on a phone when the person opens another app or turns the
+screen off. The packaging scripts see the call and ask iOS and Android for this, so there is nothing to set.
+The next song starts there too, and the app draws nothing meanwhile. A ringing phone or another app with
+sound pauses yours, and so do headphones that come out.
+
+| | Where it shows |
+| --- | --- |
+| iOS | Lock screen, Control Center, headset |
+| Android | Lock screen, quick settings, headset, watch |
+| macOS | Now Playing in Control Center, media keys |
+| Windows | The volume panel, media keys |
+| Linux | The media controls of GNOME, KDE and other desktops that read MPRIS, media keys |
 
 ## Record the microphone
 

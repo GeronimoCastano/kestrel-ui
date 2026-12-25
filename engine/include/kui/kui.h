@@ -1179,6 +1179,12 @@ int kui_player_width(int id);       /* 0 for sound alone */
 int kui_player_height(int id);
 int kui_player_problem_length(int id);
 int kui_player_problem_byte(int id, int index);
+/* Shows a player on the lock screen, in the media controls of the system and to the media keys, which then play,
+ * pause and seek it. An empty title takes it away. `cover` is a picture file or empty. A phone app keeps playing it
+ * behind other apps. With `skips` the system has buttons for the next and the previous sound; a press posts the
+ * player's message, and kui_player_skip then returns 1 or -1 once, and else 0. */
+void kui_player_show(int id, const char *title, const char *artist, const char *album, const char *cover, bool skips);
+int kui_player_skip(int id);
 /* A page of the web on the place of the node `key`, drawn by the web view of the system. `sites` holds the
  * hosts that may open there, one on a line; names under a host count too. A link to anywhere else opens in
  * the person's browser. A page keeps cookies after the app closes only when `remembers` is set. It posts

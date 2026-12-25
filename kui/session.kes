@@ -7404,6 +7404,11 @@ package function playerVolume(id : Int, volume : double) : void with Effects { k
 package function playerRate(id : Int, rate : double) : void with Effects { kk_player_rate(id.toDouble(), rate) }
 package function playerLoop(id : Int, loops : Bool) : void with Effects { kk_player_loop(id.toDouble(), loops) }
 package function playerState(id : Int) : Int with Effects = intFromNative(kk_player_state(id.toDouble()))
+package function playerShow(id : Int, title : String, artist : String, album : String, cover : String, skips : Bool) : void with Effects {
+    kk_player_show(id.toDouble(), title, artist, album, cover, skips)
+}
+// 1 or -1 once after a press for the next or the previous sound.
+package function playerSkip(id : Int) : Int with Effects = intFromNative(kk_player_skip(id.toDouble()))
 // Position, duration and what is loaded, in seconds.
 package function playerTimes(id : Int) : (double, double, double) with Effects =
     (kk_player_position(id.toDouble()), kk_player_duration(id.toDouble()), kk_player_buffered(id.toDouble()))

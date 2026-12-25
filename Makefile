@@ -11,6 +11,10 @@ endif
 PYTHON ?= python3
 LIB_PATH := $(abspath $(BUILD))/engine:$(abspath $(BUILD))/yoga:$(abspath $(BUILD))/third_party/quickjs:$(BREW_PREFIX)/lib
 KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME) --link SDL3 --link freetype --link harfbuzz --link unibreak --link fribidi --link sqlite3 --link curl
+# The engine decodes WebP with this library where a Linux computer has it (engine/CMakeLists.txt).
+ifeq ($(shell uname -s),Linux)
+KUI_LINKS += $(shell pkg-config --exists libwebp && echo --link webp)
+endif
 KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
 KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
 
@@ -106,11 +110,12 @@ test.agents: engine
 	$(KESTREL_APP) tests/kui/agentapp.kes -o $(BUILD)/test-agents
 	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_agents
 
-# Reads and uses an app as Orca does. Linux only, inside a display and a session bus:
+# Reads and uses apps as Orca and the media controls of a desktop do. Linux only, inside a display and a session bus:
 #   dbus-run-session -- xvfb-run -a make test.reader
 test.reader: engine
 	$(KESTREL_APP) tests/kui/readerapp.kes -o $(BUILD)/test-reader
-	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_screen_reader
+	$(KESTREL_APP) tests/kui/mediaapp.kes -o $(BUILD)/test-media
+	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_screen_reader test_media_controls
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q

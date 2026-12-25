@@ -1,6 +1,7 @@
 package org.libsdl.app;
 
 import android.graphics.ImageFormat;
+import android.media.AudioAttributes;
 import android.media.Image;
 import android.media.ImageReader;
 import android.media.MediaExtractor;
@@ -9,6 +10,7 @@ import android.media.MediaPlayer;
 import android.media.PlaybackParams;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.PowerManager;
 
 import java.nio.ByteBuffer;
 
@@ -82,6 +84,9 @@ final class KestrelPlayer {
     private void load() {
         look();
         player = new MediaPlayer();
+        player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build());
+        // The screen may go dark during a sound that plays behind other apps.
+        if (KestrelMedia.stays()) player.setWakeMode(SDL.getContext(), PowerManager.PARTIAL_WAKE_LOCK);
         player.setOnErrorListener((p, what, extra) -> {
             fail(extra == MediaPlayer.MEDIA_ERROR_UNSUPPORTED ? "The system cannot play this kind of file"
                     : extra == MediaPlayer.MEDIA_ERROR_IO || extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT ? "The film could not be loaded"

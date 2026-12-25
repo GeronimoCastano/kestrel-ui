@@ -7,6 +7,7 @@
 
 typedef struct GBus GBus;
 typedef struct GVariant GVariant;
+typedef struct GInvocation GInvocation;
 typedef void (*signal_fn)(GBus *, const char *, const char *, const char *, const char *, GVariant *, void *);
 
 typedef struct {
@@ -20,11 +21,19 @@ typedef struct {
     GBus *(*bus)(int, void *, void *);
     GVariant *(*call)(GBus *, const char *, const char *, const char *, const char *, GVariant *, const void *, int, int,
                       void *, void *);
+    int (*emit)(GBus *, const char *, const char *, const char *, const char *, GVariant *, void **);
+    /* An object of the app that other programs call: its interfaces from XML, and an answer to a call. */
+    void *(*described)(const char *, void **);
+    void *(*interface)(void *, const char *);
+    unsigned (*offer)(GBus *, const char *, void *, const void *, void *, void (*)(void *), void **);
+    void (*answer)(GInvocation *, GVariant *);
+    void (*refuse)(GInvocation *, const char *, const char *);
     unsigned (*subscribe)(GBus *, const char *, const char *, const char *, const char *, const char *, int, signal_fn,
                           void *, void (*)(void *));
     void (*unsubscribe)(GBus *, unsigned);
     GVariant *(*parsed)(const void *, const char *, const char *, const char **, void *);
     GVariant *(*make)(const char *, ...);
+    GVariant *(*fill)(const char *, ...); /* the text form of a value with places for others */
     void (*get)(GVariant *, const char *, ...);
     int (*lookup)(GVariant *, const char *, const char *, ...);
     void (*unref)(GVariant *);

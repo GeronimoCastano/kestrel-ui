@@ -3614,6 +3614,11 @@ void kui_render(KuiAppRec *app) {
     if (app == NULL || app->pdf != NULL) {
         return;
     }
+    /* iOS refuses the GPU to an app that is behind another one, and Android has taken its window away. */
+    if (kui_player_away()) {
+        app->shown_frame = 0;
+        return;
+    }
     g_light_theme = app->light_theme && app->light_adapt;
     /* After sustained low use, replace the previous frame's scratch space
      * before collection. No quad needs to be copied into the new buffer. */

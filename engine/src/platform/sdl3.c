@@ -3,6 +3,12 @@
 #include <limits.h>
 #include <math.h>
 #include <string.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IOS
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+#endif
 
 #if !KUI_APPKIT_PROTOTYPE
 static int g_sdl_users;
@@ -309,6 +315,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         /* Touch is handled as fingers; SDL's mouse emulation would interleave
          * synthetic mouse events and clear the active press target. */
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        kui_player_watch_app();
 #endif
         /* macOS sends the glide after a trackpad flick as momentum-phase scroll events. SDL drops
          * them unless asked, which stopped every scroll dead the moment the fingers lifted. The
@@ -1213,6 +1220,9 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         app->event_y = app->height;
         return true;
 #endif
+    case SDL_EVENT_DID_ENTER_FOREGROUND:
+        set_event_base(app, KUI_EVENT_NONE);
+        return true;
     case SDL_EVENT_SYSTEM_THEME_CHANGED:
         /* The person changed between light and dark, so the app draws its colors again. */
         set_event_base(app, KUI_EVENT_RESIZE);
@@ -1868,6 +1878,21 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
             }
         }
     }
+#if defined(SDL_PLATFORM_IOS)
+    if (kui_player_away()) {
+        /* SDL looks for events a thousand times a second here, which costs power behind another app. The system
+         * wakes this wait for a press on the lock screen; a worker's message waits a quarter of a second. */
+        double deadline = (double)SDL_GetTicksNS() / 1000000.0 + timeout_ms;
+        do {
+            while (SDL_PollEvent(&event)) {
+                if (deliver(app, &event)) return true;
+                if (event.type == SDL_EVENT_USER) return false;
+            }
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
+        } while (kui_player_away() && (timeout_ms < 0.0 || (double)SDL_GetTicksNS() / 1000000.0 < deadline));
+        return false;
+    }
+#endif
     if (isfinite(timeout_ms) && timeout_ms > 0.0) {
         double deadline = (double)SDL_GetTicksNS() / 1000000.0 + fmin(timeout_ms, 2147483647.0);
         for (;;) {

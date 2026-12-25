@@ -2,10 +2,7 @@
  * are found at run time, so no app links another library. */
 #include "../internal.h"
 #define COBJMACROS
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <roapi.h>
-#include <winstring.h>
+#include "winrt_win32.h"
 #include <asyncinfo.h>
 #include <windows.applicationmodel.datatransfer.h>
 #include <windows.data.xml.dom.h>
@@ -87,54 +84,46 @@ typedef struct {
 } InteropVtbl;
 struct Interop { const InteropVtbl *lpVtbl; };
 
-static struct {
-    bool tried, ready;
-    HRESULT(WINAPI *initialize)(RO_INIT_TYPE);
-    HRESULT(WINAPI *factory)(HSTRING, REFIID, void **);
-    HRESULT(WINAPI *activate)(HSTRING, IInspectable **);
-    HRESULT(WINAPI *string)(PCNZWCH, UINT32, HSTRING *);
-    HRESULT(WINAPI *release)(HSTRING);
-    HRESULT(WINAPI *compare)(HSTRING, HSTRING, INT32 *);
-} g_winrt;
+KuiWinrt kui_winrt;
 
-static bool winrt(void) {
-    if (!g_winrt.tried) {
-        g_winrt.tried = true;
+bool kui_winrt_open(void) {
+    if (!kui_winrt.tried) {
+        kui_winrt.tried = true;
         HMODULE library = LoadLibraryW(L"combase.dll");
         if (library != NULL) {
-            g_winrt.initialize = (void *)GetProcAddress(library, "RoInitialize");
-            g_winrt.factory = (void *)GetProcAddress(library, "RoGetActivationFactory");
-            g_winrt.activate = (void *)GetProcAddress(library, "RoActivateInstance");
-            g_winrt.string = (void *)GetProcAddress(library, "WindowsCreateString");
-            g_winrt.release = (void *)GetProcAddress(library, "WindowsDeleteString");
-            g_winrt.compare = (void *)GetProcAddress(library, "WindowsCompareStringOrdinal");
+            kui_winrt.initialize = (void *)GetProcAddress(library, "RoInitialize");
+            kui_winrt.factory = (void *)GetProcAddress(library, "RoGetActivationFactory");
+            kui_winrt.activate = (void *)GetProcAddress(library, "RoActivateInstance");
+            kui_winrt.string = (void *)GetProcAddress(library, "WindowsCreateString");
+            kui_winrt.release = (void *)GetProcAddress(library, "WindowsDeleteString");
+            kui_winrt.compare = (void *)GetProcAddress(library, "WindowsCompareStringOrdinal");
         }
-        g_winrt.ready = g_winrt.initialize != NULL && g_winrt.factory != NULL && g_winrt.activate != NULL &&
-                        g_winrt.string != NULL && g_winrt.release != NULL && g_winrt.compare != NULL;
+        kui_winrt.ready = kui_winrt.initialize != NULL && kui_winrt.factory != NULL && kui_winrt.activate != NULL &&
+                        kui_winrt.string != NULL && kui_winrt.release != NULL && kui_winrt.compare != NULL;
     }
-    return g_winrt.ready;
+    return kui_winrt.ready;
 }
 
-static HSTRING wide(const wchar_t *text) {
+HSTRING kui_wide(const wchar_t *text) {
     HSTRING made = NULL;
-    if (FAILED(g_winrt.string(text, (UINT32)wcslen(text), &made))) return NULL;
+    if (FAILED(kui_winrt.string(text, (UINT32)wcslen(text), &made))) return NULL;
     return made;
 }
 
-static HSTRING hstring(const char *text, size_t length) {
+HSTRING kui_hstring(const char *text, size_t length) {
     int units = length > 0 ? MultiByteToWideChar(CP_UTF8, 0, text, (int)length, NULL, 0) : 0;
     wchar_t *buffer = SDL_calloc((size_t)units + 1, sizeof(*buffer));
     if (buffer == NULL) return NULL;
     if (units > 0) MultiByteToWideChar(CP_UTF8, 0, text, (int)length, buffer, units);
-    HSTRING made = wide(buffer);
+    HSTRING made = kui_wide(buffer);
     SDL_free(buffer);
     return made;
 }
 
-static bool factory(const wchar_t *name, REFIID interface_id, void **out) {
-    HSTRING type = wide(name);
-    HRESULT result = g_winrt.factory(type, interface_id, out);
-    g_winrt.release(type);
+bool kui_winrt_factory(const wchar_t *name, REFIID interface_id, void **out) {
+    HSTRING type = kui_wide(name);
+    HRESULT result = kui_winrt.factory(type, interface_id, out);
+    kui_winrt.release(type);
     return SUCCEEDED(result);
 }
 
@@ -167,7 +156,7 @@ typedef struct {
     UINT32 at;
 } FileCursor;
 
-static HRESULT answers_to(void *self, REFIID wanted, REFIID own, void **out, LONG *references) {
+HRESULT kui_winrt_answers(void *self, REFIID wanted, REFIID own, void **out, LONG *references) {
     if (out == NULL) return E_POINTER;
     *out = NULL;
     if (!IsEqualIID(wanted, own) && !IsEqualIID(wanted, &ID_UNKNOWN) && !IsEqualIID(wanted, &ID_INSPECTABLE) &&
@@ -178,7 +167,7 @@ static HRESULT answers_to(void *self, REFIID wanted, REFIID own, void **out, LON
 }
 
 static HRESULT STDMETHODCALLTYPE cursor_query(Cursor *self, REFIID id, void **out) {
-    return answers_to(self, id, &ID_ITEM_CURSOR, out, &((FileCursor *)self)->references);
+    return kui_winrt_answers(self, id, &ID_ITEM_CURSOR, out, &((FileCursor *)self)->references);
 }
 static ULONG STDMETHODCALLTYPE cursor_add(Cursor *self) { return (ULONG)InterlockedIncrement(&((FileCursor *)self)->references); }
 static ULONG STDMETHODCALLTYPE cursor_release(Cursor *self) {
@@ -229,7 +218,7 @@ static CursorVtbl g_cursor = {cursor_query, cursor_add, cursor_release, cursor_i
                               cursor_current, cursor_has, cursor_move, cursor_many};
 
 static HRESULT STDMETHODCALLTYPE files_query(Items *self, REFIID id, void **out) {
-    return answers_to(self, id, &ID_ITEM_LIST, out, &((FileList *)self)->references);
+    return kui_winrt_answers(self, id, &ID_ITEM_LIST, out, &((FileList *)self)->references);
 }
 static ULONG STDMETHODCALLTYPE files_add(Items *self) { return (ULONG)InterlockedIncrement(&((FileList *)self)->references); }
 static ULONG STDMETHODCALLTYPE files_release(Items *self) {
@@ -264,12 +253,12 @@ static ItemsVtbl g_files = {files_query, files_add, files_release, files_iids, f
 
 static Item *file_item(const char *path, size_t length) {
     FileStatics *statics = NULL;
-    if (!factory(L"Windows.Storage.StorageFile", &ID_FILES, (void **)&statics))
+    if (!kui_winrt_factory(L"Windows.Storage.StorageFile", &ID_FILES, (void **)&statics))
         return NULL;
     /* Windows takes only its own separator here. */
     char *own = SDL_calloc(1, length + 1);
     for (size_t i = 0; own != NULL && i < length; i++) own[i] = path[i] == '/' ? '\\' : path[i];
-    HSTRING name = own != NULL ? hstring(own, length) : NULL;
+    HSTRING name = own != NULL ? kui_hstring(own, length) : NULL;
     SDL_free(own);
     __FIAsyncOperation_1_Windows__CStorage__CStorageFile *operation = NULL;
     __x_ABI_CWindows_CStorage_CIStorageFile *file = NULL;
@@ -282,7 +271,7 @@ static Item *file_item(const char *path, size_t length) {
         file->lpVtbl->QueryInterface(file, &ID_ITEM, (void **)&item);
         file->lpVtbl->Release(file);
     }
-    g_winrt.release(name);
+    kui_winrt.release(name);
     statics->lpVtbl->Release(statics);
     return item;
 }
@@ -310,7 +299,7 @@ static bool fill(Package *package) {
 
 static HRESULT STDMETHODCALLTYPE request_query(OnRequest *self, REFIID id, void **out) {
     static LONG kept = 1;
-    return answers_to(self, id,
+    return kui_winrt_answers(self, id,
         &ID_ON_REQUEST,
         out, &kept);
 }
@@ -334,13 +323,13 @@ static OnRequestVtbl g_on_request_calls = {request_query, request_add, request_r
 static OnRequest g_on_request = {&g_on_request_calls};
 
 static bool prepare(const char *title, const char *text, const char *files, KuiAppRec *app) {
-    if (g_shared.title != NULL) g_winrt.release(g_shared.title);
-    if (g_shared.text != NULL) g_winrt.release(g_shared.text);
+    if (g_shared.title != NULL) kui_winrt.release(g_shared.title);
+    if (g_shared.text != NULL) kui_winrt.release(g_shared.text);
     if (g_shared.files != NULL) files_release(&g_shared.files->items);
     g_shared.title = g_shared.text = NULL;
     g_shared.files = NULL;
-    g_shared.title = hstring(title, strlen(title));
-    if (text[0] != '\0') g_shared.text = hstring(text, strlen(text));
+    g_shared.title = kui_hstring(title, strlen(title));
+    if (text[0] != '\0') g_shared.text = kui_hstring(text, strlen(text));
     if (files[0] == '\0') return true;
     FileList *list = SDL_calloc(1, sizeof(*list));
     if (list == NULL) return false;
@@ -411,11 +400,11 @@ bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job) {
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     HWND window = app->window == NULL ? NULL : (HWND)SDL_GetPointerProperty(
         SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
-    if (window == NULL || !winrt()) return false;
+    if (window == NULL || !kui_winrt_open()) return false;
     /* SDL may have chosen the kind of thread already, which is fine. */
-    g_winrt.initialize(RO_INIT_SINGLETHREADED);
+    kui_winrt.initialize(RO_INIT_SINGLETHREADED);
     Interop *interop = NULL;
-    if (!factory(L"Windows.ApplicationModel.DataTransfer.DataTransferManager", &ID_INTEROP,
+    if (!kui_winrt_factory(L"Windows.ApplicationModel.DataTransfer.DataTransferManager", &ID_INTEROP,
                  (void **)&interop)) return false;
     bool shown = prepare(SDL_GetWindowTitle(app->window), text, files, app);
     if (shown && (g_shared.manager == NULL || g_shared.window != window)) {
@@ -436,13 +425,13 @@ bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
 /* For engine/tests/test_system.c: fills a package as the sheet would, and counts what Windows took. -1
  * means that this Windows has no packages. */
 int kui_system_win32_package(const char *text, const char *files) {
-    if (!winrt()) return -1;
-    g_winrt.initialize(RO_INIT_MULTITHREADED);
-    HSTRING type = wide(L"Windows.ApplicationModel.DataTransfer.DataPackage");
+    if (!kui_winrt_open()) return -1;
+    kui_winrt.initialize(RO_INIT_MULTITHREADED);
+    HSTRING type = kui_wide(L"Windows.ApplicationModel.DataTransfer.DataPackage");
     IInspectable *made = NULL;
     Package *package = NULL;
-    HRESULT result = g_winrt.activate(type, &made);
-    g_winrt.release(type);
+    HRESULT result = kui_winrt.activate(type, &made);
+    kui_winrt.release(type);
     if (FAILED(result) || made == NULL) return -1;
     IInspectable_QueryInterface(made, &ID_PACKAGE, (void **)&package);
     IInspectable_Release(made);
@@ -464,15 +453,15 @@ static int SDLCALL locate(void *data) {
     SDL_free(data);
     bool found = false;
     DOUBLE latitude = 0, longitude = 0, metres = 0;
-    HRESULT result = g_winrt.initialize(RO_INIT_MULTITHREADED);
+    HRESULT result = kui_winrt.initialize(RO_INIT_MULTITHREADED);
     IInspectable *made = NULL;
     __x_ABI_CWindows_CDevices_CGeolocation_CIGeolocator *locator = NULL;
     __FIAsyncOperation_1_Windows__CDevices__CGeolocation__CGeoposition *operation = NULL;
     __x_ABI_CWindows_CDevices_CGeolocation_CIGeoposition *position = NULL;
     __x_ABI_CWindows_CDevices_CGeolocation_CIGeocoordinate *coordinate = NULL;
-    HSTRING type = wide(L"Windows.Devices.Geolocation.Geolocator");
-    if (SUCCEEDED(result)) result = g_winrt.activate(type, &made);
-    g_winrt.release(type);
+    HSTRING type = kui_wide(L"Windows.Devices.Geolocation.Geolocator");
+    if (SUCCEEDED(result)) result = kui_winrt.activate(type, &made);
+    kui_winrt.release(type);
     if (SUCCEEDED(result) && made != NULL) {
         result = IInspectable_QueryInterface(made, &ID_LOCATOR, (void **)&locator);
         IInspectable_Release(made);
@@ -505,7 +494,7 @@ static int SDLCALL locate(void *data) {
 }
 
 bool kui_system_locate(KuiAppRec *app, int id) {
-    if (!winrt()) return false;
+    if (!kui_winrt_open()) return false;
     Question *question = SDL_malloc(sizeof(*question));
     if (question == NULL) return false;
     *question = (Question){app->handle, id};
@@ -589,11 +578,11 @@ static Document *toast_document(const KuiNotice *notice) {
     put_escaped(&xml, notice->body, false);
     put(&xml, "</text></binding></visual></toast>");
     if (xml.text == NULL) return NULL;
-    HSTRING type = wide(L"Windows.Data.Xml.Dom.XmlDocument"), words = hstring(xml.text, xml.length);
+    HSTRING type = kui_wide(L"Windows.Data.Xml.Dom.XmlDocument"), words = kui_hstring(xml.text, xml.length);
     IInspectable *made = NULL;
     DocumentReader *reader = NULL;
     Document *document = NULL;
-    if (SUCCEEDED(g_winrt.activate(type, &made)) && made != NULL) {
+    if (SUCCEEDED(kui_winrt.activate(type, &made)) && made != NULL) {
         if (SUCCEEDED(IInspectable_QueryInterface(made, &ID_DOCUMENT_READER, (void **)&reader))) {
             if (SUCCEEDED(reader->lpVtbl->LoadXml(reader, words)))
                 IInspectable_QueryInterface(made, &ID_DOCUMENT, (void **)&document);
@@ -601,8 +590,8 @@ static Document *toast_document(const KuiNotice *notice) {
         }
         IInspectable_Release(made);
     }
-    g_winrt.release(words);
-    g_winrt.release(type);
+    kui_winrt.release(words);
+    kui_winrt.release(type);
     SDL_free(xml.text);
     return document;
 }
@@ -611,14 +600,14 @@ static Document *toast_document(const KuiNotice *notice) {
 static HSTRING tag_of(const char *key) {
     wchar_t tag[17];
     swprintf(tag, 17, L"%016llx", (unsigned long long)kui_name_hash(key));
-    return wide(tag);
+    return kui_wide(tag);
 }
 
 static bool show_now(Notifier *notifier, Document *document, HSTRING tag) {
     ToastFactory *make = NULL;
     Toast *toast = NULL;
     Toast2 *named = NULL;
-    if (!factory(L"Windows.UI.Notifications.ToastNotification", &ID_TOAST_FACTORY, (void **)&make)) return false;
+    if (!kui_winrt_factory(L"Windows.UI.Notifications.ToastNotification", &ID_TOAST_FACTORY, (void **)&make)) return false;
     bool shown = SUCCEEDED(make->lpVtbl->CreateToastNotification(make, document, &toast));
     make->lpVtbl->Release(make);
     if (!shown) return false;
@@ -636,7 +625,7 @@ static bool show_later(Notifier *notifier, Document *document, HSTRING tag, doub
     LaterFactory *make = NULL;
     Later *later = NULL;
     Later2 *named = NULL;
-    if (!factory(L"Windows.UI.Notifications.ScheduledToastNotification", &ID_LATER_FACTORY, (void **)&make)) return false;
+    if (!kui_winrt_factory(L"Windows.UI.Notifications.ScheduledToastNotification", &ID_LATER_FACTORY, (void **)&make)) return false;
     /* Windows counts from 1601 in steps of 100 nanoseconds. */
     __x_ABI_CWindows_CFoundation_CDateTime when = {.UniversalTime = ((INT64)at + 11644473600) * 10000000};
     bool planned = SUCCEEDED(make->lpVtbl->CreateScheduledToastNotification(make, document, when, &later));
@@ -665,11 +654,11 @@ static int waiting(Notifier *notifier, HSTRING tag, bool take_back) {
         HSTRING id = NULL;
         INT32 differs = 1;
         if (FAILED(list->lpVtbl->GetAt(list, i, &later)) || later == NULL) continue;
-        if (SUCCEEDED(later->lpVtbl->get_Id(later, &id)) && SUCCEEDED(g_winrt.compare(id, tag, &differs)) && differs == 0) {
+        if (SUCCEEDED(later->lpVtbl->get_Id(later, &id)) && SUCCEEDED(kui_winrt.compare(id, tag, &differs)) && differs == 0) {
             found++;
             if (take_back) notifier->lpVtbl->RemoveFromSchedule(notifier, later);
         }
-        g_winrt.release(id);
+        kui_winrt.release(id);
         later->lpVtbl->Release(later);
     }
     list->lpVtbl->Release(list);
@@ -681,12 +670,12 @@ static Notifier *notifier_of(Toasts **toasts, HSTRING *id) {
     Notifier *notifier = NULL;
     *toasts = NULL;
     *id = NULL;
-    if (!winrt() || !registered(name, 256)) return NULL;
-    g_winrt.initialize(RO_INIT_SINGLETHREADED);
-    if (!factory(L"Windows.UI.Notifications.ToastNotificationManager", &ID_TOASTS, (void **)toasts)) return NULL;
-    *id = wide(name);
+    if (!kui_winrt_open() || !registered(name, 256)) return NULL;
+    kui_winrt.initialize(RO_INIT_SINGLETHREADED);
+    if (!kui_winrt_factory(L"Windows.UI.Notifications.ToastNotificationManager", &ID_TOASTS, (void **)toasts)) return NULL;
+    *id = kui_wide(name);
     if (SUCCEEDED((*toasts)->lpVtbl->CreateToastNotifierWithId(*toasts, *id, &notifier)) && notifier != NULL) return notifier;
-    g_winrt.release(*id);
+    kui_winrt.release(*id);
     (*toasts)->lpVtbl->Release(*toasts);
     return NULL;
 }
@@ -710,11 +699,11 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
             shown = notice->at > 0 ? show_later(notifier, document, tag, notice->at) : show_now(notifier, document, tag);
             document->lpVtbl->Release(document);
         }
-        g_winrt.release(tag);
+        kui_winrt.release(tag);
     }
     notifier->lpVtbl->Release(notifier);
     toasts->lpVtbl->Release(toasts);
-    g_winrt.release(id);
+    kui_winrt.release(id);
     return shown;
 }
 
@@ -735,10 +724,10 @@ bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
         }
         more->lpVtbl->Release(more);
     }
-    g_winrt.release(tag);
+    kui_winrt.release(tag);
     notifier->lpVtbl->Release(notifier);
     toasts->lpVtbl->Release(toasts);
-    g_winrt.release(id);
+    kui_winrt.release(id);
     return true;
 }
 
@@ -750,9 +739,9 @@ int kui_system_win32_waiting(const char *key) {
     if (notifier == NULL) return -1;
     HSTRING tag = tag_of(key);
     int count = waiting(notifier, tag, false);
-    g_winrt.release(tag);
+    kui_winrt.release(tag);
     notifier->lpVtbl->Release(notifier);
     toasts->lpVtbl->Release(toasts);
-    g_winrt.release(id);
+    kui_winrt.release(id);
     return count;
 }

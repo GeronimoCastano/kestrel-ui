@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 589 functions in the public headers, with the comments from the source.
+The 591 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4141,6 +4141,24 @@ void kui_player_seek(int id, double seconds);
 ```
 
 from the start again after the end
+
+Declared in `kui.h`.
+
+### `kui_player_show`
+
+```c
+void kui_player_show(int id, const char *title, const char *artist, const char *album, const char *cover, bool skips);
+```
+
+Shows a player on the lock screen, in the media controls of the system and to the media keys, which then play, pause and seek it. An empty title takes it away. `cover` is a picture file or empty. A phone app keeps playing it behind other apps. With `skips` the system has buttons for the next and the previous sound; a press posts the player's message, and kui\_player\_skip then returns 1 or -1 once, and else 0.
+
+Declared in `kui.h`.
+
+### `kui_player_skip`
+
+```c
+int kui_player_skip(int id);
+```
 
 Declared in `kui.h`.
 

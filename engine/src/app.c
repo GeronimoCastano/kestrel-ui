@@ -7848,6 +7848,7 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
     timeout_ms = event_wait_ms(app, timeout_ms);
     for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w))
         timeout_ms = event_wait_ms(w, timeout_ms);
+    if (kui_player_away()) timeout_ms = kui_player_away_ms(timeout_ms);
     /* A producer (including a native key handler) may post while the platform
      * fills the current event. Deliver that event before dequeuing the post. */
     if (kui_platform_poll(app, timeout_ms)) {
