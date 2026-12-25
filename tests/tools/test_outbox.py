@@ -181,8 +181,14 @@ class Outbox(unittest.TestCase):
         self.assertEqual(self.asked(), [])
 
     def test_a_closed_queue_keeps_its_changes(self):
-        self.do("open", "add one", "close")
+        self.do("open", "add one")
         self.said("1||")
+        # The first request waits for its answer when the app closes the queue.
+        end = time.monotonic() + 20
+        while not self.asked() and time.monotonic() < end:
+            time.sleep(0.01)
+        self.do("close", "notes")
+        self.said("notes [one]")
         self.answer(200, "late")
         self.answer(200, "ok")
         self.do("open")
