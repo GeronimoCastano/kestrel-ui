@@ -130,6 +130,22 @@ static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode widt
     return size;
 }
 
+/* The least width of a node. A button can ask to be as wide as its text and padding, so that a long
+ * label, such as a translated one, widens the button and does not run out of it. */
+static float least_width(KuiAppRec *app, KuiNodeRec *node) {
+    const KuiStyle *s = &node->style;
+    if (s->min_width != KUI_MIN_WIDTH_TEXT || node->kind != KUI_BUTTON)
+        return s->min_width > 0.0 ? (float)s->min_width : YGUndefined;
+    int weight = app->text_font_weight;
+    double line_height = app->text_line_height, width = 0.0, height = 0.0;
+    app->text_font_weight = s->font_weight;
+    app->text_line_height = s->line_height;
+    kui_text_measure(app, node->text, (int)s->font_size, &width, &height);
+    app->text_font_weight = weight;
+    app->text_line_height = line_height;
+    return (float)(width + s->padding[0] + s->padding[2] + s->border[0] + s->border[2]);
+}
+
 /* A framework inset that is unset is NAN, and an unset inset moves nothing. */
 static double inset_px(double value) {
     return isnan(value) ? 0.0 : value;
@@ -273,7 +289,7 @@ static YGNodeRef build_node(KuiAppRec *app, int index, YGNodeRef parent, bool in
     if (s->has_min_width_percent && s->min_width <= 0.0)
         YGNodeStyleSetMinWidthPercent(ynode, (float)s->min_width_percent);
     else
-        YGNodeStyleSetMinWidth(ynode, (float)(s->min_width > 0.0 ? s->min_width : YGUndefined));
+        YGNodeStyleSetMinWidth(ynode, least_width(app, node));
     if (s->has_min_height_percent && s->min_height <= 0.0)
         YGNodeStyleSetMinHeightPercent(ynode, (float)s->min_height_percent);
     else

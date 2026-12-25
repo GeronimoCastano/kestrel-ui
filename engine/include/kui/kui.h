@@ -40,6 +40,8 @@ typedef int64_t KuiDb;
 #define KUI_PROP_WIDTH 1
 #define KUI_PROP_HEIGHT 2
 #define KUI_PROP_MIN_WIDTH 3
+/* As a value of KUI_PROP_MIN_WIDTH: a button is never narrower than its text and padding. */
+#define KUI_MIN_WIDTH_TEXT (-2.0)
 #define KUI_PROP_MIN_HEIGHT 4
 /* MIN_HEIGHT = -1 requests the content-based automatic minimum for a column
  * flex item. The default 0 retains unconstrained native flex behavior. */

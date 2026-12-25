@@ -338,7 +338,7 @@ white 14-point text on the accent colour. The fill lightens under the pointer an
 pressed, and a press scales the button to 0.97; each change takes 150 ms. Keyboard focus
 outlines it. `W_LOADING` replaces the label with `Loading` and fades the button to 0.7 opacity;
 `W_DISABLED` disables the node, greys its fill and mutes its text; `W_ERROR` fills it red. The
-width is fixed to `width` points.
+button is `width` points wide, and wider when the label needs more room.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -347,7 +347,7 @@ width is fixed to `width` points.
 | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes; `W_LOADING` shows `Loading`; `W_ERROR` fills the button red; other values fall through to default. |
-| `width` | `double` | `150.0` | Width in logical points; used directly with no clamping. `0.0` is allowed and follows normal layout sizing. |
+| `width` | `double` | `150.0` | Width in logical points. A longer label widens the button. `0.0` follows normal layout sizing. |
 | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 
 ## Return value

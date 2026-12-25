@@ -1,4 +1,4 @@
-import kui.ui.{Node, Ease, ShadowLayer, SHADOW_FOCUS, EASE, cubicBezier, column, row, box, text, scroll}
+import kui.ui.{Node, Ease, ShadowLayer, SHADOW_FOCUS, EASE, TEXT_WIDTH, cubicBezier, column, row, box, text, scroll}
 
 /// `W_DEFAULT` is the normal interactive widget state (value `0`).
 ///
@@ -251,7 +251,7 @@ package function chevronRight(key : String, theme : WidgetTheme) : Node =
 /// pressed, and a press scales the button to 0.97; each change takes 150 ms. Keyboard focus
 /// outlines it. `W_LOADING` replaces the label with `Loading` and fades the button to 0.7 opacity;
 /// `W_DISABLED` disables the node, greys its fill and mutes its text; `W_ERROR` fills it red. The
-/// width is fixed to `width` points.
+/// button is `width` points wide, and wider when the label needs more room.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -260,7 +260,7 @@ package function chevronRight(key : String, theme : WidgetTheme) : Node =
 /// | `msg` | `Int` | required | Integer message posted on activation; `0` posts no message. |
 /// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 /// | `state` | `Int` | `W_DEFAULT` | State flag: `W_DISABLED` disables and mutes; `W_LOADING` shows `Loading`; `W_ERROR` fills the button red; other values fall through to default. |
-/// | `width` | `double` | `150.0` | Width in logical points; used directly with no clamping. `0.0` is allowed and follows normal layout sizing. |
+/// | `width` | `double` | `150.0` | Width in logical points. A longer label widens the button. `0.0` follows normal layout sizing. |
 /// | `theme` | `WidgetTheme` | `W_DARK` | Colours to draw with: `W_DARK`, `W_LIGHT` or your own. |
 ///
 /// ## Return value
@@ -276,7 +276,7 @@ public function button(label : String, msg : Int, key : String = "", state : Int
                        width : double = 150.0, theme : WidgetTheme = W_DARK) : Node {
     let bad := state == W_ERROR
     Node(5, key = key, text = shown(label, state), msg = msg, padding = 10.0,
-         width = width, height = 44.0, fillColor = fillOf(state, if bad then theme.danger else theme.accent, theme),
+         width = width, minWidth = TEXT_WIDTH, height = 44.0, fillColor = fillOf(state, if bad then theme.danger else theme.accent, theme),
          hoverFillColor = live(state, if bad then theme.dangerHover else theme.accentHover),
          activeFillColor = live(state, if bad then theme.dangerPress else theme.accentPress),
          activeVisualScale = if state == W_DISABLED then -1.0 else 0.97,
@@ -290,7 +290,7 @@ public function button(label : String, msg : Int, key : String = "", state : Int
 
 // A button without the accent fill, for the second choice in a group.
 package function quietButton(label : String, msg : Int, key : String, state : Int, width : double, theme : WidgetTheme) : Node =
-    Node(5, key = key, text = label, msg = msg, padding = 10.0, width = width, height = 44.0,
+    Node(5, key = key, text = label, msg = msg, padding = 10.0, width = width, minWidth = TEXT_WIDTH, height = 44.0,
          fillColor = clear(theme), hoverFillColor = live(state, theme.hover),
          activeFillColor = live(state, theme.press),
          activeVisualScale = if state == W_DISABLED then -1.0 else 0.97,
@@ -821,7 +821,7 @@ public function toast(message : String, key : String = "", state : Int = W_DEFAU
     ])
 
 function tab(label : String, active : Bool, msg : Int, key : String, state : Int, theme : WidgetTheme) : Node =
-    Node(5, key = key, text = shown(label, state), msg = msg, padding = 10.0, width = 110.0,
+    Node(5, key = key, text = shown(label, state), msg = msg, padding = 10.0, width = 110.0, minWidth = TEXT_WIDTH,
          fillColor = if !active then theme.raised else if state == W_ERROR then theme.danger else theme.accent,
          hoverFillColor = if active then 0 else live(state, theme.hover),
          transitionMs = 150.0, ease = EASE, cursor = hand(state),

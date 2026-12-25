@@ -4,6 +4,7 @@ import kui.controls.{commandPalette, contextMenu, matching, menuButton, select, 
 import kui.keyboard.{Key}
 import kui.testing.{Item, TestApp, testApp}
 import kui.ui.{Node, box, column}
+import kui.widgets.{button, tabs}
 import std.test.{assertEq, assertTrue}
 
 const COUNTRIES : List[String] = ["Austria", "Belgium", "Brazil", "Chile", "Denmark", "Egypt", "France", "Germany", "Italy", "Peru"]
@@ -177,4 +178,24 @@ function aRightClickOpensTheMenuAtThePointer() : void or Error with Effects {
     app.press(Key.Enter)?
     assertEq(app.state.last, "context 1")
     assertEq(app.shows("Rename"), false)
+}
+
+function labels(s : Form, mut ui : Ui[Form]) : Node or Error =
+    column(width = 600.0, height = 300.0, gap = 10.0, children = [
+        button("Save", 1, key = "short"),
+        button("Einstellungen jetzt speichern", 1, key = "long"),
+        tabs(["Konto", "Benachrichtigungen und Töne"], 0, 1),
+    ])
+
+function width(app : TestApp[Form, Int], name : String) : double or Error with Effects =
+    match app.find(name)? { Some(item) => item.width, None => 0.0 }
+
+// A translated label is often longer than the English one, and must stay inside its button.
+@test
+function aLongLabelWidensItsButton() : void or Error with Effects {
+    let mut app := testApp(Form(), labels, width = 600, height = 300)?
+    assertEq(width(app, "Save")?, 150.0)
+    assertTrue(width(app, "Einstellungen jetzt speichern")? > 200.0)
+    assertEq(width(app, "Konto")?, 110.0)
+    assertTrue(width(app, "Benachrichtigungen und Töne")? > 180.0)
 }

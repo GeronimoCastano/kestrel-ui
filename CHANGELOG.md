@@ -10,6 +10,8 @@
   shows how.
 - `ui.dark` says whether the person's system shows dark windows, and the app draws again when that
   changes. `testApp(.., dark = false)` tests the light side. The guide Styling and colors shows it.
+- A `button`, a `menuButton` and a tab grow when their label needs more room, such as a German one. The
+  text used to run out of them. A label that fits looks as before.
 - `Outbox` in `kui.outbox` keeps an app working without a network. It stores each change in the app's
   database and sends it when the server can take it, in order and across restarts. The guide Working
   offline shows how.

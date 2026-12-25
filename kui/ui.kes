@@ -2,6 +2,9 @@ import kui.painttext.{paintPoints, paintLayers}
 // A small, pure view model. The renderer is added at G05; these builders are
 // the syntax that apps and the converter target.
 
+// The `minWidth` of a button that is never narrower than its text and padding.
+package const TEXT_WIDTH : double = -2.0
+
 /// The node kind code for a vertical flex container; `column` creates one.
 public const KIND_COLUMN : Int = 1
 /// The node kind code for a horizontal flex container; `row` creates one.

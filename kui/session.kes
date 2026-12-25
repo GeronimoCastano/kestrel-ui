@@ -4311,7 +4311,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.minHeight != 0.0 {
          kk_node_f32(app, handle, 4, node.minHeight) 
     }
-    if node.minWidth >= 0.0 {
+    if node.minWidth != -1.0 {
          kk_node_f32(app, handle, 3, node.minWidth) 
     }
     if node.maxWidth > 0.0 {  kk_node_f32(app, handle, 5, node.maxWidth)  }
