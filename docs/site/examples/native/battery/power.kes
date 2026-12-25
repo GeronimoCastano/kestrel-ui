@@ -1,0 +1,9 @@
+boundary
+// The battery of this device. Only this file knows about C.
+import c "power.h"
+
+/// How full the battery is, from 0 to 100. A device without one gives `None`.
+public function level() : Option[Int] with Effects {
+    let found := unsafe { power_level() }.toInt()
+    if found < 0 { None } else { Some(found) }
+}

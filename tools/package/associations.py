@@ -5,7 +5,8 @@ APP_SCHEMES holds link schemes ("counter") and APP_FILE_TYPES file extensions ("
 separated by spaces. APP_MICROPHONE is the sentence the system shows when it asks whether the app may
 record, and APP_LOCATION the one for asking where the device is. APP_UNLOCK is the one for Face ID; the phone scripts
 set it for an app that calls ui.unlock. APP_CAMERA is the one for the camera; the scripts set it for an
-app that opens a Camera. The Android script sets APP_PUSH for an app that uses kui.push. APP_PLAYS_ON=1 lets a phone app play sound
+app that opens a Camera. APP_ANDROID_PERMISSIONS names the
+permissions that the app's own native files need. The Android script sets APP_PUSH for an app that uses kui.push. APP_PLAYS_ON=1 lets a phone app play sound
 behind other apps; the phone scripts set it for an app that calls Player.nowPlaying. APP_ID, APP_NAME and APP_TITLE name the app.
 
   associations.py plist Info.plist        macOS: links, files, reasons. Also merges the keys of APP_PLIST
@@ -198,6 +199,11 @@ def android():
         print('    <uses-feature android:name="android.hardware.location.gps" android:required="false" />')
     if os.environ.get("APP_UNLOCK"):
         print('    <uses-permission android:name="android.permission.USE_BIOMETRIC" />')
+    # What the app's own native files need, such as BLUETOOTH_CONNECT.
+    for permission in os.environ.get("APP_ANDROID_PERMISSIONS", "").split():
+        if "." not in permission:
+            permission = f"android.permission.{permission}"
+        print(f"    <uses-permission android:name={quoteattr(permission)} />")
     if plays_on():
         for permission in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"):
             print(f'    <uses-permission android:name="android.permission.{permission}" />')

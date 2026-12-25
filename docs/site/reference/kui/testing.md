@@ -151,7 +151,7 @@ public function outline() : String with Effects
 What is on screen as text, one thing on each line.
 
 ## Example
-```kestrel ignore
+```kestrel
 assertEq(app.outline(), """
     textbox "New note" = "Buy milk" [draft] (focused)
     button "Add"
@@ -427,7 +427,7 @@ public mut function useWindow(key : String) : void or Error
 Looks at another window, so that `find`, `click`, `type`, `close` and the other calls go there.
 
 ## Example
-```kestrel ignore
+```kestrel
 app.click("Settings")?
 app.useWindow("settings")?
 app.click("Dark")?
@@ -525,7 +525,7 @@ public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S
 Opens an app for a test, without a window.
 
 ## Example
-```kestrel ignore
+```kestrel
 @test
 function savesATask() : void or Error with Effects {
     let mut app := testApp(Tasks(), view)?

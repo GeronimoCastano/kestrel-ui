@@ -127,6 +127,9 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `APP_SCHEMES` | all platforms | Links the app opens, such as `counter` for `counter://`, separated by spaces |
 | `APP_FILE_TYPES` | macOS, Windows, Linux | Extensions of the files the app opens, separated by spaces |
 | `APP_SINGLE_INSTANCE` | Windows, Linux | `1` lets one copy run at a time. An app with links or file types does so anyway |
+| `APP_LIBRARIES` | Windows, Linux, Android | System libraries that the app's [own native files](../guides/native-code.md) call, separated by spaces |
+| `APP_ANDROID_LIBRARIES` | Android | Libraries from Maven for those files, as `group:name:version` |
+| `APP_ANDROID_PERMISSIONS` | Android | Permissions for those files, such as `BLUETOOTH_CONNECT` |
 | `APP_PLIST` | macOS, iOS | Property list whose keys go into `Info.plist`, for example a Bluetooth message |
 | `MACOS_ENTITLEMENTS` | `macos_sign.sh` | Property list of entitlements for the signature |
 | `MACOS_PROFILE` | `macos_sign.sh` | Provisioning profile of the app, which `kui.push` needs; the signature gets the rights it names |

@@ -59,7 +59,7 @@ public function fromGitHub(repository : String, key : String, automatic : Bool =
 Reads releases from a GitHub repository.
 
 ## Example
-```kestrel ignore
+```kestrel
 run("Counter", 320, 180, Counter(), view, updates = fromGitHub("me/counter", key = "9f1c…"))?
 ```
 
@@ -95,7 +95,7 @@ public function fromUrl(url : String, key : String, page : String = "", automati
 Reads releases from any web server.
 
 ## Example
-```kestrel ignore
+```kestrel
 run("Counter", 320, 180, Counter(), view,
     updates = fromUrl("https://downloads.example.com/counter/update.json", key = "9f1c…"))?
 ```

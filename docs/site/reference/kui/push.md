@@ -66,7 +66,7 @@ Gets the address for messages that your server sends while the app is closed.
 ## Discussion
 Keep one in the app's state and pass every event to `handle` in `onEvent`.
 
-```kestrel ignore
+```kestrel
 button("Tell me about new messages", ui.on((mut s, app) => { s.push.ask(app) }))
 ```
 

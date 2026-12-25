@@ -601,8 +601,10 @@ set_tests_properties(engine PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 # A target-specific translation unit from kestrel build --emit-c.
 if(KUI_APP_SOURCE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_executable(kui_packaged_app "${KUI_APP_SOURCE}")
-    target_link_libraries(kui_packaged_app PRIVATE kui)
+    # With the app's own files (tools/package/native.py) and the system libraries they name.
+    separate_arguments(KUI_APP_LIBRARIES)
+    add_executable(kui_packaged_app "${KUI_APP_SOURCE}" ${KUI_APP_NATIVE})
+    target_link_libraries(kui_packaged_app PRIVATE kui ${KUI_APP_LIBRARIES})
     # The package carries its text libraries in lib/. RPATH, unlike RUNPATH, also serves theirs.
     set_target_properties(kui_packaged_app PROPERTIES BUILD_RPATH_USE_ORIGIN ON BUILD_RPATH "$ORIGIN/lib")
     target_link_options(kui_packaged_app PRIVATE -Wl,--disable-new-dtags)

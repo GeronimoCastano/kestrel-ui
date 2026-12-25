@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An app brings its own C, Objective-C, Swift and Java files, for Bluetooth, NFC or a company's SDK. They sit beside
+  a C header, and every packaging script builds them. The guide Your own native code shows one for the battery.
 - `split` in `kui.controls` puts two panes beside each other with an edge that people drag, or move with the
   arrow keys.
 - `search` on `select` in `kui.controls` opens the list with a field that searches it, for lists of countries,

@@ -109,10 +109,17 @@ if grep -q 'kk_store_open(' "$COMPILE_SOURCE"; then
     STORE_FLAGS="-L$(xcrun --sdk "$IOS_SDK" --show-sdk-path)/usr/lib/swift -framework StoreKit"
 fi
 
+# The files beside the C headers that the app imports.
+NATIVE=
+if [ -z "${IOS_OBJC_SOURCE:-}" ]; then
+    case "$IOS_SDK" in iphonesimulator) SUFFIX=-simulator ;; *) SUFFIX= ;; esac
+    NATIVE=$(python3 tools/package/native.py apple "$OUT/$NAME-native" "$OUT/$NAME.json" "$IOS_SDK" "arm64-apple-ios16.0$SUFFIX")
+fi
+
 xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
     -Ithird_party/cache/SDL3-3.4.20/include -I"$V/include" -I"$V/include/freetype2" \
     -I"$V/include/harfbuzz" -I"$V/include/fribidi" -Iengine/include \
-    $OBJC_FLAGS -Iengine/src "$COMPILE_SOURCE" "$IOS_ENGINE_BUILD/libkui.a" \
+    $OBJC_FLAGS -Iengine/src "$COMPILE_SOURCE" $NATIVE "$IOS_ENGINE_BUILD/libkui.a" \
     "$IOS_ENGINE_BUILD/quickjs/libkui_quickjs.a" \
     "$IOS_ENGINE_BUILD/yoga/libyogacore.a" "$SDL/libSDL3.a" \
     "$V/lib/libharfbuzz.a" "$V/lib/libfreetype.a" "$V/lib/libfribidi.a" \

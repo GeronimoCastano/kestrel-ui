@@ -12,6 +12,7 @@ summary=${APP_SUMMARY:-$title, a native Kestrel UI application}
 out=build/linux-$arch
 export CC=clang CXX=clang++
 cmake -S . -B "$out/engine" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKUI_APP_SOURCE="$(realpath "$1")" \
+    -DKUI_APP_NATIVE="$(python3 tools/package/native.py list .c "${1%.c}.json")" -DKUI_APP_LIBRARIES="${APP_LIBRARIES:-}" \
     ${SDL_PREFIX:+-DCMAKE_PREFIX_PATH="$SDL_PREFIX"}
 cmake --build "$out/engine" --target kui_packaged_app
 mkdir -p "$out/dist"

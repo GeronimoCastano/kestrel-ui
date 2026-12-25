@@ -11,7 +11,18 @@ set(VCPKG $ENV{VCPKG_ROOT}/installed/arm64-android)
 if(NOT KUI_APP)
     set(KUI_APP music)
 endif()
-add_library(main SHARED ${ROOT}/build/android/${KUI_APP}.c)
+# With the app's own files (tools/package/native.py) and the system libraries they name.
+foreach(LISTED IN ITEMS NATIVE LIBRARIES)
+    string(TOLOWER ${LISTED} NAME)
+    set(FILE ${ROOT}/build/android/${KUI_APP}-${NAME}.txt)
+    if(EXISTS ${FILE})
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${FILE})
+        file(READ ${FILE} KUI_APP_${LISTED})
+        string(STRIP "${KUI_APP_${LISTED}}" KUI_APP_${LISTED})
+    endif()
+endforeach()
+separate_arguments(KUI_APP_LIBRARIES)
+add_library(main SHARED ${ROOT}/build/android/${KUI_APP}.c ${KUI_APP_NATIVE})
 set_target_properties(main PROPERTIES LINKER_LANGUAGE CXX)
 
 target_include_directories(main PRIVATE
@@ -36,6 +47,6 @@ target_link_libraries(main PRIVATE
     ${VCPKG}/lib/libbrotlidec.a
     ${VCPKG}/lib/libbrotlicommon.a
     ${VCPKG}/lib/libz.a
-    android log
+    android log ${KUI_APP_LIBRARIES}
     c++_static
 )

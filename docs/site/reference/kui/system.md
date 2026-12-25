@@ -80,7 +80,7 @@ public function openAtLogin(app : host.AppRef, on : Bool = true) : void or Error
 Opens the app when the person logs in, or stops doing so.
 
 ## Example
-```kestrel ignore
+```kestrel
 toggle(s.atLogin, ui.on(move (s, app) => {
     openAtLogin(app, !s.atLogin)?
     s.atLogin = opensAtLogin(app)

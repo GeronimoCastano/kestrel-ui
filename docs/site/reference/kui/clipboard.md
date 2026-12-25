@@ -38,7 +38,7 @@ public function writeImage(app : host.AppRef, path : String) : Bool with Effects
 Copies the picture of an image file, for pasting into other apps.
 
 ## Example
-```kestrel ignore
+```kestrel
 button("Copy photo", ui.on(move (s, app) => { let _ := clipboard.writeImage(app, s.photo) })?)
 ```
 

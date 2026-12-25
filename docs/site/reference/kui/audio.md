@@ -127,7 +127,7 @@ public class Recorder {
 Records the microphone into a WAV file.
 
 ## Example
-```kestrel ignore
+```kestrel
 recorder.start(app, path.join(folder, "note.wav"))?
 // Later, from a button:
 let file := recorder.finish()?

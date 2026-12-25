@@ -44,6 +44,11 @@ android {
         sourceSets.main.java.srcDirs += ['src/push/java']
     }
 
+    // The app's own Java files (tools/package/native.py).
+    if (project.findProperty('kuiJava')) {
+        sourceSets.main.java.srcDirs += [project.property('kuiJava')]
+    }
+
     // tools/package/android_apps.sh stages each app's own assets and passes their folder.
     if (project.hasProperty('kuiAssets')) {
         sourceSets.main.assets.srcDirs = [project.property('kuiAssets')]
@@ -67,4 +72,6 @@ dependencies {
     if (project.hasProperty('kuiPush')) {
         implementation 'com.google.firebase:firebase-messaging:26.0.3'
     }
+    // Libraries that the app's own files use, such as an SDK (APP_ANDROID_LIBRARIES).
+    (project.findProperty('kuiLibraries') ?: '').tokenize().each { implementation it }
 }

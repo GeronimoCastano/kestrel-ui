@@ -34,8 +34,12 @@ build() { # architecture, vcpkg triplet, Kestrel target
     [[ $arch != "$(uname -m)" ]] || host=(-o "$work/host")
     KESTREL_CC="$PWD/tools/package/emit_cc.sh" "$kestrel" build --root "$project" --target "$3" --emit-c "$work/$arch.c" \
         --manifest "$work/resources.json" ${host[@]+"${host[@]}"} "$source"
+    # The files beside the C headers that the app imports.
+    local native
+    native=$(python3 tools/package/native.py apple "$work/native-$arch" "$work/resources.json" macosx "$arch-apple-macos$minimum")
+    # shellcheck disable=SC2086
     xcrun clang -arch "$arch" -mmacosx-version-min="$minimum" -O2 -Wl,-dead_strip -Iengine/include \
-        "$work/$arch.c" "$out/engine-$arch/libkui.a" "$out/engine-$arch/yoga/libyogacore.a" \
+        "$work/$arch.c" $native "$out/engine-$arch/libkui.a" "$out/engine-$arch/yoga/libyogacore.a" \
         "$out/engine-$arch/quickjs/libkui_quickjs.a" \
         "$prefix"/lib/lib{SDL3,harfbuzz,freetype,fribidi,unibreak,sqlite3,png16,bz2,brotlidec,brotlicommon,z}.a -lc++ \
         -framework CoreMedia -framework CoreVideo -framework Cocoa -framework IOKit \

@@ -694,7 +694,7 @@ public mut function list(key : String, count : Int, rowHeight : double, row : (m
 Builds a scrolling list of rows that all have the same height, and only the rows on screen.
 
 ## Example
-```kestrel ignore
+```kestrel
 ui.list("people", s.names.length(), rowHeight = 56.0, row = (mut item, i) =>
     button(s.names.at(i), key = s.ids.at(i), height = 56.0,
            msg = item.on(move state => { state.picked = i })?))?
@@ -999,7 +999,7 @@ With `everywhere = true` the shortcut also works while another app has the keybo
 Alt for it, because plain ones belong to the app in use. `run` can take the window too, and bring it
 to the front:
 
-```kestrel ignore
+```kestrel
 ui.command("Quick note", move (s, app) => { s.writing = true; raiseWindow(app) },
     key = Key.N, shift = true, everywhere = true)?
 ```
@@ -1267,7 +1267,7 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 Opens a window and runs your app until someone closes it.
 
 ## Example
-```kestrel ignore
+```kestrel
 run("Counter", 320, 180, Counter(), view)?
 ```
 

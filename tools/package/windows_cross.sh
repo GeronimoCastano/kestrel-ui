@@ -67,16 +67,20 @@ XML
         printf 'END\nEND\nBLOCK "VarFileInfo"\nBEGIN\nVALUE "Translation", 0x409, 1200\nEND\nEND\n'
     } > "$OUT/$name.rc"
     x86_64-w64-mingw32-windres "$OUT/$name.rc" -o "$OUT/$name-rc.o"
+    # The files beside the C headers that the app imports, and the system libraries they name.
+    native=$(python3 tools/package/native.py objects "$OUT/$name-native" "$OUT/$name.json" x86_64-w64-mingw32-gcc -O2 -std=gnu11 -ffunction-sections -fdata-sections)
+    libraries=
+    for library in ${APP_LIBRARIES:-}; do libraries="$libraries -l$library"; done
     x86_64-w64-mingw32-gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$V/include" -I"$V/include/freetype2" \
         -I"$V/include/harfbuzz" -I"$V/include/fribidi" -Iengine/include \
-        "$OUT/$name-win.c" "$OUT/$name-rc.o" "$OUT/engine/libkui.a" "$OUT/engine/yoga/libyogacore.a" \
+        "$OUT/$name-win.c" $native "$OUT/$name-rc.o" "$OUT/engine/libkui.a" "$OUT/engine/yoga/libyogacore.a" \
         "$V/lib/libSDL3.a" "$V/lib/libharfbuzz.a" "$V/lib/libfreetype.a" \
         "$V/lib/libfribidi.a" "$V/lib/libunibreak.a" "$V/lib/libsqlite3.a" \
         "$V/lib/libpng16.a" "$V/lib/libbz2.a" "$V/lib/libbrotlidec.a" \
         "$V/lib/libbrotlicommon.a" "$V/lib/libzs.a" \
         -static -lstdc++ -lwinpthread -mwindows -lm \
         -lkernel32 -luser32 -lgdi32 -ldwmapi -ldwrite -lcomdlg32 -lwinmm -limm32 -lole32 -loleaut32 -lversion \
-        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -lwinhttp -lcrypt32 -lmfuuid -lwindowscodecs -o "$OUT/$name.exe"
+        -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -lwinhttp -lcrypt32 -lmfuuid -lwindowscodecs $libraries -o "$OUT/$name.exe"
     rm -rf "$OUT/dist/$name"
     mkdir -p "$OUT/dist/$name"
     # The package carries this app's assets only, and an exe without symbols.

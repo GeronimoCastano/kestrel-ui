@@ -1,0 +1,19 @@
+// Shows how full the battery is, with code for each system in power.c, power.m and power.java.
+import kui.app.{run, Ui, ALIGN, JUSTIFY}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+import power.{level}
+
+class Battery { public var level : Option[Int] = None }
+
+function view(s : Battery, mut ui : Ui[Battery]) : Node or Error {
+    let words := match s.level { Some(percent) => f"{percent} %", None => "No battery" }
+    column(width = ui.width, height = ui.height, align = ALIGN.center, justify = JUSTIFY.center, gap = 24.0, fillColor = W_DARK.canvas, children = [
+        text(words, key = "level", size = 48.0, textColor = W_DARK.text),
+        button("Check again", ui.on(move b => { b.level = level() })?, key = "check"),
+    ])
+}
+
+let battery := Battery()
+battery.level = level()
+run("Battery", 360, 420, battery, view)?

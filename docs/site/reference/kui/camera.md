@@ -44,7 +44,7 @@ Keep one in the app's state and pass every event to `handle` in `onEvent`. `open
 first, so call it when the person wants the camera, such as from a button. `close` turns it off again.
 `view` draws the live picture.
 
-```kestrel ignore
+```kestrel
 button("Take a photo", ui.on((mut s) => { s.camera.photo("photo.jpg")? }))
 ```
 

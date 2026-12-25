@@ -32,7 +32,7 @@ public record Page(paper : Paper := Paper.A4, landscape : Bool := false, margin 
 How the pages look around the content.
 
 ## Example
-```kestrel ignore
+```kestrel
 Page(title = "Invoice 7", footer = (page, pages) => text(f"Page {page} of {pages}", size = 11.0))
 ```
 
@@ -100,7 +100,7 @@ public function pageBreak() : Node
 Starts a new page at this place of a column.
 
 ## Example
-```kestrel ignore
+```kestrel
 column([summary(s), pageBreak(), details(s)])
 ```
 
@@ -173,7 +173,7 @@ public function printView[S](app : host.AppRef, state : S, view : (state : S, mu
 Opens the system's print dialog for a view.
 
 ## Example
-```kestrel ignore
+```kestrel
 button("Print", ui.on(move (s, app) => { printView(app, s, invoice)? })?)
 ```
 

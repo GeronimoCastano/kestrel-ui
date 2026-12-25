@@ -58,6 +58,9 @@ def main(root: Path) -> int:
         blocks = {block.strip() for block in parser.blocks}
         if "" in blocks:
             bad.append((str(relative), "empty code block"))
+        # An opening fence with words that Markdown does not know leaves its closing one to open a block.
+        if any("```kestrel" in block for block in blocks):
+            bad.append((str(relative), "a code fence that did not open"))
         # The Markdown include can disappear or be rendered as ordinary prose.
         if page.name == "index.html":
             source = docs / relative.with_suffix(".md")

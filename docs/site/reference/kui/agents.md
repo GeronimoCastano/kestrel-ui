@@ -117,7 +117,7 @@ public function call(mut state : S, name : String, input : String = "{}") : List
 Calls a tool as an agent does, for a test.
 
 ## Example
-```kestrel ignore
+```kestrel
 let notes := Notes()
 tools.call(notes, "add_note", "{\"text\": \"Buy milk\"}")?
 assertEq(notes.all, ["Buy milk"])
@@ -148,7 +148,7 @@ public function tool[S, I : json.Codable, O : json.Codable](name : String, about
 Makes a tool from a function that takes the app's state and a record.
 
 ## Example
-```kestrel ignore
+```kestrel
 record NewNote(
     /// The words of the note.
     text : String,
@@ -214,7 +214,7 @@ public function offer[S](move tools : List[AgentTool[S]], about : String = "", s
 Offers an app to AI agents, for the `agents` argument of `run`.
 
 ## Example
-```kestrel ignore
+```kestrel
 run("Notes", 480, 640, Notes(), view, agents = offer([addNote, listNotes]))?
 ```
 
