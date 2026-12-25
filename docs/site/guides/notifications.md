@@ -77,6 +77,9 @@ message.
 
 ### What your server sends
 
+Kestrel's services example has a [`push.kes`](https://github.com/GeronimoCastano/kestrel/blob/main/examples/services/push.kes)
+that sends to both companies. Copy it into your server, or send these requests yourself.
+
 To Apple, for an address whose service is `apple`, a `POST` over HTTP/2 to
 `https://api.push.apple.com/3/device/TOKEN`. For `apple-test` the server is
 `https://api.sandbox.push.apple.com`. [Apple describes the
