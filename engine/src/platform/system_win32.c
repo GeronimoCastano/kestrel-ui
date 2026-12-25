@@ -402,6 +402,11 @@ bool kui_system_copy_image(KuiAppRec *app, const unsigned char *pixels, int widt
     return done;
 }
 
+/* Windows shows PDF files itself, and its viewer has the print dialog. */
+bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job) {
+    return kui_print_open(app, job);
+}
+
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     HWND window = app->window == NULL ? NULL : (HWND)SDL_GetPointerProperty(
         SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);

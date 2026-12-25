@@ -1,0 +1,93 @@
+// Views on paper: how many pages they take, what a view sees of the paper, and what goes wrong.
+import kui.app.{Ui}
+import kui.print.{Page, Paper, pageBreak, printView, savePdf}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, column, text}
+import kui.widgets.{button}
+import std.fs as fs
+import std.test.{assertEq, assertTrue}
+
+const PLACE : String = "build/test-print.pdf"
+
+class Report {
+    public final rows : Int
+    public final breaks : Bool
+    public final page : Page
+    public final path : String
+    public var pages : Int = 0
+    public var problem : String = ""
+    new(rows : Int, breaks : Bool = false, page : Page = Page(), path : String = PLACE) {
+        this.rows = rows
+        this.breaks = breaks
+        this.page = page
+        this.path = path
+    }
+}
+
+function rows(s : Report, mut ui : Ui[Report]) : Node or Error {
+    if s.rows < 0 { return Error("there are no rows") }
+    let list := [box(key = f"row{i}", width = ui.width, height = 100.0) for i in 0..s.rows].toList()
+    column(if s.breaks then list + [pageBreak(), box(key = "last", height = 10.0)] else list)
+}
+
+function view(_s : Report, mut ui : Ui[Report]) : Node or Error =
+    column([
+        button("Save", ui.on(move (s, app) => match savePdf(app, s, rows, s.path, s.page) {
+            Error(e) => { s.problem = e.message() },
+            count => { s.pages = count },
+        })?),
+        button("Print", ui.on(move (s, app) => { printView(app, s, rows, Page(title = "The report"))? })?),
+    ])
+
+// Presses the button once. Gives the number of pages, or else what went wrong.
+function saved(move report : Report) : (Int, String) or Error with Effects {
+    fs.createDirs("build")?
+    let window := testApp(report, view)?
+    window.click("Save")?
+    (window.state.pages, window.state.problem)
+}
+
+@test
+function pagesTakeWholeRows() : void or Error with Effects {
+    // 979 units lie between the margins of A4, which is nine rows of 100.
+    assertEq(saved(Report(9))?, (1, ""))
+    assertEq(saved(Report(10))?, (2, ""))
+    assertEq(saved(Report(27))?, (3, ""))
+    assertTrue(fs.readBytes(PLACE)?.length() > 500)
+    // On its side, 650 units are left.
+    assertEq(saved(Report(9, page = Page(landscape = true)))?, (2, ""))
+    assertEq(saved(Report(9, page = Page(paper = Paper.Size(300.0, 244.0))))?, (9, ""))
+}
+
+@test
+function aBreakStartsAPage() : void or Error with Effects {
+    assertEq(saved(Report(1, breaks = true))?, (2, ""))
+}
+
+@test
+function anEmptyViewIsOnePage() : void or Error with Effects {
+    assertEq(saved(Report(0))?, (1, ""))
+}
+
+@test
+function aHeaderAndAFooterTakeRoom() : void or Error with Effects {
+    let page := Page(header = (_page, _pages) => box(key = "top", height = 60.0), footer = (page, pages) => text(f"{page} of {pages}"))
+    assertEq(saved(Report(9, page = page))?, (2, ""))
+}
+
+@test
+function aBadPageSaysWhy() : void or Error with Effects {
+    assertEq(saved(Report(1, page = Page(margin = 400.0)))?, (0, "The margins leave no room on the page"))
+    assertEq(saved(Report(1, page = Page(margin = -1.0)))?, (0, "The margins leave no room on the page"))
+    let tall := Page(header = (_page, _pages) => box(key = "top", height = 970.0))
+    assertEq(saved(Report(1, page = tall))?, (0, "The header and the footer leave no room on the page"))
+    assertEq(saved(Report(-1))?, (0, "there are no rows"))
+    assertEq(saved(Report(1, path = "build/no/such/folder/a.pdf"))?, (0, "Could not write the PDF file build/no/such/folder/a.pdf"))
+}
+
+@test
+function theDialogGetsTheTitle() : void or Error with Effects {
+    let window := testApp(Report(3), view)?
+    window.click("Print")?
+    assertEq(window.shared()?, "The report")
+}

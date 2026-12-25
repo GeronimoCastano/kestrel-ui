@@ -642,6 +642,7 @@ typedef int64_t KuiDb;
 #define KUI_APP_RESIZABLE 2
 #define KUI_APP_VSYNC 4
 #define KUI_APP_FULLSCREEN 8
+#define KUI_APP_SHEET 32
 #define KUI_PRESENT_VSYNC 0
 #define KUI_PRESENT_IMMEDIATE 1
 #define KUI_PRESENT_MAILBOX 2
@@ -722,6 +723,22 @@ KuiApp kui_window_open(KuiApp owner, const char *key, const char *title, int wid
 KuiApp kui_window_named(KuiApp app, const char *key);
 KuiApp kui_event_window(KuiApp owner);
 void kui_window_title(KuiApp app, const char *title);
+/* A scene on paper. A sheet is an app without a window or a renderer, so a frame in it is laid out only. It takes the
+ * owner's fonts, and kui_app_destroy ends it. kui_sheet_page starts a page of a size in scene units, 96 to the inch.
+ * kui_sheet_draw puts the part of the scene between top and bottom on that page, with its top left corner at x, y.
+ * kui_sheet_cut says where a page that starts at `top` should end, so that no line, row or picture is cut through: at
+ * most `height` lower, and at a node with the role KUI_PAGE_BREAK. kui_sheet_save writes the pages as a PDF file and
+ * kui_sheet_print hands them to the printer; either ends the document. The dialog belongs to the window `app`, and
+ * kui_native_error says why there is none. Windows opens the pages in the program that shows PDF files.
+ * A sheet that a sheet opens has a scene of its own and draws on the pages of the first one. */
+#define KUI_PAGE_BREAK "page-break"
+KuiApp kui_sheet_open(KuiApp owner, const char *title, int width, int height);
+bool kui_sheet_page(KuiApp sheet, double width, double height);
+bool kui_sheet_draw(KuiApp sheet, double top, double bottom, double x, double y);
+double kui_sheet_cut(KuiApp sheet, double top, double height);
+int kui_sheet_pages(KuiApp sheet);
+bool kui_sheet_save(KuiApp sheet, const char *path);
+bool kui_sheet_print(KuiApp sheet, KuiApp app);
 /* The place the next resizable window opens at, in screen points. A place that no display shows any
  * more is ignored; a size larger than the display is reduced. */
 void kui_window_restore(int x, int y, int width, int height, bool maximized);

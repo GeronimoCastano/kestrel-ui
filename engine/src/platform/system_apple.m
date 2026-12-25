@@ -10,6 +10,8 @@ __asm__(".linker_option \"-framework\", \"PhotosUI\"");
 __asm__(".linker_option \"-framework\", \"UIKit\"");
 #else
 #import <AppKit/AppKit.h>
+#import <PDFKit/PDFKit.h>
+__asm__(".linker_option \"-framework\", \"PDFKit\"");
 #endif
 __asm__(".linker_option \"-framework\", \"CoreLocation\"");
 __asm__(".linker_option \"-framework\", \"UserNotifications\"");
@@ -227,6 +229,22 @@ bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     return true;
 }
 
+bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job) {
+    UIViewController *host = presenter(app);
+    NSData *file = [NSData dataWithBytes:job->pdf length:job->size];
+    if (host == nil || ![UIPrintInteractionController canPrintData:file]) return false;
+    UIPrintInteractionController *printer = UIPrintInteractionController.sharedPrintController;
+    UIPrintInfo *info = [UIPrintInfo printInfo];
+    info.jobName = [NSString stringWithUTF8String:job->title];
+    info.outputType = UIPrintInfoOutputGeneral;
+    printer.printInfo = info;
+    printer.printingItem = file;
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad)
+        return [printer presentFromRect:CGRectMake(app->pointer_x, app->pointer_y, 1, 1) inView:host.view animated:YES
+                      completionHandler:nil];
+    return [printer presentAnimated:YES completionHandler:nil];
+}
+
 /* The system's picker runs outside the app, so it needs no permission. The app gets copies. */
 @interface KuiPhotos : NSObject <PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate>
 @property(nonatomic) KuiApp app;
@@ -311,6 +329,27 @@ bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     NSPoint at = [view convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
     if (!NSPointInRect(at, view.bounds)) at = NSMakePoint(NSMidX(view.bounds), NSMidY(view.bounds));
     [picker showRelativeToRect:NSMakeRect(at.x, at.y, 1, 1) ofView:view preferredEdge:NSRectEdgeMinY];
+    return true;
+}
+
+bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job) {
+    NSWindow *window = app->window == NULL ? nil : (__bridge NSWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
+    PDFDocument *document = [[PDFDocument alloc] initWithData:[NSData dataWithBytes:job->pdf length:job->size]];
+    if (window == nil || document.pageCount == 0) return false;
+    NSPrintInfo *info = [NSPrintInfo.sharedPrintInfo copy];
+    /* The pages have margins of their own, and the first one says how the paper lies. */
+    info.topMargin = info.bottomMargin = info.leftMargin = info.rightMargin = 0;
+    info.horizontallyCentered = info.verticallyCentered = YES;
+    NSSize paper = [[document pageAtIndex:0] boundsForBox:kPDFDisplayBoxMediaBox].size;
+    info.paperSize = paper;
+    info.orientation = paper.width > paper.height ? NSPaperOrientationLandscape : NSPaperOrientationPortrait;
+    NSPrintOperation *print = [document printOperationForPrintInfo:info scalingMode:kPDFPrintPageScaleDownToFit autoRotate:YES];
+    if (print == nil) return false;
+    print.jobTitle = [NSString stringWithUTF8String:job->title];
+    print.printPanel.options |= NSPrintPanelShowsPaperSize | NSPrintPanelShowsOrientation;
+    /* The dialog hangs on the window, and the app goes on behind it. */
+    [print runOperationModalForWindow:window delegate:nil didRunSelector:NULL contextInfo:NULL];
     return true;
 }
 

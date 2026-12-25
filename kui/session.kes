@@ -3614,6 +3614,9 @@ public function emitRaw(appRef : AppRef, node : Node, parent : NodeRef, selectab
     let _ := emitPalette(appRef, node, parent, selectable, defaultEasing, unchanged)?
 }
 
+package function emitInside(app : AppRef, node : Node, parent : NodeRef) : NodeRef or Error with Effects =
+    emitPalette(app, node, parent, false, 1, unchanged)
+
 function unchanged(color : Int) : Int = color
 
 /// Renders a scene with a colour mapping for this frame.
@@ -4684,6 +4687,22 @@ package function eventWindow(owner : AppRef) : AppRef with Effects = AppRef(kk_e
 package function colorTitle(app : AppRef, barColor : Int, textColor : Int) : void or Error with Effects =
     kk_app_set_chrome(app.toDouble(), 1.0, nativeUInt(barColor)?, nativeUInt(textColor)?)
 package function renameWindow(app : AppRef, title : String) : void with Effects = kk_window_title(app.toDouble(), title)
+
+// A scene on paper: a window that nobody sees, whose frame goes to a PDF file. Only kui.print calls these.
+package function openSheet(owner : AppRef, title : String, width : Int, height : Int) : AppRef or Error with Effects {
+    let sheet := kk_sheet_open(owner.toDouble(), title, nativeInt(width)?, nativeInt(height)?)
+    if sheet == 0 { return RuntimeError.Io("the document has no memory or no font") }
+    AppRef(sheet)
+}
+package function sheetPage(sheet : AppRef, width : double, height : double) : void with Effects {
+    let _ := kk_sheet_page(sheet.toDouble(), width, height)
+}
+package function sheetDraw(sheet : AppRef, top : double, bottom : double, x : double, y : double) : void with Effects {
+    let _ := kk_sheet_draw(sheet.toDouble(), top, bottom, x, y)
+}
+package function sheetCut(sheet : AppRef, top : double, height : double) : double with Effects = kk_sheet_cut(sheet.toDouble(), top, height)
+package function sheetSave(sheet : AppRef, path : String) : Bool with Effects = kk_sheet_save(sheet.toDouble(), path)
+package function sheetPrint(sheet : AppRef, app : AppRef) : Bool with Effects = kk_sheet_print(sheet.toDouble(), app.toDouble())
 
 // The window's place as x, y, width, height and 1 when maximised. kui.app stores it between runs.
 package function windowFrame(app : AppRef) : List[Int] with Effects {

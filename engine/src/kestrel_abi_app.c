@@ -1384,6 +1384,13 @@ void kk_scroll_into_view(double app, double node) {
     kui_scroll_into_view(c_app, c_node);
 }
 
+double kk_sheet_open(double owner, const char *title, double width, double height) {
+    KuiApp c_owner = (KuiApp)kkimpl_handle_in(owner);
+    int c_width = kkimpl_int_in(width);
+    int c_height = kkimpl_int_in(height);
+    return kkimpl_handle_out(kui_sheet_open(c_owner, title, c_width, c_height));
+}
+
 double kk_snapshot(double app, const char *path) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_snapshot(c_app, path);

@@ -29,6 +29,9 @@ typedef struct {
     int (*lookup)(GVariant *, const char *, const char *, ...);
     void (*unref)(GVariant *);
     void (*object_unref)(void *);
+    void *(*files)(const int *, int);
+    GVariant *(*call_with_files)(GBus *, const char *, const char *, const char *, const char *, GVariant *, const void *,
+                                 int, int, void *, void **, void *, void *);
 } KuiGio;
 
 extern KuiGio kui_gio;

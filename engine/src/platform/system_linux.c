@@ -108,6 +108,8 @@ bool kui_gio_open(void) {
         {(void **)&kui_gio.call, "g_dbus_connection_call_sync"}, {(void **)&kui_gio.subscribe, "g_dbus_connection_signal_subscribe"},
         {(void **)&kui_gio.unsubscribe, "g_dbus_connection_signal_unsubscribe"}, {(void **)&kui_gio.parsed, "g_variant_parse"},
         {(void **)&kui_gio.get, "g_variant_get"}, {(void **)&kui_gio.lookup, "g_variant_lookup"},
+        {(void **)&kui_gio.files, "g_unix_fd_list_new_from_array"},
+        {(void **)&kui_gio.call_with_files, "g_dbus_connection_call_with_unix_fd_list_sync"},
         {(void **)&kui_gio.unref, "g_variant_unref"}, {(void **)&kui_gio.object_unref, "g_object_unref"},
     };
     kui_gio.ready = true;
@@ -120,6 +122,35 @@ bool kui_gio_open(void) {
 
 static const char PORTAL[] = "org.freedesktop.portal.Desktop", DESKTOP[] = "/org/freedesktop/portal/desktop",
                   LOCATION[] = "org.freedesktop.portal.Location";
+
+/* The portal shows the desktop's print dialog. It reads the pages from an open file, so the file needs no name. */
+static bool print_portal(const char *title, const void *pdf, size_t size) {
+    GBus *bus = kui_gio_open() ? kui_gio.bus(2 /* the session's */, NULL, NULL) : NULL;
+    if (bus == NULL) return false;
+    FILE *file = tmpfile();
+    GVariant *answer = NULL, *options = kui_gio.parsed(NULL, "@a{sv} {}", NULL, NULL, NULL);
+    if (file != NULL && options != NULL && fwrite(pdf, 1, size, file) == size && fflush(file) == 0) {
+        rewind(file);
+        /* The list takes the number it gets, so it gets one of its own. */
+        int number = dup(fileno(file));
+        void *files = number >= 0 ? kui_gio.files(&number, 1) : NULL;
+        if (files != NULL) {
+            answer = kui_gio.call_with_files(bus, PORTAL, DESKTOP, "org.freedesktop.portal.Print", "Print",
+                                             kui_gio.make("(ssh@a{sv})", "", title, 0, options), NULL, 0, 5000, files, NULL, NULL, NULL);
+            kui_gio.object_unref(files);
+        }
+    }
+    if (options != NULL) kui_gio.unref(options);
+    if (file != NULL) fclose(file);
+    kui_gio.object_unref(bus);
+    if (answer == NULL) return false;
+    kui_gio.unref(answer);
+    return true;
+}
+
+bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job) {
+    return print_portal(job->title, job->pdf, job->size) || kui_print_open(app, job);
+}
 
 typedef struct {
     KuiApp app;

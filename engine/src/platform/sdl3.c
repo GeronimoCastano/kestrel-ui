@@ -245,7 +245,9 @@ static bool open_offscreen(KuiAppRec *app, double trace_start) {
     /* Keep the GPU command/render path and its offscreen target, but do not claim a window:
      * headless images come from readback below. Fall back to software only if no GPU device
      * exists (for example on a machine without Metal/Vulkan). */
-    if (software_forced() || !kui_gpu_init(app)) {
+    if (app->pdf != NULL) {
+        app->software = true;
+    } else if (software_forced() || !kui_gpu_init(app)) {
         kui_gpu_shutdown(app);
         app->software = true;
         if (!kui_software_target(app)) return false;
@@ -281,7 +283,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
      * offscreen target/readback and never present. Creating a hidden native window for those
      * runs cost ~30–45 ms per launch and retained its window allocations. Default KUI_HEADLESS
      * still creates its hidden window because native AppKit control tests attach views to it. */
-    if (app->live != NULL ||
+    if (app->live != NULL || app->pdf != NULL ||
         (app->headless && getenv("KUI_HEADLESS_OFFSCREEN") != NULL && atoi(getenv("KUI_HEADLESS_OFFSCREEN")) != 0)) {
         return open_offscreen(app, trace_start);
     }

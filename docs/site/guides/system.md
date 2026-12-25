@@ -10,7 +10,7 @@ Three messages for a button ask the system for something and bring the answer ba
 
 `ui.photos` opens the photo picker of the phone, or a file dialog on a computer. Your app sees only the
 photos that the person picks, so no permission is needed. On a phone the files are copies in a temporary
-folder. Move the ones you want to keep into `dataDirectory(app)`.
+folder. Move the ones you want to keep into `dataDirectory("com.example.trip")`.
 
 An empty list means that the person closed the picker.
 

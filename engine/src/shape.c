@@ -420,6 +420,25 @@ static void flatten(Shape *s, const float *points, int count, double x, double y
 void kui_shape_draw(KuiAppRec *app, const KuiNodeRec *node, const float clip[4], const float fill[4],
                     const float stroke[4]) {
     if (node->shape_count == 0 || clip[2] <= clip[0] || clip[3] <= clip[1]) return;
+    if (app->pdf != NULL) {
+        /* A PDF takes the curves themselves. */
+        KuiQuad *q = kui_next_quad(app, clip);
+        if (q == NULL) return;
+        q->kind = KUI_QUAD_SHAPE;
+        q->x = (float)node->x;
+        q->y = (float)node->y;
+        q->points[0] = (float)node->shape_first;
+        q->points[1] = (float)node->shape_count;
+        memcpy(q->color, fill, sizeof(q->color));
+        memcpy(q->color2, stroke, sizeof(q->color2));
+        q->softness = (float)node->shape_stroke;
+        KuiTransform t = node->transform;
+        if (!kui_transform_is_identity(t)) {
+            memcpy(q->xform, (float[]){(float)t.a, (float)t.b, (float)t.c, (float)t.d}, sizeof(q->xform));
+            memcpy(q->xform2, (float[]){(float)t.tx, (float)t.ty, 0, 0}, sizeof(q->xform2));
+        }
+        return;
+    }
     Shape s = {.app = app, .clip = clip, .scale = app->render_scale > 0.0 ? app->render_scale : 1.0,
                .transform = node->transform};
     s.left = floor(fmax(clip[0], 0.0) * s.scale);

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 551 functions in the public headers, with the comments from the source.
+The 558 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4320,6 +4320,62 @@ Declared in `kui.h`.
 
 ```c
 int kui_shared_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_sheet_cut`
+
+```c
+double kui_sheet_cut(KuiApp sheet, double top, double height);
+```
+
+Declared in `kui.h`.
+
+### `kui_sheet_draw`
+
+```c
+bool kui_sheet_draw(KuiApp sheet, double top, double bottom, double x, double y);
+```
+
+Declared in `kui.h`.
+
+### `kui_sheet_open`
+
+```c
+KuiApp kui_sheet_open(KuiApp owner, const char *title, int width, int height);
+```
+
+Declared in `kui.h`.
+
+### `kui_sheet_page`
+
+```c
+bool kui_sheet_page(KuiApp sheet, double width, double height);
+```
+
+Declared in `kui.h`.
+
+### `kui_sheet_pages`
+
+```c
+int kui_sheet_pages(KuiApp sheet);
+```
+
+Declared in `kui.h`.
+
+### `kui_sheet_print`
+
+```c
+bool kui_sheet_print(KuiApp sheet, KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_sheet_save`
+
+```c
+bool kui_sheet_save(KuiApp sheet, const char *path);
 ```
 
 Declared in `kui.h`.

@@ -2116,6 +2116,10 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                 if (i > 0 || run->span == previous_span) cuts->pen[cluster_start] = pen;
                 cuts->cut[cluster_start] = safe;
             }
+            /* In a PDF the body of a letter stands for its text, and its marks do not. */
+            unsigned int widest = i;
+            for (unsigned int g = i + 1; app->pdf != NULL && g < next; g++)
+                if (pos[g].x_advance > pos[widest].x_advance) widest = g;
             for (unsigned int g = i; g < next; g++) {
                 double glyph_x = x + pen;
                 if (app->text_sink != NULL)
@@ -2156,6 +2160,11 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                         } else {
                             for (int c = 0; c < 4; c++) quad->color[c] = color_component(run_color, 24 - c * 8);
                         }
+                        if (app->pdf != NULL)
+                            kui_pdf_glyph(app, quad, run->face, info[g].codepoint, run->size64,
+                                          x + pen + (double)pos[g].x_offset / 64.0,
+                                          run_baseline - (double)pos[g].y_offset / 64.0,
+                                          text + cluster_start, g == widest ? cluster_end - cluster_start : 0);
                         if (app->text_vertical) {
                             /* Use the shaped run's advances down the column. Full-width
                              * CJK stays upright. Latin runs turn clockwise. */
@@ -3331,6 +3340,19 @@ KuiTextOutline kui_text_outline(KuiAppRec *app, const char *text, double size, c
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     return out;
+}
+
+void kui_text_glyph_outline(KuiAppRec *app, int face_index, unsigned int glyph_id, int size64, double per_point,
+                            KuiTextOutline *out) {
+    KuiOutlineSink sink = {.out = out, .scale = (float)per_point};
+    KuiOutlineSink *saved = app->text_sink;
+    app->text_sink = &sink;
+    sink_glyph(app, face_index, glyph_id, size64, 0.0, 0.0);
+    app->text_sink = saved;
+    FT_Face face = app->faces[face_index];
+    if (FT_IS_SCALABLE(face) && face->units_per_EM > 0 &&
+        FT_Load_Glyph(face, glyph_id, FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) == 0)
+        out->width = (float)(face->glyph->advance.x * (size64 / 64.0) / face->units_per_EM * per_point);
 }
 
 /* Width of one unwrapped line in a font family. The family, weight and italic are the caller's, and

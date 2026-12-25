@@ -15,9 +15,17 @@ import android.graphics.ImageDecoder;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.ext.SdkExtensions;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import androidx.core.content.FileProvider;
@@ -66,6 +74,47 @@ public final class KestrelSystem {
         }
         final Intent chooser = Intent.createChooser(intent, null);
         activity.runOnUiThread(() -> activity.startActivity(chooser));
+        return "";
+    }
+
+    /** The paper that the dialog starts with. Its sizes are in 1/1000 inch, and those of the pages in 1/72. */
+    private static PrintAttributes paper(double width, double height) {
+        int across = (int) Math.round(Math.min(width, height) / 0.072), along = (int) Math.round(Math.max(width, height) / 0.072);
+        PrintAttributes.MediaSize size = null;
+        for (PrintAttributes.MediaSize known : new PrintAttributes.MediaSize[] {
+                PrintAttributes.MediaSize.ISO_A3, PrintAttributes.MediaSize.ISO_A4, PrintAttributes.MediaSize.ISO_A5,
+                PrintAttributes.MediaSize.NA_LETTER, PrintAttributes.MediaSize.NA_LEGAL})
+            if (Math.abs(known.getWidthMils() - across) < 30 && Math.abs(known.getHeightMils() - along) < 30) size = known;
+        if (size == null) size = new PrintAttributes.MediaSize("pages", "Pages", Math.max(across, 1), Math.max(along, 1));
+        return new PrintAttributes.Builder().setMediaSize(width > height ? size.asLandscape() : size).build();
+    }
+
+    /** Shows the system's print dialog for a PDF. Returns why it could not, or an empty text. */
+    public static String print(String title, int pages, double width, double height, byte[] pdf) {
+        final Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return "the app has no window";
+        PrintManager printer = activity.getSystemService(PrintManager.class);
+        if (printer == null) return "this device cannot print";
+        final String name = title.isEmpty() ? "Document" : title;
+        activity.runOnUiThread(() -> printer.print(name, new PrintDocumentAdapter() {
+            @Override
+            public void onLayout(PrintAttributes before, PrintAttributes after, CancellationSignal stop,
+                                 LayoutResultCallback callback, Bundle extras) {
+                /* The pages have their size already, and the printer fits them on its paper. */
+                callback.onLayoutFinished(new PrintDocumentInfo.Builder(name + ".pdf")
+                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(pages).build(), false);
+            }
+
+            @Override
+            public void onWrite(PageRange[] ranges, ParcelFileDescriptor file, CancellationSignal stop, WriteResultCallback callback) {
+                try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(file)) {
+                    out.write(pdf);
+                    callback.onWriteFinished(new PageRange[] {PageRange.ALL_PAGES});
+                } catch (IOException problem) {
+                    callback.onWriteFailed(null);
+                }
+            }
+        }, paper(width, height)));
         return "";
     }
 

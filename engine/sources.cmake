@@ -27,6 +27,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/net/socket.c
     ${CMAKE_CURRENT_LIST_DIR}/src/net/socket_stream.c
     ${CMAKE_CURRENT_LIST_DIR}/src/paint.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/pdf.c
     ${CMAKE_CURRENT_LIST_DIR}/src/platform/child.c
     ${CMAKE_CURRENT_LIST_DIR}/src/platform/sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/raster.c
@@ -65,6 +66,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_net_socket.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_child.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_pdf.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_system.c

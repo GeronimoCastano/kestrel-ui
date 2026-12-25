@@ -97,6 +97,7 @@ nav:
       - Sign-in: guides/sign-in.md
       - Live connections: guides/live-connections.md
       - Working offline: guides/offline.md
+      - Printing and PDF files: guides/printing.md
       - Payments: guides/payments.md
       - AI agents: guides/agents.md
       - Audio and media: guides/audio-and-media.md
@@ -164,6 +165,7 @@ nav:
           - signin: reference/kui/signin.md
           - live: reference/kui/live.md
           - outbox: reference/kui/outbox.md
+          - print: reference/kui/print.md
           - sketch: reference/kui/sketch.md
           - slider: reference/kui/slider.md
           - stylevalues: reference/kui/stylevalues.md

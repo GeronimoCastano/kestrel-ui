@@ -315,7 +315,8 @@ answer is closed, as if the person pressed Cancel.
 public function shared() : String or Error with Effects
 ```
 
-What the app shared last, with the text first and then one path a line. Empty before the first time.
+What the app shared last, with the text first and then one path a line, or the title of what it printed.
+Empty before the first time.
 
 ### `open`
 

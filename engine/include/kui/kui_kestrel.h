@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 514 functions. Not exposed: 31.
+ * Exposed: 521 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -507,6 +507,13 @@ bool kk_secret_write(const char *app, const char *name, const char *value);
 double kk_secure_random_byte(void);
 bool kk_share(double app, const char *text, const char *files);
 double kk_shared_byte(double app, double index);
+double kk_sheet_cut(double sheet, double top, double height);
+bool kk_sheet_draw(double sheet, double top, double bottom, double x, double y);
+double kk_sheet_open(double owner, const char *title, double width, double height);
+bool kk_sheet_page(double sheet, double width, double height);
+double kk_sheet_pages(double sheet);
+bool kk_sheet_print(double sheet, double app);
+bool kk_sheet_save(double sheet, const char *path);
 bool kk_signin_open(double app, const char *url, const char *scheme);
 double kk_snapshot(double app, const char *path);
 double kk_socket_byte(double app, double id, double index);

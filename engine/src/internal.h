@@ -1063,6 +1063,9 @@ typedef struct KuiQuad {
 #define KUI_QUAD_SVG_COMPOSITE 31
 #define KUI_QUAD_SVG_COPY 32
 #define KUI_QUAD_SVG_OUTPUT 33
+/* A path for a PDF, which takes its curves: points[0] and points[1] are the place and size of its data in shape_data,
+ * color fills, color2 draws a line of width softness. Only a sheet has these. */
+#define KUI_QUAD_SHAPE 40
 /* Filter spans nest at most this deep; each depth owns three layer targets. */
 #define KUI_FILTER_DEPTH 3
 /* Instances a span reserves after the frame's quads: downsample, two content blurs, the shadow's blur,
@@ -1419,6 +1422,9 @@ typedef struct KuiAppRec {
     bool text_windowed;
     bool text_hidden; /* no line of the text is near the part that shows */
     bool text_cull;
+    struct KuiPdf *pdf; /* the file that a sheet writes, else NULL (pdf.c) */
+    bool pdf_borrowed; /* the file is the one of the sheet that opened this one */
+    double sheet_top, sheet_bottom; /* the part of a sheet's scene that is being drawn */
     struct KuiOutlineSink *text_sink; /* collects glyph outlines in place of quads while set */
     bool text_drawing;
     KuiPlainParagraph text_plain;
@@ -1961,6 +1967,13 @@ typedef struct KuiTextOutline {
 } KuiTextOutline;
 KuiTextOutline kui_text_outline(KuiAppRec *app, const char *text, double size, const char *families, int weight,
                                 bool italic, double letter_spacing);
+/* The outline of one glyph of a loaded face, `per_point` units to each point of its size, and its advance as width. */
+void kui_text_glyph_outline(KuiAppRec *app, int face_index, unsigned int glyph_id, int size64, double per_point,
+                            KuiTextOutline *out);
+bool kui_pdf_begin(KuiAppRec *app, const KuiAppRec *owner, const char *title);
+void kui_pdf_free(KuiAppRec *app);
+void kui_pdf_glyph(KuiAppRec *app, KuiQuad *quad, int face_index, unsigned int glyph_id, int size64, double pen_x,
+                   double baseline, const char *text, int length);
 double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int family, int weight, bool italic);
 bool kui_text_is_rtl(const char *text);
 bool kui_text_flush(KuiAppRec *app, SDL_GPUCommandBuffer *command);
@@ -2047,6 +2060,17 @@ void kui_answer_place(KuiApp app, int id, double latitude, double longitude, dou
 void kui_system_error(KuiAppRec *app, const char *why);
 /* The system's side. Each returns false when it could not ask, and may say why. */
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files);
+/* A whole PDF file, which the caller frees, and the size of its pages in 1/72 inch. */
+typedef struct {
+    const char *title;
+    int pages;
+    double width, height;
+    const void *pdf;
+    size_t size;
+} KuiPrintJob;
+bool kui_print_open(KuiAppRec *app, const KuiPrintJob *job);
+bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job);
+bool kui_print(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_system_photos(KuiAppRec *app, int id, int limit);
 bool kui_system_locate(KuiAppRec *app, int id);
 /* clipboard.c: the pictures that SDL does not carry. `png` is NULL when the file was not a PNG. */

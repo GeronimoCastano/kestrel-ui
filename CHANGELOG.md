@@ -14,6 +14,9 @@
 - `ui.window` opens another window of the app, such as an inspector, the settings or a second document. It
   shares the state and keeps focus, fields, menus and shortcuts of its own. A phone shows it as a page.
   `raiseWindow(app, key)` brings it to the front, and `useWindow` in `kui.testing` tests it.
+- `savePdf` in `kui.print` writes a view to a PDF file, and `printView` opens the system's print dialog.
+  Text stays text, a page ends between rows and lines, and each page can have a header and a footer. The
+  guide Printing and PDF files shows how.
 - Fixed: on Windows, an app with a light title bar got light buttons on it.
 - Fixed: on macOS and iOS, `httpRequest` sent only the last of several header lines.
 - The Tab key and screen readers reach each link inside a text.

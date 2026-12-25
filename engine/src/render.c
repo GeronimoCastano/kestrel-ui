@@ -3484,6 +3484,13 @@ static int collect_once(KuiAppRec *app) {
     }
     if (app->root >= 0) {
         float clip[4] = {0.0f, 0.0f, (float)app->width, (float)app->height};
+        if (app->pdf != NULL) {
+            /* A shadow may reach into the margins at the sides, and the page cuts the rest. */
+            clip[0] = -10000.0f;
+            clip[2] = 10000.0f;
+            clip[1] = (float)app->sheet_top;
+            clip[3] = (float)app->sheet_bottom;
+        }
         uint32_t root_backdrop = 0x0B0F14FFu;
         if (app->root >= 0 && app->root < app->node_count) {
             uint32_t fill = app->nodes[app->root].style.fill;
@@ -3599,7 +3606,8 @@ static uint64_t frame_signature(KuiAppRec *app, int count) {
 }
 
 void kui_render(KuiAppRec *app) {
-    if (app == NULL) {
+    /* A sheet has no pixels: pdf.c asks for its quads page by page. */
+    if (app == NULL || app->pdf != NULL) {
         return;
     }
     g_light_theme = app->light_theme && app->light_adapt;

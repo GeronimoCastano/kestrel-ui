@@ -53,6 +53,17 @@ bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     return done(app, env, why);
 }
 
+bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL || job->size > 0x7fffffff || (*env)->PushLocalFrame(env, 16) != 0) return false;
+    jmethodID print = (*env)->GetStaticMethodID(env, type, "print", "(Ljava/lang/String;IDD[B)Ljava/lang/String;");
+    jbyteArray bytes = print != NULL ? (*env)->NewByteArray(env, (jsize)job->size) : NULL;
+    if (bytes != NULL) (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)job->size, job->pdf);
+    jstring why = bytes != NULL ? (*env)->CallStaticObjectMethod(env, type, print, java_text(env, job->title), job->pages, job->width, job->height, bytes) : NULL;
+    return done(app, env, why);
+}
+
 static bool picture(KuiAppRec *app, const char *name, const char *path) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jclass type = system_class(env);

@@ -459,6 +459,31 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     return create(title, width, height, flags, font, NULL);
 }
 
+/* The fonts and look of its owner, for a window or a sheet. */
+static void share_look(KuiAppRec *app, const KuiAppRec *owner) {
+    app->plain_glyphs = owner->plain_glyphs;
+    app->light_theme = owner->light_theme;
+    app->light_adapt = owner->light_adapt;
+    for (int i = 0; i < KUI_FONT_SLOT_COUNT; i++) {
+        if (owner->loaded_fonts[i].path != NULL)
+            kui_text_font_load(app, KUI_FONT_SLOT_FIRST + i, owner->loaded_fonts[i].path, owner->loaded_fonts[i].weight,
+                               owner->loaded_fonts[i].italic);
+    }
+}
+
+KuiApp kui_sheet_open(KuiApp owner_handle, const char *title, int width, int height) {
+    KuiAppRec *owner = app_from(owner_handle);
+    if (owner == NULL || owner->agent) return 0;
+    KuiApp handle = create(title, width, height, KUI_APP_HEADLESS | KUI_APP_SHEET, owner->font_path, owner);
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL) return 0;
+    share_look(app, owner);
+    /* Boxes snap to pixels, which on paper are a quarter of a unit. Nothing on paper moves. */
+    app->render_scale = 4.0;
+    app->reduced_motion = app->reduced_motion_set = true;
+    return handle;
+}
+
 KuiApp kui_window_open(KuiApp owner_handle, const char *key, const char *title, int width, int height, int flags) {
     KuiAppRec *owner = app_from(owner_handle);
     if (owner == NULL || owner->agent || owner->live != NULL) return 0;
@@ -470,14 +495,7 @@ KuiApp kui_window_open(KuiApp owner_handle, const char *key, const char *title, 
     /* A title bar of the system's own, which names the window. */
     app->titlebar_style = KUI_TITLEBAR_STANDARD;
     kui_app_set_chrome(handle, true, owner->bar_color, owner->bar_text_color);
-    app->plain_glyphs = owner->plain_glyphs;
-    app->light_theme = owner->light_theme;
-    app->light_adapt = owner->light_adapt;
-    for (int i = 0; i < KUI_FONT_SLOT_COUNT; i++) {
-        if (owner->loaded_fonts[i].path != NULL)
-            kui_text_font_load(app, KUI_FONT_SLOT_FIRST + i, owner->loaded_fonts[i].path, owner->loaded_fonts[i].weight,
-                               owner->loaded_fonts[i].italic);
-    }
+    share_look(app, owner);
     return handle;
 }
 
@@ -593,7 +611,9 @@ static KuiApp create(const char *title, int width, int height, int flags, const 
         }
     }
     double phase_start = (double)SDL_GetTicksNS() / 1e6;
-    if (!kui_platform_open(app, title, app->width, app->height, flags)) {
+    if ((flags & KUI_APP_SHEET) != 0 && !kui_pdf_begin(app, owner, title)) app->running = false;
+    if (!app->running || !kui_platform_open(app, title, app->width, app->height, flags)) {
+        kui_pdf_free(app);
         kui_live_close(app);
         kui_platform_close(app);
         SDL_DestroyMutex(app->post_lock);
@@ -2173,6 +2193,7 @@ void kui_app_destroy(KuiApp handle) {
     for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, NULL)) kui_app_destroy(w->handle);
     for (int i = 0; i < KUI_FONT_SLOT_COUNT; i++) free(app->loaded_fonts[i].path);
     free(app->window_key);
+    kui_pdf_free(app);
     if (app->headless && app->headless_dump_pending) headless_dump(app);
     if (app->hot_window_path[0] != '\0') {
         if (!app->headless && app->window != NULL) hot_window_write(app);
@@ -2305,6 +2326,7 @@ void kui_app_set_light_theme(KuiApp app_handle, bool enabled) {
 int kui_app_system_theme(KuiApp app_handle) {
     KuiAppRec *app = app_from(app_handle);
     if (app == NULL) return 0;
+    if (app->pdf != NULL) return 1; /* paper is white */
     /* KUI_SYSTEM_THEME=light|dark stands in for the system setting, for tests and headless runs. */
     const char *forced = getenv("KUI_SYSTEM_THEME");
     if (forced != NULL && strcmp(forced, "light") == 0) return 1;

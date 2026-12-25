@@ -284,7 +284,8 @@ public class TestApp[S, M : Equals + Copy] {
         let _ := kk_test_event(this.at().toDouble(), json.encode(Answer("menu", text)))
     }
 
-    /// What the app shared last, with the text first and then one path a line. Empty before the first time.
+    /// What the app shared last, with the text first and then one path a line, or the title of what it printed.
+    /// Empty before the first time.
     public function shared() : String or Error with Effects {
         let mut bytes : List[Int] = []
         let mut next := intFromNative(kk_shared_byte(this.app.toDouble(), 0.0))

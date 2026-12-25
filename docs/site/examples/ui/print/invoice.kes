@@ -1,0 +1,74 @@
+// An invoice on the screen, as a PDF file and on paper, from one view.
+import kui.app.{run, Ui}
+import kui.dialogs.{alert, saveFile}
+import kui.print.{Page, printView, savePdf}
+import kui.session.{AppRef, dataDirectory}
+import kui.system.{share}
+import kui.ui.{Node, box, column, row, text}
+import kui.widgets.{W_LIGHT, button}
+
+const INK : Int = 0x1B1F24FF
+const SOFT : Int = 0x59636EFF
+const LINE : Int = 0xD0D7DEFF
+
+record Item(name : String, hours : Int, rate : Int)
+
+class Invoice {
+    public final number : Int = 7
+    public final items : List[Item] = [Item("Design", 12, 80), Item("Drawings", 5, 80), Item("Visit to the site", 3, 95)]
+}
+
+function amount(item : Item) : Int = item.hours * item.rate
+
+function line(name : String, hours : String, price : String, weight : double = 400.0) : Node =
+    row(paddingTop = 10.0, paddingBottom = 10.0, children = [
+        text(name, size = 14.0, fontWeight = weight, textColor = INK),
+        box(grow = 1.0),
+        text(hours, size = 14.0, fontWeight = weight, textColor = INK, width = 80.0, textAlign = 2),
+        text(price, size = 14.0, fontWeight = weight, textColor = INK, width = 110.0, textAlign = 2),
+    ])
+
+function rule() : Node = row([], height = 1.0, fillColor = LINE)
+
+function invoice(s : Invoice, mut _ui : Ui[Invoice]) : Node or Error {
+    let total := s.items.fold(0, (sum, item) => sum + amount(item))
+    column([
+        text(f"Invoice {s.number}", size = 30.0, fontWeight = 700.0, textColor = INK, role = "heading"),
+        text("Studio Example, 12 Harbour Street", size = 14.0, textColor = SOFT, marginBottom = 24.0),
+        line("Work", "Hours", "Amount", weight = 650.0),
+        rule(),
+        ..[line(item.name, f"{item.hours}", f"€{amount(item)}") for item in s.items].toList(),
+        rule(),
+        line("Total", "", f"€{total}", weight = 650.0),
+    ])
+}
+
+function paper(s : Invoice) : Page =
+    Page(title = f"Invoice {s.number}", footer = (page, pages) => text(f"Page {page} of {pages}", size = 11.0, textColor = SOFT))
+
+// A computer asks where the file goes. A phone has no such dialog, so it offers the file to other apps.
+function saved(s : Invoice, app : AppRef) : void or Error with Effects {
+    let name := f"Invoice {s.number}.pdf"
+    when target.os == "ios" || target.os == "android" {
+        let copy := dataDirectory("com.example.invoice")? + name
+        let _ := savePdf(app, s, invoice, copy, paper(s))?
+        share(app, files = [copy])?
+        return
+    }
+    let path := saveFile(app, name, ["pdf"])?
+    if path != "" { let _ := savePdf(app, s, invoice, path, paper(s))? }
+}
+
+function view(s : Invoice, mut ui : Ui[Invoice]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 32.0, gap = 24.0, fillColor = 0xFFFFFFFF, children = [
+        row(gap = 8.0, children = [
+            button("Save as PDF", ui.on(move (bill, app) => match saved(bill, app) {
+                Error(e) => { let _ := alert(app, "The file was not saved", e.message(), ["OK"])? },
+                _ => {},
+            })?, theme = W_LIGHT),
+            button("Print", ui.on(move (bill, app) => { printView(app, bill, invoice, paper(bill))? })?, theme = W_LIGHT),
+        ]),
+        invoice(s, ui)?,
+    ])
+
+run("Invoice", 640, 560, Invoice(), view)?

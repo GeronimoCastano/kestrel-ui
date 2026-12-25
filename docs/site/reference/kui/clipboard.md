@@ -66,7 +66,7 @@ Saves the picture on the clipboard as a PNG file, such as a screenshot that some
 | Name | Type | Meaning |
 | --- | --- | --- |
 | `app` | `host.AppRef` | Window owning the native operation. |
-| `path` | `String` | The file to write, for example in `dataDirectory(app)`. A file that is there is replaced. |
+| `path` | `String` | The file to write, for example in `dataDirectory("com.example.app")`. A file that is there is replaced. |
 
 ## Return value
 `false` when the clipboard has no picture or the file could not be written. iOS asks the person first

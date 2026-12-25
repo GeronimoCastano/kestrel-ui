@@ -83,7 +83,11 @@ def member_names(block: str, kind: str) -> list[str]:
         header = block.splitlines()[0] if block else ""
         match = re.search(r"\((.*)\)\s*$", header)
         if match:
-            for part in match.group(1).split(","):
+            # The comma in a field of type `(page : Int, pages : Int) -> Node` ends no field.
+            fields, nested = match.group(1), 1
+            while nested:
+                fields, nested = re.subn(r"\([^()]*\)|\[[^\[\]]*\]", "", fields)
+            for part in fields.split(","):
                 part = part.strip()
                 if part:
                     names.append(part.split(":", 1)[0].strip())

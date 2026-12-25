@@ -111,6 +111,15 @@ bool kui_share(KuiApp handle, const char *text, const char *files) {
     return finish(app, kui_system_share(app, text, files), "this system could not share it");
 }
 
+bool kui_print(KuiAppRec *app, const KuiPrintJob *job) {
+    app->native_error[0] = '\0';
+    if (app->headless) {
+        SDL_snprintf(app->last_shared, sizeof(app->last_shared), "%s", job->title);
+        return true;
+    }
+    return finish(app, kui_system_print(app, job), "this system could not print");
+}
+
 int kui_shared_byte(KuiApp handle, int index) {
     KuiAppRec *app = kui_internal_app(handle);
     if (app == NULL || index < 0 || (size_t)index >= strlen(app->last_shared)) return 0;
@@ -213,6 +222,34 @@ bool kui_native_notify_cancel(KuiApp handle, const char *key) {
     }
     return finish(app, kui_system_notify_cancel(app, key), "this system could not take the notification back");
 }
+
+#if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_UNIX)
+/* Opens the pages in the program that shows PDF files, for a system without a print dialog of its own. The folder is
+ * the person's, because other people may read a shared one. */
+bool kui_print_open(KuiAppRec *app, const KuiPrintJob *job) {
+    char *folder = SDL_GetPrefPath(NULL, "kestrel-print"), *path = NULL;
+    int count = 0;
+    if (folder == NULL) return false;
+    /* The pages of earlier runs have been read by now. */
+    char **old = SDL_GlobDirectory(folder, "*.pdf", 0, &count);
+    for (int i = 0; old != NULL && i < count; i++) {
+        SDL_PathInfo info;
+        SDL_Time now = 0;
+        char *each = NULL;
+        SDL_GetCurrentTime(&now);
+        if (SDL_asprintf(&each, "%s%s", folder, old[i]) > 0 && SDL_GetPathInfo(each, &info) &&
+            now - info.modify_time > (SDL_Time)SDL_SECONDS_TO_NS(24 * 60 * 60)) SDL_RemovePath(each);
+        SDL_free(each);
+    }
+    SDL_free(old);
+    bool opened = SDL_asprintf(&path, "%spages-%llx.pdf", folder, (unsigned long long)SDL_GetPerformanceCounter()) > 0 &&
+                  SDL_SaveFile(path, job->pdf, job->size) && SDL_OpenURL(path);
+    if (!opened) kui_system_error(app, "no program shows PDF files");
+    SDL_free(path);
+    SDL_free(folder);
+    return opened;
+}
+#endif
 
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
 /* Desktop systems show photos in their file dialog. */

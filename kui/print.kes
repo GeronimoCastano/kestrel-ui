@@ -1,0 +1,266 @@
+// Puts a view on paper: `savePdf` writes a PDF file, and `printView` opens the system's print dialog.
+import kui.app.{Ui}
+import kui.dialogs.{alert}
+import kui.session as host
+import kui.ui.{Node, box, column}
+
+const PAGE_BREAK : String = "page-break"
+
+// The room between the content and a header or a footer.
+const GAP : double = 16.0
+
+// A view can need a second frame, for what it measures in the first one.
+const FRAMES : Int = 4
+
+/// The size of a page. A unit of a view is 1/96 inch on paper, as in a browser.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.print.Page`
+public enum Paper {
+    /// 297 by 420 mm.
+    A3,
+    /// 210 by 297 mm.
+    A4,
+    /// 148 by 210 mm.
+    A5,
+    /// 8.5 by 11 inches.
+    Letter,
+    /// 8.5 by 14 inches.
+    Legal,
+    /// Any other size, in units of 1/96 inch: a receipt 80 mm wide is `Paper.Size(302.0, 800.0)`.
+    Size(width : double, height : double),
+}
+
+/// How the pages look around the content.
+///
+/// ## Example
+/// ```kestrel ignore
+/// Page(title = "Invoice 7", footer = (page, pages) => text(f"Page {page} of {pages}", size = 11.0))
+/// ```
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.print.savePdf`
+/// - `kui.print.printView`
+public record Page(
+    /// The size of the paper.
+    paper : Paper = Paper.A4,
+    /// Turns the paper on its side.
+    landscape : Bool = false,
+    /// The empty edge on all four sides, in units of 1/96 inch. `72.0` is 19 mm.
+    margin : double = 72.0,
+    /// The name of the document, for the window of a PDF reader and the list of print jobs.
+    title : String = "",
+    /// What stands at the top of each page. It gets the number of the page, from `1`, and how many there are.
+    header : (page : Int, pages : Int) -> Node = blank,
+    /// What stands at the foot of each page, with the same two numbers.
+    footer : (page : Int, pages : Int) -> Node = blank,
+)
+
+function blank(_page : Int, _pages : Int) : Node = box(key = "blank")
+
+/// Starts a new page at this place of a column.
+///
+/// ## Example
+/// ```kestrel ignore
+/// column([summary(s), pageBreak(), details(s)])
+/// ```
+///
+/// ## Discussion
+/// On a screen it takes no room and shows nothing, so one view can serve both.
+///
+/// ## Return value
+/// A node without a size.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.print.savePdf`
+public function pageBreak() : Node = box(role = PAGE_BREAK)
+
+function measures(paper : Paper) : (double, double) = match paper {
+    Paper.A3 => (1123.0, 1587.0),
+    Paper.A4 => (794.0, 1123.0),
+    Paper.A5 => (559.0, 794.0),
+    Paper.Letter => (816.0, 1056.0),
+    Paper.Legal => (816.0, 1344.0),
+    Paper.Size(width, height) => (width, height),
+}
+
+// Where things go on every page, in units of 1/96 inch.
+record Frame(width : double, height : double, margin : double, top : double, bottom : double)
+
+// Lays a node out at the width between the margins, and returns its height.
+function laidOut(sheet : host.AppRef, node : Node, width : double) : double or Error with Effects {
+    host.beginFrame(sheet)
+    // The first node of a scene fills the window, so the content gets one inside it.
+    let page := host.emitRoot(sheet, column([]))?
+    let part := host.emitInside(sheet, column([], width = width), page)?
+    host.emitRaw(sheet, node, part)?
+    host.endFrame(sheet)
+    host.nodeHeight(sheet, part)
+}
+
+/// Writes a view to a PDF file.
+///
+/// ## Example
+/// [An invoice to save and print](../../examples/ui/print/invoice.kes)
+///
+/// ## Discussion
+/// The view is an ordinary one, built once for the paper: `ui.width` is the width between the margins, and
+/// the content may be as long as it likes. Text stays text, so people can select it and search for it, and
+/// lines and shapes stay sharp at any size.
+///
+/// A page ends between two lines, rows, cards or pictures, and never cuts through one that fits on a page.
+/// A node with the role `"heading"` stays with what follows it. `pageBreak` starts a page where you want one.
+///
+/// On a computer, ask for the path with `saveFile`. Phones have no such dialog, so write into
+/// `dataDirectory` there and hand the file to `share` from `kui.system`.
+///
+/// Paper is white. The view gets the light theme, so give widgets `W_LIGHT` and take colours that read well
+/// on white. Buttons and fields are drawn as they look at rest, and what moves stands still.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `host.AppRef` | Required | The open window, which lends its fonts. |
+/// | `state` | `S` | Required | What the view shows. |
+/// | `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | Builds the content. |
+/// | `path` | `String` | Required | The file to write. One that exists is replaced. |
+/// | `page` | `Page` | `Page()` | Paper, margins, header and footer. |
+///
+/// ## Return value
+/// How many pages the file has, at least `1`.
+///
+/// ## Errors
+/// The margins, the header and the footer leave no room, the view failed, or the file could not be written.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.print.printView`
+/// - `kui.dialogs.saveFile`
+/// - `kui.system.share`
+public function savePdf[S](app : host.AppRef, state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, path : String,
+                           page : Page = Page()) : Int or Error with Effects =
+    onPaper(app, state, view, page, sheet => if !host.sheetSave(sheet, path) { return Error(f"Could not write the PDF file {path}") })
+
+/// Opens the system's print dialog for a view.
+///
+/// ## Example
+/// ```kestrel ignore
+/// button("Print", ui.on(move (s, app) => { printView(app, s, invoice)? })?)
+/// ```
+///
+/// ## Discussion
+/// The pages are those of `savePdf`. The person picks the printer and the number of copies, or saves a PDF, and
+/// the function returns while the dialog is open. Nothing says whether the pages were printed. When the system
+/// has no way to print, a dialog tells the person why.
+///
+/// macOS, iOS, Android and Linux show their own dialog. Windows opens the pages in the person's PDF program, which
+/// has the button to print, and so does a Linux desktop without a desktop portal.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `host.AppRef` | Required | The open window, which the dialog belongs to. |
+/// | `state` | `S` | Required | What the view shows. |
+/// | `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | Builds the content. |
+/// | `page` | `Page` | `Page()` | Paper, margins, header and footer. The dialog may offer another paper, and the pages then shrink to fit. |
+///
+/// ## Errors
+/// The margins, the header and the footer leave no room, or the view failed.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.print.savePdf`
+public function printView[S](app : host.AppRef, state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
+                             page : Page = Page()) : void or Error with Effects {
+    let _ := onPaper(app, state, view, page, sheet => if !host.sheetPrint(sheet, app) {
+        let _ := alert(app, "This could not be printed", host.nativeProblem(app)?, ["OK"])?
+    })?
+}
+
+function sizeOf(page : Page) : (double, double) {
+    let (short, long) := measures(page.paper)
+    if page.landscape then (long, short) else (short, long)
+}
+
+// Draws the pages, hands them to `finish` and gives the paper back, also after an error.
+function onPaper[S](app : host.AppRef, state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, page : Page,
+                    finish : (sheet : host.AppRef) -> void or Error with Effects) : Int or Error with Effects {
+    let (width, height) := sizeOf(page)
+    let across := width - 2.0 * page.margin
+    let down := height - 2.0 * page.margin
+    if !(page.margin >= 0.0 && across >= 1.0 && down >= 1.0) { return Error("The margins leave no room on the page") }
+    let body := host.openSheet(app, page.title, across.ceil().toInt(), down.ceil().toInt())?
+    // The header and the footer change from page to page while the content stays laid out.
+    let pages : Int or Error := match host.openSheet(body, page.title, across.ceil().toInt(), down.ceil().toInt()) {
+        Error(e) => e,
+        edge => {
+            let count := drawn(body, edge, state, view, page, width, height, finish)
+            host.destroy(edge)
+            count
+        },
+    }
+    host.destroy(body)
+    pages
+}
+
+function drawn[S](body : host.AppRef, edge : host.AppRef, state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, page : Page,
+                  width : double, height : double, finish : (sheet : host.AppRef) -> void or Error with Effects) : Int or Error with Effects {
+    let room := width - 2.0 * page.margin
+    let header := page.header
+    let footer := page.footer
+    let above := laidOut(edge, header(1, 1), room)?
+    let below := laidOut(edge, footer(1, 1), room)?
+    let frame := Frame(width, height, page.margin,
+        page.margin + (if above > 0.0 then above + GAP else 0.0),
+        height - page.margin - (if below > 0.0 then below + GAP else 0.0))
+    if frame.bottom - frame.top < 1.0 { return Error("The header and the footer leave no room on the page") }
+    let long := settled(body, state, view, room)?
+    let cuts : Array[double] = [0.0].toArray()
+    while true {
+        let next := host.sheetCut(body, cuts[cuts.length() - 1], frame.bottom - frame.top)
+        if next >= long - 0.5 { break }
+        cuts.append(next)
+    }
+    let pages := cuts.length()
+    cuts.append(long)
+    for (i in 0..pages) {
+        host.sheetPage(body, width, height)
+        host.sheetDraw(body, cuts[i], cuts[i + 1], frame.margin, frame.top)
+        if above > 0.0 { host.sheetDraw(edge, 0.0, laidOut(edge, header(i + 1, pages), room)?, frame.margin, frame.margin) }
+        if below > 0.0 {
+            let deep := laidOut(edge, footer(i + 1, pages), room)?
+            host.sheetDraw(edge, 0.0, deep, frame.margin, height - frame.margin - deep)
+        }
+    }
+    finish(body)?
+    pages
+}
+
+// Builds the view until nothing in it asks for another frame, and returns its height.
+function settled[S](body : host.AppRef, state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, room : double) : double or Error with Effects {
+    let mut ui := Ui[S]()
+    let mut long := 0.0
+    for (_frame in 0..FRAMES) {
+        ui.beginScene(body)
+        let scene : Array[Node] = Array.empty()
+        scene.append(view(state, ui)?)
+        long = laidOut(body, scene[0], room)?
+        ui.components.dispose(false)
+        if !ui.unsettled { break }
+    }
+    ui.components.dispose(true)
+    long
+}
