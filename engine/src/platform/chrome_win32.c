@@ -8,13 +8,13 @@ void kui_platform_apply_chrome(KuiAppRec *app) {
     HWND hwnd = (HWND)SDL_GetPointerProperty(
         SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
     if (hwnd == NULL) return;
-    uint32_t color = app->bar_color != 0 ? app->bar_color : 0x0B0D12FF;
-    uint32_t text = app->bar_text_color != 0 ? app->bar_text_color : 0xFFFFFFFF;
+    uint32_t color, text;
+    kui_bar_colors(app, &color, &text);
     /* DWMWA_COLOR_DEFAULT is 0xFFFFFFFF; DWM uses 0x00BBGGRR. */
     COLORREF caption = RGB((color >> 24) & 0xFF, (color >> 16) & 0xFF, (color >> 8) & 0xFF);
     COLORREF caption_text = RGB((text >> 24) & 0xFF, (text >> 16) & 0xFF, (text >> 8) & 0xFF);
     /* Light text means a dark bar, whose buttons Windows draws light. */
-    BOOL dark = GetRValue(caption_text) + GetGValue(caption_text) + GetBValue(caption_text) > 382;
+    BOOL dark = kui_bar_is_dark(app);
     DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));
     DwmSetWindowAttribute(hwnd, 35, &caption, sizeof(caption));
     DwmSetWindowAttribute(hwnd, 36, &caption_text, sizeof(caption_text));

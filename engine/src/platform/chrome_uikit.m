@@ -206,10 +206,9 @@ void kui_uikit_detach_chrome(KuiAppRec *app) {
 
 void kui_platform_apply_chrome(KuiAppRec *app) {
     if (app == NULL || app->headless) return;
-    uint32_t color = app->bar_color != 0 ? app->bar_color : 0x0B0D12FF;
-    uint32_t text = app->bar_text_color != 0 ? app->bar_text_color : 0xFFFFFFFF;
-    double luma = (0.2126 * ((text >> 24) & 0xFF) + 0.7152 * ((text >> 16) & 0xFF) +
-                   0.0722 * ((text >> 8) & 0xFF)) / 255.0;
+    uint32_t color, text;
+    kui_bar_colors(app, &color, &text);
+    BOOL dark = kui_bar_is_dark(app);
     chrome_app = app;
     static dispatch_once_t observe_once;
     dispatch_once(&observe_once, ^{
@@ -243,7 +242,7 @@ void kui_platform_apply_chrome(KuiAppRec *app) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         UIApplication.sharedApplication.statusBarStyle =
-            luma > 0.5 ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent;
+            dark ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent;
 #pragma clang diagnostic pop
     });
 }

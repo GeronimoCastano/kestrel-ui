@@ -2304,6 +2304,28 @@ void kui_app_set_chrome(KuiApp app_handle, int titlebar_visible, uint32_t bar_co
     kui_platform_apply_chrome(app);
 }
 
+static double luma_of(uint32_t rgba) {
+    return (0.2126 * ((rgba >> 24) & 0xFF) + 0.7152 * ((rgba >> 16) & 0xFF) + 0.0722 * ((rgba >> 8) & 0xFF)) / 255.0;
+}
+
+/* An app that chose no color gets the color of its page, so a light page has a light bar with dark
+ * text, and both change together when the page does. */
+void kui_bar_colors(const KuiAppRec *app, uint32_t *bar, uint32_t *text) {
+    if (app->bar_color != 0 || app->page_color == 0) {
+        *bar = app->bar_color != 0 ? app->bar_color : 0x0B0D12FF;
+        *text = app->bar_color != 0 && app->bar_text_color != 0 ? app->bar_text_color : 0xFFFFFFFF;
+        return;
+    }
+    *bar = app->page_color;
+    *text = luma_of(*bar) > 0.55 ? 0x1B1C1FFF : 0xFFFFFFFF;
+}
+
+bool kui_bar_is_dark(const KuiAppRec *app) {
+    uint32_t bar, text;
+    kui_bar_colors(app, &bar, &text);
+    return luma_of(text) > 0.5;
+}
+
 void kui_app_set_titlebar_style(KuiApp app_handle, int style) {
     KuiAppRec *app = app_from(app_handle);
     if (app == NULL) return;

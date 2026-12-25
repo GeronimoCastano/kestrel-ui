@@ -1247,7 +1247,7 @@ page declares `@font-face` before its first paint.
 | `height` | `Int` | Required | Initial window height in logical points; must fit a signed 32-bit Int. |
 | `state` | `S` | Required | Mutable application state passed to the view and handlers. |
 | `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | Builds the scene for the current state; an `Error` ends the loop. |
-| `barColor` | `Int` | `0` | System bar colour in `0xRRGGBBAA`; `0` leaves the platform chrome unchanged. |
+| `barColor` | `Int` | `0` | Colour of the title bar or the phone's system bars in `0xRRGGBBAA`; `0` takes the colour the page fills, with text that reads on it. |
 | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
@@ -1297,7 +1297,7 @@ changes what it captured, and `send` records each message.
 | `state` | `S` | Required | Mutable application state passed to the view, `update` and handlers. |
 | `view` | `(state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error` | Required | Builds the scene for the current state; an `Error` ends the loop. |
 | `update` | `(mut state : S, message : M) -> void or Error with Effects` | Required | Changes the state for one message; an `Error` ends the loop. |
-| `barColor` | `Int` | `0` | System bar colour in `0xRRGGBBAA`; `0` leaves the platform chrome unchanged. |
+| `barColor` | `Int` | `0` | Colour of the title bar or the phone's system bars in `0xRRGGBBAA`; `0` takes the colour the page fills, with text that reads on it. |
 | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 | `mode` | `Int` | `0` | Window mode flags, as in `run`. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event before `update`, as in `run`. |

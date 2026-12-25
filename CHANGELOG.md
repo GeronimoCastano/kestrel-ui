@@ -10,6 +10,8 @@
   shows how.
 - `ui.dark` says whether the person's system shows dark windows, and the app draws again when that
   changes. `testApp(.., dark = false)` tests the light side. The guide Styling and colors shows it.
+- An app that gives no `barColor` gets a title bar in the color of its page, with text that reads on it. The
+  bar used to be near black with white text, so a light page had white status icons on Android.
 - A `button`, a `menuButton` and a tab grow when their label needs more room, such as a German one. The
   text used to run out of them. A label that fits looks as before.
 - `Outbox` in `kui.outbox` keeps an app working without a network. It stores each change in the app's

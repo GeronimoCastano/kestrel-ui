@@ -127,16 +127,14 @@ void kui_platform_apply_chrome(KuiAppRec *app) {
         }
         window.titleVisibility = app->titlebar_visible ? NSWindowTitleVisible : NSWindowTitleHidden;
         if (@available(macOS 11.0, *)) window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
-        uint32_t color = app->bar_color != 0 ? app->bar_color : 0x0B0D12FF;
+        uint32_t color, text;
+        kui_bar_colors(app, &color, &text);
         window.backgroundColor = [NSColor colorWithSRGBRed:((color >> 24) & 0xFF) / 255.0
                                                      green:((color >> 16) & 0xFF) / 255.0
                                                       blue:((color >> 8) & 0xFF) / 255.0
                                                      alpha:(color & 0xFF) / 255.0];
-        uint32_t text = app->bar_text_color != 0 ? app->bar_text_color : 0xFFFFFFFF;
-        double luma = (0.2126 * ((text >> 24) & 0xFF) + 0.7152 * ((text >> 16) & 0xFF) +
-                       0.0722 * ((text >> 8) & 0xFF)) / 255.0;
         window.appearance = [NSAppearance appearanceNamed:
-            luma > 0.5 ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+            kui_bar_is_dark(app) ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
     }
     chrome_watch_window(window, app);
     if (!standard && app->chrome_buttons_placed) {
@@ -145,7 +143,10 @@ void kui_platform_apply_chrome(KuiAppRec *app) {
             chrome_align_traffic_lights(window, app);
         });
     }
-    if (app->app_icon_path[0] != '\0') {
+    /* The bar changes with the page, and the icon does not: read its file once. */
+    static char shown_icon[sizeof(app->app_icon_path)];
+    if (app->app_icon_path[0] != '\0' && strcmp(app->app_icon_path, shown_icon) != 0) {
+        SDL_strlcpy(shown_icon, app->app_icon_path, sizeof(shown_icon));
         NSString *path = chrome_asset(app->app_icon_path);
         NSImage *image = path != nil ? [[NSImage alloc] initWithContentsOfFile:path] : nil;
         if (image != nil) [NSApp setApplicationIconImage:image];

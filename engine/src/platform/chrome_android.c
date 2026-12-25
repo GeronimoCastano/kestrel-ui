@@ -64,12 +64,10 @@ void kui_platform_apply_chrome(KuiAppRec *app) {
     if (cls == NULL) { (*env)->ExceptionClear(env); return; }
     jmethodID apply = (*env)->GetStaticMethodID(env, cls, "apply", "(IIZ)V");
     if (apply == NULL) { (*env)->ExceptionClear(env); (*env)->DeleteLocalRef(env, cls); return; }
-    uint32_t color = app->bar_color != 0 ? app->bar_color : 0x0B0D12FF;
-    uint32_t text = app->bar_text_color != 0 ? app->bar_text_color : 0xFFFFFFFF;
-    double luma = (0.2126 * ((text >> 24) & 0xFF) + 0.7152 * ((text >> 16) & 0xFF) +
-                   0.0722 * ((text >> 8) & 0xFF)) / 255.0;
+    uint32_t color, text;
+    kui_bar_colors(app, &color, &text);
     /* Dark bar text means light bars, which Android draws with dark icons. */
-    (*env)->CallStaticVoidMethod(env, cls, apply, (jint)argb(color), (jint)argb(color), luma <= 0.5);
+    (*env)->CallStaticVoidMethod(env, cls, apply, (jint)argb(color), (jint)argb(color), !kui_bar_is_dark(app));
     (*env)->DeleteLocalRef(env, cls);
 }
 

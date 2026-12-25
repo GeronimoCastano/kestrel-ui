@@ -1326,6 +1326,7 @@ typedef struct KuiAppRec {
     double chrome_button_y;
     double chrome_button_gap;
     uint32_t bar_color;
+    uint32_t page_color; /* what the root fills, for the bars of an app that chose no color */
     uint32_t bar_text_color;
     char app_icon_path[512];
     double scale;
@@ -1852,6 +1853,10 @@ int kui_text_input_android_type(int kind, bool secure);
 /* True when the fast fragment program draws this quad exactly as the full one does. */
 bool kui_quad_is_lite(const KuiQuad *quad);
 void kui_platform_apply_chrome(KuiAppRec *app);
+/* The color of the title bar or the system bars, and of the text on it. */
+void kui_bar_colors(const KuiAppRec *app, uint32_t *bar, uint32_t *text);
+/* Whether light text reads best on that bar. */
+bool kui_bar_is_dark(const KuiAppRec *app);
 #if defined(SDL_PLATFORM_IOS)
 void kui_uikit_detach_chrome(KuiAppRec *app);
 /* Each presented frame asks iOS for the panel's full rate. Without the request a ProMotion

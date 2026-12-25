@@ -3495,6 +3495,10 @@ static int collect_once(KuiAppRec *app) {
         if (app->root >= 0 && app->root < app->node_count) {
             uint32_t fill = app->nodes[app->root].style.fill;
             if ((fill & 0xFFu) != 0) root_backdrop = fill;
+            if ((fill & 0xFFu) == 0xFFu && fill != app->page_color) {
+                app->page_color = fill;
+                if (app->bar_color == 0) kui_platform_apply_chrome(app);
+            }
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
             // Paint behind safe content in the same frame, so the status bar and gesture areas
             // show the app's colour. UIKit overlays can obscure controls when the window changes

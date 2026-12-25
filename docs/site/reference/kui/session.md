@@ -246,7 +246,7 @@ In a headless test run no visible OS window is opened.
 | `title` | `String` | Required | Window title shown in the title bar. |
 | `width` | `Int` | Required | Window width in logical points; must fit a signed 32-bit Int. |
 | `height` | `Int` | Required | Window height in logical points; must fit a signed 32-bit Int. |
-| `barColor` | `Int` | `0x00000000` | `0xRRGGBBAA` title-bar colour; default `0x00000000` is fully transparent and lets the platform default show. |
+| `barColor` | `Int` | `0x00000000` | `0xRRGGBBAA` title-bar colour; default `0x00000000` takes the colour the page fills. |
 | `textColor` | `Int` | `0xFFFFFFFF` | `0xRRGGBBAA` title-bar text colour; default `0xFFFFFFFF` is opaque white. |
 | `iconPath` | `String` | `""` | Path to a window icon file; empty string sets no custom icon. |
 | `fontPath` | `String` | `""` | Path to a font file used to create the window; empty string uses the built-in default font stack. |
@@ -296,7 +296,7 @@ interactive app with state, use `kui.app.run` or drive the loop yourself.
 | `width` | `Int` | Required | Window width in logical points; must fit a signed 32-bit Int. |
 | `height` | `Int` | Required | Window height in logical points; must fit a signed 32-bit Int. |
 | `scene` | `Node` | Required | Root `Node` tree emitted and drawn every frame that needs a redraw. |
-| `barColor` | `Int` | `0x00000000` | `0xRRGGBBAA` title-bar colour; default `0x00000000` lets the platform default show. |
+| `barColor` | `Int` | `0x00000000` | `0xRRGGBBAA` title-bar colour; default `0x00000000` takes the colour the page fills. |
 | `textColor` | `Int` | `0xFFFFFFFF` | `0xRRGGBBAA` title-bar text colour; default `0xFFFFFFFF` is opaque white. |
 | `iconPath` | `String` | `""` | Path to a window icon file; empty string sets no custom icon. |
 | `safeTop` | `double` | `-1.0` | Points reserved at the top for system chrome; default `-1.0` leaves the window-following value. Any non-negative inset applies all four, clamping negatives to `0.0`. |

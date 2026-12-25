@@ -44,7 +44,8 @@ let theme := if ui.dark then W_DARK else W_LIGHT
 
 `NIGHT` and `DAY` are records of your own colours. The example
 [`theme/settings.kes`](../examples/ui/theme/settings.kes) holds a whole page. An app with one look
-ignores `ui.dark` and passes the same theme everywhere.
+ignores `ui.dark` and passes the same theme everywhere. An app with both leaves out the `barColor` of
+`run`, and the title bar or the phone's status bar takes the color of the page.
 
 A page printed or saved as a PDF gets `ui.dark = false`, because paper is white. In a test,
 `testApp(Page(), view, dark = false)` shows the light side, and `KUI_SYSTEM_THEME=light` does the
