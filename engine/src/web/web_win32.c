@@ -6,6 +6,7 @@
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <ole2.h> /* WebView2.h needs it first with Microsoft's compiler */
 #include <initguid.h>
 #include <WebView2.h>
 #include <wincodec.h>

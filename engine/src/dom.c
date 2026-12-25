@@ -1,4 +1,5 @@
 #include "kui/kui_dom.h"
+#include <SDL3/SDL_stdinc.h>
 
 #include <ctype.h>
 #include <stdint.h>
@@ -737,8 +738,8 @@ int kui_dom_matches_selector(KuiDomNode *node, const char *selector, int *specif
     char *tokens[16];
     int count = 0;
     char *save = NULL;
-    for (char *token = strtok_r(buffer, " \t", &save); token != NULL && count < 16;
-         token = strtok_r(NULL, " \t", &save)) {
+    for (char *token = SDL_strtok_r(buffer, " \t", &save); token != NULL && count < 16;
+         token = SDL_strtok_r(NULL, " \t", &save)) {
         tokens[count++] = token;
     }
     if (count == 0) return 0;

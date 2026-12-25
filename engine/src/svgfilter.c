@@ -75,7 +75,7 @@ typedef struct SvgParse {
 
 static bool name_is(const Tag *tag, const char *name) {
     size_t length = strlen(name);
-    return tag->name_len == length && strncasecmp(tag->name_start, name, length) == 0;
+    return tag->name_len == length && SDL_strncasecmp(tag->name_start, name, length) == 0;
 }
 
 static bool attr_get(const Tag *tag, const char *name, char *out, size_t capacity) {
@@ -102,7 +102,7 @@ static bool attr_get(const Tag *tag, const char *name, char *out, size_t capacit
         }
         size_t value_len = (size_t)(p - value);
         if (quote && p < end) p++;
-        if (key_len == strlen(name) && strncasecmp(key, name, key_len) == 0) {
+        if (key_len == strlen(name) && SDL_strncasecmp(key, name, key_len) == 0) {
             if (capacity == 0) return true;
             size_t copy = value_len < capacity - 1 ? value_len : capacity - 1;
             memcpy(out, value, copy);
