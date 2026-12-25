@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE /* strcasestr */
+#endif
 /* The engine's HTTP client sends a request to its own loopback listener: the listener sees the
  * redirect target, the client gets the listener's reply, and a closed port fails with status 0. */
 #include "kui/kui.h"
@@ -96,6 +99,28 @@ int main(void) {
     kui_http_free(app, closed);
     CHECK(kui_http_status(app, id) == 0 && kui_http_length(app, id) == 0);
     CHECK(kui_http_header_length(app, id, "content-type") == 0);
+    /* Every header line arrives, however the lines end. */
+    int server = socket(AF_INET, SOCK_STREAM, 0);
+    address.sin_port = 0;
+    CHECK(bind(server, (struct sockaddr *)&address, size) == 0 && listen(server, 1) == 0);
+    CHECK(getsockname(server, (struct sockaddr *)&address, &size) == 0);
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/", ntohs(address.sin_port));
+    int asked = kui_http_request(app, "GET", url, "X-One: 1\r\nX-Two: 2\nX-Three: 3\r\n", NULL, NULL, 11);
+    int visitor = accept(server, NULL, NULL);
+    char request[4096] = "";
+    size_t seen = 0;
+    while (seen < sizeof(request) - 1 && strstr(request, "\r\n\r\n") == NULL) {
+        ssize_t got = recv(visitor, request + seen, sizeof(request) - 1 - seen, 0);
+        if (got <= 0) break;
+        seen += (size_t)got;
+        request[seen] = '\0';
+    }
+    CHECK(strcasestr(request, "\r\nX-One: 1\r\n") != NULL);
+    CHECK(strcasestr(request, "\r\nX-Two: 2\r\n") != NULL);
+    CHECK(strcasestr(request, "\r\nX-Three: 3\r\n") != NULL);
+    close(visitor);
+    close(server);
+    kui_http_free(app, asked);
     kui_loopback_stop(app);
     kui_app_destroy(app);
     if (failures == 0) printf("http ok\n");

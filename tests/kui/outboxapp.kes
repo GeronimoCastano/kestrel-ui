@@ -1,0 +1,68 @@
+// The app that tests/tools/test_outbox.py runs. It reads what to do from one file and writes what its
+// queue says to another.
+import std.fs as fs
+import std.process
+import std.sql
+import std.time as clock
+import kui.app.{run, Ui}
+import kui.outbox.{Outbox}
+import kui.session.{AppRef, stopRuntime}
+import kui.ui.{Node, column, text}
+
+class Page {
+    public var db : Database
+    public var outbox : Outbox
+    public var said : String = ""
+    public var done : Int = 0
+    new(db : Database, move outbox : Outbox) { this.db = db; this.outbox = outbox }
+}
+
+function setting(name : String) : String with Effects = match process.env(name) { Some(value) => value, _ => "" }
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error = column(children = [text(f"{page.outbox.waiting}")])
+
+function say(words : String) : void or Error with Effects { fs.appendFile(setting("KUI_TEST_SAYS"), words + "\n")? }
+
+function act(mut page : Page, app : AppRef, word : String, rest : String) : void or Error with Effects {
+    let server := setting("KUI_TEST_SERVER")
+    if word == "open" { page.outbox.open(app, headers = rest)? }
+    else if word == "close" { page.outbox.close() }
+    else if word == "now" { page.outbox.sendNow()? }
+    else if word == "again" { page.outbox.again(page.outbox.refused.at(0))? }
+    else if word == "forget" { page.outbox.forget(page.outbox.refused.at(0))? }
+    else if word == "stop" { stopRuntime(app) }
+    else if word == "add" {
+        page.outbox.add("POST", server, rest, save = tx => { let _ := tx.execute("INSERT INTO notes VALUES (?)", [SqlValue.Text(rest)])? })?
+    } else if word == "fail" {
+        let tried := page.outbox.add("POST", server, rest, save = tx => {
+            let _ := tx.execute("INSERT INTO notes VALUES (?)", [SqlValue.Text(rest)])?
+            let _ := tx.execute("INSERT INTO missing VALUES (1)")?
+        })
+        say(match tried { Error(_) => "not added", _ => "added" })?
+    } else if word == "unsafe" {
+        say(match page.outbox.add("POST", "http://example.com", "x") { Error(e) => e.message(), _ => "added" })?
+    } else if word == "notes" {
+        say(f"notes {[row.text("body")? for row in page.db.query("SELECT body FROM notes ORDER BY rowid")?].toList()}")?
+    }
+}
+
+function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
+    // Headless frames pass faster than the server answers.
+    clock.sleep(0.002)
+    let handled := page.outbox.handle(app)?
+    if let Some(change) := page.outbox.delivered { say(f"delivered {change.body} {page.outbox.reply}")? }
+    let asked := fs.readFile(setting("KUI_TEST_DO"))?.split("\n")
+    while page.done < asked.length() - 1 {
+        let line := asked.at(page.done)
+        page.done += 1
+        let word := line.split(" ").at(0)
+        act(page, app, word, line.slice(word.length(), line.length()).trim())?
+    }
+    let stands := f"{page.outbox.waiting}|{[f"{c.body}: {c.problem}" for c in page.outbox.refused].join(", ")}|{page.outbox.problem}"
+    if stands != page.said { page.said = stands; say(stands)? }
+    handled
+}
+
+let db := sql.connect(f"sqlite:{setting("KUI_TEST_DB")}")?
+db.migrate(["CREATE TABLE notes (body TEXT NOT NULL)"])?
+run("Outbox", 300, 200, Page(db, Outbox.create(db)?), view, onEvent = event)?

@@ -8,6 +8,10 @@
   `chooseLocale` of `std.locale` an app speaks each of them, with its own dates, numbers and plurals.
   `datePicker` takes a `locale`, and `testApp(.., languages = ["de"])` tests one. The guide Languages
   shows how.
+- `Outbox` in `kui.outbox` keeps an app working without a network. It stores each change in the app's
+  database and sends it when the server can take it, in order and across restarts. The guide Working
+  offline shows how.
+- Fixed: on macOS and iOS, `httpRequest` sent only the last of several header lines.
 - The Tab key and screen readers reach each link inside a text.
 - The Tab key scrolls to what it reaches. The focus could move to a button out of sight.
 - Long pages open faster. A text out of sight is no longer drawn, which took the first frame of a

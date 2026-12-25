@@ -40,6 +40,7 @@ jobs:
           make test.updates
           make test.signin
           make test.live
+          make test.outbox
           make test.agents
           make test.crashes
           make docs.coverage
@@ -86,6 +87,7 @@ jobs:
           xvfb-run -a make BUILD=build-linux test.updates
           xvfb-run -a make BUILD=build-linux test.signin
           xvfb-run -a make BUILD=build-linux test.live
+          xvfb-run -a make BUILD=build-linux test.outbox
           xvfb-run -a make BUILD=build-linux test.agents
           xvfb-run -a make BUILD=build-linux test.crashes
           BUILD=build-linux make docs.coverage

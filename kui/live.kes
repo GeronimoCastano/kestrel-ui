@@ -205,9 +205,9 @@ public class Live {
 }
 
 // Whether trying again can help: the network failed, the server restarts, or it is too busy.
-function passing(code : Int) : Bool =
+package function passing(code : Int) : Bool =
     code == 0 || code == 408 || code == 429 || (code >= 500 && code < 600) || code == 1001 || code == 1005 || code == 1006 || (code >= 1011 && code <= 1015)
 
-function safe(url : String) : Bool =
+package function safe(url : String) : Bool =
     url.startsWith("wss://") || url.startsWith("https://") || ["ws", "http"].any(scheme =>
         url.startsWith(scheme + "://127.0.0.1:") || url.startsWith(scheme + "://localhost:"))

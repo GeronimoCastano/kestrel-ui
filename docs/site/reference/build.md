@@ -50,6 +50,7 @@ explains the source. If the compiler lives elsewhere, use
 | `make test.updates` | macOS and Linux: publish releases to a local server and let a packaged app update itself |
 | `make test.crashes` | macOS and Linux: crash a packaged app in several ways and send the reports to a local server |
 | `make test.live` | Hold an app's live connection to a pretend server on this computer |
+| `make test.outbox` | Send an app's stored changes to a pretend server that fails on this computer |
 | `make test.agents` | Call the tools of an app as AI agents and scripts do |
 | `make test.signin` | Sign an app in and out through a pretend server on this computer |
 | `make test.tools` | Run the Python tool tests |

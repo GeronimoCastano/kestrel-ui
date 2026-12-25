@@ -1,0 +1,21 @@
+// The server of notes.kes. It keeps each note once, however often the note arrives.
+import std.http
+import std.json
+import std.sql
+
+record Note(body : String)
+
+function answer(db : Database, q : Request) : Response or Error with Effects {
+    if (q.method, q.path) != ("POST", "/notes") { return Response(404, "Not found") }
+    let key := q.header("Idempotency-Key") ?? ""
+    if key == "" { return Response(400, "This change has no name.") }
+    let note : Note := json.decode(q.text()?)?
+    if note.body.length() > 500 { return Response(422, "A note has at most 500 letters.") }
+    db.execute("INSERT INTO notes (key, body) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
+               [SqlValue.Text(key), SqlValue.Text(note.body)])?
+    Response(201, "saved")
+}
+
+let db := sql.connect("sqlite:server-notes.db")?
+db.migrate(["CREATE TABLE notes (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, body TEXT NOT NULL)"])?
+http.serve(8080, q => answer(db, q))?

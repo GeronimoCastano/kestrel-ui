@@ -1,0 +1,54 @@
+// Notes that work without a network. Each one is saved here at once and reaches the server later.
+import std.json
+import std.sql
+import kui.app.{run, Ui}
+import kui.db.{databaseAddress}
+import kui.controls.{textInput}
+import kui.outbox.{Outbox}
+import kui.session.{AppRef}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+
+const SERVER : String = "http://localhost:8080/notes"
+
+record Note(body : String)
+
+class Notes {
+    public var db : Database
+    public var outbox : Outbox
+    public var draft : String = ""
+    public var shown : List[String] = []
+    new(db : Database, move outbox : Outbox) { this.db = db; this.outbox = outbox }
+
+    public mut function load() : void or Error with Effects {
+        this.shown = [row.text("body")? for row in this.db.query("SELECT body FROM notes ORDER BY id DESC")?].toList()
+    }
+}
+
+// The note and its message to the server are stored together, or not at all.
+function keep(mut s : Notes) : void or Error with Effects {
+    let body := s.draft.trim()
+    if body == "" { return }
+    s.outbox.add("POST", SERVER, json.encode(Note(body)), save = tx => {
+        let _ := tx.execute("INSERT INTO notes (body) VALUES (?)", [SqlValue.Text(body)])?
+    })?
+    s.draft = ""
+    s.load()?
+}
+
+function standing(s : Notes) : String =
+    if s.outbox.waiting == 0 then "Everything is on the server" else f"{s.outbox.waiting} on the way. {s.outbox.problem}"
+
+function view(s : Notes, mut ui : Ui[Notes]) : Node or Error =
+    column(width = ui.safeWidth, height = ui.safeHeight, padding = 20.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        text(standing(s), key = "standing", size = 13.0, textColor = W_DARK.muted),
+        textInput(ui, "draft", s.draft, move (n, value) => { n.draft = value }, placeholder = "A note"),
+        button("Keep", key = "keep", msg = ui.on(move n => { keep(n)? })?),
+        ..[text(note, size = 15.0, textColor = W_DARK.text) for note in s.shown],
+    ])
+
+let db := sql.connect(databaseAddress("outbox-notes")?)?
+db.migrate(["CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"])?
+let mut notes := Notes(db, Outbox.create(db)?)
+notes.load()?
+run("Notes", 420, 520, notes, view, onStart = (mut s, app) => s.outbox.open(app)?, onEvent = (mut s, app) => s.outbox.handle(app)?)?

@@ -140,6 +140,14 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
     request->method = copy(method != NULL && method[0] != '\0' ? method : "GET");
     request->url = copy(url);
     request->headers = copy(headers != NULL ? headers : "");
+    /* The lines may end with \r\n. The backends split them at \n, and Apple's drops a value with a \r. */
+    if (request->headers != NULL) {
+        char *kept = request->headers;
+        for (const char *c = kept; *c != '\0'; c++) {
+            if (*c != '\r') *kept++ = *c;
+        }
+        *kept = '\0';
+    }
     request->body = body != NULL && body[0] != '\0' ? copy(body) : NULL;
     request->save_path = save_path != NULL && save_path[0] != '\0' ? copy(save_path) : NULL;
     SDL_LockMutex(g_lock);
