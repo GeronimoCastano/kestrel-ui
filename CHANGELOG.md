@@ -8,6 +8,8 @@
   any app that way. The guide Languages shows a calendar in Hebrew.
 - On a phone, pop-overs, menus, tooltips and messages open right beside their control: the height of the bar with
   the clock counted twice. The page of a second window and the shade behind a dialog reach the edges of the glass.
+  A page without a colour is dark, as the window is on a computer: in light mode its text was white on white. The
+  clock takes the colour that reads on the page.
   `app.safeArea(top = 59.0, bottom = 34.0)` of `kui.testing` gives a test the edges of a phone.
 - Bold text is bold in every script. On Android, Linux and Windows, Hebrew, Arabic, Thai, Chinese, Japanese and
   Korean headings drew the regular font a little thicker; they now use the bold font of the same family, where

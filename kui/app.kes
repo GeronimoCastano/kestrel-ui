@@ -445,6 +445,8 @@ package class OpenWindow[S] {
 
 function built[S](state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error, mut ui : Ui[S]) : Node or Error = view(state, ui)
 
+// What the engine draws behind a scene without a colour.
+const BACKDROP : Int = 0x0F121AFF
 const ESCAPE : Int = 27
 
 // What a view can ask of the app while it builds the scene.
@@ -1698,7 +1700,8 @@ public class Ui[S] {
             let key := this.layers[i].key
             let above := emitNode(app, layer(key, free, this.width, this.height, i), root)?
             if this.layers[i].page {
-                let fill := if this.contents[i].fillColor % 256 != 0 then this.contents[i].fillColor else if this.dark then 0x1B1C1FFF else 0xFFFFFFFF
+                // Without a colour of its own it has the dark one of an empty window, which the usual light text is for.
+                let fill := if this.contents[i].fillColor % 256 != 0 then this.contents[i].fillColor else BACKDROP
                 let space := emitNode(app, page(key, this.layers[i].title, this.width, this.height, free, this.layers[i].dismiss, fill), above)?
                 fillNode(app, emitNode(app, this.contents[i], space)?)
                 continue

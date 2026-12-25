@@ -3477,6 +3477,25 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
     for (int span = 0; span < filter_spans + (int)isolate; span++) add_filter_end(app, parent_clip);
 }
 
+static bool covers_window(const KuiAppRec *app, const KuiNodeRec *node) {
+    return node->used && !node->hidden && node->x <= 0.5 && node->y <= 0.5 &&
+           node->x + node->w >= app->width - 0.5 && node->y + node->h >= app->height - 0.5;
+}
+
+/* The colour under a phone's bars: what the scene fills, or the page that lies over all of it. */
+static uint32_t visible_page_fill(const KuiAppRec *app) {
+    const KuiNodeRec *root = &app->nodes[app->root];
+    uint32_t fill = root->style.fill;
+    for (int i = root->first_child; i >= 0; i = app->nodes[i].next_sibling) {
+        const KuiNodeRec *layer = &app->nodes[i];
+        if (layer->style.position != 4 || !covers_window(app, layer)) continue;
+        if ((layer->style.fill & 0xFFu) == 0xFFu) fill = layer->style.fill;
+        for (int j = layer->first_child; j >= 0; j = app->nodes[j].next_sibling)
+            if (covers_window(app, &app->nodes[j]) && (app->nodes[j].style.fill & 0xFFu) == 0xFFu) fill = app->nodes[j].style.fill;
+    }
+    return fill;
+}
+
 static int collect_once(KuiAppRec *app) {
     g_collect_trace = getenv("KUI_COLLECT_TRACE") != NULL;
     app->quad_count = 0;
@@ -3503,8 +3522,9 @@ static int collect_once(KuiAppRec *app) {
         if (app->root >= 0 && app->root < app->node_count) {
             uint32_t fill = app->nodes[app->root].style.fill;
             if ((fill & 0xFFu) != 0) root_backdrop = fill;
-            if ((fill & 0xFFu) == 0xFFu && fill != app->page_color) {
-                app->page_color = fill;
+            uint32_t page = visible_page_fill(app);
+            if ((page & 0xFFu) == 0xFFu && page != app->page_color) {
+                app->page_color = page;
                 if (app->bar_color == 0) kui_platform_apply_chrome(app);
             }
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
