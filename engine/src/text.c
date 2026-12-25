@@ -1730,7 +1730,8 @@ static void span_box(KuiAppRec *app, int span, double left, double right, double
 static void apply_platform_advances(KuiAppRec *app, int face, int size64, const hb_glyph_info_t *info,
                                     hb_glyph_position_t *pos, int count) {
     /* Face 8 is the platform UI face, faces 15 and 16 the platform monospace faces, and the rounded
-     * face the platform rounded UI face. Apple widens small emoji, so theirs come from the platform too. kui_text_init_fonts loads them all. */
+     * face the platform rounded UI face. kui_text_init_fonts loads them all. Apple widens small emoji,
+     * so theirs come from the platform too. */
     if ((face != 8 && face != 15 && face != KUI_FACE_MONO_BOLD && face != KUI_FACE_SYSTEM_ROUNDED && face != KUI_FACE_COLOR_EMOJI) ||
         app->face_path[face][0] == '\0') {
         return;
