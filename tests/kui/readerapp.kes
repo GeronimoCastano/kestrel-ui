@@ -1,0 +1,46 @@
+// The app that tests/tools/test_screen_reader.py reads and uses as a screen reader does.
+import kui.app.{run, Ui}
+import kui.controls.{select}
+import kui.session.{AppRef, eventMsg, eventStep}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DISABLED, button, checkbox, slider}
+
+let VOLUME : Int = 77
+
+class Order {
+    public var name : String = "Ada"
+    public var secret : String = "hunter2"
+    public var gift : Bool = false
+    public var volume : double = 0.4
+    public var size : Int = 1
+    public var sent : Int = 0
+    public var asking : Bool = false
+}
+
+function view(s : Order, mut ui : Ui[Order]) : Node or Error {
+    if s.asking {
+        let yes := ui.on(move n => { n.sent = n.sent + 1; n.asking = false })?
+        ui.dialog("sure", column(padding = 16.0, children = [text("Send the order?"), button("Yes", yes)]),
+            move n => { n.asking = false })?
+    }
+    column(width = ui.width, height = ui.height, padding = 16.0, gap = 8.0, children = [
+        text("Order", role = "heading"),
+        ui.input("name", s.name, move (n, words) => { n.name = words }, label = "Name"),
+        ui.input("password", s.secret, move (n, words) => { n.secret = words }, label = "Password", secure = true),
+        checkbox("Gift wrap", s.gift, ui.on(move n => { n.gift = !n.gift })?),
+        slider(s.volume, "Volume", VOLUME, key = "volume"),
+        select(ui, "size", ["Small", "Medium", "Large"], s.size, move (n, picked) => { n.size = picked }),
+        button("Unavailable", ui.on(move _n => {})?, state = W_DISABLED),
+        button("Send", ui.on(move n => { n.asking = true })?),
+        text(f"Sent {s.sent}", role = "status"),
+    ])
+}
+
+function step(mut s : Order, app : AppRef) : Bool or Error with Effects {
+    if eventMsg(app) != VOLUME || eventStep(app) == 0 { return false }
+    s.volume = (s.volume + 0.1 * eventStep(app).toDouble()).max(0.0).min(1.0)
+    true
+}
+
+let mut order := Order()
+run("Reader test", 480, 520, order, view, onEvent = step)?

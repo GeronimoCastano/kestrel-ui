@@ -35,14 +35,14 @@ __asm__(".linker_option \"-framework\", \"AppKit\"");
 
 - (BOOL)accessibilityPerformIncrement {
     if (self.app == 0 || !self.slider || self.msg == 0) return NO;
-    kui_app_post_step(self.app, self.msg, 1);
+    kui_app_post_assistive(self.app, self.msg, 1, self.identity);
     kui_wake(self.app);
     return YES;
 }
 
 - (BOOL)accessibilityPerformDecrement {
     if (self.app == 0 || !self.slider || self.msg == 0) return NO;
-    kui_app_post_step(self.app, self.msg, -1);
+    kui_app_post_assistive(self.app, self.msg, -1, self.identity);
     kui_wake(self.app);
     return YES;
 }
@@ -55,7 +55,7 @@ __asm__(".linker_option \"-framework\", \"AppKit\"");
         return YES;
     }
     if (self.msg == 0) return NO;
-    kui_app_post_activation(self.app, self.msg);
+    kui_app_post_assistive(self.app, self.msg, 0, self.identity);
     kui_wake(self.app);
     return YES;
 }

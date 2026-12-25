@@ -36,6 +36,10 @@ ldd "$app/$name" | awk '/lib(freetype|harfbuzz|fribidi|unibreak|sqlite3|graphite
         fi
     done
 
+# Screen readers read the app through this library, which it loads at run time.
+cp "$out/engine/accesskit/libaccesskit.so" "$app/lib/"
+cp "$out/engine/accesskit/accesskit-license.txt" "$app/licenses/accesskit.txt"
+
 icon=${APP_ICON:-assets/images/checker.png}
 cp "$icon" "$app/$name.png"
 desktop() {

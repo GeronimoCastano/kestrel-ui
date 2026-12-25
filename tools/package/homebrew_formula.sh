@@ -38,6 +38,13 @@ class KestrelUi < Formula
 
   uses_from_macos "curl"
 
+  # AccessKit, which joins apps to Linux screen readers, publishes no library for ARM.
+  on_linux do
+    on_arm do
+      depends_on "rust" => :build
+    end
+  end
+
   def install
     system "cmake", "-S", ".", "-B", "build", "-G", "Ninja",
       "-DCMAKE_BUILD_TYPE=Release", *std_cmake_args

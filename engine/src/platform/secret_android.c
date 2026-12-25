@@ -2,6 +2,7 @@
  * key that stays in the Android Keystore, and keeps the sealed bytes in the app's private preferences. The
  * preference key holds the encoded app and name, so two names never share one. */
 #include "../internal.h"
+#include "../net/java.h"
 
 #include <jni.h>
 #include <SDL3/SDL_system.h>
@@ -48,7 +49,7 @@ int kui_platform_secret_read(const char *app, const char *name, unsigned char **
     if ((*env)->PushLocalFrame(env, 16) == 0) {
         jclass cls = NULL;
         jmethodID read_method = secrets_method(env, &cls, "read", "(Landroid/content/Context;Ljava/lang/String;)[B");
-        jstring text = read_method != NULL ? (*env)->NewStringUTF(env, key) : NULL;
+        jstring text = read_method != NULL ? java_text(env, key) : NULL;
         jobject context = read_method != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
         jbyteArray bytes = text != NULL
             ? (jbyteArray)(*env)->CallStaticObjectMethod(env, cls, read_method, context, text)
@@ -90,7 +91,7 @@ bool kui_platform_secret_write(const char *app, const char *name, const unsigned
         jclass cls = NULL;
         jmethodID write_method = secrets_method(env, &cls, "write",
             "(Landroid/content/Context;Ljava/lang/String;[B)Z");
-        jstring text = write_method != NULL ? (*env)->NewStringUTF(env, key) : NULL;
+        jstring text = write_method != NULL ? java_text(env, key) : NULL;
         jbyteArray bytes = text != NULL ? (*env)->NewByteArray(env, (jsize)length) : NULL;
         if (bytes != NULL && length > 0) {
             (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)length, (const jbyte *)value);
@@ -116,7 +117,7 @@ bool kui_platform_secret_remove(const char *app, const char *name) {
         jclass cls = NULL;
         jmethodID remove_method = secrets_method(env, &cls, "remove",
             "(Landroid/content/Context;Ljava/lang/String;)Z");
-        jstring text = remove_method != NULL ? (*env)->NewStringUTF(env, key) : NULL;
+        jstring text = remove_method != NULL ? java_text(env, key) : NULL;
         if (text != NULL) {
             jobject context = (jobject)SDL_GetAndroidActivity();
             jboolean removed = (*env)->CallStaticBooleanMethod(env, cls, remove_method, context, text);

@@ -82,9 +82,12 @@ XML
     # The package carries this app's assets only, and an exe without symbols.
     x86_64-w64-mingw32-strip -o "$OUT/dist/$name/$name.exe" "$OUT/$name.exe"
     tools/package/copy_assets.sh "$source" "$OUT/dist/$name" "$OUT/$name.json"
+    # Screen readers read the app through this library.
+    cp "$OUT/engine/accesskit/accesskit.dll" "$OUT/dist/$name/"
     # Notifications show this file.
     [ -z "${APP_ICON:-}" ] || cp "$APP_ICON" "$OUT/dist/$name/app.ico"
     tools/package/library_licenses.sh "$V" "$OUT/dist/$name/licenses"
+    cp "$OUT/engine/accesskit/accesskit-license.txt" "$OUT/dist/$name/licenses/accesskit.txt"
     echo "built $OUT/dist/$name/$name.exe"
 done
 

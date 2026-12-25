@@ -1,4 +1,5 @@
 #include "../internal.h"
+#include "../net/java.h"
 #include <jni.h>
 #include <SDL3/SDL_system.h>
 #include <android/log.h>
@@ -18,7 +19,7 @@ static bool resolve(JNIEnv *env) {
     if (cls == NULL) return false;
     g_accessibility_class = (jclass)(*env)->NewGlobalRef(env, cls);
     g_accessibility_update = (*env)->GetStaticMethodID(env, g_accessibility_class, "update",
-        "([Ljava/lang/String;[Ljava/lang/String;[I[F[I)V");
+        "([Ljava/lang/String;[Ljava/lang/String;[I[F[I[J)V");
     return g_accessibility_update != NULL;
 }
 
@@ -35,6 +36,25 @@ static void visual_bounds(KuiAppRec *app, const KuiNodeRec *node, float out[4]) 
     }
 }
 
+/* What KestrelAccessibility.java calls a node, with its states in the bits above. */
+enum { ROLE_TEXT, ROLE_BUTTON, ROLE_FIELD, ROLE_SLIDER, ROLE_CHECKBOX, ROLE_SWITCH, ROLE_RADIO, ROLE_HEADING, ROLE_IMAGE,
+       STATE_DISABLED = 1 << 8, STATE_SELECTED = 1 << 9 };
+
+static jint describe(const KuiAppRec *app, int index) {
+    static const struct { const char *name; jint role; } roles[] = {
+        {"slider", ROLE_SLIDER}, {"checkbox", ROLE_CHECKBOX}, {"switch", ROLE_SWITCH}, {"radio", ROLE_RADIO},
+        {"heading", ROLE_HEADING}, {"image", ROLE_IMAGE}, {"img", ROLE_IMAGE},
+    };
+    const KuiNodeRec *node = &app->nodes[index];
+    jint role = node->kind == KUI_INPUT ? ROLE_FIELD : node->msg != 0 || node->kind == KUI_BUTTON ? ROLE_BUTTON : ROLE_TEXT;
+    for (size_t i = 0; node->kind != KUI_INPUT && i < SDL_arraysize(roles); i++)
+        if (strcmp(node->role, roles[i].name) == 0) role = roles[i].role;
+    if (node->selected) role |= STATE_SELECTED;
+    for (int i = index; i >= 0; i = app->nodes[i].parent)
+        if (app->nodes[i].disabled) return role | STATE_DISABLED;
+    return role;
+}
+
 static unsigned long long tree_hash(KuiAppRec *app) {
     unsigned long long hash = 1469598103934665603ULL;
     for (int i = 0; i < app->node_count; i++) {
@@ -47,8 +67,8 @@ static unsigned long long tree_hash(KuiAppRec *app) {
         const unsigned char *bytes = (const unsigned char *)frame;
         for (size_t j = 0; j < sizeof(frame); j++)
             hash = (hash ^ bytes[j]) * 1099511628211ULL;
-        hash ^= (unsigned long long)node->msg ^ ((unsigned long long)(node->kind == KUI_BUTTON) << 40);
-        const char *texts[2] = {label, node->secure ? "" : node->value_text};
+        hash ^= (unsigned long long)node->msg ^ ((unsigned long long)describe(app, i) << 40);
+        const char *texts[2] = {label, kui_accessibility_value(app, i)};
         for (int part = 0; part < 2; part++) {
             for (const char *cursor = texts[part]; *cursor != '\0'; cursor++)
                 hash = (hash ^ (unsigned char)*cursor) * 1099511628211ULL;
@@ -82,23 +102,25 @@ void kui_accessibility_update(KuiAppRec *app) {
     jintArray types = (*env)->NewIntArray(env, capacity);
     jfloatArray bounds = (*env)->NewFloatArray(env, capacity * 4);
     jintArray messages = (*env)->NewIntArray(env, capacity);
+    jlongArray nodes = (*env)->NewLongArray(env, capacity);
     jint *type_values = malloc(sizeof(jint) * (size_t)capacity);
     jfloat *bound_values = malloc(sizeof(jfloat) * (size_t)capacity * 4);
     jint *message_values = malloc(sizeof(jint) * (size_t)capacity);
+    jlong *node_values = malloc(sizeof(jlong) * (size_t)capacity);
     int index = 0;
     for (int i = 0; i < app->node_count; i++) {
         KuiNodeRec *node = &app->nodes[i];
         if (!kui_accessibility_visible(app, i)) continue;
         const char *label = kui_accessibility_name(app, i);
         if (label[0] == '\0' && node->msg == 0) continue;
-        jstring name = (*env)->NewStringUTF(env, label);
-        jstring value = (*env)->NewStringUTF(env, node->secure ? "" : node->value_text);
+        jstring name = java_text(env, label);
+        jstring value = java_text(env, kui_accessibility_value(app, i));
         (*env)->SetObjectArrayElement(env, labels, index, name);
         (*env)->SetObjectArrayElement(env, values, index, value);
         (*env)->DeleteLocalRef(env, name);
         (*env)->DeleteLocalRef(env, value);
-        type_values[index] = node->kind == KUI_INPUT ? 2 :
-                             (node->msg != 0 || node->kind == KUI_BUTTON ? 1 : 0);
+        type_values[index] = describe(app, i);
+        node_values[index] = (jlong)kui_node_identity(app, i);
         visual_bounds(app, node, bound_values + index * 4);
         message_values[index] = node->msg;
         index++;
@@ -106,11 +128,13 @@ void kui_accessibility_update(KuiAppRec *app) {
     (*env)->SetIntArrayRegion(env, types, 0, capacity, type_values);
     (*env)->SetFloatArrayRegion(env, bounds, 0, capacity * 4, bound_values);
     (*env)->SetIntArrayRegion(env, messages, 0, capacity, message_values);
+    (*env)->SetLongArrayRegion(env, nodes, 0, capacity, node_values);
     (*env)->CallStaticVoidMethod(env, g_accessibility_class, g_accessibility_update,
-                                 labels, values, types, bounds, messages);
+                                 labels, values, types, bounds, messages, nodes);
     free(type_values);
     free(bound_values);
     free(message_values);
+    free(node_values);
     if (!(*env)->ExceptionCheck(env)) {
         g_accessibility_hash = hash;
         g_accessibility_app = app->handle;
@@ -130,10 +154,19 @@ void kui_accessibility_shutdown(KuiAppRec *app) {
 }
 
 JNIEXPORT void JNICALL Java_org_libsdl_app_KestrelAccessibility_nativeActivate(
-    JNIEnv *env, jclass cls, jint message) {
+    JNIEnv *env, jclass cls, jint message, jlong node) {
     (void)env; (void)cls;
     if (g_accessibility_app != 0) {
-        kui_app_post_activation(g_accessibility_app, message);
+        kui_app_post_assistive(g_accessibility_app, message, 0, (uint64_t)node);
+        kui_wake(g_accessibility_app);
+    }
+}
+
+JNIEXPORT void JNICALL Java_org_libsdl_app_KestrelAccessibility_nativeStep(
+    JNIEnv *env, jclass cls, jint message, jint step, jlong node) {
+    (void)env; (void)cls;
+    if (g_accessibility_app != 0) {
+        kui_app_post_assistive(g_accessibility_app, message, step, (uint64_t)node);
         kui_wake(g_accessibility_app);
     }
 }

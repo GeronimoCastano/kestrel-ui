@@ -4,7 +4,7 @@
 #include <stdlib.h>
 
 /* What the macOS, iOS and Android accessibility elements call for a press (src/internal.h). */
-void kui_app_post_activation(KuiApp handle, int msg);
+void kui_app_post_assistive(KuiApp handle, int msg, int step, uint64_t node);
 
 static int handled_key;
 static int handled_mods;
@@ -51,7 +51,7 @@ int main(void) {
     /* An accessibility press is a completed click: apps that act on
      * kui_event_activated must receive it. 256 of them fill every queue slot. */
     for (int i = 0; i < 256; i++) {
-        kui_app_post_activation(app, 500 + i);
+        kui_app_post_assistive(app, 500 + i, 0, 0);
         if (!kui_event_poll(app, 0.0) || !kui_event_activated(app) || kui_event_msg(app) != 500 + i) {
             fprintf(stderr, "an accessibility press must activate its control\n");
             return 1;

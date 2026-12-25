@@ -23,6 +23,7 @@ add_library(kui STATIC
     ../../third_party/quickjs/libregexp.c
     ../../third_party/quickjs/libunicode.c
     ../../third_party/quickjs/quickjs.c
+    ../../engine/src/platform/accessibility_kit.c
     ../../engine/src/platform/biometry_stub.c
     ../../engine/src/platform/microphone_stub.c
     ../../engine/src/net/http_win32.c
@@ -56,6 +57,7 @@ target_include_directories(kui
 target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../.." _CRT_SECURE_NO_WARNINGS)
 target_compile_definitions(kui PRIVATE _GNU_SOURCE)
 target_compile_options(kui PRIVATE -Wall -Wextra -Wno-unused-parameter)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../engine/accesskit.cmake)
 target_link_libraries(kui PUBLIC SDL3::SDL3 dwmapi comdlg32 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype)
 target_link_libraries(kui PRIVATE
     ${VCPKG_PREFIX}/lib/libfribidi.a

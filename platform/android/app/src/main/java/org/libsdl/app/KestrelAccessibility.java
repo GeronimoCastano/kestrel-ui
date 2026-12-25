@@ -12,12 +12,23 @@ import android.widget.FrameLayout;
 public final class KestrelAccessibility {
     private KestrelAccessibility() {}
 
-    public static native void nativeActivate(int message);
+    /** Presses the node with this identity, or none where it is 0. */
+    public static native void nativeActivate(int message, long node);
+
+    /** Moves a slider one step up (1) or down (-1). */
+    public static native void nativeStep(int message, int step, long node);
+
+    // What accessibility_android.c calls a node, with its states in the bits above.
+    private static final int FIELD = 2, SLIDER = 3, CHECKBOX = 4, SWITCH = 5, RADIO = 6, HEADING = 7;
+    private static final int DISABLED = 1 << 8, SELECTED = 1 << 9;
+    private static final String[] CLASSES = {"android.widget.TextView", "android.widget.Button",
+        "android.widget.EditText", "android.widget.SeekBar", "android.widget.CheckBox", "android.widget.Switch",
+        "android.widget.RadioButton", "android.widget.TextView", "android.widget.ImageView"};
 
     private static KestrelAccessibilityView overlay;
 
     public static void update(final String[] labels, final String[] values, final int[] types,
-                              final float[] bounds, final int[] messages) {
+                              final float[] bounds, final int[] messages, final long[] nodes) {
         final Activity activity = SDLActivity.mSingleton;
         if (activity == null) return;
         activity.runOnUiThread(() -> {
@@ -48,7 +59,7 @@ public final class KestrelAccessibility {
             }
             overlay.bringToFront();
             overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            overlay.setNodes(labels, values, types, bounds, messages);
+            overlay.setNodes(labels, values, types, bounds, messages, nodes);
         });
     }
 
@@ -58,18 +69,20 @@ public final class KestrelAccessibility {
         private int[] types = new int[0];
         private float[] bounds = new float[0];
         private int[] messages = new int[0];
+        private long[] nodes = new long[0];
 
         KestrelAccessibilityView(Activity activity) {
             super(activity);
             setWillNotDraw(true);
         }
 
-        void setNodes(String[] labels, String[] values, int[] types, float[] bounds, int[] messages) {
+        void setNodes(String[] labels, String[] values, int[] types, float[] bounds, int[] messages, long[] nodes) {
             this.labels = labels;
             this.values = values;
             this.types = types;
             this.bounds = bounds;
             this.messages = messages;
+            this.nodes = nodes;
             helper.invalidateRoot();
         }
 
@@ -82,7 +95,7 @@ public final class KestrelAccessibility {
                     for (int i = labels.length - 1; i >= 0; i--) {
                         float left = bounds[i * 4], top = bounds[i * 4 + 1];
                         if (x < left || y < top || x >= left + bounds[i * 4 + 2] || y >= top + bounds[i * 4 + 3]) continue;
-                        if (messages[i] != 0 || types[i] == 2) return i;
+                        if (messages[i] != 0 || (types[i] & 0xFF) == FIELD) return i;
                         if (found == HOST_ID) found = i;
                     }
                     return found;
@@ -101,35 +114,63 @@ public final class KestrelAccessibility {
                         node.setBoundsInParent(new Rect(0, 0, 1, 1));
                         return;
                     }
-                    if (types[virtualViewId] == 2) {
-                        node.setClassName("android.widget.EditText");
+                    int role = types[virtualViewId] & 0xFF;
+                    boolean enabled = (types[virtualViewId] & DISABLED) == 0;
+                    boolean selected = (types[virtualViewId] & SELECTED) != 0;
+                    node.setClassName(CLASSES[role]);
+                    if (role == FIELD) {
                         node.setEditable(true);
                         node.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-                    } else if (types[virtualViewId] == 1) {
-                        node.setClassName("android.widget.Button");
-                    } else {
-                        node.setClassName("android.widget.TextView");
                     }
-                    node.setText(labels[virtualViewId]);
-                    node.setContentDescription(labels[virtualViewId]);
-                    if (!values[virtualViewId].isEmpty()) node.setStateDescription(values[virtualViewId]);
-                    node.setClickable(messages[virtualViewId] != 0);
-                    node.setEnabled(true);
+                    if (role == CHECKBOX || role == SWITCH || role == RADIO) {
+                        node.setCheckable(true);
+                        node.setChecked(selected);
+                    } else {
+                        node.setSelected(selected);
+                    }
+                    node.setHeading(role == HEADING);
+                    String label = labels[virtualViewId], value = values[virtualViewId];
+                    if (role == FIELD) {
+                        // TalkBack says the text of a field and then its hint.
+                        node.setText(value.isEmpty() ? label : value);
+                        node.setShowingHintText(value.isEmpty());
+                        if (!label.equals(value)) node.setHintText(label);
+                    } else {
+                        node.setText(label);
+                        node.setContentDescription(label);
+                        if (!value.isEmpty()) node.setStateDescription(value);
+                    }
+                    boolean acts = enabled && messages[virtualViewId] != 0;
+                    node.setClickable(acts && role != SLIDER);
+                    node.setEnabled(enabled);
                     int base = virtualViewId * 4;
                     Rect rect = new Rect((int) bounds[base], (int) bounds[base + 1],
                         (int) (bounds[base] + bounds[base + 2]),
                         (int) (bounds[base + 1] + bounds[base + 3]));
                     node.setBoundsInParent(rect);
                     node.setBoundsInScreen(rect);
-                    if (messages[virtualViewId] != 0) node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
+                    if (acts && role == SLIDER) {
+                        node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD);
+                        node.addAction(AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD);
+                    } else if (acts) {
+                        node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK);
+                    }
                 }
 
                 @Override
                 protected boolean onPerformActionForVirtualView(int virtualViewId, int action,
                         android.os.Bundle arguments) {
-                    if (virtualViewId >= 0 && virtualViewId < messages.length &&
-                        action == AccessibilityNodeInfoCompat.ACTION_CLICK && messages[virtualViewId] != 0) {
-                        nativeActivate(messages[virtualViewId]);
+                    if (virtualViewId < 0 || virtualViewId >= messages.length || messages[virtualViewId] == 0
+                        || (types[virtualViewId] & DISABLED) != 0) return false;
+                    if ((types[virtualViewId] & 0xFF) == SLIDER) {
+                        if (action != AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD
+                            && action != AccessibilityNodeInfoCompat.ACTION_SCROLL_BACKWARD) return false;
+                        nativeStep(messages[virtualViewId],
+                            action == AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD ? 1 : -1, nodes[virtualViewId]);
+                        return true;
+                    }
+                    if (action == AccessibilityNodeInfoCompat.ACTION_CLICK) {
+                        nativeActivate(messages[virtualViewId], nodes[virtualViewId]);
                         return true;
                     }
                     return false;

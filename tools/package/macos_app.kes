@@ -140,7 +140,7 @@ function main() : void or Error with Effects {
     let iconArg := parsed.optionOr("icon","")
     let compiler := match parsed.option("kestrel") {
         Some(value) => value,
-        None => match process.env("KESTREL_BIN") { Some(value) => value, _ => "kestrel" },
+        None => process.env("KESTREL_BIN") ?? "kestrel",
     }
     fs.createDirs(out)?
     let work := path.join(out,"." + name + ".package")

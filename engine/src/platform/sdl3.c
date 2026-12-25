@@ -347,6 +347,10 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         app->window_hidden = true;
     }
     g_start_hidden = false;
+#if defined(SDL_PLATFORM_WIN32)
+    /* AccessKit joins a window before it shows. */
+    window_flags |= SDL_WINDOW_HIDDEN;
+#endif
     if (app->headless) {
         window_flags |= SDL_WINDOW_HIDDEN;
     } else if ((flags & KUI_APP_RESIZABLE) != 0) {
@@ -394,6 +398,12 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
         return false;
     }
+#if KUI_ACCESSKIT
+    kui_accessibility_open(app);
+#if defined(SDL_PLATFORM_WIN32)
+    if (!app->window_hidden && !app->headless) SDL_ShowWindow(app->window);
+#endif
+#endif
 #if defined(SDL_PLATFORM_MACOS)
     kui_native_menu_platform_prepare();
 #endif
@@ -1797,22 +1807,6 @@ void kui_platform_wake(KuiAppRec *app) {
     memset(&event, 0, sizeof(event));
     event.type = SDL_EVENT_USER;
     SDL_PushEvent(&event);
-}
-#endif
-
-
-#if !defined(SDL_PLATFORM_MACOS) && !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
-void kui_accessibility_update(KuiAppRec *app) {
-    (void)app;
-}
-
-bool kui_accessibility_mark_stale(KuiAppRec *app) {
-    (void)app;
-    return false;
-}
-
-void kui_accessibility_shutdown(KuiAppRec *app) {
-    (void)app;
 }
 #endif
 

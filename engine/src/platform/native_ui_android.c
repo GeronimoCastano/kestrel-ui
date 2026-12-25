@@ -1,4 +1,5 @@
 #include "../internal.h"
+#include "../net/java.h"
 #include <jni.h>
 #include <SDL3/SDL_system.h>
 
@@ -11,7 +12,7 @@ static jclass native_ui_class(JNIEnv *env) {
 }
 
 static jstring utf(JNIEnv *env, const char *text) {
-    return (*env)->NewStringUTF(env, text != NULL ? text : "");
+    return java_text(env, text != NULL ? text : "");
 }
 
 static jobjectArray string_array(JNIEnv *env, const char *items) {

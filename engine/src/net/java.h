@@ -38,5 +38,19 @@ static inline jbyteArray java_bytes(JNIEnv *env, const char *data, size_t length
     return bytes;
 }
 
+/* The same text as a Java string. NewStringUTF wants Java's own encoding, which differs above U+FFFF. */
+static inline jstring java_text(JNIEnv *env, const char *text) {
+    jbyteArray bytes = java_bytes(env, text, strlen(text));
+    if (bytes == NULL) return NULL;
+    jclass type = (*env)->FindClass(env, "java/lang/String");
+    jmethodID make = (*env)->GetMethodID(env, type, "<init>", "([BLjava/lang/String;)V");
+    jstring encoding = (*env)->NewStringUTF(env, "UTF-8");
+    jstring made = (*env)->NewObject(env, type, make, bytes, encoding);
+    (*env)->DeleteLocalRef(env, encoding);
+    (*env)->DeleteLocalRef(env, type);
+    (*env)->DeleteLocalRef(env, bytes);
+    return made;
+}
+
 #endif
 #endif

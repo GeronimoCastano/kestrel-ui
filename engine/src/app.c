@@ -2452,7 +2452,7 @@ void kui_app_stop(KuiApp handle) {
     }
 }
 
-static void post_queued(KuiApp handle, int msg, void *data, int kind);
+static void post_queued(KuiApp handle, int msg, void *data, int kind, int step, uint64_t node);
 
 void kui_app_guard_close(KuiApp handle, bool guarded) {
     KuiAppRec *app = app_from(handle);
@@ -2466,17 +2466,17 @@ void kui_app_guard_close(KuiApp handle, bool guarded) {
 void kui_app_request_close(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || kui_window_close(app)) return;
-    if (app->close_guarded) post_queued(handle, 0, NULL, KUI_EVENT_CLOSE);
+    if (app->close_guarded) post_queued(handle, 0, NULL, KUI_EVENT_CLOSE, 0, 0);
     else kui_app_stop(handle);
 }
 
-void kui_app_post_open(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_OPEN); }
+void kui_app_post_open(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_OPEN, 0, 0); }
 
-void kui_app_post_agent(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_AGENT); }
+void kui_app_post_agent(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_AGENT, 0, 0); }
 
-void kui_app_post_answer(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_ANSWER); }
+void kui_app_post_answer(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_ANSWER, 0, 0); }
 
-void kui_app_post_command(KuiApp handle, int index) { post_queued(handle, index, NULL, KUI_EVENT_COMMAND); }
+void kui_app_post_command(KuiApp handle, int index) { post_queued(handle, index, NULL, KUI_EVENT_COMMAND, 0, 0); }
 
 bool kui_simulated_time;
 
@@ -7497,6 +7497,25 @@ static double accessibility_wait_ms(KuiAppRec *app) {
     return -1.0;
 }
 
+/* A screen reader presses a node, not a place, so the event names the node and stands at its middle. The
+ * page can have been built again since the reader saw it, so the message is the one the node has now. */
+static void press_node(KuiAppRec *app, uint64_t identity) {
+    app->event_node = -1;
+    app->event_pointer_id = 0;
+    for (int i = 0; i < app->node_count && identity != 0; i++) {
+        const KuiNodeRec *node = &app->nodes[i];
+        if (!node->used || kui_node_identity(app, i) != identity) continue;
+        double frame[4] = {node->x, node->y, node->w, node->h};
+        kui_transform_rect(node->transform, frame);
+        app->event_node = i;
+        if (node->msg != 0) app->event_msg = node->msg;
+        app->event_x = frame[0] + frame[2] / 2.0;
+        app->event_y = frame[1] + frame[3] / 2.0;
+        app->event_dx = app->event_dy = 0.0;
+        return;
+    }
+}
+
 static bool post_due(KuiAppRec *app) {
     if (app->post_lock == NULL) {
         return false;
@@ -7508,6 +7527,7 @@ static bool post_due(KuiAppRec *app) {
         app->event_msg = app->post_msg[app->post_head];
         app->event_data = app->post_data[app->post_head];
         app->event_step = app->post_step[app->post_head];
+        if (app->event_kind == KUI_EVENT_POINTER_UP || app->event_step != 0) press_node(app, app->post_node[app->post_head]);
         /* Only an accessibility press posts a pointer-up, and it is a completed click. */
         app->event_activated = app->event_kind == KUI_EVENT_POINTER_UP;
         app->event_timer = 0;
@@ -7640,7 +7660,7 @@ bool kui_app_key(KuiApp handle, int key, int mods) {
     return false;
 }
 
-static void post_queued(KuiApp handle, int msg, void *data, int kind) {
+static void post_queued(KuiApp handle, int msg, void *data, int kind, int step, uint64_t node) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || app->post_lock == NULL) {
         return;
@@ -7651,7 +7671,8 @@ static void post_queued(KuiApp handle, int msg, void *data, int kind) {
         app->post_msg[slot] = msg;
         app->post_kind[slot] = kind;
         app->post_data[slot] = data;
-        app->post_step[slot] = 0;
+        app->post_node[slot] = node;
+        app->post_step[slot] = step;
         app->post_count++;
     }
     SDL_UnlockMutex(app->post_lock);
@@ -7661,7 +7682,7 @@ static void post_queued(KuiApp handle, int msg, void *data, int kind) {
 }
 
 void kui_app_post(KuiApp handle, int msg, void *data) {
-    post_queued(handle, msg, data, KUI_EVENT_WORKER);
+    post_queued(handle, msg, data, KUI_EVENT_WORKER, 0, 0);
 }
 
 static const char *name_inside(const KuiAppRec *app, int index) {
@@ -7683,6 +7704,12 @@ const char *kui_accessibility_name(const KuiAppRec *app, int index) {
     return name_inside(app, index);
 }
 
+/* What a control holds: the text of a field, or what the app says with valueText. */
+const char *kui_accessibility_value(const KuiAppRec *app, int index) {
+    const KuiNodeRec *node = &app->nodes[index];
+    return node->secure ? "" : node->kind == KUI_INPUT ? node->text : node->value_text;
+}
+
 bool kui_accessibility_visible(const KuiAppRec *app, int index) {
     for (int i = index; i >= 0; i = app->nodes[i].parent) {
         const KuiNodeRec *node = &app->nodes[i];
@@ -7691,27 +7718,14 @@ bool kui_accessibility_visible(const KuiAppRec *app, int index) {
     return true;
 }
 
-/* An accessibility press activates a control, so the app receives the pointer-up
- * event that a click on the control produces, carrying the control's message. */
-void kui_app_post_activation(KuiApp handle, int msg) {
-    post_queued(handle, msg, NULL, KUI_EVENT_POINTER_UP);
+/* A press activates a control, so the app receives the pointer-up event that a click on it produces. A step
+ * arrives as a worker message that kui_event_step reads. */
+void kui_app_post_assistive(KuiApp handle, int msg, int step, uint64_t node) {
+    post_queued(handle, msg, NULL, step == 0 ? KUI_EVENT_POINTER_UP : KUI_EVENT_WORKER, step, node);
 }
 
 void kui_app_post_step(KuiApp handle, int msg, int step) {
-    KuiAppRec *app = app_from(handle);
-    if (app == NULL || app->post_lock == NULL) {
-        return;
-    }
-    SDL_LockMutex(app->post_lock);
-    if (app->post_count < 256) {
-        int slot = (app->post_head + app->post_count) % 256;
-        app->post_msg[slot] = msg;
-        app->post_kind[slot] = KUI_EVENT_WORKER;
-        app->post_data[slot] = NULL;
-        app->post_step[slot] = step;
-        app->post_count++;
-    }
-    SDL_UnlockMutex(app->post_lock);
+    kui_app_post_assistive(handle, msg, step, 0);
 }
 
 int kui_event_step(KuiApp handle) {
@@ -7750,6 +7764,14 @@ static bool event_due(KuiAppRec *app) {
         return true;
     }
     if (timer_due(app)) return true;
+#if KUI_ACCESSKIT
+    if (kui_accessibility_due(app)) {
+        app->event_kind = KUI_EVENT_NONE;
+        app->event_node = -1;
+        app->event_msg = 0;
+        return true;
+    }
+#endif
     if (long_press_due(app)) {
         input_delivered(app);
         return true;

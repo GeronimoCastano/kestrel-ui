@@ -1,5 +1,6 @@
 /* Sharing, photos, location and notifications on Android, through KestrelSystem.java and KestrelNotices.java. */
 #include "../internal.h"
+#include "../net/java.h"
 
 #include <jni.h>
 
@@ -15,19 +16,6 @@ static bool clean(JNIEnv *env) {
     if (!(*env)->ExceptionCheck(env)) return true;
     (*env)->ExceptionClear(env);
     return false;
-}
-
-/* NewStringUTF wants Java's own encoding, which differs above U+FFFF, so the text goes as bytes. */
-static jstring java_text(JNIEnv *env, const char *text) {
-    size_t length = strlen(text);
-    jclass type = (*env)->FindClass(env, "java/lang/String");
-    jmethodID make = (*env)->GetMethodID(env, type, "<init>", "([BLjava/lang/String;)V");
-    jbyteArray bytes = (*env)->NewByteArray(env, (jsize)length);
-    if (bytes == NULL) return NULL;
-    (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)length, (const jbyte *)text);
-    jstring made = (*env)->NewObject(env, type, make, bytes, (*env)->NewStringUTF(env, "UTF-8"));
-    (*env)->DeleteLocalRef(env, bytes);
-    return made;
 }
 
 /* Java answers with why it could not, or an empty text. Ends the frame of the call. */

@@ -1282,6 +1282,7 @@ typedef struct KuiAppRec {
     void *native_date_pickers;
     /* Retained UIKit table of native switches; released by kui_native_platform_switches_clear. */
     void *native_switches;
+    void *reader; /* accessibility_kit.c: this window's link to a screen reader */
     void *ios_accessibility; /* Retained UIKit overlay, released by accessibility_shutdown. */
     int biometry_state;
     char biometry_error[160];
@@ -1562,6 +1563,7 @@ typedef struct KuiAppRec {
     int post_kind[256];
     void *post_data[256];
     int post_step[256];
+    uint64_t post_node[256]; /* the identity of the node that a press from assistive technology names */
     int post_head;
     int post_count;
     /* Fixed-size event-loop timers; independent of UI frames and render surfaces. */
@@ -1828,12 +1830,15 @@ char *kui_platform_choose_file(KuiAppRec *app, const char *name, const char *ext
 bool kui_platform_poll(KuiAppRec *app, double timeout_ms);
 bool kui_shortcut_key(KuiAppRec *app, int key, int mods);
 void kui_dispatch_key_handler(KuiAppRec *app, int key, int mods);
-void kui_app_post_activation(KuiApp handle, int msg);
+/* What assistive technology does to the node with this identity (0 for none): a press, or with a step of 1 or
+ * -1 a move of its slider. msg serves where the node is gone. Any thread may post it. */
+void kui_app_post_assistive(KuiApp handle, int msg, int step, uint64_t node);
 void kui_text_line_breaks(const char *text, int length, char *breaks);
 void kui_accessibility_update(KuiAppRec *app);
 /* What assistive technology calls a node: its label, its text, or for a control without either the
  * first name inside it. A secure field never gives its contents. The string belongs to the tree. */
 const char *kui_accessibility_name(const KuiAppRec *app, int index);
+const char *kui_accessibility_value(const KuiAppRec *app, int index);
 /* False for a node that it, or anything it sits in, hides from assistive technology. */
 bool kui_accessibility_visible(const KuiAppRec *app, int index);
 /* The tree changed but was not rebuilt this frame; a platform that builds it on demand rebuilds it
@@ -1841,6 +1846,13 @@ bool kui_accessibility_visible(const KuiAppRec *app, int index);
 /* A frame drew without an update. True when one is owed once the app comes to rest. */
 bool kui_accessibility_mark_stale(KuiAppRec *app);
 void kui_accessibility_shutdown(KuiAppRec *app);
+#if defined(SDL_PLATFORM_WIN32) || defined(SDL_PLATFORM_LINUX)
+#define KUI_ACCESSKIT 1
+/* Joins a new window to the system's screen reader interface, before the window shows. */
+void kui_accessibility_open(KuiAppRec *app);
+/* Does what a screen reader asked for on its own thread. True when it moved the focus. */
+bool kui_accessibility_due(KuiAppRec *app);
+#endif
 bool kui_platform_script(KuiAppRec *app);
 void kui_platform_resolve(KuiAppRec *app, int action, bool prevent);
 int kui_platform_modifiers(KuiAppRec *app);

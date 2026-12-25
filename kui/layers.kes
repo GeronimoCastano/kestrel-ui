@@ -150,6 +150,7 @@ function isLight(color : Int) : Bool {
     color % 256 < 128 || 0.299 * part(16777216) + 0.587 * part(65536) + 0.114 * part(256) > 140.0
 }
 
-package function sheet(key : String, width : double, height : double) : Node =
-    column([], key = f"{key}-panel", maxWidth = width - 2.0 * MARGIN, maxHeight = height - 2.0 * MARGIN,
+// The space of a dialog, which screen readers announce unless its content does that itself.
+package function sheet(key : String, width : double, height : double, role : String = "dialog") : Node =
+    column([], key = f"{key}-panel", role = role, maxWidth = width - 2.0 * MARGIN, maxHeight = height - 2.0 * MARGIN,
            pointerEventsAuto = true, startOpacity = 0.0, startOffsetY = 8.0, transitionMs = 200.0, ease = SETTLE)

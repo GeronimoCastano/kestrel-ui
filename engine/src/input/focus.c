@@ -224,6 +224,8 @@ bool kui_focus_scope_pop_rec(KuiAppRec *app) {
     uint64_t restore = app->focus_scopes[--app->focus_scope_count].restore_identity;
     app->focused = -1;
     app->focus_identity = 0;
+    /* Nothing had the focus before, so nothing takes it: a field would open the keyboard of a phone. */
+    if (restore == 0 && app->focus_scope_count == 0) return true;
     if (!kui_focus_set_rec(app, find_identity(app, restore))) kui_focus_step(app, 1);
     return true;
 }

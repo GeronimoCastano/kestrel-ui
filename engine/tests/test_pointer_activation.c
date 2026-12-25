@@ -68,8 +68,32 @@ static int release_message(const char *release_target, char role_out[ROLE_BYTES]
     return message;
 }
 
+/* A screen reader names a node. The event has the node, the middle of it, and the message that it has now
+ * and not the one from when the reader read it. */
+static void test_assistive_press(void) {
+    unsetenv("KUI_SCRIPT");
+    KuiApp app = kui_app_create("assistive-press", 320, 200, KUI_APP_HEADLESS);
+    CHECK(app != 0);
+    build(app);
+    KuiNode card = kui_node_find(app, "card");
+    uint64_t identity = kui_node_identity(kui_internal_app(app), (int)(card & 0xFFFFFFFFu) - 1);
+    CHECK(identity != 0);
+    kui_app_post_assistive(app, 1234, 0, identity);
+    bool pressed = false;
+    while (kui_event_poll(app, 0.0)) {
+        if (!kui_event_activated(app)) continue;
+        pressed = true;
+        CHECK(kui_event_msg(app) == 9);
+        CHECK(kui_event_node(app) == card);
+        CHECK(kui_event_x(app) > 0.0 && kui_event_y(app) > 0.0);
+    }
+    CHECK(pressed);
+    kui_app_destroy(app);
+}
+
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
+    test_assistive_press();
 
     char role[ROLE_BYTES];
     int on_card = release_message("card", role);

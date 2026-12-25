@@ -14,7 +14,7 @@ KUI_LINKS := --link kui --link yogacore --link kui_quickjs --link $(CXX_RUNTIME)
 KESTREL_APP := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) build $(KUI_LINKS) --root .
 KESTREL_RUN := LIBRARY_PATH="$(LIB_PATH)" $(KESTREL_BIN) run --root .
 
-.PHONY: all engine test test.kui test.tools test.updates test.crashes test.signin test.live test.outbox test.agents test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run dev verify clean docs.build docs.check docs.coverage docs.reference docs.examples
+.PHONY: all engine test test.kui test.tools test.updates test.crashes test.signin test.live test.outbox test.agents test.reader test.sanitize counter app app.chat app.chat.bridge app.kmusic apps.mac run dev verify clean docs.build docs.check docs.coverage docs.reference docs.examples
 
 all: engine
 
@@ -49,6 +49,7 @@ test.kui: engine
 	$(KESTREL_RUN) tests/kui/crashes.kes
 	$(KESTREL_RUN) tests/kui/lyrics.kes
 	$(KESTREL_RUN) tests/kui/kmusic_poll.kes
+	KUI_HEADLESS=1 $(KESTREL_RUN) tests/kui/kmusic_login.kes
 	$(KESTREL_APP) tests/kui/textedit.kes -o $(BUILD)/test-textedit
 	./$(BUILD)/test-textedit
 	$(KESTREL_APP) tests/kui/slider.kes -o $(BUILD)/test-slider
@@ -104,6 +105,12 @@ test.outbox: engine
 test.agents: engine
 	$(KESTREL_APP) tests/kui/agentapp.kes -o $(BUILD)/test-agents
 	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_agents
+
+# Reads and uses an app as Orca does. Linux only, inside a display and a session bus:
+#   dbus-run-session -- xvfb-run -a make test.reader
+test.reader: engine
+	$(KESTREL_APP) tests/kui/readerapp.kes -o $(BUILD)/test-reader
+	cd tests/tools && KUI_BUILD_DIR=$(abspath $(BUILD)) $(PYTHON) -m unittest test_screen_reader
 
 test.tools:
 	$(PYTHON) -m unittest discover -s tests/tools -q

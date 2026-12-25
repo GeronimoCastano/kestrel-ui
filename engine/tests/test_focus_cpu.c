@@ -145,6 +145,14 @@ int main(void) {
     CHECK(kui_focus_scope_pop_rec(app));
     CHECK(app->focused == opener);
     CHECK(!kui_focus_scope_pop_rec(app));
+    /* With no focus before, closing the scope gives it to nothing. */
+    app->focused = -1;
+    app->focus_identity = 0;
+    CHECK(kui_focus_scope_push_rec(app, modal));
+    CHECK(app->focused >= 0);
+    CHECK(kui_focus_scope_pop_rec(app));
+    CHECK(app->focused == -1);
+    CHECK(kui_focus_set_rec(app, opener));
     app->nodes[hidden].hidden = false;
     app->nodes[hidden].disabled = true;
     CHECK(!kui_focus_allowed(app, hidden_child));

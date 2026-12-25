@@ -1609,7 +1609,7 @@ public class Ui[S] {
             let _ := emitNode(app, shade(key, this.width, this.height, this.layers[i].dismiss, this.layers[i].dim), above)?
             let space := if this.layers[i].modal {
                 let window := emitNode(app, stage(key, this.width, this.height), above)?
-                emitNode(app, sheet(key, this.width, this.height), window)?
+                emitNode(app, sheet(key, this.width, this.height, role = if this.contents[i].role == "dialog" then "" else "dialog"), window)?
             } else { emitNode(app, panel(key, places.at(i)), above)? }
             let _ := emitNode(app, this.contents[i], space)?
         }
@@ -2158,7 +2158,7 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
     let clock := FrameClock()
     clock.quiet = openedAtLogin()
     clock.last=time(app)
-    clock.tree=match process.env("KUI_INSPECT_TREE") { Some(path) => path, _ => "" }
+    clock.tree=process.env("KUI_INSPECT_TREE") ?? ""
     while running(app) {
         pump(app,state,view,ui,messages,update,onEvent,onOpen,onFrame,clock,false)?
         if !running(app) || clock.redraw || !ui.pendingJobs() { continue }

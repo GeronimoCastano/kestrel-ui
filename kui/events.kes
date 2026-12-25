@@ -357,11 +357,12 @@ public class Router[S] {
             this.presses.put(pointer,Press(route,plain,host.eventClicks(app),e.x,e.y))
         }
         if kind==Kind.PointerUp && !e.prevented {
-            let press := this.presses.get(pointer) ?? Press([""],false,0,0.0,0.0)
+            // A press from a screen reader has no pointer down, and names its node.
+            let press := this.presses.get(pointer) ?? Press(path(app,host.eventNode(app))?,false,0,0.0,0.0)
             // A finger that slides is a scroll. A mouse may travel within the element it pressed.
             let still := pointer==0 || ((e.x-press.x).abs()<8.0 && (e.y-press.y).abs()<8.0)
             if host.eventActivated(app) || (press.plain && still) {
-                let clicked := if held=="" then shared(press.route,hitPath) else route
+                let clicked := if held!="" then route else if this.presses.contains(pointer) then shared(press.route,hitPath) else press.route
                 this.send(state,e,clicked,Kind.Click)?
                 if press.clicks==2 && !e.prevented { this.send(state,e,clicked,Kind.DoubleClick)? }
             }

@@ -116,7 +116,7 @@ public final class KestrelNativeUI {
     }
 
     private static boolean tabbarSelect(int index) {
-        KestrelAccessibility.nativeActivate(1000 + index);
+        KestrelAccessibility.nativeActivate(1000 + index, 0);
         return true;
     }
 

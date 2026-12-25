@@ -4,16 +4,25 @@
 @interface KuiIosAccessibilityElement : UIAccessibilityElement
 @property(nonatomic) KuiApp app;
 @property(nonatomic) int message;
+@property(nonatomic) uint64_t identity;
 @end
 
 @implementation KuiIosAccessibilityElement
 - (BOOL)accessibilityActivate {
     if (self.app == 0 || self.message == 0 ||
         (self.accessibilityTraits & UIAccessibilityTraitNotEnabled)) return NO;
-    kui_app_post_activation(self.app, self.message);
+    kui_app_post_assistive(self.app, self.message, 0, self.identity);
     kui_wake(self.app);
     return YES;
 }
+/* A swipe up or down on a slider. */
+- (void)step:(int)step {
+    if (self.app == 0 || self.message == 0 || (self.accessibilityTraits & UIAccessibilityTraitNotEnabled)) return;
+    kui_app_post_assistive(self.app, self.message, step, self.identity);
+    kui_wake(self.app);
+}
+- (void)accessibilityIncrement { [self step:1]; }
+- (void)accessibilityDecrement { [self step:-1]; }
 @end
 
 @interface KuiIosAccessibilityOverlay : UIView
@@ -32,7 +41,8 @@ static UIView *root_view(KuiAppRec *app) {
 
 static UIAccessibilityTraits traits_for(KuiNodeRec *node, BOOL disabled) {
     UIAccessibilityTraits traits = UIAccessibilityTraitNone;
-    if (node->msg != 0 || strcmp(node->role, "button") == 0) traits |= UIAccessibilityTraitButton;
+    if (strcmp(node->role, "slider") == 0) traits |= UIAccessibilityTraitAdjustable;
+    else if (node->msg != 0 || strcmp(node->role, "button") == 0) traits |= UIAccessibilityTraitButton;
     if (strcmp(node->role, "link") == 0) traits |= UIAccessibilityTraitLink;
     if (strcmp(node->role, "heading") == 0) traits |= UIAccessibilityTraitHeader;
     if (node->selected) traits |= UIAccessibilityTraitSelected;
@@ -84,7 +94,8 @@ void kui_accessibility_update(KuiAppRec *app) {
         [snapshot addObject:@[[NSString stringWithUTF8String:label],
             @(traits_for(node, disabled)), @(node->msg),
             [NSValue valueWithCGRect:frame], [NSString stringWithUTF8String:node->key],
-            [NSString stringWithUTF8String:node->secure ? "" : node->value_text]]];
+            [NSString stringWithUTF8String:kui_accessibility_value(app, i)],
+            @(kui_node_identity(app, i))]];
     }
     if ([overlay.snapshot isEqualToArray:snapshot]) return;
     /* Retained elements from the previous tree cannot activate new content. */
@@ -97,6 +108,7 @@ void kui_accessibility_update(KuiAppRec *app) {
         element.accessibilityLabel = entry[0];
         element.accessibilityTraits = [entry[1] unsignedLongLongValue];
         element.message = [entry[2] intValue];
+        element.identity = [entry[6] unsignedLongLongValue];
         element.accessibilityFrameInContainerSpace = [entry[3] CGRectValue];
         element.accessibilityIdentifier = entry[4];
         if ([entry[5] length] > 0) element.accessibilityValue = entry[5];
