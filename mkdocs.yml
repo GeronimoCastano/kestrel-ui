@@ -94,6 +94,7 @@ nav:
       - Persistence and secrets: guides/persistence.md
       - Files, links and unsaved work: guides/documents.md
       - Networking: guides/networking.md
+      - Maps: guides/maps.md
       - Web pages in the app: guides/web-pages.md
       - Sign-in: guides/sign-in.md
       - Live connections: guides/live-connections.md
@@ -155,6 +156,7 @@ nav:
           - layers: reference/kui/layers.md
           - list: reference/kui/list.md
           - look: reference/kui/look.md
+          - map: reference/kui/map.md
           - markdown: reference/kui/markdown.md
           - painttext: reference/kui/painttext.md
           - rangeslider: reference/kui/rangeslider.md

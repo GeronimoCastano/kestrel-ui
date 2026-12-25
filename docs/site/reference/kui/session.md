@@ -514,6 +514,26 @@ Height in points, or `0` for an invalid handle.
 - `width`
 - `safeHeight`
 
+## `pixelScale`
+
+```kestrel
+public function pixelScale(app : AppRef) : double with Effects
+```
+
+Returns how many pixels of the display make up one point.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns `1.0`. |
+
+## Return value
+`2.0` on most Macs, up to `4.0` on phones, and `1.0` on a plain monitor. It changes when the window moves to
+another display.
+
+## See also
+- `width`
+
 ## `headless`
 
 ```kestrel
@@ -915,7 +935,7 @@ Each case maps to a stable engine event code through `eventCode`:
 - `LongPress`: a touch was held for about 500 ms.
 - `Swipe`: a primary touch was released after a large movement.
 - `Pan`: a primary finger is dragging across the surface.
-- `Pinch`: two fingers changed their separation.
+- `Pinch`: two fingers changed their separation, on a touch screen or a trackpad; `eventScale` tells how much.
 - `PinchEnd`: a two-finger pinch ended.
 - `Worker`: background or posted work signalled the app.
 - `Shortcut`: a registered keyboard shortcut matched.
@@ -5778,7 +5798,7 @@ the engine on each call; the path reflects the current process environment.
 
 ## Return value
 Absolute path ending in `/` or `\`, or an empty string when the platform cannot provide a
-preferences directory.
+preferences directory. Backups of Apple's and Android's systems leave the folder out.
 
 ## Errors
 Propagates `Bytes` construction or UTF-8 decoding errors from the byte path buffer; a missing
@@ -6191,6 +6211,35 @@ event.
 ## See also
 - `eventScrollPhase`
 - `eventScrollPrecise`
+
+## `eventScale`
+
+```kestrel
+public function eventScale(app : AppRef) : double with Effects
+```
+
+Returns how far apart two fingers are now, compared with the start of their pinch.
+
+## Discussion
+Read it during an `EventKind.Pinch`. On a touch screen `eventPointX` and `eventPointY` give one finger, and
+`eventDx` and `eventDy` lead to it from the other, so the middle is at `eventPointX(app) - eventDx(app) / 2.0`.
+On a trackpad they give the pointer, and the same sum works there.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns `1.0`. |
+
+## Return value
+`2.0` when the fingers are twice as far apart as at the start, `0.5` for half as far.
+
+## Availability
+Touch screens of iOS, Android, Windows and Linux, and trackpads of macOS and of Linux with Wayland. A
+trackpad of Windows sends Ctrl and a scroll in place of a pinch.
+
+## See also
+- `EventKind`
+- `eventPointX`
 
 ## `eventStartX`
 

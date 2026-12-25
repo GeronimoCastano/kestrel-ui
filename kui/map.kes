@@ -1,0 +1,796 @@
+// Maps from picture tiles, in the way that OpenStreetMap and most map services give them. A square of the
+// world is one tile at zoom 0, and each zoom cuts every tile into four. The tiles are images of the scene, so
+// a map takes corners, layers and pins that are nodes like any other.
+import std.fs as fs
+import std.math.{PI, atan, exp, log, log2, sin, sqrt}
+import std.process
+import std.time as clock
+import kui.session as host
+import kui.system.{Place}
+import kui.ui.{Node, box, column, image, scroll, shape, text}
+import kui.widgets.{WidgetTheme, W_DARK}
+
+/// Where a map gets its pictures.
+///
+/// ## Discussion
+/// `openStreetMap` makes one for the map of openstreetmap.org. Services such as MapTiler, Stadia Maps, Thunderforest
+/// or your own server give an address of the same form. A server sees which part of the world a person looks at.
+public record TileSource(
+    /// The address of one tile, with `{z}`, `{x}` and `{y}` for its place, such as
+    /// `"https://tile.example.com/{z}/{x}/{y}.png"`. `{r}` becomes `@2x` on a sharp screen and `""` elsewhere.
+    address : String,
+    /// The name and version of your app for the server, such as `"Trips/1.0"`. The part before `/` names the
+    /// folder that keeps the tiles.
+    agent : String,
+    /// Whom the map names in its corner. The licence of nearly every map asks for it.
+    credit : String,
+    /// The page that a press on `credit` opens, or `""`.
+    link : String = "",
+    /// The closest zoom that the server has. A person can zoom one step further, which enlarges the tiles.
+    maxZoom : Int = 19,
+)
+
+/// The standard map of openstreetmap.org.
+///
+/// ## Discussion
+/// Volunteers pay for these servers. They suit development and small apps, and they stop an app that loads much or
+/// hides its name. The [tile policy](https://operations.osmfoundation.org/policies/tiles/) says what is allowed.
+/// Keep the address in your settings or on your server, so that you can change to another service without an update.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `agent` | `String` | Required | The name and version of your app, such as `"Trips/1.0"`. |
+///
+/// ## Return value
+/// A source with the credit that the licence asks for.
+public function openStreetMap(agent : String) : TileSource = TileSource("https://tile.openstreetmap.org/{z}/{x}/{y}.png", agent,
+    "© OpenStreetMap contributors", link = "https://www.openstreetmap.org/copyright")
+
+/// A line along places, such as a way, a track or a border.
+public record Route(
+    /// The places in order.
+    places : List[Place],
+    /// The color as `0xRRGGBBAA`.
+    color : Int = 0x3B82F6FF,
+    /// The thickness in points.
+    width : double = 5.0,
+)
+
+/// Draws the usual drop-shaped mark of a place, for `MapView.pin`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `label` | `String` | Required | What a screen reader says, such as the name of the shop. |
+/// | `message` | `Int` | `0` | The message of a press, from `ui.on`. `0` makes a pin that takes no press. |
+/// | `color` | `Int` | `0xE5484DFF` | The color as `0xRRGGBBAA`. |
+/// | `size` | `double` | `36.0` | The height in points. |
+///
+/// ## Return value
+/// A node whose tip is the middle of its bottom edge.
+public function marker(label : String, message : Int = 0, color : Int = 0xE5484DFF, size : double = 36.0) : Node {
+    let u := size / 36.0
+    let outline := f"M{14.0 * u} {35.0 * u}C{11.0 * u} {27.0 * u} {2.0 * u} {22.0 * u} {2.0 * u} {13.0 * u}A{12.0 * u} {12.0 * u} 0 0 1 {26.0 * u} {13.0 * u}C{26.0 * u} {22.0 * u} {17.0 * u} {27.0 * u} {14.0 * u} {35.0 * u}Z"
+    box(width = 28.0 * u, height = size, msg = message, label = label, role = if message == 0 then "image" else "button",
+        cursor = if message == 0 then 0 else 1, children = [
+            shape(outline, width = 28.0 * u, height = size, fill = color, stroke = 0xFFFFFFFF, strokeWidth = 1.5 * u, position = 1, left = 0.0, top = 0.0),
+            box(width = 9.0 * u, height = 9.0 * u, radius = 4.5 * u, fillColor = 0xFFFFFFFF, position = 1, left = 9.5 * u, top = 8.5 * u),
+        ])
+}
+
+// Ids of the events that belong to maps. Handler ids are even, so no handler has one.
+const NEWS : Int = 2147483489
+const TICK : Int = 2147483487
+const CLOSER : Int = 2147483485
+const FARTHER : Int = 2147483483
+const CREDIT : Int = 2147483481
+const PRESS : Int = 2147483479
+
+const TILE : double = 256.0
+const AT_ONCE : Int = 6
+const KEPT_TILES : Int = 6000
+const RETRY_MS : double = 20000.0
+const WEEK : double = 604800.0
+const NO_PLACE : double = 0.00000001
+
+private record Tile(z : Int, x : Int, y : Int)
+
+// A movement of the map that eases. With `held` a point of the view keeps its place of the world while the zoom
+// changes; without it the middle goes along a line.
+private record Flight(fromX : double, fromY : double, fromZoom : double, toX : double, toY : double, toZoom : double,
+    held : Bool, atX : double, atY : double, duration : double)
+
+/// A map that a person can move and zoom.
+///
+/// ## Discussion
+/// Keep one in the app's state. Call `open` in `onStart` and pass every event to `handle` in `onEvent`. `view`
+/// draws the map with your pins and routes on it.
+///
+/// A drag moves the map and a pinch, the wheel or a double click zooms it. On a trackpad two fingers move it. With
+/// the keyboard the arrow keys move it, and `+` and `-` zoom.
+///
+/// The tiles stay on the device for one to two weeks, so a place that somebody saw opens at once and without a
+/// network.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [A walk with pins](../../examples/ui/map/walk.kes)
+///
+/// ## See also
+/// - `kui.app.Ui.location`
+/// - `kui.web.WebPage`
+///
+/// ## Topics
+/// Media
+public class MapView {
+    /// The place that the person clicked, only while the event of the click is handled. `None` for a click on a pin.
+    public var pressed : Option[Place]
+    /// Why the tiles do not come, or `""`. The map goes on with what it has and tries again.
+    public var problem : String
+    private final source : TileSource
+    private final key : String
+    private var app : host.AppRef
+    // The middle of the view, with the whole world from 0 to 1 on both axes.
+    private var x : double
+    private var y : double
+    private var level : double
+    private var width : double
+    private var height : double
+    private var folder : String
+    private var older : String
+    private var kept : MutSet[String]
+    private var keptOlder : MutSet[String]
+    private var loading : MutMap[Int, Tile]
+    private var resting : MutMap[String, double]
+    private var timer : Int
+    private var flight : Option[Flight]
+    private var began : double
+    private var dragging : Bool
+    private var moved : Bool
+    private var pinching : Bool
+    private var goesOn : Bool
+    private var pinchZoom : double
+    private var lastX : double
+    private var lastY : double
+    private var speedX : double
+    private var speedY : double
+    private var lastTime : double
+    private var sharp : double
+    private var slow : Bool
+    private var fitting : List[Place]
+
+    /// Creates a map that has not loaded anything.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `source` | `TileSource` | Required | Where the pictures come from. |
+    /// | `center` | `Place` | Required | The middle of the map at the start. |
+    /// | `zoom` | `double` | `13.0` | 0 shows the world, 5 a country, 13 a town and 18 a few houses. |
+    /// | `key` | `String` | `"map"` | Names the nodes. Give each map of a window its own. |
+    new(source : TileSource, center : Place, zoom : double = 13.0, key : String = "map") {
+        this.pressed = None
+        this.problem = ""
+        this.source = source
+        this.key = key
+        this.app = host.NO_APP
+        this.x = across(center.longitude)
+        this.y = down(center.latitude)
+        this.level = zoom.max(0.0).min(source.maxZoom.toDouble() + 1.0)
+        this.width = 0.0
+        this.height = 0.0
+        this.folder = ""
+        this.older = ""
+        this.kept = MutSet()
+        this.keptOlder = MutSet()
+        this.loading = MutMap()
+        this.resting = MutMap()
+        this.timer = 0
+        this.flight = None
+        this.began = -1.0
+        this.dragging = false
+        this.moved = false
+        this.pinching = false
+        this.goesOn = false
+        this.pinchZoom = 0.0
+        this.lastX = 0.0
+        this.lastY = 0.0
+        this.speedX = 0.0
+        this.speedY = 0.0
+        this.lastTime = 0.0
+        this.sharp = 1.0
+        this.slow = false
+        this.fitting = []
+    }
+
+    /// The place in the middle of the view.
+    public function center() : Place = Place(northOf(this.y), eastOf(this.x))
+
+    /// How close the map is, from 0 for the world to 20 for a house.
+    public function zoom() : double = this.level
+
+    /// Starts to load the map.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    public mut function open(app : host.AppRef) : void with Effects {
+        this.app = app
+        this.sharp = host.pixelScale(app)
+        // A test does not touch the person's files, and has no network either.
+        if !host.headless(app) || process.env("KUI_HTTP_LIVE").isSome() {
+            match this.prepare() {
+                Error(e) => { this.problem = e.message() },
+                _ => {},
+            }
+        }
+        this.look(8.0)
+    }
+
+    /// Moves the map to a place.
+    ///
+    /// ## Discussion
+    /// The map glides there when the place is near, and jumps when it is far or when the person asked the system for
+    /// less motion.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `place` | `Place` | Required | The new middle. |
+    /// | `zoom` | `double` | `-1.0` | The new zoom. A negative value keeps the zoom. |
+    public mut function go(place : Place, zoom : double = -1.0) : void with Effects {
+        let mut far := across(place.longitude) - this.x
+        if far > 0.5 { far -= 1.0 } else if far < -0.5 { far += 1.0 }
+        let goal := down(place.latitude)
+        let close := if zoom < 0.0 then this.level else this.within(zoom)
+        let screens := (far.abs() + (goal - this.y).abs()) * world(this.level.min(close)) / this.width.max(1.0)
+        this.fitting = []
+        if this.width <= 0.0 || screens > 4.0 || host.reducedMotion(this.app) {
+            this.flight = None
+            this.x += far
+            this.y = goal
+            this.level = close
+            this.settle()
+        } else {
+            this.fly(Flight(this.x, this.y, this.level, this.x + far, goal, close, false, 0.0, 0.0, 450.0))
+        }
+        this.look(8.0)
+    }
+
+    /// Moves and zooms the map so that it shows all of these places.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `places` | `List[Place]` | Required | What to show. An empty list changes nothing, and one place goes to the middle. |
+    public mut function fit(places : List[Place]) : void with Effects {
+        if places == [] { return }
+        if this.width <= 0.0 {
+            // The first layout tells how much room there is.
+            this.fitting = places
+            return
+        }
+        let lefts := [across(p.longitude) for p in places]
+        let tops := [down(p.latitude) for p in places]
+        let (west, east) := (lefts.min() ?? 0.0, lefts.max() ?? 0.0)
+        let (north, south) := (tops.min() ?? 0.0, tops.max() ?? 0.0)
+        // Room for the pins and the credit at the edges.
+        let wide := log2((this.width - 80.0).max(40.0) / TILE / (east - west).max(NO_PLACE))
+        let high := log2((this.height - 120.0).max(40.0) / TILE / (south - north).max(NO_PLACE))
+        this.go(Place(northOf((north + south) / 2.0), eastOf((west + east) / 2.0)), wide.min(high).min(17.0).max(0.0))
+    }
+
+    /// Zooms by whole steps around the middle. `1.0` goes closer, `-1.0` farther away.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `steps` | `double` | Required | Each step doubles or halves the size of everything on the map. |
+    public mut function zoomBy(steps : double) : void with Effects { this.zoomAt(steps, 0.0, 0.0, 220.0) }
+
+    /// Handles the current event when it belongs to this map. Call it in `onEvent`.
+    ///
+    /// ## Discussion
+    /// After a click on the map itself `pressed` holds the place until the next event. The first half of a double
+    /// click is such a click too.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    ///
+    /// ## Return value
+    /// `true` when the event was for this map and the app has nothing left to do with it.
+    public mut function handle(app : host.AppRef) : Bool with Effects {
+        this.pressed = None
+        let message := host.eventMsg(app)
+        if host.eventIs(app, host.EventKind.Worker) && message == NEWS { return this.arrived(host.eventHttp(app)) }
+        if host.eventIs(app, host.EventKind.Timer) {
+            if message != TICK || host.eventTimer(app) != this.timer { return false }
+            this.tick()
+            return true
+        }
+        let map := host.nodeFind(app, this.key)
+        if this.folder == "" && this.width <= 0.0 || host.nodeIsNull(map) { return false }
+        // Where the pointer is, counted from the middle of the map.
+        let (left, top) := (host.nodeLeft(app, map) + this.width / 2.0, host.nodeViewportY(app, map) + this.height / 2.0)
+        let (px, py) := (host.eventPointX(app) - left, host.eventPointY(app) - top)
+        let here := host.inside(app, host.eventNode(app), map)
+        if host.eventIs(app, host.EventKind.Pinch) {
+            return this.pinch(px - host.eventDx(app) / 2.0, py - host.eventDy(app) / 2.0, host.eventScale(app))
+        }
+        if host.eventIs(app, host.EventKind.PinchEnd) {
+            let mine := this.pinching
+            this.pinching = false
+            this.dragging = false
+            this.goesOn = mine
+            return mine
+        }
+        if host.eventIs(app, host.EventKind.Scroll) {
+            if !here { return false }
+            if host.eventScrollPrecise(app) && !host.eventPrimary(app) {
+                this.flight = None
+                this.shift(host.eventScrollPx(app), host.eventScrollPy(app))
+                this.look(8.0)
+            } else {
+                let steps := if host.eventScrollPrecise(app) then host.eventScrollPy(app) / 100.0 else host.eventDy(app) * 0.5
+                this.zoomAt(steps, host.pointerX(app) - left, host.pointerY(app) - top, 160.0)
+            }
+            return true
+        }
+        if host.eventIs(app, host.EventKind.PointerDown) {
+            if !here || this.taken(app, map) { return false }
+            this.dragging = true
+            this.goesOn = false
+            this.moved = false
+            this.flight = None
+            this.remember(px, py, host.eventTimeMs(app))
+            this.speedX = 0.0
+            this.speedY = 0.0
+            return true
+        }
+        if this.goesOn && host.eventIs(app, host.EventKind.Pan) {
+            // One finger left the pinch and the other still moves.
+            this.goesOn = false
+            this.dragging = true
+            this.remember(px, py, host.eventTimeMs(app))
+            return true
+        }
+        if this.dragging && !this.pinching && (host.eventIs(app, host.EventKind.PointerMove) || host.eventIs(app, host.EventKind.Pan)) {
+            this.drag(px, py, host.eventTimeMs(app))
+            return true
+        }
+        if this.dragging && (host.eventIs(app, host.EventKind.PointerUp) || host.eventIs(app, host.EventKind.Swipe)) {
+            this.dragging = false
+            if this.moved { this.glide(host.eventTimeMs(app)) }
+            else if host.eventClicks(app) == 2 { this.zoomAt(1.0, px, py, 220.0) }
+            else { this.pressed = Some(this.at(px, py)) }
+            return true
+        }
+        if host.eventIs(app, host.EventKind.Blur) || host.eventIs(app, host.EventKind.PointerCancel) { this.dragging = false }
+        if host.eventActivated(app) && here {
+            if message == CLOSER { this.zoomBy(1.0); return true }
+            if message == FARTHER { this.zoomBy(-1.0); return true }
+            if message == CREDIT { let _ := host.openUrl(app, this.source.link); return true }
+            if message == PRESS { return true }
+        }
+        if host.eventIs(app, host.EventKind.KeyDown) && !host.eventPrimary(app) && host.focused(app, this.key) && this.keyed(host.eventKey(app)) { return true }
+        // Whatever else happened may have changed the room for the map.
+        if host.eventIs(app, host.EventKind.PointerUp) || host.eventIs(app, host.EventKind.KeyDown) || host.eventIs(app, host.EventKind.Resize) ||
+            host.eventIs(app, host.EventKind.Worker) { this.look(8.0) }
+        false
+    }
+
+    // Whether a pin or a button takes the press. A pin without a message leaves it to the map.
+    private function taken(app : host.AppRef, map : host.NodeRef) : Bool with Effects {
+        let mut node := host.eventNode(app)
+        while !host.nodeIsNull(node) && !host.nodeEqual(node, map) {
+            if host.nodeMessage(app, node) != 0 { return true }
+            node = host.nodeParent(app, node)
+        }
+        false
+    }
+
+    // The place under a point, counted from the middle.
+    private function at(px : double, py : double) : Place =
+        Place(northOf(this.y + py / world(this.level)), eastOf(this.x + px / world(this.level)))
+
+    private mut function remember(px : double, py : double, time : double) : void {
+        this.lastX = px
+        this.lastY = py
+        this.lastTime = time
+    }
+
+    private mut function drag(px : double, py : double, time : double) : void with Effects {
+        let (dx, dy) := (px - this.lastX, py - this.lastY)
+        // A finger that only presses is never quite still.
+        if !this.moved && dx * dx + dy * dy < 16.0 { return }
+        this.moved = true
+        let passed := time - this.lastTime
+        if passed > 0.0 {
+            this.speedX = this.speedX * 0.3 + dx / passed * 0.7
+            this.speedY = this.speedY * 0.3 + dy / passed * 0.7
+        }
+        this.remember(px, py, time)
+        this.shift(dx, dy)
+        this.fetch()
+    }
+
+    // The map goes on for a moment when a finger lets go of it while it moves.
+    private mut function glide(time : double) : void with Effects {
+        let fast := sqrt(this.speedX * this.speedX + this.speedY * this.speedY)
+        if time - this.lastTime < 60.0 && fast > 0.2 && !host.reducedMotion(this.app) {
+            let reach := 220.0 / world(this.level)
+            this.fly(Flight(this.x, this.y, this.level, this.x - this.speedX * reach, this.y - this.speedY * reach, this.level, false, 0.0, 0.0, 660.0))
+        }
+        this.look(8.0)
+    }
+
+    private mut function pinch(px : double, py : double, scale : double) : Bool with Effects {
+        if !this.pinching {
+            if px.abs() > this.width / 2.0 || py.abs() > this.height / 2.0 { return false }
+            this.pinching = true
+            this.pinchZoom = this.level
+            this.flight = None
+            // The first finger has moved the map up to here.
+            this.remember(px, py, 0.0)
+            this.moved = true
+        }
+        this.shift(px - this.lastX, py - this.lastY)
+        this.remember(px, py, 0.0)
+        this.hold(px, py, this.x + px / world(this.level), this.y + py / world(this.level), this.within(this.pinchZoom + log2(scale.max(0.01))))
+        this.fetch()
+        true
+    }
+
+    private mut function keyed(key : Int) : Bool with Effects {
+        let step := 96.0 / world(this.level)
+        let (right, below) := match key {
+            1073741903 => (step, 0.0),
+            1073741904 => (-step, 0.0),
+            1073741905 => (0.0, step),
+            1073741906 => (0.0, -step),
+            43 | 61 | 1073741911 => { this.zoomBy(1.0); return true },
+            45 | 1073741910 => { this.zoomBy(-1.0); return true },
+            _ => { return false },
+        }
+        this.fly(Flight(this.x, this.y, this.level, this.x + right, this.y + below, this.level, false, 0.0, 0.0, 180.0))
+        this.look(8.0)
+        true
+    }
+
+    // Zooms and keeps what lies under the point there.
+    private mut function zoomAt(steps : double, px : double, py : double, duration : double) : void with Effects {
+        let from := match this.flight { Some(now) => now.toZoom, None => this.level }
+        let goal := this.within(from + steps)
+        let (atX, atY) := (this.x + px / world(this.level), this.y + py / world(this.level))
+        if host.reducedMotion(this.app) { this.hold(px, py, atX, atY, goal) }
+        else { this.fly(Flight(px, py, this.level, 0.0, 0.0, goal, true, atX, atY, duration)) }
+        this.look(8.0)
+    }
+
+    private mut function fly(flight : Flight) : void {
+        this.flight = Some(flight)
+        this.began = -1.0
+    }
+
+    private mut function hold(px : double, py : double, atX : double, atY : double, level : double) : void {
+        this.level = level
+        this.x = atX - px / world(level)
+        this.y = atY - py / world(level)
+        this.settle()
+    }
+
+    private mut function shift(right : double, below : double) : void {
+        this.x -= right / world(this.level)
+        this.y -= below / world(this.level)
+        this.settle()
+    }
+
+    // The map never shows more than the height of the world.
+    private function within(level : double) : double =
+        level.min(this.source.maxZoom.toDouble() + 1.0).max(log2(this.height.max(TILE) / TILE))
+
+    private mut function settle() : void {
+        this.level = this.within(this.level)
+        let half := (this.height / 2.0 / world(this.level)).min(0.5)
+        this.x -= this.x.floor()
+        this.y = this.y.max(half).min(1.0 - half)
+    }
+
+    // Asks for a tick, soon or after a while. One timer does for all.
+    private mut function look(wait : double) : void with Effects {
+        let slow := wait > 100.0
+        if this.timer != 0 && (slow || !this.slow) { return }
+        if this.timer != 0 { host.cancelTimer(this.app, this.timer) }
+        this.slow = slow
+        this.timer = match host.every(this.app, wait, TICK) { Error(_) => 0, id => id }
+    }
+
+    private mut function tick() : void with Effects {
+        let map := host.nodeFind(this.app, this.key)
+        if !host.nodeIsNull(map) {
+            let (width, height) := (host.nodeWidth(this.app, map), host.nodeHeight(this.app, map))
+            if width != this.width || height != this.height {
+                this.width = width
+                this.height = height
+                this.settle()
+            }
+            if this.fitting != [] && width > 0.0 {
+                let places := this.fitting
+                this.fit(places)
+            }
+        }
+        if let Some(way) := this.flight {
+            let now := host.frameTimeMs(this.app)
+            if this.began < 0.0 { this.began = now }
+            let part := ((now - this.began) / way.duration).max(0.0).min(1.0)
+            let eased := 1.0 - (1.0 - part) ** 3
+            let level := way.fromZoom + (way.toZoom - way.fromZoom) * eased
+            if way.held { this.hold(way.fromX, way.fromY, way.atX, way.atY, level) }
+            else {
+                this.level = level
+                this.x = way.fromX + (way.toX - way.fromX) * eased
+                this.y = way.fromY + (way.toY - way.fromY) * eased
+                this.settle()
+            }
+            if part >= 1.0 { this.flight = None }
+            // Levels that it only passes need no tiles.
+            if this.level.round() == way.toZoom.round() { this.fetch() }
+        } else { this.fetch() }
+        if this.flight == None {
+            host.cancelTimer(this.app, this.timer)
+            this.timer = 0
+            if this.problem != "" { this.look(RETRY_MS) }
+        }
+    }
+
+    // Finds the folders of this week and the last one, and removes older ones.
+    private mut function prepare() : void or Error with Effects {
+        let root := host.cacheDirectory(this.source.agent.split("/")[0])? + "tiles-" + plain(this.source.address.split("?")[0])
+        let week := (clock.now() / WEEK).floor().toInt()
+        this.older = f"{root}/{week - 1}/"
+        let folder := f"{root}/{week}/"
+        fs.createDirs(folder)?
+        for (name in fs.listDir(root)?) {
+            if name == week.text() || name == (week - 1).text() { continue }
+            // A few at a time, so that a start stays fast. The next start goes on.
+            let old := fs.listDir(f"{root}/{name}")?
+            for (file in old.take(500)) { fs.remove(f"{root}/{name}/{file}")? }
+            if old.length() <= 500 { fs.remove(f"{root}/{name}")? }
+        }
+        let names := fs.listDir(folder)?
+        let spare := (names.length() - KEPT_TILES).max(0).min(500)
+        for (name in names.take(spare)) { fs.remove(folder + name)? }
+        for (name in names.drop(spare)) { this.kept.add(name) }
+        if fs.exists(this.older) { for (name in fs.listDir(this.older)?) { this.keptOlder.add(name) } }
+        this.folder = folder
+    }
+
+    private mut function fetch() : void with Effects {
+        if this.folder == "" || this.width <= 0.0 || this.loading.length() >= AT_ONCE { return }
+        let now := host.frameTimeMs(this.app)
+        let (z, tiles) := this.shown(this.width, this.height)
+        let middleX := this.x * edge(z)
+        let middleY := this.y * edge(z)
+        let busy := this.loading.values()
+        let missing := [Tile(z, turned(x, z), y) for (x, y) in tiles.sorted(key = t => (t[0].toDouble() + 0.5 - middleX) ** 2 + (t[1].toDouble() + 0.5 - middleY) ** 2)
+            if !this.kept.contains(name(z, turned(x, z), y))]
+        for (tile in missing) {
+            if this.loading.length() >= AT_ONCE { return }
+            if busy.contains(tile) || (this.resting.get(name(tile.z, tile.x, tile.y)) ?? 0.0) > now { continue }
+            match host.httpRequest(this.app, "GET", this.address(tile), headers = f"User-Agent: {this.source.agent}",
+                savePath = this.folder + name(tile.z, tile.x, tile.y) + ".part", msg = NEWS) {
+                Error(_) => { return },
+                0 => { return },
+                id => { this.loading.put(id, tile) },
+            }
+        }
+    }
+
+    private function address(tile : Tile) : String =
+        this.source.address.replace("{z}", tile.z.text()).replace("{x}", tile.x.text()).replace("{y}", tile.y.text())
+            .replace("{r}", if this.sharp > 1.0 then "@2x" else "")
+
+    private mut function arrived(id : Int) : Bool with Effects {
+        let tile := match this.loading.get(id) { Some(tile) => tile, None => { return false } }
+        let _ := this.loading.remove(id)
+        let file := name(tile.z, tile.x, tile.y)
+        let status := host.httpStatus(this.app, id) ?? 0
+        let kind := host.httpHeader(this.app, id, "Content-Type") ?? ""
+        let _ := host.httpFree(this.app, id)
+        // The sign-in page of a hotel's network answers 200 too.
+        let good := status == 200 && !kind.startsWith("text/")
+        let saved := good && match fs.rename(this.folder + file + ".part", this.folder + file) { Error(_) => false, _ => true }
+        if saved {
+            this.kept.add(file)
+            this.problem = ""
+        } else {
+            let _ := fs.remove(this.folder + file + ".part")
+            // Many maps have no tiles for the open sea.
+            let none := status == 404 || status == 204
+            this.resting.put(file, if none then 1.0e300 else host.frameTimeMs(this.app) + RETRY_MS)
+            if !none && !this.keptOlder.contains(file) {
+                this.problem = if status >= 400 then f"The map server answered {status}" else "The map cannot be reached"
+                this.look(RETRY_MS)
+            }
+        }
+        this.fetch()
+        true
+    }
+
+    // The tiles that a view of this size shows, as numbers that go on past the edge of the world.
+    private function shown(width : double, height : double) : (Int, List[(Int, Int)]) {
+        let z := this.level.round().toInt().min(this.source.maxZoom).max(0)
+        let size := world(this.level) / edge(z)
+        let left := (this.x * edge(z) - width / 2.0 / size).floor().toInt()
+        let right := (this.x * edge(z) + width / 2.0 / size).floor().toInt()
+        let top := (this.y * edge(z) - height / 2.0 / size).floor().toInt().max(0)
+        let bottom := (this.y * edge(z) + height / 2.0 / size).floor().toInt().min(2 ** z - 1)
+        (z, [(x, y) for y in top..=bottom for x in left..=right])
+    }
+
+    private function holds(z : Int, x : Int, y : Int) : Bool {
+        let file := name(z, turned(x, z), y)
+        this.kept.contains(file) || this.keptOlder.contains(file)
+    }
+
+    // What to draw, the farthest zoom first. A tile that has not come yet shows the part of a wider one that is
+    // there, or the four closer ones.
+    private function pictures(width : double, height : double) : List[Tile] {
+        let (z, tiles) := this.shown(width, height)
+        let mut found : List[Tile] = []
+        for ((x, y) in tiles) {
+            if this.holds(z, x, y) { found = found + [Tile(z, x, y)]; continue }
+            for (up in 1..=5) {
+                let wider := Tile(z - up, (x.toDouble() / edge(up)).floor().toInt(), y / 2 ** up)
+                if wider.z < 0 { break }
+                if this.holds(wider.z, wider.x, wider.y) {
+                    if !found.contains(wider) { found = found + [wider] }
+                    break
+                }
+            }
+            for ((right, below) in [(0, 0), (1, 0), (0, 1), (1, 1)]) {
+                if this.holds(z + 1, 2 * x + right, 2 * y + below) { found = found + [Tile(z + 1, 2 * x + right, 2 * y + below)] }
+            }
+        }
+        found.sorted(key = t => t.z)
+    }
+
+    /// The map in a box, with its pins, routes, zoom buttons and credit.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | Required | Width in points. |
+    /// | `height` | `double` | Required | Height in points. |
+    /// | `pins` | `List[Node]` | `[]` | Nodes from `pin`. A later one lies above an earlier one. |
+    /// | `routes` | `List[Route]` | `[]` | Lines under the pins. |
+    /// | `radius` | `double` | `0.0` | Corner radius in points. |
+    /// | `controls` | `Bool` | `true` | Whether two buttons zoom the map. Without them a person with a screen reader needs buttons of yours that call `zoomBy`. |
+    /// | `label` | `String` | `"Map"` | What a screen reader says for the box around the map. |
+    /// | `theme` | `WidgetTheme` | `W_DARK` | The colors of the buttons, of the credit and of the ground where no tile is yet. |
+    ///
+    /// ## Return value
+    /// A box with the map.
+    public function view(width : double, height : double, move pins : List[Node] = [], routes : List[Route] = [], radius : double = 0.0,
+        controls : Bool = true, label : String = "Map", theme : WidgetTheme = W_DARK) : Node {
+        let scale := world(this.level)
+        let (left, top) := (this.x * scale - width / 2.0, this.y * scale - height / 2.0)
+        let snapped := (at : double) => (at * this.sharp).round() / this.sharp
+        let tiles := [this.picture(tile, left, top, snapped) for tile in this.pictures(width, height)]
+        let lines := [shape(this.path(route, left, top, width, height), width = width, height = height, stroke = route.color, strokeWidth = route.width,
+            position = 1, left = 0.0, top = 0.0, pointerEvents = false) for route in routes]
+        let over := box(key = f"{this.key}-over", width = width, height = height, position = 1, left = 0.0, top = 0.0, pointerEvents = false, children = [
+            // Pins count from the middle, so that they need not know the size.
+            box(width = 0.0, height = 0.0, position = 1, left = width / 2.0, top = height / 2.0, children = pins),
+            if controls {
+                column(position = 1, right = 12.0, top = 12.0, pointerEventsAuto = true, radius = 10.0, clip = true, gap = 1.0, fillColor = theme.border, children = [
+                    zoomButton(this.key, "M12 18H24M18 12V24", "Zoom in", CLOSER, theme),
+                    zoomButton(this.key, "M12 18H24", "Zoom out", FARTHER, theme),
+                ])
+            },
+            box(key = f"{this.key}-credit", position = 1, right = 8.0, bottom = 8.0, radius = 6.0, paddingLeft = 6.0, paddingRight = 6.0,
+                paddingTop = 2.0, paddingBottom = 2.0, pointerEventsAuto = true, fillColor = theme.surface, opacity = 0.85, cursor = if this.source.link == "" then 9 else 1,
+                msg = if this.source.link == "" then 0 else CREDIT, role = if this.source.link == "" then "" else "link", label = this.source.credit,
+                children = [text(this.source.credit, size = 11.0, textColor = theme.text)]),
+        ])
+        // The scroll view around it keeps the wheel from the page. Its own offset never changes.
+        scroll([
+            box(key = this.key, width = width, height = height, position = 3, clip = true, msg = PRESS, role = "region", label = label, cursor = 8, fillColor = theme.raised,
+                children = [
+                    ..tiles,
+                    if tiles.isEmpty() && this.problem != "" {
+                        box(width = width, height = height, position = 1, left = 0.0, top = 0.0, padding = 44.0, align = 2, justify = 3, pointerEvents = false,
+                            children = [text(this.problem, textAlign = 1, textColor = theme.muted)])
+                    },
+                    ..lines,
+                    over,
+                ]),
+        ], height = height, width = width, radius = radius, scrollX = NO_PLACE, scrollY = NO_PLACE)
+    }
+
+    /// Puts a node on a place, for the `pins` of `view`.
+    ///
+    /// ## Discussion
+    /// The middle of the node's bottom edge touches the place. The node keeps its size when the map zooms. `marker`
+    /// draws the usual mark, and a `button` or a photo works here too.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Names the pin among the others of this map. |
+    /// | `place` | `Place` | Required | Where it stands. |
+    /// | `node` | `Node` | Required | What to draw. |
+    ///
+    /// ## Return value
+    /// A node for `view`. Elsewhere it has no use.
+    public function pin(key : String, place : Place, move node : Node) : Node {
+        let x := (near(across(place.longitude), this.x) - this.x) * world(this.level)
+        let y := (down(place.latitude) - this.y) * world(this.level)
+        // Far away it would only cost time.
+        let far := x.abs() > this.width / 2.0 + 300.0 || y.abs() > this.height / 2.0 + 300.0
+        box(key = f"{this.key}-pin-{key}", position = 1, left = x, top = y, translateXPercent = -50.0, translateYPercent = -100.0,
+            hidden = far, pointerEventsAuto = true, children = [node])
+    }
+
+    private function picture(tile : Tile, left : double, top : double, snapped : (double) -> double) : Node {
+        let size := world(this.level) / edge(tile.z)
+        let (x, y) := (snapped(tile.x.toDouble() * size - left), snapped(tile.y.toDouble() * size - top))
+        let file := name(tile.z, turned(tile.x, tile.z), tile.y)
+        image(f"{this.key}-{tile.z}-{tile.x}-{tile.y}", (if this.kept.contains(file) then this.folder else this.older) + file, position = 1, left = x, top = y,
+            width = snapped((tile.x + 1).toDouble() * size - left) - x, height = snapped((tile.y + 1).toDouble() * size - top) - y, fit = 2)
+    }
+
+    // The path of a route in points of the view. It leaves out steps that nobody could see.
+    private function path(route : Route, left : double, top : double, width : double, height : double) : String {
+        let scale := world(this.level)
+        let mut written := ""
+        let mut lastX := -1.0e9
+        let mut lastY := -1.0e9
+        let last := route.places.length() - 1
+        for ((i, place) in route.places.enumerate()) {
+            let (x, y) := (near(across(place.longitude), this.x) * scale - left, down(place.latitude) * scale - top)
+            if i != last && (x - lastX).abs() + (y - lastY).abs() < 2.0 { continue }
+            written = written + f"{if i == 0 then "M" else "L"}{x:.1f} {y:.1f}"
+            lastX = x
+            lastY = y
+        }
+        written
+    }
+}
+
+function zoomButton(key : String, sign : String, name : String, message : Int, theme : WidgetTheme) : Node =
+    box(key = f"{key}-{name}", width = 36.0, height = 36.0, msg = message, role = "button", label = name, cursor = 1, fillColor = theme.surface,
+        hoverFillColor = theme.hover, activeFillColor = theme.press, children = [
+            shape(sign, width = 36.0, height = 36.0, stroke = theme.text, strokeWidth = 1.8),
+        ])
+
+// The whole world at a zoom, in points.
+function world(level : double) : double = TILE * 2.0 ** level
+
+// How many tiles stand side by side at a zoom.
+function edge(z : Int) : double = (2 ** z).toDouble()
+
+// The number of a tile that lies past the edge of the world.
+function turned(x : Int, z : Int) : Int { let n := 2 ** z; (x % n + n) % n }
+
+function name(z : Int, x : Int, y : Int) : String = f"{z}-{x}-{y}"
+
+// The copy of a place that is nearest to the middle.
+function near(x : double, middle : double) : double = x - (x - middle).round()
+
+// Web Mercator, which every tile server uses.
+package function across(longitude : double) : double = (longitude + 180.0) / 360.0
+package function down(latitude : double) : double {
+    let s := sin(latitude.max(-85.0511).min(85.0511) * PI / 180.0)
+    0.5 - log((1.0 + s) / (1.0 - s)) / (4.0 * PI)
+}
+package function eastOf(x : double) : double = (x - x.floor()) * 360.0 - 180.0
+package function northOf(y : double) : double = (2.0 * atan(exp((1.0 - 2.0 * y) * PI)) - PI / 2.0) * 180.0 / PI
+
+function plain(text : String) : String = [c for c in text.replace("https://", "") if c.isalnum() || c == "."].join("").slice(0, 100)

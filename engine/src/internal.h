@@ -1561,6 +1561,9 @@ typedef struct KuiAppRec {
     bool touch_active;
     bool context_click;
     bool touch_long_sent;
+    int tap_count; /* taps in a row at one spot, as a mouse counts its clicks */
+    uint64_t tap_ms;
+    double tap_x, tap_y;
     double touch_start_x;
     double touch_start_y;
     Uint64 touch_start_ms;

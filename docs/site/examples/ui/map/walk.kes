@@ -1,0 +1,35 @@
+// A walk through Saarbrücken with pins, a line and a place for each click.
+import kui.app.{JUSTIFY, run, Ui}
+import kui.map.{MapView, Route, marker, openStreetMap}
+import kui.system.{Place}
+import kui.ui.{Node, button, column, row}
+
+const STOPS : List[(String, Place)] = [
+    ("Schloss", Place(49.2316, 6.9918)),
+    ("St. Johanner Markt", Place(49.2335, 6.9966)),
+    ("Ludwigskirche", Place(49.2331, 6.9870)),
+]
+
+class Walk {
+    public var map : MapView = MapView(openStreetMap("Walk/1.0"), STOPS[0][1], zoom = 14.0)
+    public var own : List[Place] = []
+}
+
+function view(walk : Walk, mut ui : Ui[Walk]) : Node or Error {
+    let stops := [walk.map.pin(name, place, marker(name, ui.on(move (mut w) => { w.map.go(place, zoom = 17.0) })?)) for (name, place) in STOPS]
+    let own := [walk.map.pin(f"own {i}", place, marker("My place", color = 0x3B82F6FF)) for (i, place) in walk.own.enumerate()]
+    column(width = ui.safeWidth, height = ui.safeHeight, children = [
+        row(height = 48.0, align = 2, justify = JUSTIFY.center, children = [
+            button("Show all", ui.on((mut w) => { w.map.fit([place for (_, place) in STOPS] + w.own) })?),
+        ]),
+        walk.map.view(ui.safeWidth, ui.safeHeight - 48.0, pins = stops + own, routes = [Route([place for (_, place) in STOPS])]),
+    ])
+}
+
+run("Walk", 900, 640, Walk(), view,
+    onStart = (mut walk, app) => { walk.map.open(app) },
+    onEvent = (mut walk, app) => {
+        let mine := walk.map.handle(app)
+        if let Some(place) := walk.map.pressed { walk.own = walk.own + [place] }
+        mine
+    })?

@@ -1339,6 +1339,10 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
                 app->press_y = fy;
                 app->event_node = hit;
                 app->event_msg = 0;
+                bool again = app->tap_count > 0 && app->touch_start_ms - app->tap_ms <= 300 &&
+                             hypot(fx - app->tap_x, fy - app->tap_y) <= 32.0;
+                app->tap_count = again ? app->tap_count + 1 : 1;
+                app->event_clicks = app->tap_count;
             } else if (app->finger_secondary == 0) {
                 app->finger_secondary = id;
                 app->touch2_active = true;
@@ -1351,14 +1355,31 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
                     app->pinch_start_distance = 1.0;
                 }
                 app->pinch_active = true;
+                app->tap_count = 0;
+                app->touch_long_sent = true; /* Two fingers never make a long press. */
+                /* The app learns where the pinch starts, before a finger has moved. */
+                set_event_base(app, KUI_EVENT_PINCH);
                 app->event_scale = 1.0;
+                app->event_x = fx;
+                app->event_y = fy;
+                app->event_dx = dx;
+                app->event_dy = dy;
+            } else {
+                return false;
             }
             return true;
         }
         if (event->type == SDL_EVENT_FINGER_MOTION) {
+            if (id != app->finger_primary && id != app->finger_secondary) return false;
             if (id == app->finger_primary) {
                 app->primary_x = fx;
                 app->primary_y = fy;
+            } else {
+                app->touch2_x = fx;
+                app->touch2_y = fy;
+            }
+            if (!app->pinch_active) {
+                if (id != app->finger_primary) return false;
                 app->event_kind = KUI_EVENT_PAN;
                 app->event_x = fx;
                 app->event_y = fy;
@@ -1366,23 +1387,29 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
                 app->event_dy = fy - app->touch_start_y;
                 return true;
             }
-            if (id == app->finger_secondary) {
-                app->touch2_x = fx;
-                app->touch2_y = fy;
-                double dx = fx - app->primary_x;
-                double dy = fy - app->primary_y;
-                double distance = sqrt(dx * dx + dy * dy);
-                app->event_scale = distance / app->pinch_start_distance;
-                app->event_kind = KUI_EVENT_PINCH;
-                app->event_x = fx;
-                app->event_y = fy;
-                app->event_dx = dx;
-                app->event_dy = dy;
-                return true;
-            }
-            return false;
+            /* Either finger may be the one that moves. */
+            double dx = app->touch2_x - app->primary_x;
+            double dy = app->touch2_y - app->primary_y;
+            app->event_scale = sqrt(dx * dx + dy * dy) / app->pinch_start_distance;
+            app->event_kind = KUI_EVENT_PINCH;
+            app->event_x = app->touch2_x;
+            app->event_y = app->touch2_y;
+            app->event_dx = dx;
+            app->event_dy = dy;
+            return true;
         }
         if (id == app->finger_secondary) {
+            app->finger_secondary = 0;
+            app->touch2_active = false;
+            app->pinch_active = false;
+            app->event_kind = KUI_EVENT_PINCH_END;
+            return true;
+        }
+        if (id == app->finger_primary && app->pinch_active) {
+            /* The other finger is still down and goes on as a touch of its own. */
+            app->finger_primary = app->finger_secondary;
+            app->primary_x = app->touch_start_x = app->touch2_x;
+            app->primary_y = app->touch_start_y = app->touch2_y;
             app->finger_secondary = 0;
             app->touch2_active = false;
             app->pinch_active = false;
@@ -1402,6 +1429,11 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
             app->event_y = fy;
             app->event_dx = dx;
             app->event_dy = dy;
+            if (canceled || swipe || app->touch_long_sent) app->tap_count = 0;
+            app->event_clicks = app->tap_count;
+            app->tap_ms = SDL_GetTicks();
+            app->tap_x = fx;
+            app->tap_y = fy;
             int hit = kui_hit_test(app, fx, fy);
             /* A long press already consumed this touch, so its release does not activate the node. */
             if (!canceled && !swipe && !app->touch_long_sent && hit == app->press_node) {
@@ -1449,6 +1481,22 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         }
         pointer_up(app, event->button.x, event->button.y, (int)SDL_GetModState());
         return true;
+#if SDL_VERSION_ATLEAST(3, 4, 0) && !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+    /* A pinch on a trackpad. A phone's fingers make their own above. */
+    case SDL_EVENT_PINCH_BEGIN:
+    case SDL_EVENT_PINCH_UPDATE:
+        if (event->type == SDL_EVENT_PINCH_BEGIN) app->event_scale = 1.0;
+        set_event_base(app, KUI_EVENT_PINCH);
+        if (event->pinch.scale > 0.0f) app->event_scale *= event->pinch.scale;
+        app->event_x = app->pointer_x;
+        app->event_y = app->pointer_y;
+        app->event_dx = app->event_dy = 0.0;
+        app->event_node = kui_hit_test(app, app->pointer_x, app->pointer_y);
+        return true;
+    case SDL_EVENT_PINCH_END:
+        set_event_base(app, KUI_EVENT_PINCH_END);
+        return true;
+#endif
     case SDL_EVENT_MOUSE_WHEEL:
         set_event_base(app, KUI_EVENT_SCROLL);
         wheel_details(app, event->wheel.x, event->wheel.y);

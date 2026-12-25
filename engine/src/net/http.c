@@ -21,6 +21,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 
 #if defined(_WIN32)
 #include <winsock2.h>
@@ -645,6 +648,14 @@ int kui_cache_dir_byte(const char *app_name, int index) {
         snprintf(path, sizeof(path), "%scache/", base);
         SDL_free(base);
         SDL_CreateDirectory(path);
+#if defined(__APPLE__)
+        /* Files that a server still has don't belong in Time Machine or iCloud. The App Store asks for this too. */
+        CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), true);
+        if (url != NULL) {
+            CFURLSetResourcePropertyForKey(url, kCFURLIsExcludedFromBackupKey, kCFBooleanTrue, NULL);
+            CFRelease(url);
+        }
+#endif
         snprintf(name, sizeof(name), "%s", app_name);
     }
     return index >= 0 && (size_t)index < strlen(path) ? (unsigned char)path[index] : -1;

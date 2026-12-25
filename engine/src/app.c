@@ -1759,7 +1759,8 @@ double kui_event_time_ms(KuiApp handle) {
 double kui_frame_time_ms(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return 0.0;
-    if (app->headless) return app->time_ms;
+    /* The editor's preview has no window, but a person looks at it in real time. */
+    if (app->headless && !kui_live_paced(app)) return app->time_ms;
     return (double)SDL_GetTicksNS() / 1e6;
 }
 
@@ -5816,8 +5817,8 @@ static bool parse_css_box(const char *text, double out[4]) {
     double values[4] = {0, 0, 0, 0};
     int count = 0;
     char *save = NULL;
-    for (char *token = strtok_r(buffer, " \t", &save); token != NULL && count < 4;
-         token = strtok_r(NULL, " \t", &save)) {
+    for (char *token = SDL_strtok_r(buffer, " \t", &save); token != NULL && count < 4;
+         token = SDL_strtok_r(NULL, " \t", &save)) {
         double number = 0.0;
         if (!parse_css_length(token, &number)) return false;
         values[count++] = number;
@@ -5895,12 +5896,12 @@ static bool parse_css_transform(const char *value, double out[4]) {
             memcpy(body, open, (size_t)(close - open));
             body[close - open] = '\0';
             char *save = NULL;
-            char *token = strtok_r(body, " ,", &save);
+            char *token = SDL_strtok_r(body, " ,", &save);
             if (token == NULL) return false;
             char *endp = NULL;
             tx += strtod(token, &endp);
             if (endp == token) return false;
-            token = strtok_r(NULL, " ,", &save);
+            token = SDL_strtok_r(NULL, " ,", &save);
             if (token != NULL) {
                 endp = NULL;
                 ty += strtod(token, &endp);
@@ -5920,8 +5921,8 @@ static bool parse_css_origin(const char *value, double out[2]) {
     snprintf(copy, sizeof(copy), "%s", value);
     int count = 0;
     char *save = NULL;
-    for (char *token = strtok_r(copy, " \t", &save); token != NULL && count < 2;
-         token = strtok_r(NULL, " \t", &save)) {
+    for (char *token = SDL_strtok_r(copy, " \t", &save); token != NULL && count < 2;
+         token = SDL_strtok_r(NULL, " \t", &save)) {
         double number = 0.0;
         if (!parse_css_length(token, &number)) return false;
         out[count++] = number;
@@ -6013,8 +6014,8 @@ static void apply_dom_bindings(KuiAppRec *app) {
                 int length_count = 0;
                 uint32_t shadow_color = 0;
                 char *save = NULL;
-                for (char *token = strtok_r(copy, " \t", &save); token != NULL;
-                     token = strtok_r(NULL, " \t", &save)) {
+                for (char *token = SDL_strtok_r(copy, " \t", &save); token != NULL;
+                     token = SDL_strtok_r(NULL, " \t", &save)) {
                     double number = 0.0;
                     if (parse_css_length(token, &number)) {
                         if (length_count < 4) lengths[length_count++] = number;
@@ -6037,8 +6038,8 @@ static void apply_dom_bindings(KuiAppRec *app) {
                 double width = -1.0;
                 uint32_t border_color = 0;
                 char *save = NULL;
-                for (char *token = strtok_r(copy, " \t", &save); token != NULL;
-                     token = strtok_r(NULL, " \t", &save)) {
+                for (char *token = SDL_strtok_r(copy, " \t", &save); token != NULL;
+                     token = SDL_strtok_r(NULL, " \t", &save)) {
                     double number = 0.0;
                     if (parse_css_length(token, &number)) width = number;
                     else if (parse_css_color(token, &border_color)) { /* last color wins */ }

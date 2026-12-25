@@ -4,9 +4,17 @@
 
 - `Player` in `kui.player` plays video and sound from a file or the web on macOS, Windows, Linux, iOS and
   Android, with controls or as a plain picture in your own layout. The guide Audio and media shows it.
-- `WebPage` in `kui.web` shows a page that somebody else made, in a box of your app: a map, a form, a help
-  page or HTML that you have as text. It uses the web view of the system, opens the sites you name and sends
+- `WebPage` in `kui.web` shows a page that somebody else made, in a box of your app: a form, a help page
+  or HTML that you have as text. It uses the web view of the system, opens the sites you name and sends
   every other link to the browser. The guide Web pages in the app shows it.
+- `MapView` in `kui.map` shows a map with pins and lines on every system, from OpenStreetMap or the service that
+  you choose. It moves with a finger, a mouse, a trackpad or the keyboard, and keeps what it saw for use
+  without a network. The guide Maps shows it.
+- `eventScale` tells how far a pinch went, and a trackpad pinches now too. A pinch ends when either finger
+  leaves, and `eventClicks` counts the taps of a finger.
+- `pixelScale` gives the pixels of a point.
+- Fixed: `frameTimeMs` stood still in the live preview unless something moved.
+- The cache folder of an app stays out of the backups of macOS and iOS.
 - `Store` in `kui.store` sells things inside an app through the App Store and Google Play: a full version,
   coins or a subscription. `kestrel test` plays the store itself. The guide Payments shows it.
 - Fixed on Android: the keyboard covered a field near the bottom of the screen, stayed closed after a change

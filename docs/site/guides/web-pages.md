@@ -1,8 +1,8 @@
 # Web pages in the app
 
-Kestrel UI draws its own controls and needs no browser. Some things only exist as a web page, though: a map with
-your shop on it, a form of your bank, a help page, the HTML of a mail. `WebPage` in `kui.web` shows such a page
-in a box of your app.
+Kestrel UI draws its own controls and needs no browser. Some things only exist as a web page, though: a form
+of your bank, a help page, the HTML of a mail. `WebPage` in `kui.web` shows such a page in a box of your app. For
+a map there is [`MapView`](maps.md).
 
 ```kestrel
 --8<-- "examples/ui/web/reader.kes"

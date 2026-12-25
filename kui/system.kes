@@ -15,7 +15,7 @@ public record Place(
     /// Degrees east of Greenwich; west is negative.
     longitude : double,
     /// How far off the place may be, in metres. `0` when the system does not say.
-    accuracy : double,
+    accuracy : double = 0.0,
 )
 
 /// Offers text, a link or files to other apps in the system's share sheet.

@@ -13,6 +13,10 @@ trackpad feed the same pointer path as touch where possible. `eventPointX` and
 For a drag use pointer-down and pointer-move, and keep the active pointer id
 while several fingers can be present. `gesture.atan2Degrees` and
 `unwrapAngleDelta` help a dial keep a continuous angle across the seam.
+During a pinch `eventScale` tells how far the fingers are apart, compared with the
+start: `2.0` is twice as far. `eventPointX(app) - eventDx(app) / 2.0` is the middle
+between them, on a touch screen and on a trackpad.
+
 `kui.scroll` owns nested scroll state so children can consume a drag
 before a parent does.
 

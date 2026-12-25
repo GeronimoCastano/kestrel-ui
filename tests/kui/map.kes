@@ -1,0 +1,121 @@
+// A map without a window and without a network: where places lie, and how a person moves it.
+import std.test.{assertEq, assertNear, assertTrue}
+import kui.app.{Ui}
+import kui.map.{MapView, Route, TileSource, across, down, eastOf, marker, northOf}
+import kui.system.{Place}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, column}
+
+const TILES : TileSource = TileSource("https://tiles.example.com/{z}/{x}/{y}.png", "Test/1.0", "© Example", link = "https://example.com")
+const BERLIN : Place = Place(52.5, 13.4)
+const PARIS : Place = Place(48.85, 2.35)
+
+class Screen {
+    public var map : MapView = MapView(TILES, BERLIN, zoom = 10.0)
+    public var clicked : List[Place] = []
+    public var visited : Int = 0
+}
+
+function view(screen : Screen, mut ui : Ui[Screen]) : Node or Error = column([
+    screen.map.view(ui.width, ui.height, pins = [
+        screen.map.pin("berlin", BERLIN, marker("Berlin", ui.on((mut s) => { s.visited += 1 })?)),
+        screen.map.pin("paris", PARIS, marker("Paris")),
+    ],
+        routes = [Route([BERLIN, PARIS])]),
+])
+
+function atlas() : TestApp[Screen, Int] or Error with Effects {
+    let app := testApp(Screen(), view, onStart = (mut s, app) => { s.map.open(app) }, onEvent = (mut s, app) => {
+        let mine := s.map.handle(app)
+        if let Some(place) := s.map.pressed { s.clicked = s.clicked + [place] }
+        mine
+    })?
+    app.wait(50.0)?
+    app
+}
+
+@test
+function placesOfTheProjection() : void or Error {
+    // Numbers of the tile that shows the Brandenburg Gate, from the formula of the OpenStreetMap wiki.
+    assertEq((across(13.3777) * 2.0 ** 15).floor().toInt(), 17601)
+    assertEq((down(52.5163) * 2.0 ** 15).floor().toInt(), 10746)
+    for (latitude in [-85.0, -33.9, 0.0, 52.5, 85.0]) { assertNear(northOf(down(latitude)), latitude, 0.000001) }
+    for (longitude in [-179.9, -58.4, 0.0, 151.2]) { assertNear(eastOf(across(longitude)), longitude, 0.000001) }
+    assertNear(eastOf(across(190.0)), -170.0, 0.000001)
+}
+
+@test
+function aDragMovesIt() : void or Error with Effects {
+    let app := atlas()?
+    // A quarter of the size of the world at zoom 10 is 90 degrees.
+    app.drag("Map", right = -100.0)?
+    app.wait(1000.0)?
+    let east := app.state.map.center().longitude - 13.4
+    assertTrue(east >= 100.0 / 262144.0 * 360.0 - 0.001)
+    assertNear(app.state.map.center().latitude, 52.5, 0.0001)
+    assertEq(app.state.clicked, [])
+}
+
+@test
+function clicksGiveAPlace() : void or Error with Effects {
+    let app := atlas()?
+    app.click("Berlin")?
+    assertEq(app.state.visited, 1)
+    assertEq(app.state.clicked, [])
+    app.state.map.go(PARIS)
+    app.wait(600.0)?
+    app.click("Map")?
+    assertEq(app.state.clicked.length(), 1)
+    assertNear(app.state.clicked[0].latitude, PARIS.latitude, 0.01)
+    assertNear(app.state.clicked[0].longitude, PARIS.longitude, 0.01)
+    // A mark without a message is part of the map.
+    app.click("Paris")?
+    assertEq(app.state.clicked.length(), 2)
+}
+
+@test
+function zoomsAndKeepsItsMiddle() : void or Error with Effects {
+    let app := atlas()?
+    app.click("Zoom in")?
+    app.wait(400.0)?
+    assertNear(app.state.map.zoom(), 11.0, 0.0001)
+    app.click("Zoom out")?
+    app.click("Zoom out")?
+    app.wait(400.0)?
+    assertNear(app.state.map.zoom(), 9.0, 0.0001)
+    assertNear(app.state.map.center().latitude, 52.5, 0.0001)
+    assertNear(app.state.map.center().longitude, 13.4, 0.0001)
+    // Two fingers on a trackpad move the map, here 200 points to the north.
+    app.scroll("Map", -200.0)?
+    app.wait(400.0)?
+    assertNear(app.state.map.zoom(), 9.0, 0.0001)
+    assertNear(down(app.state.map.center().latitude), down(52.5) - 200.0 / 131072.0, 0.000001)
+    app.click("Map", clicks = 2)?
+    app.wait(400.0)?
+    assertNear(app.state.map.zoom(), 10.0, 0.0001)
+    assertEq(app.state.clicked.length(), 1)
+    // Never wider than the world, never closer than the tiles go.
+    for (_ in 0..30) { app.state.map.zoomBy(-2.0) }
+    app.wait(400.0)?
+    assertTrue(app.state.map.zoom() >= 0.0)
+    for (_ in 0..30) { app.state.map.zoomBy(2.0) }
+    app.wait(400.0)?
+    assertNear(app.state.map.zoom(), 20.0, 0.0001)
+}
+
+@test
+function showsAllPlaces() : void or Error with Effects {
+    let app := atlas()?
+    app.state.map.fit([BERLIN, PARIS])
+    app.wait(1000.0)?
+    let middle := app.state.map.center()
+    assertTrue(middle.longitude > PARIS.longitude && middle.longitude < BERLIN.longitude)
+    assertTrue(app.state.map.zoom() > 4.0 && app.state.map.zoom() < 8.0)
+    // The short way from Tokyo to San Francisco crosses the date line.
+    app.state.map.go(Place(35.7, 139.7), zoom = 3.0)
+    app.wait(1000.0)?
+    app.state.map.go(Place(37.8, -122.4))
+    app.wait(150.0)?
+    let east := app.state.map.center().longitude
+    assertTrue(east > 139.7 || east < -122.4)
+}
