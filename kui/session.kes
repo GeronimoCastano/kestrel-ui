@@ -7379,3 +7379,39 @@ package function playerProblem(id : Int) : String with Effects {
         data => data.decodeUtf8() ?? "",
     }
 }
+
+package function webOpen(app : AppRef, key : String, sites : String, remembers : Bool, scripts : Bool, msg : Int) : Int with Effects = match nativeInt(msg) {
+    Error(_) => 0,
+    word => intFromNative(kk_web_open(app.toDouble(), key, sites, remembers, scripts, word)),
+}
+package function webClose(id : Int) : void with Effects { kk_web_close(id.toDouble()) }
+package function webGo(id : Int, address : String) : void with Effects { kk_web_go(id.toDouble(), address) }
+package function webShow(id : Int, html : String) : void with Effects { kk_web_show(id.toDouble(), html) }
+package function webMove(id : Int, step : Int) : void with Effects { kk_web_move(id.toDouble(), step.toDouble()) }
+package function webCanMove(id : Int, step : Int) : Bool with Effects = kk_web_can_move(id.toDouble(), step.toDouble())
+package function webState(id : Int) : Int with Effects = intFromNative(kk_web_state(id.toDouble()))
+// The title is 0, the address 1 and the problem 2.
+package function webText(id : Int, what : Int) : String with Effects {
+    let length := intFromNative(kk_web_text_length(id.toDouble(), what.toDouble()))
+    let bytes := [intFromNative(kk_web_text_byte(id.toDouble(), what.toDouble(), i.toDouble())) for i in range(length)]
+    match Bytes(bytes) {
+        Error(_) => "",
+        data => data.decodeUtf8() ?? "",
+    }
+}
+
+// The store of kui.store.
+package function storeOpen(app : AppRef, products : String, msg : Int) : Int with Effects = match nativeInt(msg) {
+    Error(_) => 0,
+    word => intFromNative(kk_store_open(app.toDouble(), products, word)),
+}
+package function storeBuy(product : String) : void with Effects { kk_store_buy(product) }
+package function storeFinish(purchase : String) : void with Effects { kk_store_finish(purchase) }
+package function storeRestore() : void with Effects { kk_store_restore() }
+package function storeState() : String with Effects {
+    let length := intFromNative(kk_store_state_length())
+    match Bytes([intFromNative(kk_store_state_byte(i.toDouble())) for i in range(length)]) {
+        Error(_) => "",
+        data => data.decodeUtf8() ?? "",
+    }
+}

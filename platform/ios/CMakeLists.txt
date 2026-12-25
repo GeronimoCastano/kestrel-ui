@@ -20,11 +20,29 @@ if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../engine/sources.cmake)
+
+# StoreKit's current interface exists for Swift alone. Swift's own libraries are part of iOS.
+set(KUI_STORE_SWIFT "${CMAKE_CURRENT_SOURCE_DIR}/../../engine/src/store/store_apple.swift")
+set(KUI_STORE_OBJECT "${CMAKE_BINARY_DIR}/store_apple.o")
+if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
+    set(_store_target "arm64-apple-ios${CMAKE_OSX_DEPLOYMENT_TARGET}-simulator")
+    set(_store_sdk iphonesimulator)
+else()
+    set(_store_target "arm64-apple-ios${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    set(_store_sdk iphoneos)
+endif()
+add_custom_command(OUTPUT "${KUI_STORE_OBJECT}"
+    COMMAND xcrun --sdk ${_store_sdk} swiftc -c -O -parse-as-library -swift-version 5 -module-name KuiStore
+        -target ${_store_target} -module-cache-path "${CMAKE_BINARY_DIR}/swift-modules" "${KUI_STORE_SWIFT}" -o "${KUI_STORE_OBJECT}"
+    DEPENDS "${KUI_STORE_SWIFT}" VERBATIM)
+set_source_files_properties("${KUI_STORE_OBJECT}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 add_library(kui STATIC
     ${KUI_PORTABLE_SOURCES}
+    ${KUI_STORE_OBJECT}
     ../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m
     ../../engine/src/media/decode_apple.m
     ../../engine/src/media/player_apple.m
+    ../../engine/src/web/web_apple.m
     ../../engine/src/platform/biometry_apple.m
     ../../engine/src/platform/microphone_apple.m
     ../../engine/src/platform/menu_stub.c
@@ -41,7 +59,7 @@ add_library(kui STATIC
     ../../engine/src/platform/secret_apple.c
     ${KUI_ACCESSIBILITY}
 )
-set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/media/player_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/media/player_apple.m ../../engine/src/web/web_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 
 target_include_directories(kui
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/include

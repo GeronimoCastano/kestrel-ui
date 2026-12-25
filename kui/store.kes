@@ -1,0 +1,235 @@
+// Purchases inside an app, through the App Store on iOS and Google Play on Android. Both stores ask for the
+// money, show their own sheet and keep what a person owns. This module never sees a card.
+import std.json as json
+import kui.session as host
+
+/// What a `Store` is doing.
+public enum StoreStatus {
+    /// `open` was not called yet.
+    Closed
+    /// The store is asked for the products.
+    Loading
+    /// The products are there, and `buy` works.
+    Ready
+    /// This system has no store for apps like this one: macOS, Windows and Linux.
+    Missing
+    /// The store did not answer or knows no product, and this says why. `restore` tries again.
+    Failed(String)
+}
+
+/// Something that the store sells, in the person's language and currency.
+///
+/// ## Discussion
+/// Show `price` as it is. The store writes it with the currency and the taxes of the person's country.
+public record Product(
+    /// The id from App Store Connect or the Play Console.
+    id : String,
+    /// The name that you gave it there.
+    title : String,
+    /// The text that you gave it there.
+    description : String,
+    /// The price as text, such as `"4,99 €"`.
+    price : String,
+    /// How often a subscription is paid, such as `"P1M"` for a month, or `""` for everything else.
+    period : String,
+)
+
+/// Something that the person has paid for.
+public record Purchase(
+    /// The store's name for this purchase. A server uses it to count each one once.
+    id : String,
+    /// The id of the product.
+    product : String,
+    /// What your server passes to the store to check the purchase: a signed text of Apple, or a token of Google.
+    proof : String,
+    /// How many the person bought at once.
+    count : Int,
+)
+
+private record State(status : String, why : String, products : List[Product], owned : List[Purchase], waiting : List[Purchase],
+    pending : List[String], buying : String, problem : String, page : String)
+
+// The id of the events that belong to the store. Handler ids are even, so no handler has it.
+const NEWS : Int = 2147483491
+
+/// Sells things inside an app through the store of the phone.
+///
+/// ## Discussion
+/// Keep one in the app's state. Call `open` in `onStart` and pass every event to `handle` in `onEvent`. An app
+/// has one store.
+///
+/// Name each product after what happens to it. A thing in `once` belongs to the person for good, such as a full
+/// version. A thing in `subscriptions` belongs to them while they pay. `owns` tells about both, on every device of
+/// the person and after a new installation. A thing in `consumed` is used up, such as coins: it waits in `waiting`
+/// until you have added it and called `finish`, also when the app closed in between.
+///
+/// A person can change an app on their own phone. When a purchase opens something on your server, send `proof`
+/// there and let the server ask the store.
+///
+/// Under `kestrel test`, and with `KUI_STORE_PRETEND=1` on any computer, the store is a pretend one: each product
+/// costs 0.99 and a purchase succeeds at once.
+///
+/// ## Availability
+/// iOS and Android. Elsewhere `status` is `Missing`, and the guide Payments shows how to sell through a page.
+///
+/// ## Example
+/// [A full version and coins](../../examples/ui/store/shop.kes)
+///
+/// ## See also
+/// - `kui.signin.SignIn`
+///
+/// ## Topics
+/// System
+public class Store {
+    /// What it is doing.
+    public var status : StoreStatus
+    /// What the store sells, in the order in which you named it. The store leaves out what it does not know.
+    public var products : List[Product]
+    /// What belongs to the person now. A refund or the end of a subscription takes it out.
+    public var owned : List[Purchase]
+    /// What the person paid for and you have not handed over yet. Add it, save, then call `finish`.
+    public var waiting : List[Purchase]
+    /// Products that wait for a parent's yes or for a payment in cash.
+    public var pending : List[String]
+    /// The product whose sheet is open, or `""`.
+    public var buying : String
+    /// Why the last purchase failed, or `""`. It stays empty when the person closed the sheet.
+    public var problem : String
+    private final list : List[String]
+    private var pretends : Bool
+    private var page : String
+    private var finished : List[String]
+
+    /// Creates a store that has not asked for anything.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `once` | `List[String]` | `[]` | Ids of products that the person buys once and keeps. |
+    /// | `consumed` | `List[String]` | `[]` | Ids of products that are used up and can be bought again. |
+    /// | `subscriptions` | `List[String]` | `[]` | Ids of subscriptions. |
+    new(once : List[String] = [], consumed : List[String] = [], subscriptions : List[String] = []) {
+        this.status = StoreStatus.Closed
+        this.products = []
+        this.owned = []
+        this.waiting = []
+        this.pending = []
+        this.buying = ""
+        this.problem = ""
+        this.list = [f"o {id}" for id in once] + [f"c {id}" for id in consumed] + [f"s {id}" for id in subscriptions]
+        this.pretends = false
+        this.page = ""
+        this.finished = []
+    }
+
+    /// Asks the store for the products and for what the person owns.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    public mut function open(app : host.AppRef) : void with Effects {
+        match host.storeOpen(app, this.list.join("\n"), NEWS) {
+            0 => { this.status = StoreStatus.Missing },
+            1 => { this.status = StoreStatus.Loading },
+            _ => {
+                this.pretends = true
+                this.status = StoreStatus.Ready
+                this.products = [Product(line[2:], line[2:], "", "0.99", if line.startsWith("s") then "P1M" else "") for line in this.list]
+            },
+        }
+    }
+
+    /// Opens the store's sheet for a product. Whether the person buys shows in `owned`, `waiting` or `pending`.
+    ///
+    /// ## Discussion
+    /// It does nothing for a product that is not in `products` and while another sheet is open.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `product` | `String` | Required | The id of the product. |
+    public mut function buy(product : String) : void with Effects {
+        if this.buying != "" || !this.products.any(p => p.id == product) { return }
+        if !this.pretends {
+            host.storeBuy(product)
+            return
+        }
+        let bought := Purchase(f"pretend-{this.owned.length() + this.waiting.length() + this.finished.length() + 1}", product, "pretend", 1)
+        if this.list.contains(f"c {product}") { this.waiting = this.waiting + [bought] } else if !this.owns(product) { this.owned = this.owned + [bought] }
+    }
+
+    /// Tells the store that you have handed over a purchase from `waiting`. Save first, then call it.
+    ///
+    /// ## Discussion
+    /// The store gives a purchase again until this is called, and Google returns the money after three days. When
+    /// the app stops between saving and this call, the purchase comes again at the next start. Where that matters,
+    /// save `purchase.id` with what you add and skip one that you have.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `purchase` | `Purchase` | Required | One of `waiting`. |
+    public mut function finish(purchase : Purchase) : void with Effects {
+        this.finished = this.finished + [purchase.id]
+        this.waiting = this.waiting.filter(p => p.id != purchase.id).toList()
+        if !this.pretends { host.storeFinish(purchase.id) }
+    }
+
+    /// Asks the store again for what the person owns, and for the products after a failure.
+    ///
+    /// ## Discussion
+    /// Purchases come back by themselves. Apple still wants a button for this in an app that sells something, and
+    /// may ask for the password then, so call it for that button only.
+    public function restore() : void with Effects { if !this.pretends { host.storeRestore() } }
+
+    /// Whether the person owns a product now.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `product` | `String` | Required | The id of something bought once or of a subscription. |
+    ///
+    /// ## Return value
+    /// `true` for a product in `owned`.
+    public function owns(product : String) : Bool = this.owned.any(p => p.product == product)
+
+    /// Opens the page of the store where a person changes or ends a subscription.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    public function manage(app : host.AppRef) : void with Effects {
+        if this.page != "" { let _ := host.openUrl(app, this.page) }
+    }
+
+    /// Handles the current event when it belongs to the store. Call it in `onEvent`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    ///
+    /// ## Return value
+    /// `true` when the event was for the store.
+    public mut function handle(app : host.AppRef) : Bool with Effects {
+        if host.eventMsg(app) != NEWS || !host.eventIs(app, host.EventKind.Worker) { return false }
+        let state : State or Error := json.decode(host.storeState())
+        match state {
+            Error(e) => { this.status = StoreStatus.Failed(e.message()) },
+            now => {
+                this.status = match now.status { "ready" => StoreStatus.Ready, "failed" => StoreStatus.Failed(now.why), _ => StoreStatus.Loading }
+                this.products = now.products
+                this.owned = now.owned
+                // The store may report once more before it knows what the app has finished. Nobody gets a thing twice.
+                this.waiting = [p for p in now.waiting if !this.finished.contains(p.id)]
+                this.pending = now.pending
+                this.buying = now.buying
+                this.problem = now.problem
+                this.page = now.page
+            },
+        }
+        true
+    }
+}

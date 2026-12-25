@@ -86,11 +86,13 @@ if command -v dpkg-deb >/dev/null; then
     depends="libc6 (>= $(getconf GNU_LIBC_VERSION | cut -d' ' -f2)), libstdc++6"
     if [[ $(ldd "$app/$name") == *libcurl.so.4* ]]; then depends="$depends, libcurl4t64 | libcurl4"; fi
     if [[ $(ldd "$app/$name") == *libglib-2.0.so.0* ]]; then depends="$depends, libglib2.0-0t64 | libglib2.0-0"; fi
-    # kui.player opens GStreamer at run time, so ldd does not show it.
+    # kui.player opens GStreamer and kui.web opens WebKitGTK at run time, so ldd does not show them.
     recommends=
     if grep -q 'kk_player_open(' "$1"; then
-        recommends='Recommends: gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav\n'
+        recommends=', gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav'
     fi
+    if grep -q 'kk_web_open(' "$1"; then recommends="$recommends, libwebkit2gtk-4.1-0"; fi
+    if [[ -n $recommends ]]; then recommends="Recommends: ${recommends#, }\n"; fi
     printf "Package: %s\nVersion: %s\nSection: utils\nPriority: optional\nArchitecture: %s\nDepends: %s\n${recommends}Maintainer: %s\nDescription: %s\n" \
         "$name" "$version" "$deb" "$depends" "${APP_MAINTAINER:-$title <noreply@example.com>}" "$summary" > "$root/DEBIAN/control"
     dpkg-deb --root-owner-group --build "$root" "$package.deb" >/dev/null

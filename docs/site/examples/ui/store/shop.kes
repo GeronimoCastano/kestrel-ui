@@ -1,0 +1,38 @@
+// A full version that belongs to the person, and coins that they use up. Try it with KUI_STORE_PRETEND=1.
+import kui.app.{run, Ui}
+import kui.store.{Store, StoreStatus}
+import kui.ui.{Node, button, column, row, text}
+
+class Shop {
+    public var store : Store = Store(once = ["full"], consumed = ["coins"])
+    public var coins : Int = 0
+}
+
+function view(shop : Shop, mut ui : Ui[Shop]) : Node or Error = column(padding = 24.0, gap = 12.0, children = [
+    text(if shop.store.owns("full") then "Full version" else "Free version"),
+    text(f"{shop.coins} coins"),
+    ..[row(align = 2, gap = 12.0, children = [
+        text(product.title),
+        button(product.price, ui.on(move (mut s) => { s.store.buy(product.id) })?, disabled = shop.store.buying != "" || shop.store.owns(product.id)),
+    ]) for product in shop.store.products],
+    match shop.store.status {
+        Missing => text("This computer has no store"),
+        Failed(why) => text(why),
+        Loading => text("Asking the store"),
+        _ => text(shop.store.problem),
+    },
+    button("Restore purchases", ui.on((mut s) => { s.store.restore() })?),
+])
+
+run("Shop", 420, 360, Shop(), view,
+    onStart = (mut shop, app) => { shop.store.open(app) },
+    onEvent = (mut shop, app) => {
+        let mine := shop.store.handle(app)
+        let waiting := shop.store.waiting
+        for (purchase in waiting) {
+            shop.coins += 100 * purchase.count
+            // Save the coins here, before the store forgets the purchase.
+            shop.store.finish(purchase)
+        }
+        mine
+    })?

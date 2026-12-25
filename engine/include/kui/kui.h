@@ -1179,6 +1179,40 @@ int kui_player_width(int id);       /* 0 for sound alone */
 int kui_player_height(int id);
 int kui_player_problem_length(int id);
 int kui_player_problem_byte(int id, int index);
+/* A page of the web on the place of the node `key`, drawn by the web view of the system. `sites` holds the
+ * hosts that may open there, one on a line; names under a host count too. A link to anywhere else opens in
+ * the person's browser. A page keeps cookies after the app closes only when `remembers` is set. It posts
+ * `msg` with its id as the data when anything below changes. The image "web:<id>" shows a picture of the
+ * page while the app draws something above it. kui_web_open returns 0 when eight pages are open. A headless
+ * app opens no page, and each one is ready at once. */
+#define KUI_WEB_LOADING 0
+#define KUI_WEB_READY 1
+#define KUI_WEB_FAILED 2
+#define KUI_WEB_TITLE 0
+#define KUI_WEB_ADDRESS 1
+#define KUI_WEB_PROBLEM 2
+int kui_web_open(KuiApp app, const char *key, const char *sites, bool remembers, bool scripts, int msg);
+void kui_web_close(int id);
+void kui_web_go(int id, const char *address); /* https, or http on this computer */
+void kui_web_show(int id, const char *html);
+void kui_web_move(int id, int step); /* -1 back, 1 forward, 0 loads it again */
+bool kui_web_can_move(int id, int step);
+int kui_web_state(int id);
+int kui_web_text_length(int id, int what); /* KUI_WEB_TITLE, KUI_WEB_ADDRESS or KUI_WEB_PROBLEM */
+int kui_web_text_byte(int id, int what, int index);
+/* The App Store on iOS and Google Play on Android. `products` holds one product on a line: "o" for one that is
+ * bought once, "c" for one that is used up or "s" for a subscription, then a space and its id. `msg` arrives as a
+ * worker event after each change, and the state is JSON then. A program has one store. A headless app and one
+ * with KUI_STORE_PRETEND=1 get KUI_STORE_PRETEND, and the caller plays the store. */
+#define KUI_STORE_NONE 0
+#define KUI_STORE_OPEN 1
+#define KUI_STORE_PRETEND 2
+int kui_store_open(KuiApp app, const char *products, int msg);
+void kui_store_buy(const char *product);
+void kui_store_finish(const char *purchase); /* the app has handed over what is used up */
+void kui_store_restore(void);
+int kui_store_state_length(void);
+int kui_store_state_byte(int index); /* of the state that kui_store_state_length measured */
 /* Run a Git command in `dir`; output remains available until the next call. */
 int kui_ts_highlight(const char *source);
 int kui_ts_token_count(void);

@@ -580,7 +580,8 @@ int kui_requested_cursor(KuiAppRec *app, const KuiNodeRec **custom) {
     *custom = NULL;
     KuiNodeRec *node = app->hovered >= 0 && app->hovered < app->node_count ? &app->nodes[app->hovered] : NULL;
     /* A link run under the pointer shows the pointer, as a link does in a browser. */
-    int requested = kui_drag_cursor(app);
+    int requested = kui_drag_cursor(app), page = kui_web_cursor(app);
+    if (!requested && page >= 0) return page;
     if (!requested && app->hovered_link) requested = KUI_CURSOR_POINTER;
     for (KuiNodeRec *it = node; it != NULL && requested == 0; it = it->parent >= 0 ? &app->nodes[it->parent] : NULL) {
         if (it->style.cursor_image[0] != '\0') { *custom = it; break; }
@@ -756,8 +757,26 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
     KuiNodeRec *node = app->focused >= 0 && app->focused < app->node_count
                            ? &app->nodes[app->focused] : NULL;
     bool custom = node == NULL || node->kind != KUI_INPUT || node->disabled || node->hidden;
-    if (custom && !app->custom_text_input) {
+    bool page = custom && kui_web_types(app);
+#if defined(__ANDROID__)
+    /* The page types by itself there. Ending the app's own input would hide the keyboard of the page, so that
+     * waits until the page gives the keyboard back. */
+    if (page) { app->text_input_lent = SDL_TextInputActive(app->window); return; }
+    if (app->text_input_lent) { app->text_input_lent = false; app->text_input_begun = false; SDL_StopTextInput(app->window); }
+    uint64_t field = custom ? (app->custom_text_input ? 1 : 0) : app->focus_identity;
+    if (app->text_input_begun && !SDL_TextInputActive(app->window)) {
+        app->text_input_begun = false;
+        app->text_input_closed = app->text_input_field;
+    }
+    if (field != app->text_input_closed) app->text_input_closed = 0;
+    if (field != 0 && field == app->text_input_closed) return;
+    app->text_input_field = field;
+#elif !defined(__linux__)
+    page = false;
+#endif
+    if (custom && !app->custom_text_input && !page) {
         if (SDL_TextInputActive(app->window)) SDL_StopTextInput(app->window);
+        app->text_input_begun = false;
         return;
     }
     /* The kind decides the keyboard, autocorrect and autofill the platform shows, so a focus
@@ -767,6 +786,45 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
     int capitalization = custom ? SDL_CAPITALIZE_NONE : node->style.input_capitalization;
     int autocorrect = custom ? 0 : node->style.input_autocorrect;
     bool multiline = !custom && node->multiline;
+    double rect[4];
+    if (custom) {
+        memcpy(rect, app->custom_caret, sizeof(rect));
+    } else {
+        if (node->preedit[0] != '\0') kui_text_node_preedit_geometry(app, node, &rect[0], &rect[1], &rect[3]);
+        else kui_text_node_caret(app, node, node->caret_index, &rect[0], &rect[1], &rect[3]);
+        rect[2] = 2.0;
+#if defined(__ANDROID__)
+        /* The whole field of one line stays above the keyboard, with its border. */
+        if (!node->multiline) { rect[1] = node->y; rect[3] = node->h; }
+#endif
+        kui_transform_rect(node->transform, rect);
+    }
+#if defined(__ANDROID__)
+    for (int i = 0; i < 4; i++) rect[i] *= app->scale; /* its windows count pixels */
+    SDL_Rect before = {0};
+    SDL_GetTextInputArea(app->window, &before, NULL);
+#endif
+    double right = ceil(rect[0] + rect[2]), bottom = ceil(rect[1] + rect[3]);
+    double left = floor(rect[0]), top = floor(rect[1]);
+    if (isfinite(left) && isfinite(top) && isfinite(right) && isfinite(bottom) &&
+        fabs(left) <= INT_MAX / 2 && fabs(top) <= INT_MAX / 2 &&
+        fabs(right) <= INT_MAX / 2 && fabs(bottom) <= INT_MAX / 2) {
+        /* Before the start, because Android moves the window for the place that the keyboard starts with. */
+        SDL_Rect area = {(int)left, (int)top, (int)(right - left), (int)(bottom - top)};
+        SDL_SetTextInputArea(app->window, &area, 0);
+    }
+    int android = custom ? kui_text_input_android_type(KUI_INPUT_TEXT, false) :
+                  node->style.input_android_type != 0
+                      ? node->style.input_android_type
+                      : kui_text_input_android_type(node->style.input_type, node->secure);
+#if defined(__ANDROID__)
+    if (android == 0) {
+        /* android.text.InputType: text, as a password, with the capitals, the corrections and the lines of the field. */
+        const int capitals[] = {0, 0x4000, 0x2000, 0x1000}; /* in SDL's order: none, sentences, words, letters */
+        android = 0x1 | (!custom && node->secure ? 0x80 : 0) | (autocorrect ? 0x18000 : 0) | (multiline ? 0x20000 : 0) |
+                  (capitalization > 0 && capitalization < 4 ? capitals[capitalization] : 0);
+    }
+#endif
     bool changed = SDL_TextInputActive(app->window) &&
                    (app->text_input_custom_active != custom || app->text_input_multiline != multiline || app->text_input_type != type ||
                     app->text_input_capitalization != capitalization ||
@@ -778,35 +836,25 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
         SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER, type);
         SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, capitalization);
         SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, autocorrect != 0);
-        int android = custom ? kui_text_input_android_type(KUI_INPUT_TEXT, false) :
-                      node->style.input_android_type != 0
-                          ? node->style.input_android_type
-                          : kui_text_input_android_type(node->style.input_type, node->secure);
         if (android != 0) SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER, android);
+#if defined(__ANDROID__)
+        bool shown = SDL_ScreenKeyboardShown(app->window);
         SDL_StartTextInputWithProperties(app->window, properties);
+        if (shown) kui_android_keyboard(app->window, android);
+#else
+        SDL_StartTextInputWithProperties(app->window, properties);
+#endif
         SDL_DestroyProperties(properties);
+        app->text_input_begun = true;
         app->text_input_multiline = multiline;
         app->text_input_custom_active = custom;
         app->text_input_type = type;
         app->text_input_capitalization = capitalization;
         app->text_input_autocorrect = autocorrect;
     }
-    double rect[4];
-    if (custom) {
-        memcpy(rect, app->custom_caret, sizeof(rect));
-    } else {
-        if (node->preedit[0] != '\0') kui_text_node_preedit_geometry(app, node, &rect[0], &rect[1], &rect[3]);
-        else kui_text_node_caret(app, node, node->caret_index, &rect[0], &rect[1], &rect[3]);
-        rect[2] = 2.0;
-        kui_transform_rect(node->transform, rect);
-    }
-    double right = ceil(rect[0] + rect[2]), bottom = ceil(rect[1] + rect[3]);
-    double left = floor(rect[0]), top = floor(rect[1]);
-    if (!isfinite(left) || !isfinite(top) || !isfinite(right) || !isfinite(bottom) ||
-        fabs(left) > INT_MAX / 2 || fabs(top) > INT_MAX / 2 ||
-        fabs(right) > INT_MAX / 2 || fabs(bottom) > INT_MAX / 2) return;
-    SDL_Rect area = {(int)left, (int)top, (int)(right - left), (int)(bottom - top)};
-    SDL_SetTextInputArea(app->window, &area, 0);
+#if defined(__ANDROID__)
+    else if (before.y != (int)top && SDL_ScreenKeyboardShown(app->window)) kui_android_keyboard(app->window, android);
+#endif
 }
 
 #endif
@@ -1689,6 +1737,8 @@ static bool deliver(KuiAppRec *app, const SDL_Event *event) {
         for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w))
             kui_platform_update_refresh_rate(w);
     }
+    if (event->type == SDL_EVENT_KEY_DOWN && event->key.key != SDLK_AC_BACK) to->text_input_closed = 0;
+    if (kui_web_takes(to, event)) { kui_platform_sync_text_input(to); return false; }
     if (!kui_platform_map_event(to, event)) return false;
     kui_platform_sync_text_input(to);
     app->event_window = to->handle;

@@ -42,6 +42,8 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_POINTER_DELAY` | frames | Let the pointer of `KUI_POINTER` arrive after this many frames |
 | `KUI_PRESS` | set | Headless only: hold the node under `KUI_POINTER` pressed |
 | `KUI_PLAYER_LIVE` | set | Headless only: play the real file of a `kui.player.Player` instead of a pretend minute |
+| `KUI_WEB_LIVE` | set | Headless only: load the real pages of a `kui.web.WebPage` instead of pretending that they loaded |
+| `KUI_STORE_PRETEND` | `1` | Give a `kui.store.Store` a pretend store, on any system and with a window too |
 | `KUI_FLICK_TEST` | `x,y` | macOS: send a trackpad flick at this point every four seconds |
 
 ## Window and appearance

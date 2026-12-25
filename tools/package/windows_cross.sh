@@ -88,6 +88,11 @@ XML
     [ -z "${APP_ICON:-}" ] || cp "$APP_ICON" "$OUT/dist/$name/app.ico"
     tools/package/library_licenses.sh "$V" "$OUT/dist/$name/licenses"
     cp "$OUT/engine/accesskit/accesskit-license.txt" "$OUT/dist/$name/licenses/accesskit.txt"
+    # kui.web finds the web view of Windows through this library.
+    if grep -q 'kk_web_open(' "$OUT/$name.c"; then
+        cp "$OUT/engine/webview2/WebView2Loader.dll" "$OUT/dist/$name/"
+        cp "$OUT/engine/webview2/webview2-license.txt" "$OUT/dist/$name/licenses/webview2.txt"
+    fi
     echo "built $OUT/dist/$name/$name.exe"
 done
 

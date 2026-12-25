@@ -32,6 +32,20 @@ static bool done(KuiAppRec *app, JNIEnv *env, jstring why) {
     return shown;
 }
 
+/* Asks for the keyboard of the field that SDL has just started. SDL does so itself, but not while it still takes
+ * the keyboard of the field before for shown, although it has told Android to hide that one. */
+void kui_android_keyboard(SDL_Window *window, int type) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    if (env == NULL || (*env)->PushLocalFrame(env, 8) != 0) return;
+    SDL_Rect area = {0};
+    SDL_GetTextInputArea(window, &area, NULL);
+    jclass activity = (*env)->FindClass(env, "org/libsdl/app/SDLActivity");
+    jmethodID show = activity != NULL ? (*env)->GetStaticMethodID(env, activity, "showTextInput", "(IIIII)Z") : NULL;
+    if (show != NULL) (*env)->CallStaticBooleanMethod(env, activity, show, type, area.x, area.y, area.w, area.h);
+    clean(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jclass type = system_class(env);

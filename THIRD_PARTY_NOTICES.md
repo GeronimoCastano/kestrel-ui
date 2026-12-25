@@ -44,6 +44,14 @@ On Windows and Linux an app carries the AccessKit library beside it, which joins
 screen readers. `tools/package/accesskit.py` downloads the release and checks its hash,
 and the packagers copy its licence into the app.
 
+On Windows an app that shows web pages carries Microsoft's WebView2 loader (BSD-3-Clause), which finds the
+web view of the system. `tools/package/webview2.py` downloads it and checks its hash, and the packager copies
+its licence into the app. On Linux such an app opens the WebKitGTK of the computer (LGPL 2.1 or later) and
+carries no copy of it.
+
+An Android app that sells things includes Google's Play Billing library, under the Android Software
+Development Kit License Agreement. Gradle downloads it. Other apps carry no part of it.
+
 When an app bundle includes a library that is dynamically linked, keep that
 library replaceable. Ship the licence texts for every bundled library.
 

@@ -66,7 +66,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libfreetype-dev libharfbuzz-dev libfribidi-dev libunibreak-dev libsqlite3-dev libcurl4-openssl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev libvulkan-dev libasound2-dev libpulse-dev xvfb dbus at-spi2-core gir1.2-atspi-2.0 python3-gi libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+          sudo apt-get install -y clang cmake ninja-build pkg-config libfreetype-dev libharfbuzz-dev libfribidi-dev libunibreak-dev libsqlite3-dev libcurl4-openssl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev libvulkan-dev libasound2-dev libpulse-dev xvfb dbus at-spi2-core gir1.2-atspi-2.0 python3-gi libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav libwebkit2gtk-4.1-0
       - name: Build SDL3
         run: |
           curl -L --fail -o /tmp/SDL3.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz

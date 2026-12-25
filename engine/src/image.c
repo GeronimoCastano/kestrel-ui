@@ -1066,6 +1066,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     KuiLookup *lut = lookup_find(app, path);
     if (lut) { *width = lut->w; *height = lut->h; return lut->live.texture; }
     if (strncmp(path, "video:", 6) == 0) return kui_player_image(app, path, target_width, target_height, width, height);
+    if (kui_web_image_name(path)) return kui_web_image(app, path, width, height);
     int first = owner ? owner->first_child : -1;
     char variant[512];
     if (first >= 0) {
@@ -1287,6 +1288,7 @@ void kui_image_shutdown(KuiAppRec *app) {
         lookup_free(app, p);
     }
     kui_player_forget_textures(app);
+    kui_web_forget_textures(app);
     for (int i = 0; i < app->image_count; i++) release_texture(app, app->images[i].texture);
     for (int i = 0; i < app->svg_cache_count; i++) {
         if (app->svg_cache[i].image != NULL) nsvgDelete((NSVGimage *)app->svg_cache[i].image);

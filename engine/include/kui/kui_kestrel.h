@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 537 functions. Not exposed: 31.
+ * Exposed: 552 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -541,6 +541,12 @@ double kk_socket_reason_byte(double app, double id, double index);
 bool kk_socket_send(double app, double id, const char *text);
 void kk_socket_shutdown(double app);
 double kk_socket_state(double app, double id);
+void kk_store_buy(const char *product);
+void kk_store_finish(const char *purchase);
+double kk_store_open(double app, const char *products, double msg);
+void kk_store_restore(void);
+double kk_store_state_byte(double index);
+double kk_store_state_length(void);
 bool kk_test_event(double app, const char *line);
 double kk_test_nodes(double app);
 double kk_test_number(double app, double position, double what);
@@ -579,6 +585,15 @@ bool kk_update_prepare(double app, const char *file, const char *sha512, double 
 double kk_update_state(void);
 bool kk_update_verify(const char *text, const char *signature, const char *key);
 void kk_wake(double app);
+bool kk_web_can_move(double id, double step);
+void kk_web_close(double id);
+void kk_web_go(double id, const char *address);
+void kk_web_move(double id, double step);
+double kk_web_open(double app, const char *key, const char *sites, bool remembers, bool scripts, double msg);
+void kk_web_show(double id, const char *html);
+double kk_web_state(double id);
+double kk_web_text_byte(double id, double what, double index);
+double kk_web_text_length(double id, double what);
 double kk_window_frame(double app, double field);
 double kk_window_named(double app, const char *key);
 double kk_window_open(double owner, const char *key, const char *title, double width, double height, double flags);

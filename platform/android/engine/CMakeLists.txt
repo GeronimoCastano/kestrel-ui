@@ -35,6 +35,8 @@ add_library(kui STATIC
     ../../../engine/src/platform/secret_android.c
     ../../../engine/src/platform/system_android.c
     ../../../engine/src/media/player_android.c
+    ../../../engine/src/web/web_android.c
+    ../../../engine/src/store/store_android.c
 )
 
 target_include_directories(kui

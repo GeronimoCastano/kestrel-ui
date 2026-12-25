@@ -149,6 +149,7 @@ bool kui_focus_visible(const KuiAppRec *app, int index) {
 void kui_press_focus(KuiAppRec *app, int hit) {
     app->tab_origin = 0;
     app->focus_keyboard = false;
+    app->text_input_closed = 0;
     if (hit < 0 && app->focus_scope_count > 0) return; /* outside a modal */
     /* A press moves focus as a browser does: the nearest focusable ancestor of the
        pressed node takes it, and a press on nothing focusable clears it. */

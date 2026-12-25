@@ -2231,8 +2231,8 @@ static void add_image(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
                                             target_height, !resizing, g_light_theme && own_colors, &iw, &ih);
     if (texture == NULL || iw <= 0 || ih <= 0) {
         /* Missing or undecodable assets paint a stable placeholder rather
-         * than disappearing without a trace. */
-        add_fill_quad(app, node, opacity, clip, 0, 0x334155AA, 0x334155AA);
+         * than disappearing without a trace. A page of the web lies above its own. */
+        if (!kui_web_image_name(image_key)) add_fill_quad(app, node, opacity, clip, 0, 0x334155AA, 0x334155AA);
         return;
     }
     KuiQuad *quad = next_quad(app, clip);

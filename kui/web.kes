@@ -1,0 +1,219 @@
+// A page of the web in a box of the app, for what other people publish: a video of a site, a map, a form, a
+// help page. The app itself stays Kestrel: nothing here draws controls or talks to the page's scripts.
+import kui.session as host
+import kui.ui.{Node, box, button, column, image, text}
+
+/// What a `WebPage` is doing.
+public enum WebStatus {
+    /// `open` and `show` were not called yet, or `close` was.
+    Closed
+    /// The page is loading.
+    Loading
+    /// The page has loaded.
+    Ready
+    /// The page could not load, and this says why.
+    Failed(String)
+}
+
+// Ids of the events that belong to pages. Handler ids are even, so no handler has one.
+const NEWS : Int = 2147483495
+const LEAVE : Int = 2147483493
+
+/// Shows a page of the web inside the app.
+///
+/// ## Discussion
+/// Keep one in the app's state. Call `open` in `onStart` and pass every event to `handle` in `onEvent`.
+/// `view` then draws the page in a box, which scrolls, takes round corners and lies under dialogs and menus
+/// like the rest of the app.
+///
+/// Use it for pages that other people make. Draw your own screens with Kestrel UI, and use `kui.signin` to sign
+/// people in: Google and others refuse to sign anyone in inside an app's box.
+///
+/// The web view of the system does the work, and only an app with a `WebPage` loads it. A page is a guest: it
+/// must use `https`, it cannot reach the app or its files, and it gets no camera or microphone. It forgets its
+/// cookies when it closes, unless `remembers` is set. Only the sites you name open in the box. A click on any
+/// other link opens the person's browser.
+///
+/// An app can have eight pages at a time. Each one takes as much memory as a tab of a browser, so `close` those
+/// that nobody sees.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android. Windows 10 and 11 bring WebView2. Linux needs WebKitGTK 4.1, which
+/// most desktops have. Where it is missing, the box says so and offers the person's browser.
+///
+/// ## Example
+/// [A page with a back button](../../examples/ui/web/reader.kes)
+///
+/// ## See also
+/// - `kui.player.Player`
+/// - `openUrl`
+///
+/// ## Topics
+/// Media
+public class WebPage {
+    /// What it is doing.
+    public var status : WebStatus
+    /// The page's title, or `""` while it has none.
+    public var title : String
+    /// Where the page is now, or `""` for a page from `show`.
+    public var address : String
+    /// Whether `back` has a page to go to.
+    public var canGoBack : Bool
+    /// Whether `forward` has a page to go to.
+    public var canGoForward : Bool
+    private final sites : List[String]
+    private final key : String
+    private final remembers : Bool
+    private final scripts : Bool
+    private var id : Int
+
+    /// Creates a box that has not opened anything.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `sites` | `List[String]` | `[]` | The sites that may open in the box, such as `"wikipedia.org"`, which allows `en.wikipedia.org` too. An empty list allows the site of the first address, and `"*"` allows every site. |
+    /// | `key` | `String` | `"web"` | Names the nodes. Give each page of a window its own. |
+    /// | `remembers` | `Bool` | `false` | Whether cookies and storage stay after the app closes. |
+    /// | `scripts` | `Bool` | `true` | Whether the page may run its scripts. |
+    new(sites : List[String] = [], key : String = "web", remembers : Bool = false, scripts : Bool = true) {
+        this.status = WebStatus.Closed
+        this.title = ""
+        this.address = ""
+        this.canGoBack = false
+        this.canGoForward = false
+        this.sites = sites
+        this.key = key
+        this.remembers = remembers
+        this.scripts = scripts
+        this.id = 0
+    }
+
+    /// Loads an address. A page that is open already goes there.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    /// | `address` | `String` | Required | Starts with `https://`. `http://localhost` works while you develop. |
+    public mut function open(app : host.AppRef, address : String) : void with Effects {
+        if !this.start(app, if this.sites == [] then siteOf(address) else this.sites.join("\n")) { return }
+        host.webGo(this.id, address)
+        this.read()
+        // An address that never loaded still names what the person can open in a browser.
+        if this.address == "" { this.address = address }
+    }
+
+    /// Shows HTML that the app has as text, such as a mail or an article.
+    ///
+    /// ## Discussion
+    /// Its links open in the person's browser, unless `sites` names their site. Create the page with
+    /// `scripts = false` when somebody else wrote the HTML.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    /// | `html` | `String` | Required | A whole document or a part of one. |
+    public mut function show(app : host.AppRef, html : String) : void with Effects {
+        if !this.start(app, this.sites.join("\n")) { return }
+        host.webShow(this.id, html)
+        this.read()
+    }
+
+    /// Closes the page and gives its memory back.
+    public mut function close() : void with Effects {
+        if this.id != 0 { host.webClose(this.id) }
+        this.id = 0
+        this.status = WebStatus.Closed
+        this.title = ""
+        this.address = ""
+        this.canGoBack = false
+        this.canGoForward = false
+    }
+
+    /// Goes to the page before this one. It does nothing when there is none.
+    public function back() : void with Effects { host.webMove(this.id, -1) }
+
+    /// Goes to the page that `back` left. It does nothing when there is none.
+    public function forward() : void with Effects { host.webMove(this.id, 1) }
+
+    /// Loads the page again.
+    public function reload() : void with Effects { host.webMove(this.id, 0) }
+
+    /// Handles the current event when it belongs to this page. Call it in `onEvent`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    ///
+    /// ## Return value
+    /// `true` when the event was for this page and the app has nothing left to do with it.
+    public mut function handle(app : host.AppRef) : Bool with Effects {
+        if this.id == 0 { return false }
+        let message := host.eventMsg(app)
+        if host.eventIs(app, host.EventKind.Worker) && message == NEWS {
+            if host.eventHttp(app) != this.id { return false }
+            this.read()
+            return true
+        }
+        if message != LEAVE || !host.eventActivated(app) || !host.inside(app, host.eventNode(app), host.nodeFind(app, this.key)) { return false }
+        let _ := host.openUrl(app, this.address)
+        true
+    }
+
+    /// The page in a box. When it cannot load, the box says why and offers the person's browser.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | Required | Width in points. |
+    /// | `height` | `double` | Required | Height in points. |
+    /// | `radius` | `double` | `0.0` | Corner radius in points. |
+    /// | `label` | `String` | `"Web page"` | What a screen reader says for the box around the page. |
+    ///
+    /// ## Return value
+    /// A box with the page.
+    public function view(width : double, height : double, radius : double = 0.0, label : String = "Web page") : Node {
+        let inside := match this.status {
+            Closed => [],
+            Failed(why) => [
+                column(key = f"{this.key}-problem", width = width, height = height, align = 2, justify = 2, gap = 12.0, padding = 24.0, children = [
+                    text(why, key = f"{this.key}-why", textAlign = 1),
+                    if this.address.startsWith("https://") { button("Open in browser", LEAVE, key = f"{this.key}-leave") },
+                ]),
+            ],
+            _ => [image(f"{this.key}-page", f"web:{this.id}", width = width, height = height, fit = 1)],
+        }
+        box(key = this.key, width = width, height = height, radius = radius, clip = true, role = "region", label = label, children = inside)
+    }
+
+    // Makes sure that a page exists, and says whether one does.
+    private mut function start(app : host.AppRef, sites : String) : Bool with Effects {
+        if this.id == 0 { this.id = host.webOpen(app, this.key, sites, this.remembers, this.scripts, NEWS) }
+        if this.id == 0 { this.status = WebStatus.Failed("Too many pages are open") }
+        this.id != 0
+    }
+
+    private mut function read() : void with Effects {
+        this.status = match host.webState(this.id) {
+            0 => WebStatus.Loading,
+            1 => WebStatus.Ready,
+            _ => WebStatus.Failed(host.webText(this.id, 2)),
+        }
+        this.title = host.webText(this.id, 0)
+        let address := host.webText(this.id, 1)
+        if address != "" || this.status == WebStatus.Ready { this.address = address }
+        this.canGoBack = host.webCanMove(this.id, -1)
+        this.canGoForward = host.webCanMove(this.id, 1)
+    }
+}
+
+// The site of an address: https://www.example.com:80/a gives example.com.
+package function siteOf(address : String) : String {
+    let parts := address.split("://")
+    let mut host := if parts.length() > 1 then parts[1] else address
+    for (mark in ["/", "?", "#", ":"]) { host = host.split(mark)[0] }
+    if host.startsWith("www.") then host[4:] else host
+}

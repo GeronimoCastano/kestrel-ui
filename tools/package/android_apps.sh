@@ -53,7 +53,10 @@ PY
     APP_NAME=$name python3 tools/package/associations.py android > "build/android/$name-manifest.xml"
     label="Kestrel $name"
     if [ -n "${KUI_SOURCE:-}" ]; then label=$name; fi
-    (cd platform/android && ./gradlew assembleDebug \
+    # Google's billing library joins an app that sells something, and no other.
+    billing=
+    if grep -q 'kk_store_open(' "build/android/$name.c"; then billing=-PkuiStore; fi
+    (cd platform/android && ./gradlew assembleDebug $billing \
         -PkuiAssets="$ROOT/build/android/assets-$name/assets" -PkuiRes="$ROOT/build/android/res-$name" -PkuiManifest="$ROOT/build/android/$name-manifest.xml" -PkuiApp="$name" -PkuiApplicationId="${ANDROID_BUNDLE:-com.geronimocastano.kestrelui.$name}" \
         -PkuiAppName="$label" >/dev/null)
     cp platform/android/app/build/outputs/apk/debug/app-debug.apk "build/android/dist/$name.apk"

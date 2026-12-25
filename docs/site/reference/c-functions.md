@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 574 functions in the public headers, with the comments from the source.
+The 589 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4612,6 +4612,56 @@ int kui_socket_state(KuiApp app, int id);
 
 Declared in `kui.h`.
 
+### `kui_store_buy`
+
+```c
+void kui_store_buy(const char *product);
+```
+
+Declared in `kui.h`.
+
+### `kui_store_finish`
+
+```c
+void kui_store_finish(const char *purchase);
+```
+
+Declared in `kui.h`.
+
+### `kui_store_open`
+
+```c
+int kui_store_open(KuiApp app, const char *products, int msg);
+```
+
+Declared in `kui.h`.
+
+### `kui_store_restore`
+
+```c
+void kui_store_restore(void);
+```
+
+the app has handed over what is used up
+
+Declared in `kui.h`.
+
+### `kui_store_state_byte`
+
+```c
+int kui_store_state_byte(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_store_state_length`
+
+```c
+int kui_store_state_length(void);
+```
+
+Declared in `kui.h`.
+
 ### `kui_test_event`
 
 ```c
@@ -4815,6 +4865,84 @@ void kui_wake(KuiApp app);
 ```
 
 Wake the event loop after a worker posts a message.
+
+Declared in `kui.h`.
+
+### `kui_web_can_move`
+
+```c
+bool kui_web_can_move(int id, int step);
+```
+
+-1 back, 1 forward, 0 loads it again
+
+Declared in `kui.h`.
+
+### `kui_web_close`
+
+```c
+void kui_web_close(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_web_go`
+
+```c
+void kui_web_go(int id, const char *address);
+```
+
+Declared in `kui.h`.
+
+### `kui_web_move`
+
+```c
+void kui_web_move(int id, int step);
+```
+
+Declared in `kui.h`.
+
+### `kui_web_open`
+
+```c
+int kui_web_open(KuiApp app, const char *key, const char *sites, bool remembers, bool scripts, int msg);
+```
+
+Declared in `kui.h`.
+
+### `kui_web_show`
+
+```c
+void kui_web_show(int id, const char *html);
+```
+
+https, or http on this computer
+
+Declared in `kui.h`.
+
+### `kui_web_state`
+
+```c
+int kui_web_state(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_web_text_byte`
+
+```c
+int kui_web_text_byte(int id, int what, int index);
+```
+
+KUI\_WEB\_TITLE, KUI\_WEB\_ADDRESS or KUI\_WEB\_PROBLEM
+
+Declared in `kui.h`.
+
+### `kui_web_text_length`
+
+```c
+int kui_web_text_length(int id, int what);
+```
 
 Declared in `kui.h`.
 

@@ -1441,12 +1441,16 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             } else {
                 mTextEdit.setLayoutParams(params);
             }
+            // Kestrel: one view serves every field, so the keyboard asks again when the kind of field
+            // changes. Without this a password got the keyboard of the field before, which learns words.
+            boolean other = mTextEdit.input_type != input_type;
             mTextEdit.setInputType(input_type);
 
             mTextEdit.setVisibility(View.VISIBLE);
             mTextEdit.requestFocus();
 
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (other) imm.restartInput(mTextEdit);
             imm.showSoftInput(mTextEdit, 0);
 
             if (imm.isAcceptingText()) {

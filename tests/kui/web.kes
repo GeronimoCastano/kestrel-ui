@@ -1,0 +1,61 @@
+// The pages of kui.web in an app without a window, which pretends that each one loads at once.
+import std.test.{assertEq, assertFalse, assertTrue}
+import kui.app.{Ui}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, column}
+import kui.web.{WebPage, WebStatus, siteOf}
+
+class Screen {
+    public var one : WebPage = WebPage(key = "one")
+    public var two : WebPage = WebPage(key = "two", scripts = false)
+}
+
+function view(screen : Screen, mut ui : Ui[Screen]) : Node or Error = column([
+    screen.one.view(ui.width, 200.0, label = "Help"),
+    if screen.two.status != WebStatus.Closed { screen.two.view(ui.width, 100.0, label = "Mail") },
+])
+
+function reader(address : String) : TestApp[Screen, Int] or Error with Effects =
+    testApp(Screen(), view, onStart = (mut s, app) => { s.one.open(app, address); s.two.show(app, "<p>Hello</p>") },
+        onEvent = (mut s, app) => s.one.handle(app) || s.two.handle(app))
+
+@test
+function pagesLoad() : void or Error with Effects {
+    let app := reader("https://example.com/help")?
+    app.wait(50.0)?
+    assertEq(app.state.one.status, WebStatus.Ready)
+    assertEq(app.state.one.address, "https://example.com/help")
+    assertEq(app.state.two.status, WebStatus.Ready)
+    assertEq(app.state.two.address, "")
+    assertFalse(app.state.one.canGoBack)
+    assertFalse(app.shows("Open in browser"))
+}
+
+@test
+function refusesAnAddressWithoutEncryption() : void or Error with Effects {
+    let app := reader("http://example.com")?
+    app.wait(50.0)?
+    match app.state.one.status {
+        Failed(why) => assertTrue(app.shows(why)),
+        _ => assertTrue(false),
+    }
+    // The way out is for https alone, or the button would open what the box refused.
+    assertFalse(app.shows("Open in browser"))
+    assertEq(app.state.two.status, WebStatus.Ready)
+}
+
+@test
+function closingForgetsThePage() : void or Error with Effects {
+    let app := reader("https://example.com")?
+    app.wait(50.0)?
+    app.state.one.close()
+    assertEq(app.state.one.status, WebStatus.Closed)
+    assertEq((app.state.one.title, app.state.one.address), ("", ""))
+}
+
+@test
+function theSiteOfAnAddress() : void or Error {
+    assertEq(siteOf("https://www.example.com:80/a?b#c"), "example.com")
+    assertEq(siteOf("https://en.wikipedia.org"), "en.wikipedia.org")
+    assertEq(siteOf("http://localhost:3000/x"), "localhost")
+}

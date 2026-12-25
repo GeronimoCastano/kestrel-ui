@@ -94,6 +94,7 @@ nav:
       - Persistence and secrets: guides/persistence.md
       - Files, links and unsaved work: guides/documents.md
       - Networking: guides/networking.md
+      - Web pages in the app: guides/web-pages.md
       - Sign-in: guides/sign-in.md
       - Live connections: guides/live-connections.md
       - Working offline: guides/offline.md
@@ -163,6 +164,7 @@ nav:
           - secrets: reference/kui/secrets.md
           - session: reference/kui/session.md
           - signin: reference/kui/signin.md
+          - store: reference/kui/store.md
           - live: reference/kui/live.md
           - outbox: reference/kui/outbox.md
           - player: reference/kui/player.md
@@ -175,6 +177,7 @@ nav:
           - system: reference/kui/system.md
           - ui: reference/kui/ui.md
           - updates: reference/kui/updates.md
+          - web: reference/kui/web.md
           - widgets: reference/kui/widgets.md
       - C ABI: reference/c-abi.md
       - C functions: reference/c-functions.md

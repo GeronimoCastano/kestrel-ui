@@ -2139,7 +2139,7 @@ bool kui_app_animating(KuiApp handle) {
         if (kui_node_box_active(app, i)) return true;
         if (kui_node_state(app, i)->shadow_color_active) return true;
     }
-    if (side_transitions_running(app) || app->scroll_gliding || kui_player_due(app)) return true;
+    if (side_transitions_running(app) || app->scroll_gliding || kui_player_due(app) || kui_web_due(app)) return true;
     return kui_caret_blink_due(app);
 }
 
@@ -2187,6 +2187,7 @@ void kui_app_destroy(KuiApp handle) {
     kui_child_stop(handle);
     kui_record_abandon(handle);
     kui_player_abandon(handle);
+    kui_web_abandon(handle);
     KuiAppRec *app = app_from(handle);
     if (app == NULL) {
         return;
@@ -2788,6 +2789,8 @@ KuiNode kui_node_find(KuiApp handle, const char *key) {
     int found = keyed_node(app, key);
     return found > 0 ? handle_of(found - 1) : 0;
 }
+
+int kui_node_index(KuiAppRec *app, const char *key) { return index_of(app, kui_node_find(app->handle, key)); }
 
 /* A key as a set. The key index keeps only the first node for a repeated key (and marks it
  * ambiguous), so a rule-scoped lookup walks the tree: CSS selectors resolve against the whole
@@ -7299,6 +7302,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     if (!app->headless && app->native_scrolls != NULL) kui_native_platform_scroll_sync(app);
     if (!app->headless) kui_native_platform_sync_date_pickers(app);
     if (!app->headless) kui_native_platform_sync_switches(app);
+    kui_web_place(app);
     Uint64 render_start = SDL_GetPerformanceCounter();
     kui_render(app);
     Uint64 render_end = SDL_GetPerformanceCounter();
@@ -7816,6 +7820,8 @@ static double event_wait_ms(KuiAppRec *app, double timeout_ms) {
     if (timer_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > timer_ms)) timeout_ms = timer_ms;
     double player_ms = kui_player_wait_ms(app);
     if (player_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > player_ms)) timeout_ms = player_ms;
+    double web_ms = kui_web_wait_ms(app);
+    if (web_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > web_ms)) timeout_ms = web_ms;
     double stale_ms = accessibility_wait_ms(app);
     if (stale_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > stale_ms)) timeout_ms = stale_ms;
     return timeout_ms;
@@ -7827,7 +7833,11 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
         return false;
     }
     kui_player_step(app);
-    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) kui_player_step(w);
+    kui_web_step(app);
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) {
+        kui_player_step(w);
+        kui_web_step(w);
+    }
     if (any_event_due(app)) return true;
     /* The display paces frames that people see. Ten a second keep a hidden window's state going. */
     bool unseen = kui_window_unseen(app);

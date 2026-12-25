@@ -1,0 +1,62 @@
+// The store of kui.store in an app without a window, which plays the store itself.
+import std.test.{assertEq, assertFalse, assertTrue}
+import kui.app.{Ui}
+import kui.store.{Store, StoreStatus}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column, text}
+
+class Shop {
+    public var store : Store = Store(once = ["full"], consumed = ["coins"], subscriptions = ["club"])
+    public var coins : Int = 0
+}
+
+function view(shop : Shop, mut ui : Ui[Shop]) : Node or Error = column([
+    text(f"{shop.coins} coins"),
+    ..[button(f"Buy {p.id}", ui.on(move (mut s) => { s.store.buy(p.id) })?) for p in shop.store.products],
+    button("Collect", ui.on((mut s) => {
+        let waiting := s.store.waiting
+        for (purchase in waiting) {
+            s.coins += 100 * purchase.count
+            s.store.finish(purchase)
+        }
+    })?),
+])
+
+function shop() : TestApp[Shop, Int] or Error with Effects = testApp(Shop(), view, onStart = (mut s, app) => { s.store.open(app) },
+    onEvent = (mut s, app) => s.store.handle(app))
+
+@test
+function sellsWhatStays() : void or Error with Effects {
+    let app := shop()?
+    assertEq(app.state.store.status, StoreStatus.Ready)
+    assertEq([p.id for p in app.state.store.products], ["full", "coins", "club"])
+    assertEq([p.period for p in app.state.store.products], ["", "", "P1M"])
+    assertFalse(app.state.store.owns("full"))
+    app.click("Buy full")?
+    app.click("Buy full")?
+    app.click("Buy club")?
+    assertTrue(app.state.store.owns("full") && app.state.store.owns("club"))
+    assertEq(app.state.store.owned.length(), 2)
+}
+
+@test
+function coinsWaitUntilTheAppTakesThem() : void or Error with Effects {
+    let app := shop()?
+    app.click("Buy coins")?
+    app.click("Buy coins")?
+    assertEq(app.state.store.waiting.length(), 2)
+    assertFalse(app.state.store.owns("coins"))
+    app.click("Collect")?
+    assertEq(app.state.store.waiting.length(), 0)
+    assertTrue(app.shows("200 coins"))
+    app.click("Buy coins")?
+    app.click("Collect")?
+    assertTrue(app.shows("300 coins"))
+}
+
+@test
+function refusesAnUnknownProduct() : void or Error with Effects {
+    let app := shop()?
+    app.state.store.buy("nothing")
+    assertEq(app.state.store.owned.length() + app.state.store.waiting.length(), 0)
+}

@@ -1316,6 +1316,10 @@ typedef struct KuiAppRec {
     bool text_input_custom_active;
     double custom_caret[4];
     bool text_input_multiline;
+    bool text_input_lent; /* a page of the web has the keyboard that this app still has open */
+    bool text_input_begun;       /* by the engine, so that a stop from outside shows: Android's Back button */
+    uint64_t text_input_field;   /* the field it is for */
+    uint64_t text_input_closed;  /* the field whose keyboard the person closed, until they press it or type */
     /* The text input properties last handed to the platform, so a focus change that alters them
      * restarts the input session (new keyboard, new autofill behaviour). */
     int text_input_type;
@@ -1866,6 +1870,7 @@ void kui_platform_resolve(KuiAppRec *app, int action, bool prevent);
 int kui_platform_modifiers(KuiAppRec *app);
 bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event);
 void kui_platform_sync_text_input(KuiAppRec *app);
+void kui_android_keyboard(SDL_Window *window, int type);
 /* The platform text input type for an engine input kind; secure hides the characters. */
 int kui_text_input_type(int kind, bool secure);
 /* The Android InputType for an engine input kind, or 0 for the platform default. */
@@ -2240,6 +2245,19 @@ double kui_player_wait_ms(KuiAppRec *app);
 bool kui_player_image_size(const char *name, int *width, int *height);
 SDL_GPUTexture *kui_player_image(KuiAppRec *app, const char *name, int target_width, int target_height,
                                  int *width, int *height);
+/* web/web.c */
+int kui_node_index(KuiAppRec *app, const char *key); /* this frame's node with the key, or -1 */
+void kui_web_abandon(KuiApp app);
+void kui_web_forget_textures(KuiAppRec *app);
+void kui_web_step(KuiAppRec *app);
+void kui_web_place(KuiAppRec *app);
+bool kui_web_due(KuiAppRec *app);
+double kui_web_wait_ms(KuiAppRec *app);
+bool kui_web_takes(KuiAppRec *app, const SDL_Event *event);
+int kui_web_cursor(KuiAppRec *app);
+bool kui_web_types(KuiAppRec *app);
+bool kui_web_image_name(const char *name);
+SDL_GPUTexture *kui_web_image(KuiAppRec *app, const char *name, int *width, int *height);
 /* Set by kui_test_prepare: timers count the time of the frames. */
 extern bool kui_simulated_time;
 int kui_hover_test(KuiAppRec *app, double x, double y);

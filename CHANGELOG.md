@@ -4,6 +4,14 @@
 
 - `Player` in `kui.player` plays video and sound from a file or the web on macOS, Windows, Linux, iOS and
   Android, with controls or as a plain picture in your own layout. The guide Audio and media shows it.
+- `WebPage` in `kui.web` shows a page that somebody else made, in a box of your app: a map, a form, a help
+  page or HTML that you have as text. It uses the web view of the system, opens the sites you name and sends
+  every other link to the browser. The guide Web pages in the app shows it.
+- `Store` in `kui.store` sells things inside an app through the App Store and Google Play: a full version,
+  coins or a subscription. `kestrel test` plays the store itself. The guide Payments shows it.
+- Fixed on Android: the keyboard covered a field near the bottom of the screen, stayed closed after a change
+  from a text field to a password, and kept the keys of the field before. The Back button closes it now.
+- Fixed on Windows: sharing or copying several files could leave some of them out.
 - The arrow keys, Page Up, Page Down, Home and End move a `Slider` that has the focus.
 - Screen readers read and press apps on Windows (Narrator, NVDA, JAWS) and Linux (Orca). AccessKit joins
   them, and the packagers put its library beside the app. The guide Accessibility tells more.

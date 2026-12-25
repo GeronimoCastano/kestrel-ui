@@ -92,6 +92,12 @@ if [ "${IOS_PLATFORM:-device}" = simulator ]; then
     ENTITLEMENTS="-Wl,-sectcreate,__TEXT,__entitlements,$OUT/$NAME.entitlements"
 fi
 
+# kui.store is written in Swift, whose libraries are part of iOS.
+STORE_FLAGS=
+if grep -q 'kk_store_open(' "$COMPILE_SOURCE"; then
+    STORE_FLAGS="-L$(xcrun --sdk "$IOS_SDK" --show-sdk-path)/usr/lib/swift -framework StoreKit"
+fi
+
 xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
     -Ithird_party/cache/SDL3-3.4.20/include -I"$V/include" -I"$V/include/freetype2" \
     -I"$V/include/harfbuzz" -I"$V/include/fribidi" -Iengine/include \
@@ -106,7 +112,7 @@ xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
     -framework GameController -framework CoreHaptics -framework CoreMotion -framework OpenGLES \
     -framework CoreVideo -framework UniformTypeIdentifiers -framework CoreMedia \
     -framework AudioToolbox -framework CoreFoundation -framework CoreBluetooth \
-    $ENTITLEMENTS -o "$APP/$NAME"
+    $STORE_FLAGS $ENTITLEMENTS -o "$APP/$NAME"
 
 rm -rf "$OUT/Payload" "$OUT/$NAME.ipa"
 mkdir -p "$OUT/Payload"
