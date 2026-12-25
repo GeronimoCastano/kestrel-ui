@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `search` on `select` in `kui.controls` opens the list with a field that searches it, for lists of countries,
+  time zones or contacts. The command palette starts at the best match again after each letter.
 - `kind` on `ui.input` and `textInput` says what a field takes, so a phone shows the right keyboard and offers
   saved addresses, codes and passwords. Phones no longer correct the spelling of addresses, names and codes.
 - `Player` in `kui.player` plays video and sound from a file or the web on macOS, Windows, Linux, iOS and

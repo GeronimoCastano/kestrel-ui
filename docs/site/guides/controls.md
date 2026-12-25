@@ -13,6 +13,13 @@ Your state holds the values. The control tells you about a change, and you store
 Whether the list is open, which row the keyboard is on and how wide a column became are the
 control's own business. You store none of it. That is why each control takes `ui` and a `key`.
 
+A long list needs `search`. It opens with a field, and typing keeps the names that fit:
+
+```kestrel ignore
+select(ui, "country", COUNTRIES, s.country, move (a, i) => { a.country = i }, label = "Country",
+       search = "Find a country"),
+```
+
 Pass `theme = W_LIGHT`, or your own `WidgetTheme`, to change the colours.
 
 ## Forms

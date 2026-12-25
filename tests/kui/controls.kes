@@ -147,6 +147,14 @@ function thePaletteFindsAndRunsACommand() : void or Error with Effects {
     app.press(Key.K, primary = true)?
     app.click("New note")?
     assertEq(app.state.log.length(), 3)
+    // Another letter goes back to the best match.
+    app.press(Key.K, primary = true)?
+    app.type("e")?
+    app.press(Key.Down)?
+    app.type("t")?
+    app.type("t")?
+    app.press(Key.Enter)?
+    assertEq(app.state.log.last(), Some("settings"))
     app.press(Key.K, primary = true)?
     app.type("xyz")?
     assertTrue(app.shows("No command has that name"))
@@ -222,4 +230,63 @@ function aPinIsHiddenWithoutAsking() : void or Error with Effects {
     app.type("4821")?
     assertEq(app.state.pin, "4821")
     assertEq(app.outline().contains("4821"), false)
+}
+
+class Place { public var chosen : Int = 150 }
+
+const PLACES : List[String] = [if i == 120 then "Germany" else if i == 7 then "New Germany" else f"Place {i}" for i in 0..200]
+
+function places(s : Place, mut ui : Ui[Place]) : Node or Error =
+    column(width = 400.0, height = 600.0, children = [
+        select(ui, "place", PLACES, s.chosen, move (p, i) => { p.chosen = i }, label = "Place", search = "Find a place"),
+    ])
+
+@test
+function aLongListIsSearched() : void or Error with Effects {
+    let mut app := testApp(Place(), places, width = 400, height = 600)?
+    app.click("place")?
+    // It opens at the choice, and builds only the rows around it.
+    assertTrue(app.outline().contains("Place 151"))
+    assertEq(app.outline().contains("Place 50"), false)
+    app.type("germ")?
+    app.press(Key.Enter)?
+    assertEq(app.state.chosen, 120)
+    assertEq(app.outline().contains("Find a place"), false)
+}
+
+@test
+function newTextStartsAtTheBestMatch() : void or Error with Effects {
+    let mut app := testApp(Place(), places, width = 400, height = 600)?
+    app.click("place")?
+    app.type("ger")?
+    app.press(Key.Down)?
+    app.type("m")?
+    app.press(Key.Enter)?
+    assertEq(app.state.chosen, 120)
+    app.click("place")?
+    app.type("ger")?
+    app.press(Key.Up)?
+    app.press(Key.Enter)?
+    assertEq(app.state.chosen, 7)
+}
+
+@test
+function aSearchWithoutAMatchSaysSo() : void or Error with Effects {
+    let mut app := testApp(Place(), places, width = 400, height = 600)?
+    app.click("place")?
+    app.type("xyz")?
+    assertTrue(app.shows("No match"))
+    app.press(Key.Enter)?
+    assertEq(app.state.chosen, 150)
+    app.press(Key.Escape)?
+    assertEq(app.outline().contains("Find a place"), false)
+}
+
+@test
+function aSearchedRowTakesAClick() : void or Error with Effects {
+    let mut app := testApp(Place(), places, width = 400, height = 600)?
+    app.click("place")?
+    app.type("new")?
+    app.click("New Germany")?
+    assertEq(app.state.chosen, 7)
 }

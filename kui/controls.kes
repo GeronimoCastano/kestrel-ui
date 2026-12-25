@@ -103,6 +103,9 @@ function tick(key : String, theme : WidgetTheme) : Node =
 /// open. Enter, Space, Up or Down open the list. Arrows, Home, End and the first letter of a name move
 /// through it. Escape and a press elsewhere close it without a choice.
 ///
+/// A list that is too long to look through needs `search`. The open list then starts with a field, and
+/// typing keeps the names that fit, the best first. Only the rows on screen are built.
+///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
@@ -116,6 +119,8 @@ function tick(key : String, theme : WidgetTheme) : Node =
 /// | `width` | `double` | `240.0` | Width in points. |
 /// | `state` | `Int` | `W_DEFAULT` | One of the `W_*` states. |
 /// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+/// | `search` | `String` | `""` | Placeholder of a field that searches the options. An empty one shows no field. |
+/// | `noMatch` | `String` | `"No match"` | Shown when no option fits the search. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -125,12 +130,16 @@ function tick(key : String, theme : WidgetTheme) : Node =
 public function select[S](mut ui : Ui[S], key : String, options : List[String], chosen : Int,
                           move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
                           label : String = "Select", placeholder : String = "Choose", width : double = 240.0,
-                          state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
+                          state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK,
+                          search : String = "", noMatch : String = "No match") : Node {
     let opened := f"{key}/open"
     let isOpen := ui.components.state(opened, "") != ""
     let picked := chosen >= 0 && chosen < options.length()
-    let toggle := opener(ui, key, opened, state)
-    if isOpen && options.length() > 0 {
+    let toggle := opener(ui, key, opened, state, if picked then chosen else 0)
+    if isOpen && search != "" {
+        let content := finder(ui, key, opened, options, chosen, label, search, noMatch, width, theme, onChoose)
+        ui.ownPopover(key, content, opened, key, first = f"{key}-text", width = width, height = listHeight(options.length()) + SEARCH_HEIGHT)
+    } else if isOpen && options.length() > 0 {
         ui.ownPopover(key, rows(ui, key, opened, options, chosen, "option", label, theme, onChoose), opened, key,
                       first = f"{key}-row-{if picked then chosen else 0}", width = width, height = listHeight(options.length()))
     }
@@ -145,16 +154,93 @@ public function select[S](mut ui : Ui[S], key : String, options : List[String], 
     ])
 }
 
-// A press, Enter or an arrow opens the list of a control. Returns the message of the press.
-function opener[S](mut ui : Ui[S], key : String, opened : String, state : Int) : Int {
+// What someone typed in an open list, and the row that the keyboard is on. The row is kept with the text it belongs
+// to, so another text starts at the best match again.
+function typedIn(key : String) : String = f"{key}/text"
+function rowIn(key : String) : String = f"{key}/row"
+function rowState(row : Int, query : String) : String = f"{row} {query}"
+
+function rowFor(kept : String, query : String, count : Int) : Int {
+    let cut := kept.find(" ")
+    if cut < 0 || kept.slice(cut + 1, kept.length()) != query { return 0 }
+    whole(kept.slice(0, cut)).min(count - 1).max(0)
+}
+
+// Up and Down move the choice of an open list whose field has the focus. Any other key gives -1.
+function stepped(code : Key, at : Int, count : Int) : Int = match code {
+    Key.Down => if at >= count - 1 then 0 else at + 1,
+    Key.Up => if at <= 0 then (count - 1).max(0) else at - 1,
+    _ => -1,
+}
+
+const SEARCH_HEIGHT : double = 45.0
+
+// The open list of a control with a field that searches it.
+function finder[S](mut ui : Ui[S], key : String, opened : String, options : List[String], chosen : Int, label : String,
+                   search : String, noMatch : String, width : double, theme : WidgetTheme,
+                   move onChoose : (mut state : S, index : Int) -> void or Error with Effects) : Node {
+    let (name, typed, kept) := (f"{key}-list", typedIn(key), rowIn(key))
+    let query := ui.components.state(typed, "")
+    let found := matching(options, query)
+    let at := rowFor(ui.components.state(kept, ""), query, found.length())
+    let field := ui.input(f"{key}-text", query, (mut _s, _t) => {}, label = search, placeholder = search,
+        width = width - 2.0, height = SEARCH_HEIGHT - 1.0, fillColor = theme.surface, textColor = theme.text,
+        placeholderColor = theme.muted, fontSize = 14.0, radius = 0.0, paddingX = 16.0, kind = InputKind.Search)
+    ui.keepText(f"{key}-text", typed)
+    ui.events.on(name, Kind.KeyDown, move (s, e) => {
+        let next := stepped(e.code, at, found.length())
+        if next >= 0 {
+            e.preventDefault()
+            e.setState(kept, rowState(next, query))
+        }
+        if e.code == Key.Enter && found.length() > 0 {
+            e.preventDefault()
+            e.setState(opened, "")
+            onChoose(s, found.at(at))?
+        }
+    })
+    let rowsShown := ui.list(f"{key}-scroll", found.length(), ROW_HEIGHT, (mut item, i) => {
+        let (rowKey, option) := (f"{key}-row-{found.at(i)}", found.at(i))
+        let pick := item.events.action(rowKey, move (s, e) => {
+            e.setState(opened, "")
+            onChoose(s, option)?
+        })
+        // A pointer that rests does not take the choice from the keyboard.
+        item.events.on(rowKey, Kind.PointerMove, move (_s, e) => { e.setState(kept, rowState(i, query)) })
+        row(key = rowKey, msg = pick, role = "option", label = options.at(option), selected = option == chosen, height = ROW_HEIGHT,
+            grow = 1.0, paddingLeft = 10.0, paddingRight = 10.0, radius = 6.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
+            fillColor = if i == at then theme.hover else clear(theme), activeFillColor = theme.press, noFocusRing = true, children = [
+                text(options.at(option), key = f"{rowKey}-text", size = 14.0, textColor = theme.text),
+                if option == chosen { tick(f"{rowKey}-tick", theme) },
+            ])
+    }, height = found.length().min(MOST_ROWS).toDouble() * ROW_HEIGHT, reveal = at, role = "listbox", label = label) ?? column([])
+    column(key = name, width = width, radius = 10.0, clip = true, fillColor = theme.surface, borderWidth = 1.0,
+           borderColor = theme.border, shadowColor = 0x00000040, shadowY = 12.0, shadowBlur = 32.0, children = [
+        field,
+        box(height = 1.0, fillColor = theme.border),
+        column(padding = LIST_PADDING, children = [
+            if found.length() > 0 { rowsShown }
+            else { text(noMatch, key = f"{key}-none", size = 14.0, textColor = theme.muted, role = "status", marginLeft = 10.0, marginTop = 8.0, marginBottom = 8.0) },
+        ]),
+    ])
+}
+
+// A press, Enter or an arrow opens the list of a control at the row `start`. Returns the message of the press.
+function opener[S](mut ui : Ui[S], key : String, opened : String, state : Int, start : Int = 0) : Int {
     if state == W_DISABLED || state == W_LOADING { return 0 }
     ui.events.on(key, Kind.KeyDown, move (_s, e) => {
         if e.code == Key.Down || e.code == Key.Up {
             e.preventDefault()
-            e.setState(opened, "1")
+            openList(e, key, opened, start)
         }
     })
-    ui.events.action(key, move (_s, e) => { e.setState(opened, "1") })
+    ui.events.action(key, move (_s, e) => { openList(e, key, opened, start) })
+}
+
+function openList(mut e : Event, key : String, opened : String, start : Int) : void with Effects {
+    e.setState(typedIn(key), "")
+    e.setState(rowIn(key), rowState(start, ""))
+    e.setState(opened, "1")
 }
 
 /// Creates a button that opens a menu of actions.
@@ -345,12 +431,12 @@ const PALETTE_WIDTH : double = 520.0
 /// - `kui.app.Ui.command`
 public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder : String = "Type a command",
                                   theme : WidgetTheme = W_DARK) : void or Error {
-    let (name, opened, typed, chosen) := ("palette", "palette/open", "palette/text", "palette/row")
+    let (name, opened, typed, kept) := ("palette", "palette/open", typedIn("palette"), rowIn("palette"))
     ui.events.on("", Kind.KeyDown, move (_s, e) => {
         if e.primary && !e.shift && !e.alt && e.code == key {
             e.preventDefault()
             e.setState(typed, "")
-            e.setState(chosen, "0")
+            e.setState(kept, "")
             e.setState(opened, if e.state(opened) == "" then "1" else "")
         }
     })
@@ -358,7 +444,7 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
     let query := ui.components.state(typed, "")
     let commands := ui.commands
     let found := matching([command.name for command in commands], query)
-    let at := whole(ui.components.state(chosen, "0")).min(found.length() - 1).max(0)
+    let at := rowFor(ui.components.state(kept, ""), query, found.length())
     let width := PALETTE_WIDTH.min(ui.width - 16.0)
     let field := ui.input(f"{name}-text", query, (mut _s, _t) => {}, label = placeholder, placeholder = placeholder,
         width = width - 2.0, height = 52.0, fillColor = theme.surface, textColor = theme.text,
@@ -366,11 +452,10 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
     ui.keepText(f"{name}-text", typed)
     let numbers := [commands.at(i).run for i in found]
     ui.events.on(name, Kind.KeyDown, move (_s, e) => {
-        let last := found.length() - 1
-        let next := match e.code { Key.Down => if at == last then 0 else at + 1, Key.Up => if at == 0 then last else at - 1, _ => -1 }
+        let next := stepped(e.code, at, found.length())
         if next >= 0 {
             e.preventDefault()
-            e.setState(chosen, f"{next}")
+            e.setState(kept, rowState(next, query))
         }
         if e.code == Key.Enter && found.length() > 0 {
             e.preventDefault()
@@ -386,7 +471,7 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
         let rowKey := f"{name}-row-{i}"
         ui.events.on(rowKey, Kind.Click, move (_s, e) => { e.setState(opened, "") })
         // A pointer that rests does not take the choice from the keyboard.
-        ui.events.on(rowKey, Kind.PointerMove, move (_s, e) => { e.setState(chosen, f"{i}") })
+        ui.events.on(rowKey, Kind.PointerMove, move (_s, e) => { e.setState(kept, rowState(i, query)) })
         drawn = drawn + [row(
             key = rowKey, msg = command.run, role = "option", label = command.name, selected = i == at, height = 40.0, shrink = 0.0,
             paddingLeft = 12.0, paddingRight = 12.0, gap = 12.0, radius = 8.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
