@@ -99,6 +99,7 @@ nav:
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
       - Photos, location and sharing: guides/system.md
+      - Tray icon, shortcuts and login: guides/desktop.md
       - Live preview in VS Code: guides/live-preview.md
       - Hot reload in development: guides/hot-reload.md
       - Testing: guides/testing.md

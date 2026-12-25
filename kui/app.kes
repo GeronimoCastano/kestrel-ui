@@ -3,7 +3,7 @@ import std.io
 import kui.components.{Components}
 import kui.tasks.{Jobs,execute}
 import kui.events.{Event, Kind, Router}
-import kui.keyboard.{Key}
+import kui.keyboard.{Key, physical, scan}
 // React-style apps. State is an ordinary class, the view is a function of it, and handlers are
 // inline closures that change it:
 //
@@ -16,7 +16,7 @@ import kui.keyboard.{Key}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
+import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow,
@@ -298,6 +298,15 @@ class Timer {
     }
 }
 
+function oneLine(name : String) : String = name.replace("\n", " ")
+
+// The key by the letter or digit it types, which some keyboards have in another place, and else by its place.
+function typedKey(e : Event) : Key {
+    if e.key >= 97 && e.key <= 122 { return physical(e.key - 93) }
+    if e.key >= 49 && e.key <= 57 { return physical(e.key - 19) }
+    if e.key == 48 { Key.Digit0 } else { e.code }
+}
+
 // Something the app can do, from `ui.command`.
 package record Command(
     name : String,
@@ -306,7 +315,9 @@ package record Command(
     run : Int,
     key : Key,
     shift : Bool,
-    alt : Bool
+    alt : Bool,
+    everywhere : Bool,
+    tray : Bool,
 )
 
 // A text field of `ui.input`. It lives while the view keeps building it.
@@ -399,6 +410,13 @@ public class Ui[S] {
     private var workName : String
     private var layers : Array[Layer]
     package var commands : List[Command]
+    // What this scene wants of the desktop, and what the last one asked for.
+    package var keeps : Bool = false
+    var trayPicture : String = ""
+    var hotkeys : String = ""
+    var refused : List[String] = []
+    var trayAsked : String = ""
+    package var trayShown : Bool = false
     private var contents : Array[Node]
     // Messages at the bottom. They take neither the focus nor the keys.
     private var floats : Array[Node]
@@ -1047,8 +1065,23 @@ public class Ui[S] {
     /// Call it while building the view, for each command that makes sense now. A command that the
     /// view leaves out has no shortcut and is not in the palette.
     ///
-    /// The shortcut is Command and the key on a Mac, and Control and the key elsewhere. It rests while
-    /// a menu or a dialog is open.
+    /// The shortcut is Command and the key on a Mac, and Control and the key elsewhere. A letter or a digit
+    /// is the one that the person's keyboard types. The shortcut rests while a menu or a dialog is open.
+    ///
+    /// With `everywhere = true` the shortcut also works while another app has the keyboard. Take Shift or
+    /// Alt for it, because plain ones belong to the app in use. `run` can take the window too, and bring it
+    /// to the front:
+    ///
+    /// ```kestrel ignore
+    /// ui.command("Quick note", move (s, app) => { s.writing = true; raiseWindow(app) },
+    ///     key = Key.N, shift = true, everywhere = true)?
+    /// ```
+    ///
+    /// Another app may have the shortcut already, and `ui.refusedShortcuts` tells. On Wayland the desktop
+    /// asks the person first and may give another key.
+    ///
+    /// With `tray = true` the command stands in the menu of an icon in the Mac's menu bar or beside the
+    /// clock, between Open and Quit. The icon appears with the first such command.
     ///
     /// ## Parameters
     /// | Name | Type | Default | Unit and edge cases |
@@ -1059,6 +1092,8 @@ public class Ui[S] {
     /// | `shift` | `Bool` | `false` | Whether the shortcut needs Shift. |
     /// | `alt` | `Bool` | `false` | Whether the shortcut needs Option or Alt. |
     /// | `about` | `String` | `""` | One sentence more about it. |
+    /// | `everywhere` | `Bool` | `false` | Whether the shortcut works in every app. At most 32 commands. Without effect on phones. |
+    /// | `tray` | `Bool` | `false` | Whether the menu of the tray icon shows it. Without effect on phones. |
     ///
     /// ## Return value
     /// The message that runs the command, for the `msg` of a button.
@@ -1071,11 +1106,128 @@ public class Ui[S] {
     ///
     /// ## See also
     /// - `kui.controls.commandPalette`
+    /// - `keepRunning`
+    /// - `trayIcon`
+    /// - `refusedShortcuts`
     public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects,
-            key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "") : Int or Error {
+            key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "",
+            everywhere : Bool = false, tray : Bool = false) : Int or Error {
         let number := this.on(run)?
-        this.commands = this.commands + [Command(name, about, number, key, shift, alt)]
+        this.commands = this.commands + [Command(name, about, number, key, shift, alt, everywhere && key != Key.Unknown, tray)]
         number
+    }
+
+    /// Names something the app can do with its window, such as a command that brings it to the front.
+    ///
+    /// ## Discussion
+    /// The other `command` with one difference: `run` also takes the open window, for `raiseWindow`,
+    /// `notify` and the rest that asks for it.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | required | What the command does, such as `New note`. |
+    /// | `run` | `(mut state : S, app : AppRef) -> void or Error with Effects` | required | Does it. |
+    /// | `key` | `Key` | `Key.Unknown` | Key of the shortcut. `Key.Unknown` gives none. |
+    /// | `shift` | `Bool` | `false` | Whether the shortcut needs Shift. |
+    /// | `alt` | `Bool` | `false` | Whether the shortcut needs Option or Alt. |
+    /// | `about` | `String` | `""` | One sentence more about it. |
+    /// | `everywhere` | `Bool` | `false` | Whether the shortcut works in every app. At most 32 commands. Without effect on phones. |
+    /// | `tray` | `Bool` | `false` | Whether the menu of the tray icon shows it. Without effect on phones. |
+    ///
+    /// ## Return value
+    /// The message that runs the command, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects,
+            key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "",
+            everywhere : Bool = false, tray : Bool = false) : Int or Error {
+        let app := this.app
+        this.command(name, move s => run(s, app), key, shift, alt, about, everywhere, tray)
+    }
+
+    /// Keeps the app running after its window closes, for music, chats and shortcuts that work everywhere.
+    ///
+    /// ## Example
+    /// [A player that goes on](../../examples/ui/system/radio.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view, for as long as it should be so. A person's setting is a good reason:
+    /// `if s.staysOpen { ui.keepRunning() }`. Closing the window hides it, and the state and the timers go on.
+    ///
+    /// The person gets the window back from the Dock on a Mac. On Windows and Linux an icon beside the clock
+    /// has Open and Quit in its menu, with the commands of `tray = true` between them. Starting the app again
+    /// shows the window too. A Linux desktop without a place for icons ends the app with its window.
+    ///
+    /// `stopRuntime` ends the app from your own Quit button.
+    ///
+    /// ## Availability
+    /// macOS, Windows and Linux. Phones decide for themselves, so it has no effect there.
+    ///
+    /// ## See also
+    /// - `trayIcon`
+    /// - `kui.system.openAtLogin`
+    public mut function keepRunning() : void { this.keeps = true }
+
+    /// Chooses the picture of the tray icon, in place of the app's own icon.
+    ///
+    /// ## Discussion
+    /// Call it while building the view. The icon itself appears with a command of `tray = true`, and on
+    /// Windows and Linux also with `keepRunning`. On a Mac a black picture on a transparent ground takes the
+    /// colour of the menu bar, as the icons of the system do.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `file` | `String` | required | An image that `image` can show, except an SVG. 36 pixels are enough. |
+    ///
+    /// ## Availability
+    /// macOS, Windows and Linux.
+    public mut function trayIcon(file : String) : void { this.trayPicture = file }
+
+    /// The commands whose `everywhere` shortcut the system did not give, by name.
+    ///
+    /// ## Discussion
+    /// Another app has the shortcut, or the desktop has no such shortcuts. The command still works while your
+    /// app has the keyboard. Tell the person, or offer another key.
+    ///
+    /// ## Availability
+    /// macOS, Windows and Linux. Phones have no such shortcuts and list them all.
+    public function refusedShortcuts() : List[String] = this.refused
+
+    // Asks the desktop for what this scene wants, where it differs from the last. Returns whether the
+    // system refuses other shortcuts than before.
+    package mut function askDesktop(app : AppRef) : Bool with Effects {
+        let keys := [command for command in this.commands if command.everywhere]
+        let wanted := [f"{scan(command.key)} {(if command.shift then 1 else 0) + (if command.alt then 4 else 0)} {oneLine(command.name)}" for command in keys].join("\n")
+        if wanted != this.hotkeys {
+            this.hotkeys = wanted
+            setHotkeys(app, wanted)
+        }
+        let refused := [command.name for (i, command) in keys.enumerate() if hotkeyRefused(i)].toList()
+        let changed := refused != this.refused
+        this.refused = refused
+        keepRunning(app, this.keeps)
+        let items := [oneLine(command.name) for command in this.commands if command.tray]
+        let shown := !items.isEmpty() || (this.keeps && !hasDock())
+        let tray := if shown then f"{this.trayPicture}\n{items.join("\n")}" else ""
+        if tray != this.trayAsked {
+            this.trayAsked = tray
+            this.trayShown = setTray(app, shown, this.trayPicture, items.join("\n"))
+        }
+        changed
+    }
+
+    // Runs the command of a shortcut from another app or of the tray icon.
+    package mut function commanded(app : AppRef, mut state : S) : void or Error with Effects {
+        let at := eventMsg(app)
+        let chosen := [command.run for command in this.commands if (if at < TRAY_FIRST then command.everywhere else command.tray)]
+        let i := if at < TRAY_FIRST then at else at - TRAY_FIRST
+        if i < chosen.length() { let _ := this.dispatch(chosen.at(i), state)? }
     }
 
     /// Shows a panel above the scene, beside the element it belongs to, until someone closes it.
@@ -1299,8 +1451,9 @@ public class Ui[S] {
         if this.layers.length() > 0 || !eventIs(app, EventKind.KeyDown) { return false }
         let e := Event(app, Kind.KeyDown, "", Map())
         if !e.primary || e.repeat { return false }
+        let pressed := typedKey(e)
         for (command in this.commands) {
-            if command.key != Key.Unknown && command.key == e.code && command.shift == e.shift && command.alt == e.alt {
+            if command.key != Key.Unknown && command.key == pressed && command.shift == e.shift && command.alt == e.alt {
                 return this.dispatch(command.run, state)?
             }
         }
@@ -1354,6 +1507,8 @@ public class Ui[S] {
         this.savers = Array.empty()
         this.layers = Array.empty()
         this.commands = []
+        this.keeps = false
+        this.trayPicture = ""
         this.contents = Array.empty()
         this.floats = Array.empty()
         this.floatKeys = []
@@ -1581,6 +1736,7 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
     let reports := Crashes(crashes, info)
     reports.open()
     restorePlace(mode)
+    if openedAtLogin() { startHidden() }
     let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
     if !fontSmoothing { setFontSmoothing(app, false) }
     if barColor != 0 { setChrome(app, barColor, textColor)? }
@@ -1627,6 +1783,9 @@ function startThenLoop[S, M : Equals + Copy](app : AppRef, mut state : S,
     loop(app, state, view, ui, messages, update, onEvent, onOpen, onFrame)
 }
 
+// The word that openAtLogin has the system pass.
+function openedAtLogin() : Bool with Effects = process.args.any(word => word == "--at-login")
+
 const PLACE : String = "kui.window"
 
 // A window that people can size opens where they left it.
@@ -1663,6 +1822,7 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
                  onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
                  onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects) : void or Error with Effects {
     let clock := FrameClock()
+    clock.quiet = openedAtLogin()
     clock.last=time(app)
     clock.tree=match process.env("KUI_INSPECT_TREE") { Some(path) => path, _ => "" }
     while running(app) {
@@ -1730,6 +1890,8 @@ package class FrameClock {
     public var last : double = 0.0
     public var settingsAdded : Bool = false
     public var offered : Bool = false
+    // The computer started the app, whose window may not be wanted yet.
+    public var quiet : Bool = false
 }
 
 function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
@@ -1795,6 +1957,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
             }
             continue
         }
+        if commandAsked(app) { ui.commanded(app, state)?; continue }
         if eventIs(app, EventKind.Open) {
             raiseWindow(app)
             let mut what := openedNext()?
@@ -1865,7 +2028,18 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
         io.eprint(f"frame view={built-start} draw={draw} layout={layout} allocations={allocs} builds={ui.components.builds} hits={ui.components.hits} jobs={ui.jobs.pending()}{ui.components.report}")
     }
     if clock.tree!="" { let _ := inspectTree(app,clock.tree) }
-    clock.redraw = moved || left || ui.unsettled
+    let refusal := ui.askDesktop(app)
+    if clock.quiet {
+        clock.quiet = false
+        if !ui.trayShown || !ui.keeps { raiseWindow(app) }
+    }
+    clock.redraw = moved || left || refusal || ui.unsettled
+}
+
+// A Mac app without a window comes back from the Dock.
+function hasDock() : Bool {
+    when target.os == "macos" { return true }
+    false
 }
 
 // macOS has a tooltip of its own, and a finger does not hover.

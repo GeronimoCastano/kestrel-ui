@@ -1296,18 +1296,25 @@ void kui_image_shutdown(KuiAppRec *app) {
     app->image_capacity = 0;
 }
 
+const char *kui_image_file(const char *path) { return path != NULL ? resolved_asset(path) : NULL; }
+
+unsigned char *kui_image_pixels(const char *file, int *width, int *height) {
+    int channels;
+    unsigned char *pixels = stbi_load(file, width, height, &channels, 4);
+    if (pixels == NULL) pixels = kui_platform_decode_image(file, width, height);
+    if (pixels == NULL || (*width > 0 && *height > 0)) return pixels;
+    stbi_image_free(pixels);
+    return NULL;
+}
+
 /* A cover's tone for the gradient a page header draws behind it: the average of the image's
  * pixels, weighted toward saturated ones (as a music app picks an accent from artwork), then
  * darkened so white text stays readable on it. 0x535353FF when the file can't be read. */
 uint32_t kui_image_accent_color(const char *path) {
     const char *asset = resolved_asset(path);
-    int w = 0, h = 0, channels = 0;
-    unsigned char *pixels = asset != NULL ? stbi_load(asset, &w, &h, &channels, 4) : NULL;
-    if (pixels == NULL && asset != NULL) pixels = kui_platform_decode_image(asset, &w, &h);
-    if (pixels == NULL || w <= 0 || h <= 0) {
-        if (pixels != NULL) stbi_image_free(pixels);
-        return 0x535353FF;
-    }
+    int w = 0, h = 0;
+    unsigned char *pixels = asset != NULL ? kui_image_pixels(asset, &w, &h) : NULL;
+    if (pixels == NULL) return 0x535353FF;
     double r = 0, g = 0, b = 0, weight = 0;
     int step = (w * h) / 4096 + 1;
     for (int i = 0; i < w * h; i += step) {

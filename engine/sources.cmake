@@ -5,8 +5,10 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/app.c
     ${CMAKE_CURRENT_LIST_DIR}/src/audio.c
     ${CMAKE_CURRENT_LIST_DIR}/src/biometry.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/clipboard.c
     ${CMAKE_CURRENT_LIST_DIR}/src/crash.c
     ${CMAKE_CURRENT_LIST_DIR}/src/db.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/desktop.c
     ${CMAKE_CURRENT_LIST_DIR}/src/dom.c
     ${CMAKE_CURRENT_LIST_DIR}/src/gpu/device.c
     ${CMAKE_CURRENT_LIST_DIR}/src/headless.c
@@ -43,8 +45,10 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_app.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_audio.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_biometry.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_clipboard.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_crash.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_db.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_desktop.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_dom.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_image.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_instance.c

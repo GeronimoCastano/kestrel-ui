@@ -1,5 +1,5 @@
-// What an app asks of the system it runs on: the share sheet, the photo picker and the place of the
-// device. `Ui.share`, `Ui.photos` and `Ui.location` in `kui.app` build a button's message from these.
+// What an app asks of the system it runs on: the share sheet, the photo picker, the place of the
+// device and opening at login. `Ui.share`, `Ui.photos` and `Ui.location` in `kui.app` build a button's message from these.
 import kui.session as host
 
 /// Where a device is.
@@ -46,6 +46,55 @@ public function share(app : host.AppRef, text : String = "", files : List[String
     if files.any(file => file == "" || file.contains("\n")) { return Error("A path to share is empty or holds a line break") }
     if !host.shareSheet(app, text, files.join("\n")) { return Error(host.nativeProblem(app)?) }
 }
+
+/// Opens the app when the person logs in, or stops doing so.
+///
+/// ## Example
+/// ```kestrel ignore
+/// toggle(s.atLogin, ui.on(move (s, app) => {
+///     openAtLogin(app, !s.atLogin)?
+///     s.atLogin = opensAtLogin(app)
+/// })?)
+/// ```
+///
+/// ## Discussion
+/// Let the person choose, for example in your settings, and read the choice with `opensAtLogin` each time:
+/// the system's own settings can change it. On Windows and Linux an app that calls `ui.keepRunning` opens
+/// without its window then, and its icon beside the clock shows it.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `host.AppRef` | Required | The open window. |
+/// | `on` | `Bool` | `true` | `false` stops it. |
+///
+/// ## Errors
+/// The app is not packaged on macOS, macOS wants the person to allow it first, or the system refused.
+/// Phones always return an `Error`.
+///
+/// ## Availability
+/// macOS, Windows and Linux.
+///
+/// ## See also
+/// - `opensAtLogin`
+/// - `kui.app.Ui.keepRunning`
+public function openAtLogin(app : host.AppRef, on : Bool = true) : void or Error with Effects {
+    if !host.setLogin(app, on) { return Error(host.nativeProblem(app)?) }
+}
+
+/// Whether the app opens when the person logs in.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `host.AppRef` | Required | The open window. |
+///
+/// ## Availability
+/// macOS, Windows and Linux. `false` on phones.
+///
+/// ## See also
+/// - `openAtLogin`
+public function opensAtLogin(app : host.AppRef) : Bool with Effects = host.atLogin(app)
 
 /// What the app asks when a button with this message is pressed.
 package enum Wish {

@@ -1570,6 +1570,7 @@ typedef struct KuiAppRec {
     int event_text_len;
     size_t event_text_size;
     bool close_guarded;
+    bool keeps_running, window_hidden; /* closing the window hides it */
     SDL_Rect normal_frame; /* the window's place while not maximized; its width is 0 until known */
     char *chosen_file;
     int event_preedit_caret;
@@ -2004,6 +2005,12 @@ void kui_app_post_open(KuiApp handle);
 void kui_app_post_agent(KuiApp handle);
 /* Queues KUI_EVENT_ANSWER. Safe from any thread. */
 void kui_app_post_answer(KuiApp handle);
+/* Queues KUI_EVENT_COMMAND. Safe from any thread. */
+void kui_app_post_command(KuiApp handle, int index);
+/* desktop.c. The first hides the window of an app that goes on without one, or returns false. */
+bool kui_window_close(KuiAppRec *app);
+bool kui_window_unseen(const KuiAppRec *app); /* hidden or minimized, so nothing paces its frames */
+void kui_desktop_layout_changed(KuiAppRec *app);
 /* system.c: an id for a question, and its answer from any thread. */
 int kui_answer_open(void);
 /* A message outside the window. No text is NULL, the key is not empty, and `at` is 0 for now. */
@@ -2021,6 +2028,14 @@ void kui_system_error(KuiAppRec *app, const char *why);
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files);
 bool kui_system_photos(KuiAppRec *app, int id, int limit);
 bool kui_system_locate(KuiAppRec *app, int id);
+/* clipboard.c: the pictures that SDL does not carry. `png` is NULL when the file was not a PNG. */
+#if defined(_WIN32)
+bool kui_system_copy_image(KuiAppRec *app, const unsigned char *pixels, int width, int height, const void *png, size_t size);
+#else
+bool kui_system_copy_image(KuiAppRec *app, const char *path);
+bool kui_system_paste_image(KuiAppRec *app, const char *path);
+bool kui_clipboard_save(const char *path, const void *data, size_t size);
+#endif
 /* A short name for an app's id, for a socket or a mutex. */
 uint64_t kui_name_hash(const char *id);
 /* Keeps the file of a watched app's messages small. */
@@ -2200,6 +2215,9 @@ void kui_focus_frame_end(KuiAppRec *app);
 
 /* Decodes an image stb_image can't (WebP and others) into malloc'd straight-alpha RGBA, or NULL. */
 unsigned char *kui_platform_decode_image(const char *path, int *width, int *height);
+/* The file that an asset's path stands for, and all its pixels as malloc'd straight-alpha RGBA. */
+const char *kui_image_file(const char *path);
+unsigned char *kui_image_pixels(const char *file, int *width, int *height);
 unsigned char *kui_platform_decode_image_scaled(const char *path, int max_side, int *width, int *height);
 
 /* KUI_MOD_PRIMARY as the platform's command modifier: GUI on Apple platforms, CTRL elsewhere. */

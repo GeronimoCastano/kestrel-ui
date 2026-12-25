@@ -354,7 +354,11 @@ public class Ui[S] {
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
     public mut function share(text : String = "", files : List[String] = []) : Int or Error
-    public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "") : Int or Error
+    public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
+    public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
+    public mut function keepRunning() : void
+    public mut function trayIcon(file : String) : void
+    public function refusedShortcuts() : List[String]
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
 }
@@ -914,7 +918,7 @@ macOS, Windows 10 and later, Linux, iOS and Android.
 ### `command`
 
 ```kestrel
-public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "") : Int or Error
+public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
 ```
 
 Names something the app can do, so that people reach it from the keyboard and the command palette.
@@ -926,8 +930,23 @@ Names something the app can do, so that people reach it from the keyboard and th
 Call it while building the view, for each command that makes sense now. A command that the
 view leaves out has no shortcut and is not in the palette.
 
-The shortcut is Command and the key on a Mac, and Control and the key elsewhere. It rests while
-a menu or a dialog is open.
+The shortcut is Command and the key on a Mac, and Control and the key elsewhere. A letter or a digit
+is the one that the person's keyboard types. The shortcut rests while a menu or a dialog is open.
+
+With `everywhere = true` the shortcut also works while another app has the keyboard. Take Shift or
+Alt for it, because plain ones belong to the app in use. `run` can take the window too, and bring it
+to the front:
+
+```kestrel ignore
+ui.command("Quick note", move (s, app) => { s.writing = true; raiseWindow(app) },
+    key = Key.N, shift = true, everywhere = true)?
+```
+
+Another app may have the shortcut already, and `ui.refusedShortcuts` tells. On Wayland the desktop
+asks the person first and may give another key.
+
+With `tray = true` the command stands in the menu of an icon in the Mac's menu bar or beside the
+clock, between Open and Quit. The icon appears with the first such command.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -938,6 +957,8 @@ a menu or a dialog is open.
 | `shift` | `Bool` | `false` | Whether the shortcut needs Shift. |
 | `alt` | `Bool` | `false` | Whether the shortcut needs Option or Alt. |
 | `about` | `String` | `""` | One sentence more about it. |
+| `everywhere` | `Bool` | `false` | Whether the shortcut works in every app. At most 32 commands. Without effect on phones. |
+| `tray` | `Bool` | `false` | Whether the menu of the tray icon shows it. Without effect on phones. |
 
 ## Return value
 The message that runs the command, for the `msg` of a button.
@@ -950,6 +971,106 @@ macOS, Windows, Linux, iOS and Android.
 
 ## See also
 - `kui.controls.commandPalette`
+- `keepRunning`
+- `trayIcon`
+- `refusedShortcuts`
+
+### `command`
+
+```kestrel
+public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
+```
+
+Names something the app can do with its window, such as a command that brings it to the front.
+
+## Discussion
+The other `command` with one difference: `run` also takes the open window, for `raiseWindow`,
+`notify` and the rest that asks for it.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | required | What the command does, such as `New note`. |
+| `run` | `(mut state : S, app : AppRef) -> void or Error with Effects` | required | Does it. |
+| `key` | `Key` | `Key.Unknown` | Key of the shortcut. `Key.Unknown` gives none. |
+| `shift` | `Bool` | `false` | Whether the shortcut needs Shift. |
+| `alt` | `Bool` | `false` | Whether the shortcut needs Option or Alt. |
+| `about` | `String` | `""` | One sentence more about it. |
+| `everywhere` | `Bool` | `false` | Whether the shortcut works in every app. At most 32 commands. Without effect on phones. |
+| `tray` | `Bool` | `false` | Whether the menu of the tray icon shows it. Without effect on phones. |
+
+## Return value
+The message that runs the command, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+### `keepRunning`
+
+```kestrel
+public mut function keepRunning() : void
+```
+
+Keeps the app running after its window closes, for music, chats and shortcuts that work everywhere.
+
+## Example
+[A player that goes on](../../examples/ui/system/radio.kes)
+
+## Discussion
+Call it while building the view, for as long as it should be so. A person's setting is a good reason:
+`if s.staysOpen { ui.keepRunning() }`. Closing the window hides it, and the state and the timers go on.
+
+The person gets the window back from the Dock on a Mac. On Windows and Linux an icon beside the clock
+has Open and Quit in its menu, with the commands of `tray = true` between them. Starting the app again
+shows the window too. A Linux desktop without a place for icons ends the app with its window.
+
+`stopRuntime` ends the app from your own Quit button.
+
+## Availability
+macOS, Windows and Linux. Phones decide for themselves, so it has no effect there.
+
+## See also
+- `trayIcon`
+- `kui.system.openAtLogin`
+
+### `trayIcon`
+
+```kestrel
+public mut function trayIcon(file : String) : void
+```
+
+Chooses the picture of the tray icon, in place of the app's own icon.
+
+## Discussion
+Call it while building the view. The icon itself appears with a command of `tray = true`, and on
+Windows and Linux also with `keepRunning`. On a Mac a black picture on a transparent ground takes the
+colour of the menu bar, as the icons of the system do.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `file` | `String` | required | An image that `image` can show, except an SVG. 36 pixels are enough. |
+
+## Availability
+macOS, Windows and Linux.
+
+### `refusedShortcuts`
+
+```kestrel
+public function refusedShortcuts() : List[String]
+```
+
+The commands whose `everywhere` shortcut the system did not give, by name.
+
+## Discussion
+Another app has the shortcut, or the desktop has no such shortcuts. The command still works while your
+app has the keyboard. Tell the person, or offer another key.
+
+## Availability
+macOS, Windows and Linux. Phones have no such shortcuts and list them all.
 
 ### `popover`
 

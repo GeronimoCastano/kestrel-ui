@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 533 functions in the public headers, with the comments from the source.
+The 544 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -2852,6 +2852,14 @@ const char *kui_clipboard_get(void);
 
 Declared in `kui.h`.
 
+### `kui_clipboard_get_image`
+
+```c
+bool kui_clipboard_get_image(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
 ### `kui_clipboard_get_text`
 
 ```c
@@ -2865,6 +2873,16 @@ Declared in `kui.h`.
 ```c
 bool kui_clipboard_set(const char *text);
 ```
+
+Declared in `kui.h`.
+
+### `kui_clipboard_set_image`
+
+```c
+bool kui_clipboard_set_image(KuiApp app, const char *path);
+```
+
+The picture of an image file onto the clipboard, and the picture there into a PNG file.
 
 Declared in `kui.h`.
 
@@ -3462,6 +3480,24 @@ KuiNode kui_hit_test_node(KuiApp app, double x, double y);
 
 Declared in `kui.h`.
 
+### `kui_hotkey_refused`
+
+```c
+bool kui_hotkey_refused(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_hotkeys_set`
+
+```c
+void kui_hotkeys_set(KuiApp app, const char *list);
+```
+
+What an app leaves on a desktop besides its window. kui\_hotkeys\_set asks for shortcuts that work in every program, each a line "scancode mods name" with Command or Control implied; it replaces the last list. A refusal can come later, after a KUI\_EVENT\_WORKER with message 0.
+
+Declared in `kui.h`.
+
 ### `kui_instance_claim`
 
 ```c
@@ -3483,6 +3519,16 @@ Declared in `kui.h`.
 ```c
 void kui_instance_release(void);
 ```
+
+Declared in `kui.h`.
+
+### `kui_keep_running`
+
+```c
+void kui_keep_running(KuiApp app, bool keep);
+```
+
+Closing the window hides it, where the person can bring it back.
 
 Declared in `kui.h`.
 
@@ -3555,6 +3601,24 @@ int kui_locate(KuiApp app);
 ```
 
 Asks once where the device is, and for permission first. The answer is "latitude longitude metres".
+
+Declared in `kui.h`.
+
+### `kui_login_get`
+
+```c
+bool kui_login_get(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_login_set`
+
+```c
+bool kui_login_set(KuiApp app, bool on);
+```
+
+Whether the app opens when the person logs in. kui\_native\_error says why a change failed.
 
 Declared in `kui.h`.
 
@@ -4392,6 +4456,26 @@ The tooltip of the element under the pointer, or of the nearest one around it. A
 
 Declared in `kui.h`.
 
+### `kui_tray_byte`
+
+```c
+int kui_tray_byte(int index);
+```
+
+The items a headless run shows; -1 without an icon.
+
+Declared in `kui.h`.
+
+### `kui_tray_set`
+
+```c
+bool kui_tray_set(KuiApp app, bool shown, const char *icon, const char *items);
+```
+
+An icon beside the clock whose menu lists `items`, one a line, between Open and Quit. An empty icon is the app's own. Returns whether the desktop shows it.
+
+Declared in `kui.h`.
+
 ### `kui_tree_json`
 
 ```c
@@ -4531,5 +4615,23 @@ void kui_window_restore(int x, int y, int width, int height, bool maximized);
 ```
 
 The place the next resizable window opens at, in screen points. A place that no display shows any more is ignored; a size larger than the display is reduced.
+
+Declared in `kui.h`.
+
+### `kui_window_start_hidden`
+
+```c
+void kui_window_start_hidden(void);
+```
+
+The next window opens hidden, until kui\_window\_raise.
+
+Declared in `kui.h`.
+
+### `kui_window_visible`
+
+```c
+bool kui_window_visible(KuiApp app);
+```
 
 Declared in `kui.h`.

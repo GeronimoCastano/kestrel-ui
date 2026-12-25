@@ -36,3 +36,12 @@ void kk_window_restore(double x, double y, double width, double height, bool max
     int c_height = kkimpl_int_in(height);
     kui_window_restore(c_x, c_y, c_width, c_height, maximized);
 }
+
+void kk_window_start_hidden(void) {
+    kui_window_start_hidden();
+}
+
+bool kk_window_visible(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_window_visible(c_app);
+}

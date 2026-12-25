@@ -52,12 +52,15 @@ class Associations(unittest.TestCase):
         self.assertEqual(self.run_tool("mime", APP_FILE_TYPES="md").stdout, "")
 
     def test_windows_macros_exist_without_any(self):
-        # Only the keys that the app writes itself for its notifications are left to remove.
+        # Only what the app writes itself, for notifications and opening at login, is left to remove.
         register, unregister = self.run_tool("nsis", APP_ID="org.example.counter").stdout.split("!macro UNREGISTER\n")
         self.assertEqual(register, "!macro REGISTER\n!macroend\n")
         self.assertEqual([line.strip() for line in unregister.splitlines()], [
             'DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\org.example.counter"',
-            'DeleteRegKey HKCU "Software\\Classes\\kui-ba64ae0309b2469b"', "!macroend"])
+            'DeleteRegKey HKCU "Software\\Classes\\kui-ba64ae0309b2469b"',
+            'DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "org.example.counter"',
+            'DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run" "org.example.counter"',
+            "!macroend"])
 
     def test_android_manifest(self):
         root = ElementTree.fromstring(self.run_tool("android", APP_SCHEMES="counter").stdout)

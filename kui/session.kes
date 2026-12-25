@@ -1118,6 +1118,9 @@ public function clipboardSetText(app : AppRef, text : String) : Int with Effects
 /// - `clipboardTextLen`
 public function clipboardGetText(app : AppRef) : Int with Effects =
      intFromNative(kk_clipboard_get_text(app.toDouble()))
+// `kui.clipboard` documents these two.
+package function clipboardSetImage(app : AppRef, path : String) : Bool with Effects = kk_clipboard_set_image(app.toDouble(), path)
+package function clipboardGetImage(app : AppRef, path : String) : Bool with Effects = kk_clipboard_get_image(app.toDouble(), path)
 /// Returns the message id carried by the current event.
 ///
 /// ## Parameters
@@ -4678,6 +4681,21 @@ package function nextAnswer() : Option[SystemAnswer] or Error with Effects {
     let bytes := [intFromNative(kk_answer_byte(i.toDouble())) for i in range(intFromNative(kk_answer_length()))]
     Some(SystemAnswer(question, state, Bytes(bytes)?.decodeUtf8()?))
 }
+
+// What an app leaves on a desktop besides its window: shortcuts for every program, an icon, opening at login.
+// An event of kind COMMAND_EVENT has the place of its shortcut, or TRAY_FIRST and the place of its item.
+const COMMAND_EVENT : Int = 28
+package const TRAY_FIRST : Int = 1000
+package function commandAsked(app : AppRef) : Bool with Effects = eventIs(app, COMMAND_EVENT)
+package function setHotkeys(app : AppRef, list : String) : void with Effects = kk_hotkeys_set(app.toDouble(), list)
+package function hotkeyRefused(index : Int) : Bool with Effects = kk_hotkey_refused(index.toDouble())
+package function setTray(app : AppRef, shown : Bool, icon : String, items : String) : Bool with Effects =
+    kk_tray_set(app.toDouble(), shown, icon, items)
+package function keepRunning(app : AppRef, keep : Bool) : void with Effects = kk_keep_running(app.toDouble(), keep)
+package function windowVisible(app : AppRef) : Bool with Effects = kk_window_visible(app.toDouble())
+package function startHidden() : void with Effects = kk_window_start_hidden()
+package function setLogin(app : AppRef, on : Bool) : Bool with Effects = kk_login_set(app.toDouble(), on)
+package function atLogin(app : AppRef) : Bool with Effects = kk_login_get(app.toDouble())
 
 // Links and files the system asks the app to open. kui.app delivers them to onOpen.
 package function openArgument(word : String) : void with Effects = kk_open_argument(word)

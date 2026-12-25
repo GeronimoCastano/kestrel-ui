@@ -1,0 +1,87 @@
+// What an app leaves on the desktop: shortcuts, a tray icon, a life after its window, and pictures to paste.
+import std.test.{assertEq, assertTrue}
+import kui.app.{Ui}
+import kui.clipboard
+import kui.keyboard.{Key}
+import kui.session.{raiseWindow}
+import kui.system.{openAtLogin, opensAtLogin}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column, text}
+
+class Radio {
+    public var playing : Bool = false
+    public var stays : Bool = true
+    public var notes : Int = 0
+    public var undone : String = ""
+    public var problem : String = ""
+}
+
+function screen(s : Radio, mut ui : Ui[Radio]) : Node or Error {
+    if s.stays { ui.keepRunning() }
+    ui.command(if s.playing then "Pause" else "Play", move r => { r.playing = !r.playing }, tray = true)?
+    ui.command("Note", move (r, app) => { r.notes += 1; raiseWindow(app) }, key = Key.N, shift = true, everywhere = true, tray = true)?
+    ui.command("Undo", move r => { r.undone = "z" }, key = Key.Z)?
+    ui.command("Lost", move _ => {}, key = Key.N, shift = true, everywhere = true)?
+    ui.command("Redo", move r => { r.undone = "y" }, key = Key.Y)?
+    column([
+        text(if s.playing then "On air" else "Silence"),
+        text(f"{s.notes} notes"),
+        button("Start with me", ui.on(move (r, app) => {
+            openAtLogin(app, !opensAtLogin(app))?
+            r.problem = if opensAtLogin(app) then "yes" else "no"
+        })?),
+        text(s.problem),
+        text(f"refused {ui.refusedShortcuts().join(", ")}"),
+        button("Copy", ui.on(move (r, app) => { r.problem = f"{clipboard.writeImage(app, "assets/images/checker.png")} {clipboard.writeImage(app, "nothing.png")}" })?),
+    ])
+}
+
+@test
+function theTrayShowsItsCommands() : void or Error with Effects {
+    let app := testApp(Radio(), screen)?
+    assertEq(app.tray()?, Some(["Play", "Note"]))
+    app.run("Play")?
+    assertTrue(app.shows("On air"))
+    assertEq(app.tray()?, Some(["Pause", "Note"]))
+}
+
+@test
+function closingHidesAnAppThatGoesOn() : void or Error with Effects {
+    let app := testApp(Radio(), screen)?
+    app.close()?
+    assertTrue(app.isOpen())
+    assertTrue(!app.isVisible())
+    app.run("Note")?
+    assertTrue(app.isVisible())
+    assertTrue(app.shows("1 notes"))
+    app.close()?
+    app.open("")?
+    assertTrue(app.isVisible())
+    app.state.stays = false
+    app.run("Play")?
+    app.close()?
+    assertTrue(!app.isOpen())
+}
+
+@test
+function aLetterIsTheOneThatTheKeyboardTypes() : void or Error with Effects {
+    let app := testApp(Radio(), screen)?
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.undone, "z")
+    app.press(Key.Y, primary = true)?
+    assertEq(app.state.undone, "y")
+    app.press(Key.N, primary = true, shift = true)?
+    assertEq(app.state.notes, 1)
+}
+
+@test
+function aPersonCanHaveTheAppOpenAtLogin() : void or Error with Effects {
+    let app := testApp(Radio(), screen)?
+    app.click("Start with me")?
+    assertTrue(app.shows("yes"))
+    app.click("Start with me")?
+    assertTrue(app.shows("no"))
+    assertTrue(app.shows("refused Lost"))
+    app.click("Copy")?
+    assertTrue(app.shows("true false"))
+}

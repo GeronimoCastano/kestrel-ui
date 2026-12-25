@@ -685,6 +685,8 @@ typedef int64_t KuiDb;
 #define KUI_EVENT_AGENT 26
 /* The system answered a question of the app. kui_answer_next returns whose. */
 #define KUI_EVENT_ANSWER 27
+/* A shortcut of kui_hotkeys_set, or from 1000 on an item of kui_tray_set. eventMsg is its number. */
+#define KUI_EVENT_COMMAND 28
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4
@@ -743,6 +745,24 @@ int kui_shared_byte(KuiApp app, int index);
 int kui_pick_photos(KuiApp app, int limit);
 /* Asks once where the device is, and for permission first. The answer is "latitude longitude metres". */
 int kui_locate(KuiApp app);
+/* What an app leaves on a desktop besides its window. kui_hotkeys_set asks for shortcuts that work in every
+ * program, each a line "scancode mods name" with Command or Control implied; it replaces the last list. A
+ * refusal can come later, after a KUI_EVENT_WORKER with message 0. */
+void kui_hotkeys_set(KuiApp app, const char *list);
+bool kui_hotkey_refused(int index);
+/* An icon beside the clock whose menu lists `items`, one a line, between Open and Quit. An empty icon is the
+ * app's own. Returns whether the desktop shows it. */
+bool kui_tray_set(KuiApp app, bool shown, const char *icon, const char *items);
+/* The items a headless run shows; -1 without an icon. */
+int kui_tray_byte(int index);
+/* Closing the window hides it, where the person can bring it back. */
+void kui_keep_running(KuiApp app, bool keep);
+bool kui_window_visible(KuiApp app);
+/* The next window opens hidden, until kui_window_raise. */
+void kui_window_start_hidden(void);
+/* Whether the app opens when the person logs in. kui_native_error says why a change failed. */
+bool kui_login_set(KuiApp app, bool on);
+bool kui_login_get(KuiApp app);
 /* The id of the next answer, which kui_pick_photos or kui_locate returned, or 0 when none is left. The
  * other three describe that answer: its state, and its text byte by byte. */
 int kui_answer_next(void);
@@ -1033,6 +1053,9 @@ int kui_clipboard_set_text(KuiApp app, const char *text);
 int kui_clipboard_get_text(KuiApp app);
 int kui_clipboard_text_len(KuiApp app);
 int kui_clipboard_text_byte(KuiApp app, int index);
+/* The picture of an image file onto the clipboard, and the picture there into a PNG file. */
+bool kui_clipboard_set_image(KuiApp app, const char *path);
+bool kui_clipboard_get_image(KuiApp app, const char *path);
 int kui_text_direction(KuiApp app, const char *text);
 typedef int64_t KuiDb;
 KuiDb kui_db_open(const char *path);

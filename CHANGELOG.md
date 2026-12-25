@@ -7,6 +7,14 @@
   message, and `cancelNotification` takes it back. The guide Notifications shows how.
 - `ui.photos` picks photos, `ui.location` asks where the device is, and `ui.share` opens the share
   sheet. The guide Photos, location and sharing shows them.
+- `ui.keepRunning()` keeps an app going after its window closes, `ui.command(.., tray = true)` puts a
+  command into the menu of an icon in the menu bar or beside the clock, and `everywhere = true` gives it
+  a shortcut that works in every app. `openAtLogin` opens the app when the person logs in. The guide
+  Tray icon, shortcuts and login shows them.
+- `clipboard.writeImage` copies a picture for other apps, and `clipboard.readImage` saves a copied one.
+- Fixed: a shortcut follows the letter that the keyboard types. On a German keyboard, Command and Z ran
+  the command of Y.
+- Fixed: a Linux package no longer carries GLib, which could stop notifications on a newer system.
 - A handler of `ui.on` can take the app too: `ui.on(move (s, app) => { ... })`. Functions such as
   `notify`, `openUrl` and `clipboardSetText` need it.
 - Windows shows notifications as toasts in the notification centre, in place of the old balloon.

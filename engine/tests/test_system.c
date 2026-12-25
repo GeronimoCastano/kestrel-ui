@@ -93,6 +93,37 @@ static void test_sharing(KuiApp app) {
     CHECK(kui_shared_byte(app, (int)strlen(all)) == 0);
 }
 
+static bool same_picture(const char *path, unsigned char expected[4]) {
+    SDL_Surface *loaded = SDL_LoadPNG(path);
+    Uint8 r = 0, g = 0, b = 0, a = 0;
+    bool same = loaded != NULL && loaded->w == 3 && loaded->h == 2 && SDL_ReadSurfacePixel(loaded, 2, 1, &r, &g, &b, &a) &&
+                r == expected[0] && g == expected[1] && b == expected[2] && a == expected[3];
+    if (!same) fprintf(stderr, "%s: %d %d %d %d\n", path, r, g, b, a);
+    SDL_DestroySurface(loaded);
+    return same;
+}
+
+static void test_pictures(KuiApp app) {
+    CHECK(!kui_clipboard_get_image(app, "kui none.png"));
+    unsigned char colour[4] = {200, 100, 50, 128};
+    SDL_Surface *made = SDL_CreateSurface(3, 2, SDL_PIXELFORMAT_RGBA32);
+    CHECK(made != NULL && SDL_WriteSurfacePixel(made, 2, 1, colour[0], colour[1], colour[2], colour[3]));
+    CHECK(SDL_SavePNG(made, "kui ü a.png") && kui_clipboard_set_image(app, "kui ü a.png"));
+    CHECK(remove("kui ü a.png") == 0 || SDL_RemovePath("kui ü a.png"));
+    CHECK(kui_clipboard_get_image(app, "kui b.png") && same_picture("kui b.png", colour));
+    /* A bitmap becomes a PNG too. */
+    SDL_Surface *opaque = SDL_ConvertSurface(made, SDL_PIXELFORMAT_RGB24);
+    colour[3] = 255;
+    CHECK(opaque != NULL && SDL_SaveBMP(opaque, "kui c.bmp") && kui_clipboard_set_image(app, "kui c.bmp"));
+    CHECK(kui_clipboard_get_image(app, "kui b.png") && same_picture("kui b.png", colour));
+    CHECK(!kui_clipboard_set_image(app, "kui nothing.png") && !kui_clipboard_set_image(app, ""));
+    CHECK(!kui_clipboard_get_image(app, "no folder/kui b.png"));
+    SDL_RemovePath("kui b.png");
+    SDL_RemovePath("kui c.bmp");
+    SDL_DestroySurface(opaque);
+    SDL_DestroySurface(made);
+}
+
 #if defined(_WIN32)
 int kui_system_win32_package(const char *text, const char *files);
 int kui_system_win32_waiting(const char *key);
@@ -125,6 +156,7 @@ int main(void) {
     test_answers(app);
     test_notices(app);
     test_sharing(app);
+    test_pictures(app);
 #if defined(_WIN32)
     test_windows(app);
 #endif

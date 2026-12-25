@@ -53,6 +53,18 @@ bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     return done(app, env, why);
 }
 
+static bool picture(KuiAppRec *app, const char *name, const char *path) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL || (*env)->PushLocalFrame(env, 16) != 0) return false;
+    jmethodID method = (*env)->GetStaticMethodID(env, type, name, "(Ljava/lang/String;)Ljava/lang/String;");
+    jstring why = method != NULL ? (*env)->CallStaticObjectMethod(env, type, method, java_text(env, path)) : NULL;
+    return done(app, env, why);
+}
+
+bool kui_system_copy_image(KuiAppRec *app, const char *path) { return picture(app, "copyImage", path); }
+bool kui_system_paste_image(KuiAppRec *app, const char *path) { return picture(app, "pasteImage", path); }
+
 bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jclass type = env != NULL ? (*env)->FindClass(env, "org/libsdl/app/KestrelNotices") : NULL;

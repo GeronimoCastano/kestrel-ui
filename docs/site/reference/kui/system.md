@@ -70,3 +70,60 @@ macOS, Windows 10 and later, Linux, iOS and Android.
 
 ## See also
 - `kui.app.Ui.share`
+
+## `openAtLogin`
+
+```kestrel
+public function openAtLogin(app : host.AppRef, on : Bool = true) : void or Error with Effects
+```
+
+Opens the app when the person logs in, or stops doing so.
+
+## Example
+```kestrel ignore
+toggle(s.atLogin, ui.on(move (s, app) => {
+    openAtLogin(app, !s.atLogin)?
+    s.atLogin = opensAtLogin(app)
+})?)
+```
+
+## Discussion
+Let the person choose, for example in your settings, and read the choice with `opensAtLogin` each time:
+the system's own settings can change it. On Windows and Linux an app that calls `ui.keepRunning` opens
+without its window then, and its icon beside the clock shows it.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `host.AppRef` | Required | The open window. |
+| `on` | `Bool` | `true` | `false` stops it. |
+
+## Errors
+The app is not packaged on macOS, macOS wants the person to allow it first, or the system refused.
+Phones always return an `Error`.
+
+## Availability
+macOS, Windows and Linux.
+
+## See also
+- `opensAtLogin`
+- `kui.app.Ui.keepRunning`
+
+## `opensAtLogin`
+
+```kestrel
+public function opensAtLogin(app : host.AppRef) : Bool with Effects
+```
+
+Whether the app opens when the person logs in.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `host.AppRef` | Required | The open window. |
+
+## Availability
+macOS, Windows and Linux. `false` on phones.
+
+## See also
+- `openAtLogin`

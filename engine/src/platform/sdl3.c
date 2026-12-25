@@ -72,6 +72,7 @@ int kui_message_box(KuiAppRec *app, const char *title, const char *message, cons
 }
 
 static bool g_keymap_changed;
+static bool g_start_hidden;
 
 bool kui_keymap_changed(void) { return g_keymap_changed; }
 
@@ -339,6 +340,11 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         create_height = mode->h;
     }
 #endif
+    if (g_start_hidden && !app->headless) {
+        window_flags |= SDL_WINDOW_HIDDEN;
+        app->window_hidden = true;
+    }
+    g_start_hidden = false;
     if (app->headless) {
         window_flags |= SDL_WINDOW_HIDDEN;
     } else if ((flags & KUI_APP_RESIZABLE) != 0) {
@@ -1021,9 +1027,28 @@ int kui_window_frame(KuiApp handle, int field) {
     }
 }
 
+bool kui_window_visible(KuiApp handle) {
+    KuiAppRec *app = kui_internal_app(handle);
+    return app != NULL && !app->window_hidden;
+}
+
+bool kui_window_unseen(const KuiAppRec *app) {
+    return app->window != NULL && !app->headless &&
+           (app->window_hidden || (SDL_GetWindowFlags(app->window) & SDL_WINDOW_MINIMIZED) != 0);
+}
+
+void kui_window_start_hidden(void) { g_start_hidden = true; }
+
 void kui_window_raise(KuiApp handle) {
     KuiAppRec *app = kui_internal_app(handle);
-    if (app == NULL || app->window == NULL || app->headless) return;
+    if (app == NULL) return;
+    bool hidden = app->window_hidden;
+    app->window_hidden = false;
+    if (app->window == NULL || app->headless) return;
+    if (hidden) {
+        app->shown_frame = 0;
+        SDL_ShowWindow(app->window);
+    }
     if ((SDL_GetWindowFlags(app->window) & SDL_WINDOW_MINIMIZED) != 0) SDL_RestoreWindow(app->window);
     SDL_RaiseWindow(app->window);
 }
@@ -1083,8 +1108,13 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         }
         set_event_base(app, KUI_EVENT_NONE);
         return true;
-    case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        if (kui_window_close(app)) {
+            set_event_base(app, KUI_EVENT_NONE);
+            return true;
+        }
+        SDL_FALLTHROUGH;
+    case SDL_EVENT_QUIT:
         set_event_base(app, KUI_EVENT_CLOSE);
         if (!app->close_guarded) app->running = false;
         return true;
@@ -1357,6 +1387,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         return true;
     case SDL_EVENT_KEYMAP_CHANGED:
         g_keymap_changed = true;
+        kui_desktop_layout_changed(app);
         return false;
     case SDL_EVENT_TEXT_INPUT: {
         set_event_base(app, KUI_EVENT_TEXT);

@@ -2934,6 +2934,10 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
 
     SDL_GPUTexture *target = app->gpu_target;
     if (!draws_aside(app)) {
+        if (app->window_hidden) {
+            SDL_SubmitGPUCommandBuffer(command);
+            return;
+        }
         Uint64 acquire_start = SDL_GetTicksNS();
         SDL_WaitForGPUSwapchain(app->gpu, app->window);
         Uint64 fence_end = SDL_GetTicksNS();

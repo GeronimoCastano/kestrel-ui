@@ -2,6 +2,7 @@
  * they do have: the clipboard and the mail program. The rest goes over the session's message bus through
  * GIO, which is opened at run time, so no app gains a dependency. */
 #include "../internal.h"
+#include "gio_linux.h"
 
 #include <ctype.h>
 #include <dlfcn.h>
@@ -70,9 +71,8 @@ static bool copy(const char *text, const char *files) {
     if (copy == NULL) return false;
     copy->text = SDL_strdup(text[0] != '\0' ? text : files);
     if (files[0] != '\0') copy->files = addresses(files);
-    if (SDL_SetClipboardData(copied, forget, copy, types, copy->files != NULL ? 4 : 3)) return true;
-    forget(copy);
-    return false;
+    /* SDL frees it, also after a failure. */
+    return SDL_SetClipboardData(copied, forget, copy, types, copy->files != NULL ? 4 : 3);
 }
 
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
@@ -91,56 +91,31 @@ bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     return true;
 }
 
-/* The parts of GIO this file uses. Its types stay opaque, and a boolean is an int. */
-typedef struct GBus GBus;
-typedef struct GVariant GVariant;
-typedef void (*signal_fn)(GBus *, const char *, const char *, const char *, const char *, GVariant *, void *);
+KuiGio kui_gio;
 
-static struct {
-    bool tried, ready;
-    void *(*context_new)(void);
-    void (*context_push)(void *);
-    void (*context_pop)(void *);
-    void (*context_unref)(void *);
-    int (*context_iterate)(void *, int);
-    void (*context_wakeup)(void *);
-    GBus *(*bus)(int, void *, void *);
-    GVariant *(*call)(GBus *, const char *, const char *, const char *, const char *, GVariant *, const void *, int, int,
-                      void *, void *);
-    unsigned (*subscribe)(GBus *, const char *, const char *, const char *, const char *, const char *, int, signal_fn,
-                          void *, void (*)(void *));
-    void (*unsubscribe)(GBus *, unsigned);
-    GVariant *(*parsed)(const void *, const char *, const char *, const char **, void *);
-    GVariant *(*make)(const char *, ...);
-    void (*get)(GVariant *, const char *, ...);
-    int (*lookup)(GVariant *, const char *, const char *, ...);
-    void (*unref)(GVariant *);
-    void (*object_unref)(void *);
-} g;
-
-static bool gio(void) {
-    if (g.tried) return g.ready;
-    g.tried = true;
+bool kui_gio_open(void) {
+    if (kui_gio.tried) return kui_gio.ready;
+    kui_gio.tried = true;
     void *library = dlopen("libgio-2.0.so.0", RTLD_NOW | RTLD_LOCAL);
     if (library == NULL) return false;
     /* Its own dependencies hold the rest, and a lookup in a library searches those too. */
     struct { void **at; const char *name; } wanted[] = {
-        {(void **)&g.context_new, "g_main_context_new"}, {(void **)&g.context_push, "g_main_context_push_thread_default"},
-        {(void **)&g.context_pop, "g_main_context_pop_thread_default"}, {(void **)&g.context_unref, "g_main_context_unref"},
-        {(void **)&g.context_iterate, "g_main_context_iteration"},
-        {(void **)&g.context_wakeup, "g_main_context_wakeup"}, {(void **)&g.make, "g_variant_new"},
-        {(void **)&g.bus, "g_bus_get_sync"},
-        {(void **)&g.call, "g_dbus_connection_call_sync"}, {(void **)&g.subscribe, "g_dbus_connection_signal_subscribe"},
-        {(void **)&g.unsubscribe, "g_dbus_connection_signal_unsubscribe"}, {(void **)&g.parsed, "g_variant_parse"},
-        {(void **)&g.get, "g_variant_get"}, {(void **)&g.lookup, "g_variant_lookup"},
-        {(void **)&g.unref, "g_variant_unref"}, {(void **)&g.object_unref, "g_object_unref"},
+        {(void **)&kui_gio.context_new, "g_main_context_new"}, {(void **)&kui_gio.context_push, "g_main_context_push_thread_default"},
+        {(void **)&kui_gio.context_pop, "g_main_context_pop_thread_default"}, {(void **)&kui_gio.context_unref, "g_main_context_unref"},
+        {(void **)&kui_gio.context_iterate, "g_main_context_iteration"},
+        {(void **)&kui_gio.context_wakeup, "g_main_context_wakeup"}, {(void **)&kui_gio.make, "g_variant_new"},
+        {(void **)&kui_gio.bus, "g_bus_get_sync"},
+        {(void **)&kui_gio.call, "g_dbus_connection_call_sync"}, {(void **)&kui_gio.subscribe, "g_dbus_connection_signal_subscribe"},
+        {(void **)&kui_gio.unsubscribe, "g_dbus_connection_signal_unsubscribe"}, {(void **)&kui_gio.parsed, "g_variant_parse"},
+        {(void **)&kui_gio.get, "g_variant_get"}, {(void **)&kui_gio.lookup, "g_variant_lookup"},
+        {(void **)&kui_gio.unref, "g_variant_unref"}, {(void **)&kui_gio.object_unref, "g_object_unref"},
     };
-    g.ready = true;
+    kui_gio.ready = true;
     for (size_t i = 0; i < SDL_arraysize(wanted); i++) {
         *wanted[i].at = dlsym(library, wanted[i].name);
-        if (*wanted[i].at == NULL) g.ready = false;
+        if (*wanted[i].at == NULL) kui_gio.ready = false;
     }
-    return g.ready;
+    return kui_gio.ready;
 }
 
 static const char PORTAL[] = "org.freedesktop.portal.Desktop", DESKTOP[] = "/org/freedesktop/portal/desktop",
@@ -158,13 +133,13 @@ static void on_place(GBus *bus, const char *sender, const char *path, const char
     (void)bus; (void)sender; (void)path; (void)interface; (void)name;
     Search *search = data;
     GVariant *found = NULL;
-    g.get(parameters, "(o@a{sv})", NULL, &found);
+    kui_gio.get(parameters, "(o@a{sv})", NULL, &found);
     if (found == NULL) return;
-    if (g.lookup(found, "Latitude", "d", &search->latitude) && g.lookup(found, "Longitude", "d", &search->longitude)) {
-        g.lookup(found, "Accuracy", "d", &search->metres);
+    if (kui_gio.lookup(found, "Latitude", "d", &search->latitude) && kui_gio.lookup(found, "Longitude", "d", &search->longitude)) {
+        kui_gio.lookup(found, "Accuracy", "d", &search->metres);
         search->found = search->done = true;
     }
-    g.unref(found);
+    kui_gio.unref(found);
 }
 
 /* The person's yes or no to the portal's question. */
@@ -173,15 +148,15 @@ static void on_response(GBus *bus, const char *sender, const char *path, const c
     (void)bus; (void)sender; (void)path; (void)interface; (void)name;
     unsigned answer = 0;
     Search *search = data;
-    g.get(parameters, "(u@a{sv})", &answer, NULL);
+    kui_gio.get(parameters, "(u@a{sv})", &answer, NULL);
     if (answer != 0) search->refused = search->done = true;
 }
 
 static GVariant *ask(GBus *bus, const char *method, const char *arguments) {
-    GVariant *given = g.parsed(NULL, arguments, NULL, NULL, NULL);
+    GVariant *given = kui_gio.parsed(NULL, arguments, NULL, NULL, NULL);
     if (given == NULL) return NULL;
-    GVariant *answer = g.call(bus, PORTAL, DESKTOP, LOCATION, method, given, NULL, 0, 5000, NULL, NULL);
-    g.unref(given);
+    GVariant *answer = kui_gio.call(bus, PORTAL, DESKTOP, LOCATION, method, given, NULL, 0, 5000, NULL, NULL);
+    kui_gio.unref(given);
     return answer;
 }
 
@@ -189,7 +164,7 @@ static bool started(GBus *bus) {
     GVariant *made = ask(bus, "CreateSession", "(@a{sv} {'session_handle_token': <'kui'>, 'accuracy': <uint32 5>},)");
     if (made == NULL) return false;
     char *session = NULL, *start = NULL;
-    g.get(made, "(o)", &session);
+    kui_gio.get(made, "(o)", &session);
     GVariant *going = NULL;
     /* The path goes into a quoted text. A path has no quotes, so one that does is not a path. */
     if (session != NULL && strpbrk(session, "'\\") == NULL &&
@@ -197,35 +172,35 @@ static bool started(GBus *bus) {
         going = ask(bus, "Start", start);
     SDL_free(start);
     free(session);
-    g.unref(made);
+    kui_gio.unref(made);
     if (going == NULL) return false;
-    g.unref(going);
+    kui_gio.unref(going);
     return true;
 }
 
 static int SDLCALL locate(void *data) {
     Search *search = data;
-    void *context = g.context_new();
-    g.context_push(context);
-    GBus *bus = g.bus(2 /* the session's */, NULL, NULL);
+    void *context = kui_gio.context_new();
+    kui_gio.context_push(context);
+    GBus *bus = kui_gio.bus(2 /* the session's */, NULL, NULL);
     bool asked = false;
     if (bus != NULL) {
         /* Listening first, because the answer may come before the call returns. */
-        unsigned place = g.subscribe(bus, PORTAL, LOCATION, "LocationUpdated", DESKTOP, NULL, 0, on_place, search, NULL);
-        unsigned answer = g.subscribe(bus, PORTAL, "org.freedesktop.portal.Request", "Response", NULL, NULL, 0,
+        unsigned place = kui_gio.subscribe(bus, PORTAL, LOCATION, "LocationUpdated", DESKTOP, NULL, 0, on_place, search, NULL);
+        unsigned answer = kui_gio.subscribe(bus, PORTAL, "org.freedesktop.portal.Request", "Response", NULL, NULL, 0,
                                       on_response, search, NULL);
         asked = started(bus);
         for (Uint64 until = SDL_GetTicks() + 60000; asked && !search->done && SDL_GetTicks() < until;) {
-            g.context_iterate(context, 0);
+            kui_gio.context_iterate(context, 0);
             SDL_Delay(20);
         }
-        g.unsubscribe(bus, place);
-        g.unsubscribe(bus, answer);
-        while (g.context_iterate(context, 0)) {}
-        g.object_unref(bus);
+        kui_gio.unsubscribe(bus, place);
+        kui_gio.unsubscribe(bus, answer);
+        while (kui_gio.context_iterate(context, 0)) {}
+        kui_gio.object_unref(bus);
     }
-    g.context_pop(context);
-    g.context_unref(context);
+    kui_gio.context_pop(context);
+    kui_gio.context_unref(context);
     if (search->found) kui_answer_place(search->app, search->id, search->latitude, search->longitude, search->metres);
     else
         kui_answer_push(search->app, search->id, KUI_ANSWER_FAILED,
@@ -236,7 +211,7 @@ static int SDLCALL locate(void *data) {
 }
 
 bool kui_system_locate(KuiAppRec *app, int id) {
-    if (!gio()) {
+    if (!kui_gio_open()) {
         kui_system_error(app, "this desktop has no location service");
         return false;
     }
@@ -289,8 +264,8 @@ static void on_notice(GBus *bus, const char *sender, const char *path, const cha
     (void)bus; (void)sender; (void)path; (void)interface; (void)data;
     unsigned id = 0;
     bool tapped = strcmp(name, "ActionInvoked") == 0;
-    if (tapped) g.get(parameters, "(us)", &id, NULL);
-    else g.get(parameters, "(uu)", &id, NULL);
+    if (tapped) kui_gio.get(parameters, "(us)", &id, NULL);
+    else kui_gio.get(parameters, "(uu)", &id, NULL);
     SDL_LockMutex(g_notices.lock);
     for (Kept **at = &g_notices.first; id != 0 && *at != NULL; at = &(*at)->next) {
         if ((*at)->id != id) continue;
@@ -315,7 +290,7 @@ static char *plain(const char *text) {
 }
 
 static GVariant *tell(GBus *bus, const char *method, GVariant *given) {
-    return g.call(bus, NOTICES, NOTICES_PATH, NOTICES, method, given, NULL, 0, 2000, NULL, NULL);
+    return kui_gio.call(bus, NOTICES, NOTICES_PATH, NOTICES, method, given, NULL, 0, 2000, NULL, NULL);
 }
 
 static void show(GBus *bus, Kept *kept) {
@@ -327,17 +302,17 @@ static void show(GBus *bus, Kept *kept) {
     if (strpbrk(name, "'\\") != NULL) name = "";
     SDL_asprintf(&hints, "@a{sv} {'desktop-entry': <'%s'>}", name);
     title = SDL_strdup(kept->title[0] != '\0' ? kept->title : name);
-    GVariant *actions = g.parsed(NULL, "@as ['default', '']", NULL, NULL, NULL);
-    GVariant *facts = hints != NULL ? g.parsed(NULL, hints, NULL, NULL, NULL) : NULL;
+    GVariant *actions = kui_gio.parsed(NULL, "@as ['default', '']", NULL, NULL, NULL);
+    GVariant *facts = hints != NULL ? kui_gio.parsed(NULL, hints, NULL, NULL, NULL) : NULL;
     if (title != NULL && body != NULL && actions != NULL && facts != NULL) {
-        GVariant *answer = tell(bus, "Notify", g.make("(susss@as@a{sv}i)", name, kept->id, "", title, body, actions, facts, -1));
+        GVariant *answer = tell(bus, "Notify", kui_gio.make("(susss@as@a{sv}i)", name, kept->id, "", title, body, actions, facts, -1));
         if (answer != NULL) {
-            g.get(answer, "(u)", &kept->id);
-            g.unref(answer);
+            kui_gio.get(answer, "(u)", &kept->id);
+            kui_gio.unref(answer);
         }
     }
-    if (actions != NULL) g.unref(actions);
-    if (facts != NULL) g.unref(facts);
+    if (actions != NULL) kui_gio.unref(actions);
+    if (facts != NULL) kui_gio.unref(facts);
     SDL_free(hints);
     SDL_free(title);
     SDL_free(body);
@@ -346,26 +321,26 @@ static void show(GBus *bus, Kept *kept) {
 
 static Uint32 SDLCALL wake(void *data, SDL_TimerID timer, Uint32 interval) {
     (void)timer; (void)interval;
-    g.context_wakeup(data);
+    kui_gio.context_wakeup(data);
     return 0;
 }
 
 static int SDLCALL keep_notices(void *data) {
     (void)data;
-    g.context_push(g_notices.context);
-    GBus *bus = g.bus(2 /* the session's */, NULL, NULL);
+    kui_gio.context_push(g_notices.context);
+    GBus *bus = kui_gio.bus(2 /* the session's */, NULL, NULL);
     GVariant *can = bus != NULL ? tell(bus, "GetCapabilities", NULL) : NULL;
     if (can != NULL) {
         char **words = NULL;
-        g.get(can, "(^as)", &words);
+        kui_gio.get(can, "(^as)", &words);
         for (int i = 0; words != NULL && words[i] != NULL; i++) {
             if (strcmp(words[i], "body-markup") == 0) g_notices.markup = true;
             free(words[i]);
         }
         free(words);
-        g.unref(can);
-        g.subscribe(bus, NOTICES, NOTICES, "ActionInvoked", NOTICES_PATH, NULL, 0, on_notice, NULL, NULL);
-        g.subscribe(bus, NOTICES, NOTICES, "NotificationClosed", NOTICES_PATH, NULL, 0, on_notice, NULL, NULL);
+        kui_gio.unref(can);
+        kui_gio.subscribe(bus, NOTICES, NOTICES, "ActionInvoked", NOTICES_PATH, NULL, 0, on_notice, NULL, NULL);
+        kui_gio.subscribe(bus, NOTICES, NOTICES, "NotificationClosed", NOTICES_PATH, NULL, 0, on_notice, NULL, NULL);
         g_notices.works = true;
     }
     SDL_SignalSemaphore(g_notices.started);
@@ -376,8 +351,8 @@ static int SDLCALL keep_notices(void *data) {
         for (Kept **at = &g_notices.first; *at != NULL;) {
             Kept *kept = *at;
             if (kept->closing) {
-                GVariant *closed = kept->id != 0 ? tell(bus, "CloseNotification", g.make("(u)", kept->id)) : NULL;
-                if (closed != NULL) g.unref(closed);
+                GVariant *closed = kept->id != 0 ? tell(bus, "CloseNotification", kui_gio.make("(u)", kept->id)) : NULL;
+                if (closed != NULL) kui_gio.unref(closed);
                 drop(at);
                 continue;
             }
@@ -391,19 +366,19 @@ static int SDLCALL keep_notices(void *data) {
         /* A timer stands still while the computer sleeps, so a long wait looks at the clock on its way. */
         if (timer != 0) SDL_RemoveTimer(timer);
         timer = next == 0 ? 0 : SDL_AddTimer((Uint32)SDL_clamp((next - now) * 1000, 100, 60000), wake, g_notices.context);
-        g.context_iterate(g_notices.context, 1);
+        kui_gio.context_iterate(g_notices.context, 1);
     }
-    g.context_pop(g_notices.context);
+    kui_gio.context_pop(g_notices.context);
     return 0;
 }
 
 static bool notices(KuiAppRec *app) {
     if (!g_notices.tried) {
         g_notices.tried = true;
-        if (gio()) {
+        if (kui_gio_open()) {
             g_notices.lock = SDL_CreateMutex();
             g_notices.started = SDL_CreateSemaphore(0);
-            g_notices.context = g.context_new();
+            g_notices.context = kui_gio.context_new();
             SDL_Thread *thread = SDL_CreateThread(keep_notices, "kui-notices", NULL);
             if (thread != NULL) {
                 SDL_WaitSemaphore(g_notices.started);
@@ -443,7 +418,7 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
         kept->waiting = true;
     }
     SDL_UnlockMutex(g_notices.lock);
-    g.context_wakeup(g_notices.context);
+    kui_gio.context_wakeup(g_notices.context);
     return kept != NULL;
 }
 
@@ -453,6 +428,6 @@ bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     Kept *kept = of_key(key);
     if (kept != NULL) kept->closing = true;
     SDL_UnlockMutex(g_notices.lock);
-    g.context_wakeup(g_notices.context);
+    kui_gio.context_wakeup(g_notices.context);
     return true;
 }

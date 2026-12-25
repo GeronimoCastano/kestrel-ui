@@ -1,0 +1,30 @@
+// A radio that plays on after its window closes, and that a shortcut can stop from every app.
+import kui.app.{run, Ui}
+import kui.keyboard.{Key}
+import kui.session.{raiseWindow}
+import kui.system.{openAtLogin, opensAtLogin}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button, toggle}
+
+class Radio {
+    public var playing : Bool = false
+    public var atLogin : Bool = false
+}
+
+function view(s : Radio, mut ui : Ui[Radio]) : Node or Error {
+    if s.playing { ui.keepRunning() }
+    let play := ui.command(if s.playing then "Pause" else "Play", move r => { r.playing = !r.playing },
+        key = Key.P, shift = true, everywhere = true, tray = true)?
+    ui.command("Choose a station", move (_, app) => { raiseWindow(app) }, tray = true)?
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        text(if s.playing then "On air" else "Silence", size = 24.0, textColor = W_DARK.text),
+        button(if s.playing then "Pause" else "Play", play),
+        toggle("Open when I log in", s.atLogin, ui.on(move (r, app) => {
+            openAtLogin(app, !r.atLogin)?
+            r.atLogin = opensAtLogin(app)
+        })?),
+        ..[text(f"Another app has the shortcut of {name}.", textColor = W_DARK.muted) for name in ui.refusedShortcuts()],
+    ])
+}
+
+run("Radio", 360, 260, Radio(), view, onStart = (r, app) => { r.atLogin = opensAtLogin(app) })?

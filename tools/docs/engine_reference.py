@@ -96,7 +96,7 @@ def gaps() -> list[str]:
                for name in line.split()}
     options = names(r"^\s*option\((\w+)", [ROOT / "CMakeLists.txt", ROOT / "engine/CMakeLists.txt"])
     scripts = names(r"\$\{([A-Z][A-Z0-9_]+):?[-?=]", (ROOT / "tools/package").glob("*.sh"))
-    system = {"HOME", "USERPROFILE", "XDG_RUNTIME_DIR"}  # the system sets these
+    system = {"HOME", "USERPROFILE", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME"}  # the system sets these
     read, scripts = read - system, scripts - system
     problems = []
     for page_name, kind, wanted in (("environment.md", "variable", read), ("build.md", "make target", targets),

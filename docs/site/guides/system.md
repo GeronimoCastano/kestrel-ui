@@ -33,6 +33,11 @@ turned off, or when nothing is found within a minute. Its message is a sentence 
 `ui.share` opens the share sheet with a text, a link or files. Linux has none, so a dialog there offers
 to copy the text or to send it by email.
 
+## Copying a picture
+
+`clipboard.writeImage(app, path)` in `kui.clipboard` copies a picture for other apps, and
+`clipboard.readImage(app, path)` saves the copied one as a PNG. Both return `false` when there is none.
+
 ## Test it
 
 A test gives the answer before the click that asks:

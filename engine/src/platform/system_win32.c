@@ -361,6 +361,47 @@ static bool prepare(const char *title, const char *text, const char *files, KuiA
     return true;
 }
 
+static bool clip(UINT format, const void *head, size_t head_size, const void *body, size_t size) {
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, head_size + size);
+    unsigned char *at = memory != NULL ? GlobalLock(memory) : NULL;
+    if (at != NULL) {
+        if (head_size > 0) memcpy(at, head, head_size);
+        memcpy(at + head_size, body, size);
+        GlobalUnlock(memory);
+        if (SetClipboardData(format, memory) != NULL) return true; /* Windows owns it now */
+    }
+    if (memory != NULL) GlobalFree(memory);
+    return false;
+}
+
+/* Old programs read a bitmap, which has no transparency, and newer ones the PNG beside it. */
+bool kui_system_copy_image(KuiAppRec *app, const unsigned char *pixels, int width, int height, const void *png, size_t size) {
+    HWND window = app->window == NULL ? NULL : (HWND)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+    size_t row = ((size_t)width * 3 + 3) & ~(size_t)3, total = row * (size_t)height;
+    unsigned char *flat = SDL_calloc(1, total);
+    if (flat == NULL) return false;
+    for (int y = 0; y < height; y++) {
+        const unsigned char *from = pixels + (size_t)y * (size_t)width * 4;
+        unsigned char *to = flat + row * (size_t)(height - 1 - y);
+        for (int x = 0; x < width; x++, from += 4, to += 3)
+            for (int c = 0; c < 3; c++) to[c] = (unsigned char)((from[2 - c] * from[3] + 255 * (255 - from[3]) + 127) / 255);
+    }
+    BITMAPINFOHEADER head = {.biSize = sizeof(head), .biWidth = width, .biHeight = height, .biPlanes = 1,
+                             .biBitCount = 24, .biCompression = BI_RGB, .biSizeImage = (DWORD)total};
+    bool open = false;
+    for (int tries = 0; tries < 10 && !(open = OpenClipboard(window)); tries++) Sleep(10); /* another program has it */
+    bool done = false;
+    if (open) {
+        EmptyClipboard();
+        if (png != NULL) clip(RegisterClipboardFormatW(L"PNG"), NULL, 0, png, size);
+        done = clip(CF_DIB, &head, sizeof(head), flat, total);
+        CloseClipboard();
+    }
+    SDL_free(flat);
+    return done;
+}
+
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     HWND window = app->window == NULL ? NULL : (HWND)SDL_GetPointerProperty(
         SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);

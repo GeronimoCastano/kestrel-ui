@@ -7,7 +7,7 @@ import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
-import kui.session.{AppRef, eventsLeft, intFromNative, running}
+import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, windowVisible}
 import kui.ui.{Node}
 import std.json
 
@@ -301,6 +301,48 @@ public class TestApp[S, M : Equals + Copy] {
     /// | `what` | `String` | Required | A link or a path. `onOpen` receives a path that exists as an absolute one. At most 511 bytes. |
     public mut function open(what : String) : void or Error with Effects =
         this.send(json.parse(json.encode(Opening("open", what)))?)
+
+    /// Runs a command by its name, as its shortcut, the tray icon or the palette does.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | The name that `ui.command` got. |
+    ///
+    /// ## Errors
+    /// An Error when the app has no such command now, and the Error of the command itself.
+    public mut function run(name : String) : void or Error with Effects {
+        for (command in this.ui.commands) {
+            if command.name == name {
+                let _ := this.ui.dispatch(command.run, this.state)?
+                this.clock.redraw = true
+                return this.step()
+            }
+        }
+        return Error(f"The app has no command \"{name}\"")
+    }
+
+    /// The commands in the menu of the tray icon, or `None` when the app shows no icon.
+    public function tray() : Option[List[String]] or Error with Effects {
+        if intFromNative(kk_tray_byte(0.0)) < 0 { return None }
+        let mut bytes : List[Int] = []
+        while intFromNative(kk_tray_byte(bytes.length().toDouble())) != 0 { bytes = bytes + [intFromNative(kk_tray_byte(bytes.length().toDouble()))] }
+        let items := Bytes(bytes)?.decodeUtf8()?
+        Some(if items == "" then [] else items.split("\n").toList())
+    }
+
+    /// Closes the window as its close button does.
+    ///
+    /// ## Discussion
+    /// The app ends, asks about unsaved work, or goes on without a window after `ui.keepRunning`.
+    /// `isOpen` and `isVisible` tell what happened.
+    public mut function close() : void or Error with Effects {
+        requestClose(this.app)
+        if running(this.app) { this.step()? }
+    }
+
+    /// Whether the window shows. `false` after someone closed it and `ui.keepRunning` kept the app.
+    public function isVisible() : Bool with Effects = windowVisible(this.app)
 
     /// The notifications that wait or show, oldest first.
     ///

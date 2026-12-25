@@ -152,10 +152,14 @@ def nsis():
         remove += [f'DeleteRegKey HKCU "{key}"', f'DeleteRegValue HKCU "{dot}\\OpenWithProgids" "{kind}"',
                    f'ReadRegStr $0 HKCU "{dot}" ""', f'StrCmp $0 "{kind}" 0 +2',
                    f'DeleteRegValue HKCU "{dot}" ""']
-    # The app names itself to Windows when it sends its first notification (engine/src/platform/system_win32.c).
+    # What the app wrote for itself: its name for notifications (engine/src/platform/system_win32.c) and
+    # its place among the programs that open at login (engine/src/platform/desktop_win32.c).
     identifier = os.environ.get("APP_ID") or f"org.example.{os.environ.get('APP_NAME', '')}"
     remove += [f'DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\{identifier}"',
-               f'DeleteRegKey HKCU "Software\\Classes\\kui-{name_hash(identifier):016x}"']
+               f'DeleteRegKey HKCU "Software\\Classes\\kui-{name_hash(identifier):016x}"',
+               f'DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "{identifier}"',
+               'DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run" '
+               f'"{identifier}"']
     changed = ["System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'"] if add else []
     for macro, lines in (("REGISTER", add), ("UNREGISTER", remove)):
         print("\n".join([f"!macro {macro}", *("    " + line for line in lines + changed), "!macroend"]))

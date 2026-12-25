@@ -178,6 +178,34 @@ bool kui_system_locate(KuiAppRec *app, int id) {
 
 #if defined(SDL_PLATFORM_IOS)
 
+bool kui_system_copy_image(KuiAppRec *app, const char *path) {
+    (void)app;
+    UIImage *image = [UIImage imageWithContentsOfFile:@(path)];
+    if (image == nil) return false;
+    UIPasteboard.generalPasteboard.image = image;
+    return true;
+}
+
+bool kui_system_paste_image(KuiAppRec *app, const char *path) {
+    (void)app;
+    UIPasteboard *board = UIPasteboard.generalPasteboard;
+    UIImage *image = board.hasImages ? board.image : nil;
+    if (image == nil) return false;
+    /* A PNG has no place for the turn of a photo, so the pixels turn. */
+    if (image.imageOrientation != UIImageOrientationUp) {
+        UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+        format.scale = image.scale;
+        UIImage *turned = image;
+        image = [[[UIGraphicsImageRenderer alloc] initWithSize:turned.size format:format]
+            imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                (void)context;
+                [turned drawInRect:CGRectMake(0, 0, turned.size.width, turned.size.height)];
+            }];
+    }
+    NSData *png = UIImagePNGRepresentation(image);
+    return png != nil && kui_clipboard_save(path, png.bytes, png.length);
+}
+
 static UIViewController *presenter(KuiAppRec *app) {
     if (app->window == NULL) return nil;
     UIWindow *window = (__bridge UIWindow *)SDL_GetPointerProperty(
@@ -284,6 +312,33 @@ bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     if (!NSPointInRect(at, view.bounds)) at = NSMakePoint(NSMidX(view.bounds), NSMidY(view.bounds));
     [picker showRelativeToRect:NSMakeRect(at.x, at.y, 1, 1) ofView:view preferredEdge:NSRectEdgeMinY];
     return true;
+}
+
+static NSData *png_of(NSImage *image) {
+    NSData *tiff = image.TIFFRepresentation;
+    return [tiff != nil ? [NSBitmapImageRep imageRepWithData:tiff] : nil representationUsingType:NSBitmapImageFileTypePNG
+                                                                                     properties:@{}];
+}
+
+/* SDL hands the picture over when somebody pastes, which is too late once this app has quit. */
+bool kui_system_copy_image(KuiAppRec *app, const char *path) {
+    (void)app;
+    NSData *file = [NSData dataWithContentsOfFile:@(path)];
+    bool ready = file.length > 8 && memcmp(file.bytes, "\x89PNG\r\n\x1a\n", 8) == 0;
+    NSData *png = ready ? file : file != nil ? png_of([[NSImage alloc] initWithData:file]) : nil;
+    if (png == nil) return false;
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    [board clearContents];
+    return [board setData:png forType:NSPasteboardTypePNG];
+}
+
+/* Many Mac apps copy a TIFF, a PDF or the file itself, which AppKit reads and SDL does not. */
+bool kui_system_paste_image(KuiAppRec *app, const char *path) {
+    (void)app;
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    NSData *png = [board dataForType:NSPasteboardTypePNG];
+    if (png == nil && [NSImage canInitWithPasteboard:board]) png = png_of([[NSImage alloc] initWithPasteboard:board]);
+    return png != nil && kui_clipboard_save(path, png.bytes, png.length);
 }
 
 #endif

@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 496 functions. Not exposed: 31.
+ * Exposed: 507 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -142,8 +142,10 @@ void kk_child_word(double app, const char *word);
 double kk_choose_file(double app, const char *name, const char *extensions, bool save);
 double kk_chosen_byte(double app, double index);
 void kk_clear_focus(double app);
+bool kk_clipboard_get_image(double app, const char *path);
 double kk_clipboard_get_text(double app);
 bool kk_clipboard_set(const char *text);
+bool kk_clipboard_set_image(double app, const char *path);
 double kk_clipboard_set_text(double app, const char *text);
 double kk_clipboard_text_byte(double app, double index);
 double kk_clipboard_text_len(double app);
@@ -277,6 +279,8 @@ double kk_frame_time_ms(double app);
 double kk_git_run(double app, const char *dir, const char *command, const char *node_key);
 void kk_gpu_wait(double app);
 double kk_hit_test_node(double app, double x, double y);
+bool kk_hotkey_refused(double index);
+void kk_hotkeys_set(double app, const char *list);
 double kk_http_byte(double app, double id, double index);
 void kk_http_free(double app, double id);
 double kk_http_header_byte(double app, double id, const char *name, double index);
@@ -307,6 +311,7 @@ void kk_js_set_storage_from_env(double js);
 void kk_js_set_storage_path(double js, const char *path);
 void kk_js_set_viewport(double js, double width, double height, double pixel_ratio);
 void kk_js_tick(double js, double delta_ms);
+void kk_keep_running(double app, bool keep);
 double kk_key_byte(double app, double node, double index);
 double kk_key_character_byte(double scancode, double modifiers, double index);
 double kk_key_length(double app, double node);
@@ -315,6 +320,8 @@ bool kk_keymap_changed(void);
 double kk_last_layout_ms(double app);
 double kk_local_utc_offset(void);
 double kk_locate(double app);
+bool kk_login_get(double app);
+bool kk_login_set(double app, bool on);
 double kk_loopback_byte(double app, double index);
 double kk_loopback_length(double app);
 double kk_loopback_port(double app);
@@ -531,6 +538,8 @@ double kk_text_range_rect_x(double app, double index);
 double kk_text_range_rect_y(double app, double index);
 double kk_tooltip_byte(double app, double index);
 double kk_tooltip_len(double app);
+double kk_tray_byte(double index);
+bool kk_tray_set(double app, bool shown, const char *icon, const char *items);
 double kk_tree_json(double app, const char *path);
 double kk_ts_highlight(const char *source);
 double kk_ts_token_count(void);
@@ -546,5 +555,7 @@ void kk_wake(double app);
 double kk_window_frame(double app, double field);
 void kk_window_raise(double app);
 void kk_window_restore(double x, double y, double width, double height, bool maximized);
+void kk_window_start_hidden(void);
+bool kk_window_visible(double app);
 
 #endif /* KUI_KESTREL_H */

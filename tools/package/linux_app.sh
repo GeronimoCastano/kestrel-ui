@@ -25,8 +25,9 @@ cp LICENSE "$app/licenses/kestrel-ui.txt"
 [[ -z ${APP_LICENSES:-} ]] || cp -R "$APP_LICENSES/." "$app/licenses/"
 
 # Text and database libraries differ between distributions, so the app carries its own. The C
-# library, graphics, sound and libcurl stay the system's, which keeps them patched.
-ldd "$app/$name" | awk '/lib(freetype|harfbuzz|fribidi|unibreak|sqlite3|graphite2|png16|brotli[a-z]*|bz2|glib-2|pcre2-8|webp|sharpyuv)[-.0-9]*\.so/ {print $3}' |
+# library, graphics, sound and libcurl stay the system's, which keeps them patched. So does GLib: the
+# system's GIO, which notifications and the tray icon use, refuses to load beside an older one.
+ldd "$app/$name" | awk '/lib(freetype|harfbuzz|fribidi|unibreak|sqlite3|graphite2|png16|brotli[a-z]*|bz2|webp|sharpyuv)[-.0-9]*\.so/ {print $3}' |
     while read -r library; do
         cp -L "$library" "$app/lib/"
         package=$(dpkg -S "$(realpath "$library")" 2>/dev/null | cut -d: -f1 || true)
@@ -69,7 +70,8 @@ if command -v dpkg-deb >/dev/null; then
     mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/lib" "$root/usr/share/applications" "$root/usr/share/pixmaps"
     cp -R "$app" "$root/usr/lib/$name"
     rm "$root/usr/lib/$name/AppRun" "$root/usr/lib/$name/$name.desktop"
-    mv "$root/usr/lib/$name/$name.png" "$root/usr/share/pixmaps/$name.png"
+    # The app shows the picture beside it as its tray icon.
+    cp "$root/usr/lib/$name/$name.png" "$root/usr/share/pixmaps/$name.png"
     ln -s "../lib/$name/$name" "$root/usr/bin/$name"
     desktop "$name$open_words" "$name" > "$root/usr/share/applications/$name.desktop"
     types=$(python3 tools/package/associations.py mime)
@@ -79,6 +81,7 @@ if command -v dpkg-deb >/dev/null; then
     fi
     depends="libc6 (>= $(getconf GNU_LIBC_VERSION | cut -d' ' -f2)), libstdc++6"
     if [[ $(ldd "$app/$name") == *libcurl.so.4* ]]; then depends="$depends, libcurl4t64 | libcurl4"; fi
+    if [[ $(ldd "$app/$name") == *libglib-2.0.so.0* ]]; then depends="$depends, libglib2.0-0t64 | libglib2.0-0"; fi
     printf 'Package: %s\nVersion: %s\nSection: utils\nPriority: optional\nArchitecture: %s\nDepends: %s\nMaintainer: %s\nDescription: %s\n' \
         "$name" "$version" "$deb" "$depends" "${APP_MAINTAINER:-$title <noreply@example.com>}" "$summary" > "$root/DEBIAN/control"
     dpkg-deb --root-owner-group --build "$root" "$package.deb" >/dev/null

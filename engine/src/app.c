@@ -2294,7 +2294,7 @@ void kui_app_guard_close(KuiApp handle, bool guarded) {
 
 void kui_app_request_close(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    if (app == NULL) return;
+    if (app == NULL || kui_window_close(app)) return;
     if (app->close_guarded) post_queued(handle, 0, NULL, KUI_EVENT_CLOSE);
     else kui_app_stop(handle);
 }
@@ -2304,6 +2304,8 @@ void kui_app_post_open(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_O
 void kui_app_post_agent(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_AGENT); }
 
 void kui_app_post_answer(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_ANSWER); }
+
+void kui_app_post_command(KuiApp handle, int index) { post_queued(handle, index, NULL, KUI_EVENT_COMMAND); }
 
 bool kui_simulated_time;
 
@@ -7478,6 +7480,8 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
         if (remaining < 0.0) remaining = 0.0;
         if (timeout_ms < 0.0 || timeout_ms > remaining) timeout_ms = remaining;
     }
+    /* The display paces frames that people see. Ten a second keep a hidden window's state going. */
+    if (timeout_ms == 0.0 && kui_window_unseen(app)) timeout_ms = 100.0;
     /* Inside a batch the poll takes only what is already queued. */
     if (app->input_batch_open && (!app->headless || app->live != NULL)) timeout_ms = 0.0;
     /* A native scroll view reports its movement at the display's rate. Wake once per frame while

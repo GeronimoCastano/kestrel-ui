@@ -84,6 +84,10 @@ public class TestApp[S, M : Equals + Copy] {
     public function answer(text : String) : void with Effects
     public function shared() : String or Error with Effects
     public mut function open(what : String) : void or Error with Effects
+    public mut function run(name : String) : void or Error with Effects
+    public function tray() : Option[List[String]] or Error with Effects
+    public mut function close() : void or Error with Effects
+    public function isVisible() : Bool with Effects
     public function notifications() : List[Notification] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
     public function isOpen() : Bool with Effects
@@ -323,6 +327,50 @@ Opens a link or a file in the app, as the system does, or as a tap on a notifica
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `what` | `String` | Required | A link or a path. `onOpen` receives a path that exists as an absolute one. At most 511 bytes. |
+
+### `run`
+
+```kestrel
+public mut function run(name : String) : void or Error with Effects
+```
+
+Runs a command by its name, as its shortcut, the tray icon or the palette does.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | Required | The name that `ui.command` got. |
+
+## Errors
+An Error when the app has no such command now, and the Error of the command itself.
+
+### `tray`
+
+```kestrel
+public function tray() : Option[List[String]] or Error with Effects
+```
+
+The commands in the menu of the tray icon, or `None` when the app shows no icon.
+
+### `close`
+
+```kestrel
+public mut function close() : void or Error with Effects
+```
+
+Closes the window as its close button does.
+
+## Discussion
+The app ends, asks about unsaved work, or goes on without a window after `ui.keepRunning`.
+`isOpen` and `isVisible` tell what happened.
+
+### `isVisible`
+
+```kestrel
+public function isVisible() : Bool with Effects
+```
+
+Whether the window shows. `false` after someone closed it and `ui.keepRunning` kept the app.
 
 ### `notifications`
 

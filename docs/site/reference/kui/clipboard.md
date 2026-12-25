@@ -28,3 +28,49 @@ Replace the system clipboard text, returning whether it succeeded.
 | --- | --- | --- |
 | `app` | `host.AppRef` | Window owning the native operation. |
 | `text` | `String` | UTF-8 content to copy. |
+
+## `writeImage`
+
+```kestrel
+public function writeImage(app : host.AppRef, path : String) : Bool with Effects
+```
+
+Copies the picture of an image file, for pasting into other apps.
+
+## Example
+```kestrel ignore
+button("Copy photo", ui.on(move (s, app) => { let _ := clipboard.writeImage(app, s.photo) })?)
+```
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `host.AppRef` | Window owning the native operation. |
+| `path` | `String` | An image that `image` can show, except an SVG. It can change or go away afterwards. |
+
+## Return value
+`false` when the file holds no picture or the system refused.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## `readImage`
+
+```kestrel
+public function readImage(app : host.AppRef, path : String) : Bool with Effects
+```
+
+Saves the picture on the clipboard as a PNG file, such as a screenshot that someone pastes.
+
+## Parameters
+| Name | Type | Meaning |
+| --- | --- | --- |
+| `app` | `host.AppRef` | Window owning the native operation. |
+| `path` | `String` | The file to write, for example in `dataDirectory(app)`. A file that is there is replaced. |
+
+## Return value
+`false` when the clipboard has no picture or the file could not be written. iOS asks the person first
+whether the app may paste, and a refusal is also `false`.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.

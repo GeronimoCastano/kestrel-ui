@@ -4,11 +4,14 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.Fragment;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
@@ -21,6 +24,7 @@ import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -63,6 +67,42 @@ public final class KestrelSystem {
         final Intent chooser = Intent.createChooser(intent, null);
         activity.runOnUiThread(() -> activity.startActivity(chooser));
         return "";
+    }
+
+    /** Puts a picture on the clipboard. The app that pastes may read this one file. */
+    public static String copyImage(String path) {
+        Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return "the app has no window";
+        try {
+            clearShared(activity);
+            ClipData clip = ClipData.newUri(activity.getContentResolver(), "", offered(activity, new File(path)));
+            activity.getSystemService(ClipboardManager.class).setPrimaryClip(clip);
+            return "";
+        } catch (IOException | RuntimeException problem) {
+            return "the picture could not be copied";
+        }
+    }
+
+    /** Writes the picture on the clipboard as a PNG file. */
+    public static String pasteImage(String path) {
+        Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return "the app has no window";
+        ClipData clip = activity.getSystemService(ClipboardManager.class).getPrimaryClip();
+        Uri uri = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).getUri() : null;
+        String none = "the clipboard has no picture";
+        if (uri == null) return none;
+        try {
+            String type = activity.getContentResolver().getType(uri);
+            if (type == null || !type.startsWith("image/")) return none;
+            /* ImageDecoder turns a photo as its camera noted. */
+            Bitmap picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(activity.getContentResolver(), uri),
+                (decoder, info, source) -> decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE));
+            try (OutputStream out = Files.newOutputStream(new File(path).toPath())) {
+                return picture.compress(Bitmap.CompressFormat.PNG, 100, out) ? "" : "the picture could not be saved";
+            }
+        } catch (IOException | RuntimeException problem) {
+            return "the picture could not be read";
+        }
     }
 
     private static File shared(Context context) { return new File(context.getCacheDir(), "shared"); }
