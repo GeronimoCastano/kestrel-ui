@@ -1,0 +1,249 @@
+/* What an app asks of the system: sharing, photos, the place it is at. Some answers come later, on any
+ * thread, and wait here until the app reads them after KUI_EVENT_ANSWER. */
+#include "internal.h"
+#include "kui/kui.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+typedef struct Answer {
+    struct Answer *next;
+    int id, state;
+    char text[];
+} Answer;
+
+static struct {
+    SDL_SpinLock lock;
+    Answer *first, *last;
+    Answer *current;
+    SDL_AtomicInt asked;
+} g_answers;
+
+/* Ids stay positive, so 0 can mean that nothing was asked. */
+int kui_answer_open(void) { return (SDL_AddAtomicInt(&g_answers.asked, 1) & 0x3fffffff) + 1; }
+
+void kui_answer_push(KuiApp app, int id, int state, const char *text) {
+    size_t size = strlen(text != NULL ? text : "") + 1;
+    Answer *answer = SDL_malloc(sizeof(*answer) + size);
+    if (answer == NULL) return;
+    answer->next = NULL;
+    answer->id = id;
+    answer->state = state;
+    memcpy(answer->text, text != NULL ? text : "", size);
+    SDL_LockSpinlock(&g_answers.lock);
+    if (g_answers.last != NULL) g_answers.last->next = answer;
+    else g_answers.first = answer;
+    g_answers.last = answer;
+    SDL_UnlockSpinlock(&g_answers.lock);
+    kui_app_post_answer(app);
+}
+
+/* "%f" writes a comma for the point in some languages, so whole numbers make up the text. */
+void kui_answer_place(KuiApp app, int id, double latitude, double longitude, double metres) {
+    char text[96];
+    long long parts[] = {llround(fabs(latitude) * 1e8), llround(fabs(longitude) * 1e8), llround(fmax(0.0, metres) * 10)};
+    SDL_snprintf(text, sizeof(text), "%s%lld.%08lld %s%lld.%08lld %lld.%lld", latitude < 0 ? "-" : "", parts[0] / 100000000,
+                 parts[0] % 100000000, longitude < 0 ? "-" : "", parts[1] / 100000000, parts[1] % 100000000, parts[2] / 10,
+                 parts[2] % 10);
+    kui_answer_push(app, id, KUI_ANSWER_GIVEN, text);
+}
+
+int kui_answer_next(void) {
+    SDL_free(g_answers.current);
+    SDL_LockSpinlock(&g_answers.lock);
+    g_answers.current = g_answers.first;
+    if (g_answers.current != NULL) g_answers.first = g_answers.current->next;
+    if (g_answers.first == NULL) g_answers.last = NULL;
+    SDL_UnlockSpinlock(&g_answers.lock);
+    return g_answers.current != NULL ? g_answers.current->id : 0;
+}
+
+int kui_answer_state(void) { return g_answers.current != NULL ? g_answers.current->state : KUI_ANSWER_CLOSED; }
+
+int kui_answer_length(void) { return g_answers.current != NULL ? (int)strlen(g_answers.current->text) : 0; }
+
+int kui_answer_byte(int index) {
+    if (index < 0 || index >= kui_answer_length()) return 0;
+    return (unsigned char)g_answers.current->text[index];
+}
+
+static KuiAppRec *asking(KuiApp handle) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app != NULL) app->native_error[0] = '\0';
+    return app;
+}
+
+void kui_system_error(KuiAppRec *app, const char *why) {
+    SDL_strlcpy(app->native_error, why, sizeof(app->native_error));
+}
+
+static bool finish(KuiAppRec *app, bool done, const char *why) {
+    if (!done && app->native_error[0] == '\0') kui_system_error(app, why);
+    return done;
+}
+
+/* A test's answer stands for the person's: an empty one closes the question, and one that starts with
+ * "error:" fails it. Without an answer the question closes too, as if nobody were there. */
+static int scripted(KuiAppRec *app, KuiApp handle) {
+    int id = kui_answer_open();
+    const char *said = app->menu_answer_next < app->menu_answer_count ? app->menu_answers[app->menu_answer_next++] : "";
+    bool failed = strncmp(said, "error:", 6) == 0;
+    kui_answer_push(handle, id, failed ? KUI_ANSWER_FAILED : said[0] != '\0' ? KUI_ANSWER_GIVEN : KUI_ANSWER_CLOSED,
+                    failed ? said + 6 : said);
+    return id;
+}
+
+bool kui_share(KuiApp handle, const char *text, const char *files) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return false;
+    if (text == NULL) text = "";
+    if (files == NULL) files = "";
+    if (text[0] == '\0' && files[0] == '\0') return finish(app, false, "there is nothing to share");
+    if (app->headless) {
+        /* A test reads what the app gave away. */
+        SDL_snprintf(app->last_shared, sizeof(app->last_shared), "%s%s%s", text,
+                     text[0] != '\0' && files[0] != '\0' ? "\n" : "", files);
+        return true;
+    }
+    return finish(app, kui_system_share(app, text, files), "this system could not share it");
+}
+
+int kui_shared_byte(KuiApp handle, int index) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL || index < 0 || (size_t)index >= strlen(app->last_shared)) return 0;
+    return (unsigned char)app->last_shared[index];
+}
+
+int kui_pick_photos(KuiApp handle, int limit) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL || limit < 1) return 0;
+    if (app->headless) return scripted(app, handle);
+    int id = kui_answer_open();
+    return finish(app, kui_system_photos(app, id, limit), "this system could not show photos") ? id : 0;
+}
+
+int kui_locate(KuiApp handle) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return 0;
+    if (app->headless) return scripted(app, handle);
+    int id = kui_answer_open();
+    return finish(app, kui_system_locate(app, id), "this system cannot tell where it is") ? id : 0;
+}
+
+/* Messages of headless apps, for tests, oldest first. */
+typedef struct Kept {
+    struct Kept *next;
+    KuiApp app;
+    char *field[5];
+} Kept;
+static Kept *g_kept;
+
+static bool forget(KuiApp app, const char *key) {
+    for (Kept **at = &g_kept; *at != NULL; at = &(*at)->next) {
+        Kept *kept = *at;
+        if (kept->app != app || strcmp(kept->field[3], key) != 0) continue;
+        *at = kept->next;
+        for (int i = 0; i < 5; i++) SDL_free(kept->field[i]);
+        SDL_free(kept);
+        return true;
+    }
+    return false;
+}
+
+static bool keep(KuiApp app, const KuiNotice *notice) {
+    char at[32];
+    SDL_snprintf(at, sizeof(at), "%lld", (long long)notice->at);
+    const char *fields[5] = {notice->title, notice->body, notice->link, notice->key, at};
+    Kept *kept = SDL_calloc(1, sizeof(*kept)), **end = &g_kept;
+    if (kept == NULL) return false;
+    kept->app = app;
+    for (int i = 0; i < 5; i++) kept->field[i] = SDL_strdup(fields[i]);
+    while (*end != NULL) end = &(*end)->next;
+    *end = kept;
+    return true;
+}
+
+static const char *kept_field(KuiApp app, int index, int field) {
+    if (index < 0 || field < 0 || field > 4) return NULL;
+    for (Kept *kept = g_kept; kept != NULL; kept = kept->next)
+        if (kept->app == app && index-- == 0) return kept->field[field];
+    return NULL;
+}
+
+int kui_notice_length(KuiApp app, int index, int field) {
+    const char *text = kept_field(app, index, field);
+    return text != NULL ? (int)strlen(text) : -1;
+}
+
+int kui_notice_byte(KuiApp app, int index, int field, int byte) {
+    return byte >= 0 && byte < kui_notice_length(app, index, field) ? (unsigned char)kept_field(app, index, field)[byte] : 0;
+}
+
+bool kui_native_notify(KuiApp handle, const char *title, const char *body, const char *link, const char *key, double at) {
+    static SDL_AtomicInt sent;
+    char own[32];
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return false;
+    KuiNotice notice = {title != NULL ? title : "", body != NULL ? body : "", link != NULL ? link : "", key, at};
+    if (notice.title[0] == '\0' && notice.body[0] == '\0') return finish(app, false, "the notification has no text");
+    if (key == NULL || key[0] == '\0') {
+        /* Unique across launches, since a message may outlive this one. */
+        SDL_snprintf(own, sizeof(own), "%llx.%x", (unsigned long long)time(NULL), (unsigned)SDL_AddAtomicInt(&sent, 1));
+        notice.key = own;
+    }
+    /* A time that has passed means now. */
+    if (!(at > (double)time(NULL))) notice.at = 0;
+    if (app->headless) {
+        forget(handle, notice.key);
+        return keep(handle, &notice);
+    }
+    return finish(app, kui_system_notify(app, &notice), "this system could not show a notification");
+}
+
+bool kui_native_notify_cancel(KuiApp handle, const char *key) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return false;
+    if (key == NULL || key[0] == '\0') return finish(app, false, "the notification has no key");
+    if (app->headless) {
+        forget(handle, key);
+        return true;
+    }
+    return finish(app, kui_system_notify_cancel(app, key), "this system could not take the notification back");
+}
+
+#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+/* Desktop systems show photos in their file dialog. */
+typedef struct {
+    KuiApp app;
+    int id, limit;
+} Photos;
+
+static void SDLCALL photos_chosen(void *data, const char *const *paths, int filter) {
+    (void)filter;
+    Photos *photos = data;
+    size_t size = 1;
+    int count = 0;
+    while (paths != NULL && paths[count] != NULL && count < photos->limit) size += strlen(paths[count++]) + 1;
+    char *lines = SDL_calloc(1, size);
+    for (int i = 0; lines != NULL && i < count; i++) {
+        if (i > 0) SDL_strlcat(lines, "\n", size);
+        SDL_strlcat(lines, paths[i], size);
+    }
+    if (paths == NULL) kui_answer_push(photos->app, photos->id, KUI_ANSWER_FAILED, SDL_GetError());
+    else kui_answer_push(photos->app, photos->id, count > 0 ? KUI_ANSWER_GIVEN : KUI_ANSWER_CLOSED, lines);
+    SDL_free(lines);
+    SDL_free(photos);
+}
+
+bool kui_system_photos(KuiAppRec *app, int id, int limit) {
+    static const SDL_DialogFileFilter images = {"Images", "png;jpg;jpeg;heic;heif;webp;gif;bmp;tif;tiff"};
+    Photos *photos = SDL_calloc(1, sizeof(*photos));
+    if (photos == NULL) return false;
+    *photos = (Photos){app->handle, id, limit};
+    SDL_ShowOpenFileDialog(photos_chosen, photos, app->window, &images, 1, SDL_GetUserFolder(SDL_FOLDER_PICTURES),
+                           limit > 1);
+    return true;
+}
+#endif

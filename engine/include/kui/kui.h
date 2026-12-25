@@ -683,6 +683,8 @@ typedef int64_t KuiDb;
 #define KUI_EVENT_OPEN 25
 /* An agent sent a request. kui_agent_next returns it. */
 #define KUI_EVENT_AGENT 26
+/* The system answered a question of the app. kui_answer_next returns whose. */
+#define KUI_EVENT_ANSWER 27
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4
@@ -725,15 +727,36 @@ int kui_choose_file(KuiApp app, const char *name, const char *extensions, bool s
 int kui_chosen_byte(KuiApp app, int index);
 
 /* Links and files to open. kui_open_argument keeps one word of the command line for later.
- * kui_instance_claim returns false when another copy of the app runs, which then opens the kept words;
- * this copy should end. kui_instance_listen makes this window receive them, and kui_instance_release
+ * kui_instance_claim names the app. It returns false when the app is `single` and another copy runs, which
+ * then opens the kept words; this copy should end. kui_instance_listen makes this window receive them, and kui_instance_release
  * lets a new copy start. */
-void kui_open_push(KuiApp app, const char *what);
+void kui_open_push(KuiApp app, const char *what); /* 0: the app that listens, now or later */
+
+/* What an app asks of the system. kui_native_error says why one returned false or 0.
+ *
+ * kui_share offers text, which may be a link, and files, one absolute path a line, to other apps in the
+ * system's sheet. kui_shared_byte reads what a headless run shared. */
+bool kui_share(KuiApp app, const char *text, const char *files);
+int kui_shared_byte(KuiApp app, int index);
+/* Opens the system's photo picker. The answer lists absolute paths, one a line; phones give copies in a
+ * temporary folder. */
+int kui_pick_photos(KuiApp app, int limit);
+/* Asks once where the device is, and for permission first. The answer is "latitude longitude metres". */
+int kui_locate(KuiApp app);
+/* The id of the next answer, which kui_pick_photos or kui_locate returned, or 0 when none is left. The
+ * other three describe that answer: its state, and its text byte by byte. */
+int kui_answer_next(void);
+int kui_answer_state(void);
+int kui_answer_length(void);
+int kui_answer_byte(int index);
+#define KUI_ANSWER_GIVEN 0
+#define KUI_ANSWER_CLOSED 1
+#define KUI_ANSWER_FAILED 2
 void kui_open_argument(const char *argument);
 /* The next link or file, as its length in bytes for kui_opened_byte, or -1 when there is no more. */
 int kui_opened_next(void);
 int kui_opened_byte(int index);
-bool kui_instance_claim(const char *id);
+bool kui_instance_claim(const char *id, const char *title, bool single);
 void kui_instance_listen(KuiApp app);
 void kui_instance_release(void);
 
@@ -1357,7 +1380,14 @@ int kui_native_picker(KuiApp app, const char *title, const char *items, int init
 int kui_native_toggle(KuiApp app, const char *title, const char *message, int initial);
 int kui_native_list(KuiApp app, const char *title, const char *items, int initial);
 int kui_native_tabs(KuiApp app, const char *title, const char *items, int initial);
-bool kui_native_notify(KuiApp app, const char *title, const char *body);
+/* Shows a message outside the app's window, now or at a time in Unix seconds. A tap opens `link` through
+ * KUI_EVENT_OPEN. A message with the same key takes the place of the earlier one. */
+bool kui_native_notify(KuiApp app, const char *title, const char *body, const char *link, const char *key, double at);
+/* Takes back a message that waits or still shows. */
+bool kui_native_notify_cancel(KuiApp app, const char *key);
+/* What a headless app sent: field 0 title, 1 body, 2 link, 3 key, 4 time. -1 past the last message. */
+int kui_notice_length(KuiApp app, int index, int field);
+int kui_notice_byte(KuiApp app, int index, int field, int byte);
 bool kui_native_sheet(KuiApp app, const char *title, const char *body);
 bool kui_native_glass(KuiApp app, const char *title, const char *body);
 bool kui_native_glass_styled(KuiApp app, const char *title, const char *body,
@@ -1406,6 +1436,9 @@ int kui_native_time_value(KuiApp app, const char *key);
 bool kui_native_switch(KuiApp app, const char *key, bool on, int msg);
 bool kui_native_haptic(KuiApp app, int style);
 const char *kui_native_error(KuiApp app);
+/* The same text, for callers that read bytes. */
+int kui_native_error_length(KuiApp app);
+int kui_native_error_byte(KuiApp app, int index);
 
 /* Native biometry: Touch ID on macOS, Face ID/Touch ID on iOS. Other
  * platforms report unavailable until their adapters land. */

@@ -694,6 +694,17 @@ double kk_native_date_value(double app, const char *key) {
     return (double)kui_native_date_value(c_app, key);
 }
 
+double kk_native_error_byte(double app, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_native_error_byte(c_app, c_index);
+}
+
+double kk_native_error_length(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_native_error_length(c_app);
+}
+
 bool kk_native_glass(double app, const char *title, const char *body) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_native_glass(c_app, title, body);
@@ -728,11 +739,6 @@ double kk_native_list(double app, const char *title, const char *items, double i
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_initial = kkimpl_int_in(initial);
     return (double)kui_native_list(c_app, title, items, c_initial);
-}
-
-bool kk_native_notify(double app, const char *title, const char *body) {
-    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
-    return kui_native_notify(c_app, title, body);
 }
 
 double kk_native_picker(double app, const char *title, const char *items, double initial) {

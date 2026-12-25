@@ -125,19 +125,6 @@ bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *bo
     (void)app; (void)title; (void)body; return false;
 }
 
-bool kui_native_platform_notify(KuiAppRec *app, const char *title, const char *body) {
-    (void)app;
-    JNIEnv *env = android_env();
-    if (env == NULL) return false;
-    jclass cls = native_ui_class(env);
-    if (cls == NULL) return false;
-    jmethodID call = (*env)->GetStaticMethodID(env, cls, "notify",
-        "(Ljava/lang/String;Ljava/lang/String;)Z");
-    if (call == NULL) return false;
-    jboolean result = (*env)->CallStaticBooleanMethod(env, cls, call, utf(env, title), utf(env, body));
-    return !(*env)->ExceptionCheck(env) && result == JNI_TRUE;
-}
-
 int kui_native_platform_toggle(KuiAppRec *app, const char *title, const char *message, int initial) {
     (void)app;
     JNIEnv *env = android_env();

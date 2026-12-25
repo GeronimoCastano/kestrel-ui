@@ -1,0 +1,77 @@
+// What an app asks of the system it runs on: the share sheet, the photo picker and the place of the
+// device. `Ui.share`, `Ui.photos` and `Ui.location` in `kui.app` build a button's message from these.
+import kui.session as host
+
+/// Where a device is.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.location`
+public record Place(
+    /// Degrees north of the equator; south is negative.
+    latitude : double,
+    /// Degrees east of Greenwich; west is negative.
+    longitude : double,
+    /// How far off the place may be, in metres. `0` when the system does not say.
+    accuracy : double,
+)
+
+/// Offers text, a link or files to other apps in the system's share sheet.
+///
+/// ## Discussion
+/// Call it from code that holds the window, such as `onEvent`. For a button, `ui.share` is shorter.
+///
+/// macOS, Windows, iOS and Android open their own sheet. Linux has none, so a dialog offers to copy
+/// the text or the files, or to send the text by email.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `host.AppRef` | Required | The open window. |
+/// | `text` | `String` | `""` | Text to share. When all of it is one `https://` address, apps get a link. |
+/// | `files` | `List[String]` | `[]` | Absolute paths. Other apps get copies or may only read them. |
+///
+/// ## Errors
+/// There is nothing to share, a path holds a line break, a file cannot be read, or the system refused.
+/// The function returns while the sheet is open, and nothing says which app the person chose.
+///
+/// ## Availability
+/// macOS, Windows 10 and later, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.share`
+public function share(app : host.AppRef, text : String = "", files : List[String] = []) : void or Error with Effects {
+    if files.any(file => file == "" || file.contains("\n")) { return Error("A path to share is empty or holds a line break") }
+    if !host.shareSheet(app, text, files.join("\n")) { return Error(host.nativeProblem(app)?) }
+}
+
+/// What the app asks when a button with this message is pressed.
+package enum Wish {
+    Photos(limit : Int)
+    Location
+    Share(text : String, files : List[String])
+}
+
+// Asks, and returns the number of the question, or 0 when no answer comes later.
+package function ask(app : host.AppRef, wish : Wish) : Int or Error with Effects {
+    let number := match wish {
+        Wish.Photos(limit) => host.askPhotos(app, limit),
+        Wish.Location => host.askLocation(app),
+        Wish.Share(text, files) => {
+            share(app, text, files)?
+            return 0
+        },
+    }
+    if number == 0 { return Error(host.nativeProblem(app)?) }
+    number
+}
+
+package function filesOf(answer : String) : List[String] = if answer == "" then [] else answer.split("\n").toList()
+
+package function placeOf(answer : String) : Place or Error {
+    let parts := [parseDouble(part)? for part in answer.split(" ")]
+    if parts.length() != 3 { return Error("The system gave no place") }
+    Place(parts[0], parts[1], parts[2])
+}

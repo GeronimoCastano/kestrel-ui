@@ -6,6 +6,7 @@
 # MACOS_IDENTITY       a "Developer ID Application" certificate; without it the signature is ad hoc
 # MACOS_ENTITLEMENTS   optional property list, for example to use the camera
 # APP_MICROPHONE       when set, the app may use the microphone; MACOS_ENTITLEMENTS replaces this
+# APP_LOCATION         when set, the app may ask for the place; MACOS_ENTITLEMENTS replaces this
 # MACOS_NOTARY_PROFILE a profile that `xcrun notarytool store-credentials` saved, or for a build server
 # MACOS_NOTARY_KEY, MACOS_NOTARY_KEY_ID and MACOS_NOTARY_ISSUER, an App Store Connect API key (.p8 file)
 set -euo pipefail
@@ -28,9 +29,12 @@ fi
 flags=(--force --options runtime --sign "$identity")
 [[ $identity == - ]] || flags+=(--timestamp)
 entitlements=()
-if [[ -n ${APP_MICROPHONE:-} && -z ${MACOS_ENTITLEMENTS:-} ]]; then
+allowed=''
+[[ -z ${APP_MICROPHONE:-} ]] || allowed+='<key>com.apple.security.device.audio-input</key><true/>'
+[[ -z ${APP_LOCATION:-} ]] || allowed+='<key>com.apple.security.personal-information.location</key><true/>'
+if [[ -n $allowed && -z ${MACOS_ENTITLEMENTS:-} ]]; then
     MACOS_ENTITLEMENTS="$work/entitlements.plist"
-    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.device.audio-input</key><true/></dict></plist>' > "$MACOS_ENTITLEMENTS"
+    printf '%s\n' "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>$allowed</dict></plist>" > "$MACOS_ENTITLEMENTS"
 fi
 [[ -z ${MACOS_ENTITLEMENTS:-} ]] || entitlements=(--entitlements "$MACOS_ENTITLEMENTS")
 codesign "${flags[@]}" ${entitlements[@]+"${entitlements[@]}"} "$app"

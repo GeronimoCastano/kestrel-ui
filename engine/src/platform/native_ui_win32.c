@@ -3,7 +3,6 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <commctrl.h>
-#include <shellapi.h>
 #include <dwmapi.h>
 
 typedef HRESULT (WINAPI *KuiTaskDialogIndirect)(const TASKDIALOGCONFIG *, int *, int *, BOOL *);
@@ -216,13 +215,6 @@ void kui_native_platform_commit(KuiAppRec *app) { (void)app; }
 
 void kui_native_platform_switches_clear(KuiAppRec *app) { (void)app; }
 
-typedef BOOL (WINAPI *KuiShellNotifyIcon)(DWORD, PNOTIFYICONDATAW);
-
-static LRESULT CALLBACK kui_notify_window_proc(HWND window, UINT message,
-                                                WPARAM wparam, LPARAM lparam) {
-    return DefWindowProcW(window, message, wparam, lparam);
-}
-
 bool kui_native_platform_glass_cluster(KuiAppRec *app, const char *first, const char *second,
                                        int style, uint32_t tint, double corner_radius, double spacing) {
     (void)app; (void)first; (void)second; (void)style; (void)tint;
@@ -241,45 +233,6 @@ bool kui_native_platform_glass(KuiAppRec *app, const char *title, const char *bo
 
 bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *body) {
     (void)app; (void)title; (void)body; return false;
-}
-
-bool kui_native_platform_notify(KuiAppRec *app, const char *title, const char *body) {
-    (void)app;
-    static HWND notify_window;
-    static KuiShellNotifyIcon shell_notify;
-    if (shell_notify == NULL) {
-        HMODULE shell = GetModuleHandleW(L"shell32.dll");
-        if (shell == NULL) shell = LoadLibraryW(L"shell32.dll");
-        if (shell == NULL) return false;
-        shell_notify = (KuiShellNotifyIcon)(void *)GetProcAddress(shell, "Shell_NotifyIconW");
-        if (shell_notify == NULL) return false;
-    }
-    if (notify_window == NULL) {
-        WNDCLASSEXW wc = {0};
-        wc.cbSize = sizeof(wc);
-        wc.lpfnWndProc = kui_notify_window_proc;
-        wc.hInstance = GetModuleHandleW(NULL);
-        wc.lpszClassName = L"KestrelNotifyWindow";
-        RegisterClassExW(&wc);
-        notify_window = CreateWindowExW(0, wc.lpszClassName, L"Kestrel", 0,
-                                        0, 0, 0, 0, HWND_MESSAGE, NULL, wc.hInstance, NULL);
-        if (notify_window == NULL) return false;
-    }
-    NOTIFYICONDATAW data = {0};
-    data.cbSize = sizeof(data);
-    data.hWnd = notify_window;
-    data.uID = 1;
-    data.uFlags = NIF_ICON | NIF_TIP | NIF_INFO;
-    data.hIcon = LoadIconW(NULL, (LPCWSTR)IDI_INFORMATION);
-    MultiByteToWideChar(CP_UTF8, 0, title != NULL ? title : "Kestrel", -1,
-                        data.szInfoTitle, (int)(sizeof(data.szInfoTitle) / sizeof(wchar_t)));
-    MultiByteToWideChar(CP_UTF8, 0, body != NULL ? body : "", -1,
-                        data.szInfo, (int)(sizeof(data.szInfo) / sizeof(wchar_t)));
-    MultiByteToWideChar(CP_UTF8, 0, "Kestrel", -1, data.szTip,
-                        (int)(sizeof(data.szTip) / sizeof(wchar_t)));
-    data.dwInfoFlags = NIIF_INFO;
-    if (!shell_notify(NIM_ADD, &data)) return false;
-    return shell_notify(NIM_MODIFY, &data) != FALSE;
 }
 
 bool kui_native_platform_haptic(KuiAppRec *app, int style) {

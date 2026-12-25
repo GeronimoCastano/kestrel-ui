@@ -1728,7 +1728,10 @@ void kui_accessibility_update(KuiAppRec *app) {
     (void)app;
 }
 
-void kui_accessibility_mark_stale(KuiAppRec *app) { (void)app; }
+bool kui_accessibility_mark_stale(KuiAppRec *app) {
+    (void)app;
+    return false;
+}
 
 void kui_accessibility_shutdown(KuiAppRec *app) {
     (void)app;

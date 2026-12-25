@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 483 functions. Not exposed: 31.
+ * Exposed: 496 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -58,6 +58,10 @@ bool kk_agent_connect(const char *id);
 bool kk_agent_listen(double app, const char *id);
 double kk_agent_next(void);
 bool kk_agent_start(void);
+double kk_answer_byte(double index);
+double kk_answer_length(void);
+double kk_answer_next(void);
+double kk_answer_state(void);
 bool kk_app_animating(double app);
 void kk_app_bind_dom(double app, double dom);
 double kk_app_create(const char *title, double width, double height, double flags);
@@ -287,7 +291,7 @@ double kk_image_bin(double app, const char *key, double channel, double bin);
 bool kk_image_lookup(double app, double slot, const double *values, int count);
 void kk_image_lookup_release(double app, const char *key);
 bool kk_image_lookup_source(double app, double slot, const char *path);
-bool kk_instance_claim(const char *id);
+bool kk_instance_claim(const char *id, const char *title, bool single);
 void kk_instance_listen(double app);
 void kk_instance_release(void);
 double kk_js_create(double dom);
@@ -310,6 +314,7 @@ void kk_keymap_accept(void);
 bool kk_keymap_changed(void);
 double kk_last_layout_ms(double app);
 double kk_local_utc_offset(void);
+double kk_locate(double app);
 double kk_loopback_byte(double app, double index);
 double kk_loopback_length(double app);
 double kk_loopback_port(double app);
@@ -348,6 +353,8 @@ double kk_native_color(double app, double initial);
 bool kk_native_control_available(double app, double control);
 bool kk_native_date_picker(double app, const char *key, double mode, double date, double time, double msg);
 double kk_native_date_value(double app, const char *key);
+double kk_native_error_byte(double app, double index);
+double kk_native_error_length(double app);
 bool kk_native_glass(double app, const char *title, const char *body);
 bool kk_native_glass_cluster(double app, const char *first, const char *second, double style, double tint, double corner_radius, double spacing);
 double kk_native_glass_selection(double app);
@@ -356,7 +363,8 @@ bool kk_native_haptic(double app, double style);
 double kk_native_list(double app, const char *title, const char *items, double initial);
 bool kk_native_menu_add(double app, const char *menu, const char *item, double key, double mods, double msg);
 void kk_native_menu_clear(double app);
-bool kk_native_notify(double app, const char *title, const char *body);
+bool kk_native_notify(double app, const char *title, const char *body, const char *link, const char *key, double at);
+bool kk_native_notify_cancel(double app, const char *key);
 double kk_native_picker(double app, const char *title, const char *items, double initial);
 double kk_native_popup_menu(double app, const char *items, double x, double y);
 bool kk_native_scroll(double app, const char *key, double flags);
@@ -444,6 +452,8 @@ double kk_node_w(double app, double node);
 double kk_node_x(double app, double node);
 double kk_node_y(double app, double node);
 bool kk_nodes_full(double app);
+double kk_notice_byte(double app, double index, double field, double byte);
+double kk_notice_length(double app, double index, double field);
 double kk_oklch(double lightness, double chroma, double hue, double alpha);
 void kk_open_argument(const char *argument);
 void kk_open_push(double app, const char *what);
@@ -451,6 +461,7 @@ bool kk_open_url(double app, const char *url);
 double kk_opened_byte(double index);
 double kk_opened_next(void);
 double kk_package_dir_byte(double index);
+double kk_pick_photos(double app, double limit);
 bool kk_platform_apple_keys(void);
 double kk_pointer_x(double app);
 double kk_pointer_y(double app);
@@ -483,6 +494,8 @@ double kk_secret_read(const char *app, const char *name);
 bool kk_secret_remove(const char *app, const char *name);
 bool kk_secret_write(const char *app, const char *name, const char *value);
 double kk_secure_random_byte(void);
+bool kk_share(double app, const char *text, const char *files);
+double kk_shared_byte(double app, double index);
 bool kk_signin_open(double app, const char *url, const char *scheme);
 double kk_snapshot(double app, const char *path);
 double kk_socket_byte(double app, double id, double index);

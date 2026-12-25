@@ -1518,6 +1518,7 @@ typedef struct KuiAppRec {
     Uint64 ax_updated_ns;
     int ax_focused;
     int ax_node_count;
+    bool ax_stale; /* the last frames changed what assistive technology has not been told */
     KuiWheel event_wheel;
     bool touch_active;
     bool context_click;
@@ -1639,10 +1640,11 @@ typedef struct KuiAppRec {
     int script_capacity;
     /* Headless popup menus: answers a script queued with {"type":"menu","choose":label}, and the
      * items of the last menu shown, which the tree dump reports. */
-    char menu_answers[16][128];
+    char menu_answers[16][512];
     int menu_answer_count;
     int menu_answer_next;
     char last_popup[1024];
+    char last_shared[1024];
     int script_pos;
     /* KUI_LIVE: a hidden run that takes its input from standard input and streams its frames. It
      * behaves as a window does (real time, idle until input), so `headless` alone does not say
@@ -1810,7 +1812,8 @@ const char *kui_accessibility_name(const KuiAppRec *app, int index);
 bool kui_accessibility_visible(const KuiAppRec *app, int index);
 /* The tree changed but was not rebuilt this frame; a platform that builds it on demand rebuilds it
  * when a client next asks. */
-void kui_accessibility_mark_stale(KuiAppRec *app);
+/* A frame drew without an update. True when one is owed once the app comes to rest. */
+bool kui_accessibility_mark_stale(KuiAppRec *app);
 void kui_accessibility_shutdown(KuiAppRec *app);
 bool kui_platform_script(KuiAppRec *app);
 void kui_platform_resolve(KuiAppRec *app, int action, bool prevent);
@@ -1861,7 +1864,6 @@ int kui_native_platform_picker(KuiAppRec *app, const char *title, const char *it
 int kui_native_platform_toggle(KuiAppRec *app, const char *title, const char *message, int initial);
 int kui_native_platform_list(KuiAppRec *app, const char *title, const char *items, int initial);
 int kui_native_platform_tabs(KuiAppRec *app, const char *title, const char *items, int initial);
-bool kui_native_platform_notify(KuiAppRec *app, const char *title, const char *body);
 bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *body);
 bool kui_native_platform_glass(KuiAppRec *app, const char *title, const char *body);
 bool kui_native_platform_glass_styled(KuiAppRec *app, const char *title, const char *body,
@@ -1989,10 +1991,36 @@ void kui_gpu_shutdown(KuiAppRec *app);
 /* The apps that one program can hold; handles run from 1 to this number. */
 #define KUI_MAX_APPS 16
 KuiAppRec *kui_internal_app(KuiApp handle);
+/* The app's id and title, once kui_instance_claim named them. */
+const char *kui_instance_id(void);
+const char *kui_instance_title(void);
+#if defined(_WIN32)
+/* From now on a launch by a tap on a notification hands its link to this copy. */
+void kui_instance_expect_taps(KuiApp app);
+#endif
 /* Queues KUI_EVENT_OPEN. Safe from any thread. */
 void kui_app_post_open(KuiApp handle);
 /* Queues KUI_EVENT_AGENT. Safe from any thread. */
 void kui_app_post_agent(KuiApp handle);
+/* Queues KUI_EVENT_ANSWER. Safe from any thread. */
+void kui_app_post_answer(KuiApp handle);
+/* system.c: an id for a question, and its answer from any thread. */
+int kui_answer_open(void);
+/* A message outside the window. No text is NULL, the key is not empty, and `at` is 0 for now. */
+typedef struct {
+    const char *title, *body, *link, *key;
+    double at;
+} KuiNotice;
+bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice);
+bool kui_system_notify_cancel(KuiAppRec *app, const char *key);
+void kui_answer_push(KuiApp app, int id, int state, const char *text);
+/* Answers with "latitude longitude metres". */
+void kui_answer_place(KuiApp app, int id, double latitude, double longitude, double metres);
+void kui_system_error(KuiAppRec *app, const char *why);
+/* The system's side. Each returns false when it could not ask, and may say why. */
+bool kui_system_share(KuiAppRec *app, const char *text, const char *files);
+bool kui_system_photos(KuiAppRec *app, int id, int limit);
+bool kui_system_locate(KuiAppRec *app, int id);
 /* A short name for an app's id, for a socket or a mutex. */
 uint64_t kui_name_hash(const char *id);
 /* Keeps the file of a watched app's messages small. */

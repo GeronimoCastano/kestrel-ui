@@ -1,0 +1,6 @@
+<!-- The status bar shows only the shape of an icon, so this one is a plain bell. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,3a1.5,1.5 0,0 0,-1.5 1.5v0.7A6,6 0,0 0,6 11v4.5L4.6,17.3A0.75,0.75 0,0 0,5.2 18.5h13.6a0.75,0.75 0,0 0,0.6 -1.2L18,15.5V11a6,6 0,0 0,-4.5 -5.8V4.5A1.5,1.5 0,0 0,12 3zM9.8,20a2.3,2.3 0,0 0,4.4 0z" />
+</vector>

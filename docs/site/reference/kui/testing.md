@@ -10,12 +10,66 @@ public alias Item = Shown
 
 One thing on screen, as `find` and `all` return it. `kui.screen.Shown` describes its fields.
 
+## `Notification`
+
+```kestrel
+public record Notification(title : String, body : String, link : String, key : String, at : Int)
+```
+
+A message that the app sent with `notify`.
+
+## Availability
+Tests on every platform.
+
+## See also
+- `TestApp.notifications`
+
+### `title`
+
+```kestrel
+title : String
+```
+
+The first line.
+
+### `body`
+
+```kestrel
+body : String
+```
+
+The text below it.
+
+### `link`
+
+```kestrel
+link : String
+```
+
+What `onOpen` receives after a tap.
+
+### `key`
+
+```kestrel
+key : String
+```
+
+The app's own key, or one the engine made up.
+
+### `at`
+
+```kestrel
+at : Int
+```
+
+When it shows, in Unix seconds, or `0` when it showed at once.
+
 ## `TestApp`
 
 ```kestrel
 public class TestApp[S, M : Equals + Copy] {
     public var state : S
-    package new(move state : S, app : AppRef, move ui : Ui[S], move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects)
+    package new(move state : S, app : AppRef, move ui : Ui[S], move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects)
     public function all() : List[Item] with Effects
     public function find(name : String) : Option[Item] or Error with Effects
     public function outline() : String with Effects
@@ -27,6 +81,10 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function type(text : String) : void or Error with Effects
     public mut function press(key : Key, shift : Bool = false, primary : Bool = false, alt : Bool = false) : void or Error with Effects
     public mut function scroll(name : String, down : double) : void or Error with Effects
+    public function answer(text : String) : void with Effects
+    public function shared() : String or Error with Effects
+    public mut function open(what : String) : void or Error with Effects
+    public function notifications() : List[Notification] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
     public function isOpen() : Bool with Effects
     public function snapshot(path : String) : void or Error with Effects
@@ -228,6 +286,56 @@ Turns the wheel over the thing with this name; a positive `down` moves further d
 | `name` | `String` | Required | A node's key, or else a label or text on screen. |
 | `down` | `double` | Required | Logical points; a negative value moves back up. |
 
+### `answer`
+
+```kestrel
+public function answer(text : String) : void with Effects
+```
+
+Answers the next question that the app puts to the person or the system.
+
+## Discussion
+Call it before the click that asks. Several answers wait in line, up to 16. A question that finds no
+answer is closed, as if the person pressed Cancel.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos`, and `"52.52 13.405 100"` for `ui.location`. Text that starts with `error:` makes the last two fail with the rest of it. At most 511 bytes. |
+
+### `shared`
+
+```kestrel
+public function shared() : String or Error with Effects
+```
+
+What the app shared last, with the text first and then one path a line. Empty before the first time.
+
+### `open`
+
+```kestrel
+public mut function open(what : String) : void or Error with Effects
+```
+
+Opens a link or a file in the app, as the system does, or as a tap on a notification with this link.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `what` | `String` | Required | A link or a path. `onOpen` receives a path that exists as an absolute one. At most 511 bytes. |
+
+### `notifications`
+
+```kestrel
+public function notifications() : List[Notification] or Error with Effects
+```
+
+The notifications that wait or show, oldest first.
+
+## Discussion
+`notify` with a key that is in use replaces the earlier one, and `cancelNotification` removes it.
+To try a tap, call `open` with its link.
+
 ### `wait`
 
 ```kestrel
@@ -265,7 +373,7 @@ Writes the last frame as a PNG file.
 ## `testApp`
 
 ```kestrel
-public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false) : TestApp[S, Int] or Error with Effects
+public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, Int] or Error with Effects
 ```
 
 Opens an app for a test, without a window.
@@ -298,6 +406,7 @@ of its own, so one test never sees what another left behind.
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | does nothing | As in `run`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
+| `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
 
 ## Return value
 The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -305,7 +414,7 @@ The app with its first frame drawn, or an Error from `onStart` or `view`.
 ## `testMessages`
 
 ```kestrel
-public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false) : TestApp[S, M] or Error with Effects
+public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, M] or Error with Effects
 ```
 
 Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -321,3 +430,4 @@ Opens an app that uses `runMessages` for a test. The arguments are the ones `run
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
+| `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |

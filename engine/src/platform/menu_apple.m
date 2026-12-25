@@ -1,7 +1,5 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
-#import <UserNotifications/UserNotifications.h>
-__asm__(".linker_option \"-framework\", \"UserNotifications\"");
 __asm__(".linker_option \"-framework\", \"AppKit\"");
 
 #include "../internal.h"
@@ -244,25 +242,6 @@ bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *bo
 
 bool kui_native_platform_window_material(KuiAppRec *app, int material) {
     (void)app; (void)material; return false;
-}
-
-bool kui_native_platform_notify(KuiAppRec *app, const char *title, const char *body) {
-    if (app == NULL || NSBundle.mainBundle.bundleIdentifier == nil) return false;
-    @autoreleasepool {
-        UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
-        if (center == nil) return false;
-        UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
-        content.title = title != NULL ? [NSString stringWithUTF8String:title] : @"";
-        content.body = body != NULL ? [NSString stringWithUTF8String:body] : @"";
-        NSString *identifier = [[NSUUID UUID] UUIDString];
-        UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier
-            content:content trigger:nil];
-        __block bool queued = true;
-        [center addNotificationRequest:request withCompletionHandler:^(NSError *error) {
-            if (error != nil) queued = false;
-        }];
-        return queued;
-    }
 }
 
 int kui_native_platform_picker(KuiAppRec *app, const char *title, const char *items, int initial) {

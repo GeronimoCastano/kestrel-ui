@@ -344,12 +344,16 @@ public class Ui[S] {
     new()
     public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
+    public mut function on(move handler : (mut state : S, app : AppRef) -> void or Error with Effects) : Int or Error
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
     public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
+    public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
+    public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
+    public mut function share(text : String = "", files : List[String] = []) : Int or Error
     public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "") : Int or Error
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
@@ -528,6 +532,40 @@ Returns `RuntimeError.Arithmetic("UI handler ID space exhausted")` once the even
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+### `on`
+
+```kestrel
+public mut function on(move handler : (mut state : S, app : AppRef) -> void or Error with Effects) : Int or Error
+```
+
+Registers a handler that also gets the app, for what the state alone cannot do.
+
+## Example
+```kestrel
+button("Copy link", ui.on(move (s, app) => { let _ := clipboardSetText(app, s.link) })?)
+```
+
+## Discussion
+`app` is the first argument of functions in `kui.session` such as `notify`, `openUrl` and
+`clipboardSetText`. Everything else is as in the other form of `ui.on`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `handler` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Required | Activation callback that gets the state and the app; its errors propagate out of the event loop when invoked. |
+
+## Return value
+An even message ID for a node's `msg`.
+
+## Errors
+Returns `RuntimeError.Arithmetic("UI handler ID space exhausted")` once the even ID counter passes 2147483646.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.session.notify`
 
 ### `settings`
 
@@ -760,6 +798,118 @@ macOS, Windows, Linux, iOS and Android.
 
 ## See also
 - `kui.app.Ui.animate`
+
+### `photos`
+
+```kestrel
+public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
+```
+
+Lets someone pick photos, and hands their files to `run`.
+
+## Example
+```kestrel
+button("Add photos", ui.photos(move (s, files) => match files {
+    Error(e) => { s.problem = e.message() },
+    found => { s.photos = s.photos + found },
+}, limit = 10)?)
+```
+
+## Discussion
+The app sees only the photos the person picks, so the system asks for no permission. iOS and Android
+show their photo picker, and `files` are copies in a temporary folder: move the ones you keep.
+macOS, Windows and Linux show a file dialog for images, and `files` are the originals.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `run` | `(mut state : S, files : List[String] or Error) -> void or Error with Effects` | Required | Gets the absolute paths in the order chosen, `[]` when the person closed the picker, or an `Error` that says why there is none. It runs even when the view changed since. |
+| `limit` | `Int` | `1` | The most photos to pick. Values below `1` count as `1`. |
+
+## Return value
+The message that opens the picker, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.dialogs.openFile`
+
+### `location`
+
+```kestrel
+public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
+```
+
+Asks once where the device is, and hands the place to `run`.
+
+## Example
+```kestrel
+button("Near me", ui.location(move (s, place) => match place {
+    Error(e) => { s.problem = e.message() },
+    here => { s.place = Some(here) },
+})?)
+```
+
+## Discussion
+The system asks the person first. Package the app with a reason in `APP_LOCATION`, such as
+`APP_LOCATION="Shows shops near you"`; without it the answer is an `Error`. The place is good to about
+a hundred metres, which takes a second or two and little power.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `run` | `(mut state : S, place : Place or Error) -> void or Error with Effects` | Required | Gets the place, or an `Error` whose message says why there is none: refused, turned off, or not found within a minute. It runs even when the view changed since. |
+
+## Return value
+The message that asks, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, iOS and Android, and Linux desktops with a desktop portal and GeoClue.
+
+## See also
+- `kui.system.Place`
+
+### `share`
+
+```kestrel
+public mut function share(text : String = "", files : List[String] = []) : Int or Error
+```
+
+Offers text, a link or files to other apps in the system's share sheet.
+
+## Example
+```kestrel
+button("Share", ui.share("https://kestrel-lang.org")?)
+```
+
+## Discussion
+When the system refuses, a dialog tells the person why. Linux has no share sheet, so a dialog offers
+to copy the text or the files, or to send the text by email.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `text` | `String` | `""` | Text to share. When all of it is one `https://` address, apps get a link. |
+| `files` | `List[String]` | `[]` | Absolute paths of files to share. |
+
+## Return value
+The message that opens the sheet, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows 10 and later, Linux, iOS and Android.
+
+## See also
+- `kui.system.share`
 
 ### `command`
 

@@ -1,6 +1,5 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/CAMetalLayer.h>
-#import <UserNotifications/UserNotifications.h>
 #if __has_include(<UIKit/UIGlassEffect.h>)
 #import <UIKit/UIGlassEffect.h>
 #define KUI_UIKIT_HAS_GLASS 1
@@ -101,19 +100,6 @@ int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y) {
     return present_action_list(app, "", items, -1);
 }
 
-@interface KuiNotificationDelegate : NSObject <UNUserNotificationCenterDelegate>
-@end
-
-@implementation KuiNotificationDelegate
-- (void)userNotificationCenter:(UNUserNotificationCenter *)center
-       willPresentNotification:(UNNotification *)notification
-         withCompletionHandler:(void (^)(UNNotificationPresentationOptions options))completionHandler {
-    completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionSound);
-}
-@end
-
-static KuiNotificationDelegate *g_notification_delegate;
-
 @interface KuiSheetController : UIViewController
 @end
 @implementation KuiSheetController
@@ -154,31 +140,6 @@ bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *bo
         }
     }
     [host presentViewController:sheet animated:YES completion:nil];
-    return true;
-}
-
-bool kui_native_platform_notify(KuiAppRec *app, const char *title, const char *body) {
-    (void)app;
-    UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
-    if (center == nil) return false;
-    if (center.delegate == nil) {
-        g_notification_delegate = [KuiNotificationDelegate new];
-        center.delegate = g_notification_delegate;
-    }
-    UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
-    content.title = title != NULL ? [NSString stringWithUTF8String:title] : @"";
-    content.body = body != NULL ? [NSString stringWithUTF8String:body] : @"";
-    UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:[[NSUUID UUID] UUIDString]
-        content:content trigger:nil];
-    // A first-run notification must wait for the user to grant permission.
-    [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-        completionHandler:^(BOOL granted, NSError *error) {
-            if (error != nil) SDL_Log("kui: notification authorization: %s", error.localizedDescription.UTF8String);
-            if (!granted) return;
-            [center addNotificationRequest:request withCompletionHandler:^(NSError *failure) {
-                if (failure != nil) SDL_Log("kui: notification: %s", failure.localizedDescription.UTF8String);
-            }];
-        }];
     return true;
 }
 

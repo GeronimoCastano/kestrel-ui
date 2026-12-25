@@ -1,0 +1,30 @@
+// A tea timer that reminds you, also when the app is closed.
+import kui.app.{run, Ui}
+import kui.session.{AppRef, cancelNotification, notify}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+import std.datetime
+
+class Tea {
+    public var said : String = "Three minutes for black tea."
+
+    public mut function start(app : AppRef) : void with Effects {
+        let ready := datetime.toUnix(datetime.now()) + 180
+        let sent := notify(app, "Tea", "Your tea is ready.", link = "tea:done", at = ready, key = "tea")
+        this.said = if sent then "I'll tell you when it's ready." else "Turn on notifications for this app."
+    }
+
+    public mut function stop(app : AppRef) : void with Effects {
+        let _ := cancelNotification(app, "tea")
+        this.said = "Stopped."
+    }
+}
+
+function view(tea : Tea, mut ui : Ui[Tea]) : Node or Error = column(
+    width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        text(tea.said, textColor = W_DARK.text),
+        button("Start", ui.on(move (s, app) => { s.start(app) })?),
+        button("Stop", ui.on(move (s, app) => { s.stop(app) })?),
+    ])
+
+run("Tea", 360, 220, Tea(), view, onOpen = (mut s, _app, _link) => { s.said = "Enjoy your tea." })?

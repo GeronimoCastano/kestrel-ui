@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 520 functions in the public headers, with the comments from the source.
+The 533 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1556,6 +1556,24 @@ const char *kui_native_error(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_native_error_byte`
+
+```c
+int kui_native_error_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_error_length`
+
+```c
+int kui_native_error_length(KuiApp app);
+```
+
+The same text, for callers that read bytes.
+
+Declared in `kui.h`.
+
 ### `kui_native_glass`
 
 ```c
@@ -1625,8 +1643,20 @@ Declared in `kui.h`.
 ### `kui_native_notify`
 
 ```c
-bool kui_native_notify(KuiApp app, const char *title, const char *body);
+bool kui_native_notify(KuiApp app, const char *title, const char *body, const char *link, const char *key, double at);
 ```
+
+Shows a message outside the app's window, now or at a time in Unix seconds. A tap opens `link` through KUI\_EVENT\_OPEN. A message with the same key takes the place of the earlier one.
+
+Declared in `kui.h`.
+
+### `kui_native_notify_cancel`
+
+```c
+bool kui_native_notify_cancel(KuiApp app, const char *key);
+```
+
+Takes back a message that waits or still shows.
 
 Declared in `kui.h`.
 
@@ -3106,6 +3136,40 @@ bool kui_agent_start(void);
 
 Declared in `kui.h`.
 
+### `kui_answer_byte`
+
+```c
+int kui_answer_byte(int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_answer_length`
+
+```c
+int kui_answer_length(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_answer_next`
+
+```c
+int kui_answer_next(void);
+```
+
+The id of the next answer, which kui\_pick\_photos or kui\_locate returned, or 0 when none is left. The other three describe that answer: its state, and its text byte by byte.
+
+Declared in `kui.h`.
+
+### `kui_answer_state`
+
+```c
+int kui_answer_state(void);
+```
+
+Declared in `kui.h`.
+
 ### `kui_biometry_available`
 
 ```c
@@ -3401,7 +3465,7 @@ Declared in `kui.h`.
 ### `kui_instance_claim`
 
 ```c
-bool kui_instance_claim(const char *id);
+bool kui_instance_claim(const char *id, const char *title, bool single);
 ```
 
 Declared in `kui.h`.
@@ -3481,6 +3545,16 @@ int kui_local_utc_offset(void);
 ```
 
 Seconds east of UTC for the local zone right now, daylight time included.
+
+Declared in `kui.h`.
+
+### `kui_locate`
+
+```c
+int kui_locate(KuiApp app);
+```
+
+Asks once where the device is, and for permission first. The answer is "latitude longitude metres".
 
 Declared in `kui.h`.
 
@@ -3758,6 +3832,24 @@ Whether the frame holds as many nodes as a frame can, so kui\_node returns 0.
 
 Declared in `kui.h`.
 
+### `kui_notice_byte`
+
+```c
+int kui_notice_byte(KuiApp app, int index, int field, int byte);
+```
+
+Declared in `kui.h`.
+
+### `kui_notice_length`
+
+```c
+int kui_notice_length(KuiApp app, int index, int field);
+```
+
+What a headless app sent: field 0 title, 1 body, 2 link, 3 key, 4 time. -1 past the last message.
+
+Declared in `kui.h`.
+
 ### `kui_oklch`
 
 ```c
@@ -3780,7 +3872,7 @@ Declared in `kui.h`.
 void kui_open_push(KuiApp app, const char *what);
 ```
 
-Links and files to open. kui\_open\_argument keeps one word of the command line for later. kui\_instance\_claim returns false when another copy of the app runs, which then opens the kept words; this copy should end. kui\_instance\_listen makes this window receive them, and kui\_instance\_release lets a new copy start.
+Links and files to open. kui\_open\_argument keeps one word of the command line for later. kui\_instance\_claim names the app. It returns false when the app is `single` and another copy runs, which then opens the kept words; this copy should end. kui\_instance\_listen makes this window receive them, and kui\_instance\_release lets a new copy start.
 
 Declared in `kui.h`.
 
@@ -3817,6 +3909,16 @@ int kui_package_dir_byte(int index);
 ```
 
 The folder that holds a packaged app's files, ending in a separator, read byte by byte; -1 past the end. In a macOS bundle it is Contents/Resources, elsewhere the program's folder.
+
+Declared in `kui.h`.
+
+### `kui_pick_photos`
+
+```c
+int kui_pick_photos(KuiApp app, int limit);
+```
+
+Opens the system's photo picker. The answer lists absolute paths, one a line; phones give copies in a temporary folder.
 
 Declared in `kui.h`.
 
@@ -4103,6 +4205,24 @@ int kui_secure_random_byte(void);
 ```
 
 One byte from the operating system's cryptographic random generator, or -1.
+
+Declared in `kui.h`.
+
+### `kui_share`
+
+```c
+bool kui_share(KuiApp app, const char *text, const char *files);
+```
+
+What an app asks of the system. kui\_native\_error says why one returned false or 0. kui\_share offers text, which may be a link, and files, one absolute path a line, to other apps in the system's sheet. kui\_shared\_byte reads what a headless run shared.
+
+Declared in `kui.h`.
+
+### `kui_shared_byte`
+
+```c
+int kui_shared_byte(KuiApp app, int index);
+```
 
 Declared in `kui.h`.
 

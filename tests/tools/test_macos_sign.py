@@ -86,6 +86,15 @@ class MacSign(unittest.TestCase):
             shown = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(self.app)], capture_output=True, text=True)
             self.assertEqual("com.apple.security.device.audio-input" in shown.stdout, allowed)
 
+    def test_each_reason_gives_only_its_own_right(self):
+        rights = {"APP_MICROPHONE": "com.apple.security.device.audio-input",
+                  "APP_LOCATION": "com.apple.security.personal-information.location"}
+        for given in ((), ("APP_LOCATION",), ("APP_MICROPHONE", "APP_LOCATION")):
+            result = self.sign(stand_in=False, **{name: "A reason" for name in given})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            shown = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(self.app)], capture_output=True, text=True)
+            self.assertEqual({name for name, right in rights.items() if right in shown.stdout}, set(given))
+
     def test_notarizes_the_app_and_then_the_image(self):
         result = self.sign(MACOS_IDENTITY="Developer ID Application: Me (TEAM)", MACOS_NOTARY_PROFILE="release")
         self.assertEqual(result.returncode, 0, result.stderr)

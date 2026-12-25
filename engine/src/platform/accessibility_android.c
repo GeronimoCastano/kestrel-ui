@@ -63,6 +63,8 @@ void kui_accessibility_update(KuiAppRec *app) {
     if (hash == g_accessibility_hash) return;
     JNIEnv *env = android_env();
     if (env == NULL || !resolve(env)) return;
+    /* The app's main function never returns to Java, which would release these. */
+    if ((*env)->PushLocalFrame(env, 16) != 0) return;
     jclass string_class = (*env)->FindClass(env, "java/lang/String");
     int capacity = 0;
     for (int i = 0; i < app->node_count; i++) {
@@ -70,7 +72,10 @@ void kui_accessibility_update(KuiAppRec *app) {
         if (kui_accessibility_visible(app, i) &&
             (node->msg != 0 || kui_accessibility_name(app, i)[0] != '\0')) capacity++;
     }
-    if (capacity == 0) return;
+    if (capacity == 0) {
+        (*env)->PopLocalFrame(env, NULL);
+        return;
+    }
     jobjectArray labels = (*env)->NewObjectArray(env, capacity, string_class, NULL);
     jobjectArray values = (*env)->NewObjectArray(env, capacity, string_class, NULL);
     jintArray types = (*env)->NewIntArray(env, capacity);
@@ -85,9 +90,12 @@ void kui_accessibility_update(KuiAppRec *app) {
         if (!kui_accessibility_visible(app, i)) continue;
         const char *label = kui_accessibility_name(app, i);
         if (label[0] == '\0' && node->msg == 0) continue;
-        (*env)->SetObjectArrayElement(env, labels, index, (*env)->NewStringUTF(env, label));
-        (*env)->SetObjectArrayElement(env, values, index,
-                                      (*env)->NewStringUTF(env, node->secure ? "" : node->value_text));
+        jstring name = (*env)->NewStringUTF(env, label);
+        jstring value = (*env)->NewStringUTF(env, node->secure ? "" : node->value_text);
+        (*env)->SetObjectArrayElement(env, labels, index, name);
+        (*env)->SetObjectArrayElement(env, values, index, value);
+        (*env)->DeleteLocalRef(env, name);
+        (*env)->DeleteLocalRef(env, value);
         type_values[index] = node->kind == KUI_INPUT ? 2 :
                              (node->msg != 0 || node->kind == KUI_BUTTON ? 1 : 0);
         visual_bounds(app, node, bound_values + index * 4);
@@ -106,9 +114,13 @@ void kui_accessibility_update(KuiAppRec *app) {
         g_accessibility_hash = hash;
         g_accessibility_app = app->handle;
     }
+    (*env)->PopLocalFrame(env, NULL);
 }
 
-void kui_accessibility_mark_stale(KuiAppRec *app) { (void)app; }
+bool kui_accessibility_mark_stale(KuiAppRec *app) {
+    (void)app;
+    return true;
+}
 
 void kui_accessibility_shutdown(KuiAppRec *app) {
     (void)app;

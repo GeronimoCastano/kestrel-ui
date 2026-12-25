@@ -51,8 +51,6 @@ int main(void) {
     CHECK(!kui_native_window_material(app, KUI_WINDOW_MATERIAL_MICA));
     CHECK(kui_native_tabs(app, "Tabs", "One\nTwo", 0) == -1);
     CHECK(strstr(kui_native_error(app), "headless") != NULL);
-    CHECK(!kui_native_notify(app, "Title", "Body"));
-    CHECK(strstr(kui_native_error(app), "headless") != NULL);
     CHECK(!kui_native_tabbar_show(app, "One\nTwo", 0));
     CHECK(strstr(kui_native_error(app), "headless") != NULL);
     CHECK(kui_native_tabbar_height(app) == 0);

@@ -1,0 +1,289 @@
+/* Sharing, photos, location and notifications on macOS and iOS. */
+#import <CoreLocation/CoreLocation.h>
+#import <Foundation/Foundation.h>
+#import <UserNotifications/UserNotifications.h>
+#include "../internal.h"
+#if defined(SDL_PLATFORM_IOS)
+#import <PhotosUI/PhotosUI.h>
+#import <UIKit/UIKit.h>
+__asm__(".linker_option \"-framework\", \"PhotosUI\"");
+__asm__(".linker_option \"-framework\", \"UIKit\"");
+#else
+#import <AppKit/AppKit.h>
+#endif
+__asm__(".linker_option \"-framework\", \"CoreLocation\"");
+__asm__(".linker_option \"-framework\", \"UserNotifications\"");
+
+/* The app a tap on a notification goes to. A tap that starts the app comes before there is one, and its
+ * link waits until the app listens. */
+static KuiApp g_notified;
+static _Atomic bool g_refused;
+
+@interface KuiNotifications : NSObject <UNUserNotificationCenterDelegate>
+@end
+
+@implementation KuiNotifications
+/* Without this the system stays quiet while the app is in front. */
+- (void)userNotificationCenter:(__unused UNUserNotificationCenter *)center
+       willPresentNotification:(__unused UNNotification *)notification
+         withCompletionHandler:(void (^)(UNNotificationPresentationOptions options))done {
+    done(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
+}
+- (void)userNotificationCenter:(__unused UNUserNotificationCenter *)center
+    didReceiveNotificationResponse:(UNNotificationResponse *)response
+             withCompletionHandler:(void (^)(void))done {
+    NSString *link = response.notification.request.content.userInfo[@"link"];
+    if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier])
+        kui_open_push(g_notified, [link isKindOfClass:NSString.class] ? link.UTF8String : "");
+    done();
+}
+/* The system asks for the delegate before the launch ends, which is long before the first window. */
++ (void)load {
+#if defined(SDL_PLATFORM_IOS)
+    NSNotificationName starting = UIApplicationDidFinishLaunchingNotification;
+#else
+    NSNotificationName starting = NSApplicationWillFinishLaunchingNotification;
+#endif
+    [NSNotificationCenter.defaultCenter addObserverForName:starting object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+        static KuiNotifications *mine;
+        if (NSBundle.mainBundle.bundleIdentifier == nil) return;
+        UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+        if (center.delegate != nil) return; /* the app's own Swift code took it */
+        mine = [KuiNotifications new];
+        center.delegate = mine;
+    }];
+}
+@end
+
+/* The system ends a program that asks for its notifications without being in an app bundle. */
+static UNUserNotificationCenter *notifications(KuiAppRec *app) {
+    if (NSBundle.mainBundle.bundleIdentifier != nil) return UNUserNotificationCenter.currentNotificationCenter;
+    kui_system_error(app, "notifications need the packaged app");
+    return nil;
+}
+
+bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
+    UNUserNotificationCenter *center = notifications(app);
+    if (center == nil) return false;
+    g_notified = app->handle;
+    UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+    content.title = [NSString stringWithUTF8String:notice->title];
+    content.body = [NSString stringWithUTF8String:notice->body];
+    content.userInfo = @{@"link" : [NSString stringWithUTF8String:notice->link]};
+    content.sound = UNNotificationSound.defaultSound;
+    double wait = notice->at > 0 ? notice->at - NSDate.date.timeIntervalSince1970 : 0;
+    UNNotificationTrigger *trigger = wait > 0 ? [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:wait repeats:NO] : nil;
+    UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:[NSString stringWithUTF8String:notice->key]
+                                                                          content:content
+                                                                          trigger:trigger];
+    /* The system asks the person once and remembers the answer, which comes later. So the call after a
+     * refusal is the first that can report it. */
+    [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
+                          completionHandler:^(BOOL granted, __unused NSError *error) {
+        g_refused = !granted;
+        if (granted) [center addNotificationRequest:request withCompletionHandler:nil];
+    }];
+    if (g_refused) kui_system_error(app, "notifications are turned off for this app in the system's settings");
+    return !g_refused;
+}
+
+bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
+    UNUserNotificationCenter *center = notifications(app);
+    if (center == nil) return false;
+    NSArray<NSString *> *keys = @[ [NSString stringWithUTF8String:key] ];
+    [center removePendingNotificationRequestsWithIdentifiers:keys];
+    [center removeDeliveredNotificationsWithIdentifiers:keys];
+    return true;
+}
+
+/* The text, as a link when all of it is one, and then the files. */
+static NSArray *shared_items(const char *text, const char *files) {
+    NSMutableArray *items = [NSMutableArray array];
+    NSString *words = [NSString stringWithUTF8String:text];
+    if (words.length > 0) {
+        NSURL *link = [words hasPrefix:@"https://"] || [words hasPrefix:@"http://"] ? [NSURL URLWithString:words] : nil;
+        [items addObject:link != nil ? link : words];
+    }
+    for (NSString *path in [[NSString stringWithUTF8String:files] componentsSeparatedByString:@"\n"])
+        if (path.length > 0) [items addObject:[NSURL fileURLWithPath:path]];
+    return items;
+}
+
+/* One question at a time: a second one that comes before the answer gets the same place. */
+@interface KuiLocator : NSObject <CLLocationManagerDelegate>
+@property(nonatomic, strong) CLLocationManager *manager;
+@property(nonatomic, strong) NSMutableArray<NSNumber *> *waiting;
+@property(nonatomic) KuiApp app;
+@end
+
+@implementation KuiLocator
+- (void)fail:(NSString *)why {
+    NSArray<NSNumber *> *ids = [self.waiting copy];
+    [self.waiting removeAllObjects];
+    for (NSNumber *each in ids) kui_answer_push(self.app, each.intValue, KUI_ANSWER_FAILED, why.UTF8String);
+}
+- (void)begin {
+    switch (self.manager.authorizationStatus) {
+    case kCLAuthorizationStatusNotDetermined: [self.manager requestWhenInUseAuthorization]; break;
+    case kCLAuthorizationStatusDenied:
+    case kCLAuthorizationStatusRestricted:
+        [self fail:@"Location is turned off for this app in the system's settings."];
+        break;
+    default: [self.manager requestLocation]; break;
+    }
+}
+- (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
+    if (self.waiting.count > 0 && manager.authorizationStatus != kCLAuthorizationStatusNotDetermined) [self begin];
+}
+- (void)locationManager:(__unused CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)places {
+    CLLocation *place = places.lastObject;
+    if (place == nil) return;
+    NSArray<NSNumber *> *ids = [self.waiting copy];
+    [self.waiting removeAllObjects];
+    for (NSNumber *each in ids)
+        kui_answer_place(self.app, each.intValue, place.coordinate.latitude, place.coordinate.longitude, place.horizontalAccuracy);
+}
+- (void)locationManager:(__unused CLLocationManager *)manager didFailWithError:(NSError *)error {
+    /* The system asks again by itself after this one. */
+    if (error.code == kCLErrorLocationUnknown && [error.domain isEqualToString:kCLErrorDomain]) return;
+    [self fail:error.localizedDescription];
+}
+@end
+
+bool kui_system_locate(KuiAppRec *app, int id) {
+    static KuiLocator *locator;
+    /* The system answers a packaged app that gives no reason with silence. */
+    NSBundle *bundle = NSBundle.mainBundle;
+#if defined(SDL_PLATFORM_IOS)
+    NSString *reason = @"NSLocationWhenInUseUsageDescription";
+#else
+    NSString *reason = @"NSLocationUsageDescription";
+#endif
+    if (bundle.bundleIdentifier != nil && [bundle objectForInfoDictionaryKey:reason] == nil) {
+        kui_system_error(app, "Package the app with a reason for using the location, in APP_LOCATION");
+        return false;
+    }
+    if (locator == nil) {
+        locator = [KuiLocator new];
+        locator.waiting = [NSMutableArray array];
+        locator.manager = [CLLocationManager new];
+        locator.manager.desiredAccuracy = kCLLocationAccuracyHundredMeters;
+        locator.manager.delegate = locator;
+    }
+    locator.app = app->handle;
+    [locator.waiting addObject:@(id)];
+    if (locator.waiting.count == 1) [locator begin];
+    return true;
+}
+
+#if defined(SDL_PLATFORM_IOS)
+
+static UIViewController *presenter(KuiAppRec *app) {
+    if (app->window == NULL) return nil;
+    UIWindow *window = (__bridge UIWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, NULL);
+    UIViewController *controller = window.rootViewController;
+    while (controller.presentedViewController != nil) controller = controller.presentedViewController;
+    return controller;
+}
+
+bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
+    UIViewController *host = presenter(app);
+    if (host == nil) return false;
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:shared_items(text, files)
+                                                                        applicationActivities:nil];
+    /* An iPad shows it as a bubble that points at the last touch. */
+    sheet.popoverPresentationController.sourceView = host.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(app->pointer_x, app->pointer_y, 1, 1);
+    [host presentViewController:sheet animated:YES completion:nil];
+    return true;
+}
+
+/* The system's picker runs outside the app, so it needs no permission. The app gets copies. */
+@interface KuiPhotos : NSObject <PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate>
+@property(nonatomic) KuiApp app;
+@property(nonatomic) int question;
+@end
+
+static KuiPhotos *g_photos;
+
+@implementation KuiPhotos
+- (void)presentationControllerDidDismiss:(__unused UIPresentationController *)controller {
+    kui_answer_push(self.app, self.question, KUI_ANSWER_CLOSED, "");
+}
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    KuiApp app = self.app;
+    int question = self.question;
+    if (results.count == 0) {
+        kui_answer_push(app, question, KUI_ANSWER_CLOSED, "");
+        return;
+    }
+    NSURL *folder = [NSURL fileURLWithPath:[NSTemporaryDirectory()
+        stringByAppendingPathComponent:[@"photos-" stringByAppendingString:NSUUID.UUID.UUIDString]]];
+    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    NSMutableDictionary<NSNumber *, NSString *> *paths = [NSMutableDictionary dictionary];
+    dispatch_group_t group = dispatch_group_create();
+    __block NSString *problem = nil;
+    [results enumerateObjectsUsingBlock:^(PHPickerResult *result, NSUInteger index, __unused BOOL *stop) {
+        dispatch_group_enter(group);
+        [result.itemProvider loadFileRepresentationForTypeIdentifier:@"public.image"
+                                                   completionHandler:^(NSURL *file, NSError *error) {
+            /* The file goes away when this block ends. */
+            NSError *failed = error;
+            NSURL *kept = nil;
+            if (file != nil) {
+                kept = [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%lu-%@", (unsigned long)index + 1,
+                                                                                      file.lastPathComponent]];
+                if (![NSFileManager.defaultManager copyItemAtURL:file toURL:kept error:&failed]) kept = nil;
+            }
+            @synchronized(paths) {
+                if (kept != nil) paths[@(index)] = kept.path;
+                else if (problem == nil) problem = failed.localizedDescription;
+            }
+            dispatch_group_leave(group);
+        }];
+    }];
+    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
+        NSMutableArray<NSString *> *lines = [NSMutableArray array];
+        for (NSNumber *index in [paths.allKeys sortedArrayUsingSelector:@selector(compare:)]) [lines addObject:paths[index]];
+        if (lines.count == 0)
+            kui_answer_push(app, question, KUI_ANSWER_FAILED, (problem ?: @"The photos could not be read.").UTF8String);
+        else kui_answer_push(app, question, KUI_ANSWER_GIVEN, [lines componentsJoinedByString:@"\n"].UTF8String);
+    });
+}
+@end
+
+bool kui_system_photos(KuiAppRec *app, int id, int limit) {
+    UIViewController *host = presenter(app);
+    if (host == nil) return false;
+    PHPickerConfiguration *configuration = [PHPickerConfiguration new];
+    configuration.selectionLimit = limit;
+    configuration.filter = PHPickerFilter.imagesFilter;
+    if (@available(iOS 15.0, *)) configuration.selection = PHPickerConfigurationSelectionOrdered;
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:configuration];
+    g_photos = [KuiPhotos new];
+    g_photos.app = app->handle;
+    g_photos.question = id;
+    picker.delegate = g_photos;
+    [host presentViewController:picker animated:YES completion:nil];
+    picker.presentationController.delegate = g_photos;
+    return true;
+}
+
+#else
+
+bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
+    NSWindow *window = app->window == NULL ? nil : (__bridge NSWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
+    NSView *view = window.contentView;
+    if (view == nil) return false;
+    NSSharingServicePicker *picker = [[NSSharingServicePicker alloc] initWithItems:shared_items(text, files)];
+    /* Beside the pointer, or in the middle when the keyboard asked. */
+    NSPoint at = [view convertPoint:window.mouseLocationOutsideOfEventStream fromView:nil];
+    if (!NSPointInRect(at, view.bounds)) at = NSMakePoint(NSMidX(view.bounds), NSMidY(view.bounds));
+    [picker showRelativeToRect:NSMakeRect(at.x, at.y, 1, 1) ofView:view preferredEdge:NSRectEdgeMinY];
+    return true;
+}
+
+#endif

@@ -191,8 +191,8 @@ static void install_children(NSView *view) {
     installed = cls;
 }
 
-void kui_accessibility_mark_stale(KuiAppRec *app) {
-    if (app_view(app) == nil) return;
+bool kui_accessibility_mark_stale(KuiAppRec *app) {
+    if (app_view(app) == nil) return false;
     ax_app = app;
     ax_stale = YES;
     if (NSProcessInfo.processInfo.systemUptime - ax_last_query < 2.0) {
@@ -200,6 +200,7 @@ void kui_accessibility_mark_stale(KuiAppRec *app) {
         double now = NSProcessInfo.processInfo.systemUptime;
         if (now - last >= 0.1) { last = now; ax_rebuild(app); }
     }
+    return ax_stale;
 }
 
 static uint64_t ax_children_signature;

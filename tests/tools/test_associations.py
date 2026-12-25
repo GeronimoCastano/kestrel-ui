@@ -52,7 +52,12 @@ class Associations(unittest.TestCase):
         self.assertEqual(self.run_tool("mime", APP_FILE_TYPES="md").stdout, "")
 
     def test_windows_macros_exist_without_any(self):
-        self.assertEqual(self.run_tool("nsis").stdout, "!macro REGISTER\n!macroend\n!macro UNREGISTER\n!macroend\n")
+        # Only the keys that the app writes itself for its notifications are left to remove.
+        register, unregister = self.run_tool("nsis", APP_ID="org.example.counter").stdout.split("!macro UNREGISTER\n")
+        self.assertEqual(register, "!macro REGISTER\n!macroend\n")
+        self.assertEqual([line.strip() for line in unregister.splitlines()], [
+            'DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\org.example.counter"',
+            'DeleteRegKey HKCU "Software\\Classes\\kui-ba64ae0309b2469b"', "!macroend"])
 
     def test_android_manifest(self):
         root = ElementTree.fromstring(self.run_tool("android", APP_SCHEMES="counter").stdout)
@@ -67,6 +72,17 @@ class Associations(unittest.TestCase):
         asked = ElementTree.fromstring(self.run_tool("android", APP_MICROPHONE=reason).stdout)
         self.assertEqual([p.get(space + "name") for p in asked.iter("uses-permission")], ["android.permission.RECORD_AUDIO"])
         self.assertEqual(list(ElementTree.fromstring(self.run_tool("android").stdout).iter("uses-permission")), [])
+
+    def test_location_gives_its_reason(self):
+        reason = "Shows shops near you"
+        self.assertEqual(self.plist(APP_LOCATION=reason)["NSLocationUsageDescription"], reason)
+        self.assertEqual(self.plist("ios-plist", APP_LOCATION=reason)["NSLocationWhenInUseUsageDescription"], reason)
+        space = "{http://schemas.android.com/apk/res/android}"
+        asked = ElementTree.fromstring(self.run_tool("android", APP_LOCATION=reason).stdout)
+        self.assertEqual([p.get(space + "name") for p in asked.iter("uses-permission")],
+                         ["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"])
+        # A store must not hide the app from a device without GPS.
+        self.assertEqual({f.get(space + "required") for f in asked.iter("uses-feature")}, {"false"})
 
     def test_refuses_what_an_app_cannot_own(self):
         for settings in ({"APP_SCHEMES": "https"}, {"APP_SCHEMES": "Counter"}, {"APP_SCHEMES": "a\"b"},

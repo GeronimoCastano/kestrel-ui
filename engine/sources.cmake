@@ -29,6 +29,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/platform/sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/raster.c
     ${CMAKE_CURRENT_LIST_DIR}/src/record.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/system.c
     ${CMAKE_CURRENT_LIST_DIR}/src/render.c
     ${CMAKE_CURRENT_LIST_DIR}/src/shape.c
     ${CMAKE_CURRENT_LIST_DIR}/src/secret.c
@@ -62,6 +63,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_system.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_update.c
 )

@@ -82,6 +82,8 @@ XML
     # The package carries this app's assets only, and an exe without symbols.
     x86_64-w64-mingw32-strip -o "$OUT/dist/$name/$name.exe" "$OUT/$name.exe"
     tools/package/copy_assets.sh "$source" "$OUT/dist/$name" "$OUT/$name.json"
+    # Notifications show this file.
+    [ -z "${APP_ICON:-}" ] || cp "$APP_ICON" "$OUT/dist/$name/app.ico"
     tools/package/library_licenses.sh "$V" "$OUT/dist/$name/licenses"
     echo "built $OUT/dist/$name/$name.exe"
 done

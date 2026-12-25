@@ -16,11 +16,11 @@ import kui.keyboard.{Key}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{AppRef, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
+import kui.session.{AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow,
-    openArgument, openedNext, claimInstance, listenForOpens, releaseInstance}
+    openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance}
 import kui.layers.{Placed, Spot, beside, hint, label, layer, panel, shade, sheet, stage, tray}
 import kui.look.{look}
 import kui.list.{visibleRows}
@@ -32,6 +32,7 @@ import kui.appinfo.{appInfo, AppInfo}
 import kui.agents.{AgentAccess, Desk, Offered, answerAgent, nobody}
 import kui.crashes.{Crashes, CrashReports}
 import kui.dialogs.{alert}
+import kui.system.{Place, Wish, ask, filesOf, placeOf}
 import kui.preferences as preferences
 import std.json.{Json}
 
@@ -243,6 +244,19 @@ function valueAt(m : Motion, now : double) : double =
     if m.ms <= 0.0 || now - m.start >= m.ms then m.to
     else m.from + (m.to - m.from) * eased(m.ease, (now - m.start) / m.ms)
 
+// A question to the system and what to do with the answer. `number` is a message in the scene, 0 once the
+// button was pressed, and the system's own number while the answer is on its way.
+class Asking[S] {
+    public var number : Int
+    public final wish : Wish
+    public final answered : (mut state : S, answer : String or Error) -> void or Error with Effects
+    new(number : Int, wish : Wish, move answered : (mut state : S, answer : String or Error) -> void or Error with Effects) {
+        this.number = number
+        this.wish = wish
+        this.answered = answered
+    }
+}
+
 // Where a list was in the last frame, and which row it last brought into view.
 class ListPlace {
     public final key : String
@@ -375,6 +389,11 @@ public class Ui[S] {
     private var lists : Array[ListPlace]
     // The handler that opens the settings, or 0.
     private var settingsHandler : Int
+    // The app that this scene is for.
+    private var app : AppRef
+    // Buttons of this scene that ask the system, and the questions that wait for an answer.
+    private var wishes : Array[Asking[S]]
+    private var asked : Array[Asking[S]]
     // What saves the work a close would lose, or nothing.
     private var savers : Array[(mut state : S, app : AppRef) -> Bool or Error with Effects]
     private var workName : String
@@ -432,7 +451,10 @@ public class Ui[S] {
         this.edits = Array.empty()
         this.textBindings = Array.empty()
         this.inFlight = false
+        this.app = NO_APP
         this.settingsHandler = 0
+        this.wishes = Array.empty()
+        this.asked = Array.empty()
         this.savers = Array.empty()
         this.workName = ""
         this.timers = Array.empty()
@@ -530,6 +552,38 @@ public class Ui[S] {
         this.handlers.append(handler)
         this.nextId += 2
         id
+    }
+
+    /// Registers a handler that also gets the app, for what the state alone cannot do.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// button("Copy link", ui.on(move (s, app) => { let _ := clipboardSetText(app, s.link) })?)
+    /// ```
+    ///
+    /// ## Discussion
+    /// `app` is the first argument of functions in `kui.session` such as `notify`, `openUrl` and
+    /// `clipboardSetText`. Everything else is as in the other form of `ui.on`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `handler` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Required | Activation callback that gets the state and the app; its errors propagate out of the event loop when invoked. |
+    ///
+    /// ## Return value
+    /// An even message ID for a node's `msg`.
+    ///
+    /// ## Errors
+    /// Returns `RuntimeError.Arithmetic("UI handler ID space exhausted")` once the even ID counter passes 2147483646.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.session.notify`
+    public mut function on(move handler : (mut state : S, app : AppRef) -> void or Error with Effects) : Int or Error {
+        let app := this.app
+        this.on(move s => handler(s, app))
     }
 
     // What Command-comma does: the handler runs as one registered with on does.
@@ -829,6 +883,161 @@ public class Ui[S] {
         this.dueRuns.append(run)
     }
 
+    /// Lets someone pick photos, and hands their files to `run`.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// button("Add photos", ui.photos(move (s, files) => match files {
+    ///     Error(e) => { s.problem = e.message() },
+    ///     found => { s.photos = s.photos + found },
+    /// }, limit = 10)?)
+    /// ```
+    ///
+    /// ## Discussion
+    /// The app sees only the photos the person picks, so the system asks for no permission. iOS and Android
+    /// show their photo picker, and `files` are copies in a temporary folder: move the ones you keep.
+    /// macOS, Windows and Linux show a file dialog for images, and `files` are the originals.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `run` | `(mut state : S, files : List[String] or Error) -> void or Error with Effects` | Required | Gets the absolute paths in the order chosen, `[]` when the person closed the picker, or an `Error` that says why there is none. It runs even when the view changed since. |
+    /// | `limit` | `Int` | `1` | The most photos to pick. Values below `1` count as `1`. |
+    ///
+    /// ## Return value
+    /// The message that opens the picker, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.dialogs.openFile`
+    public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error =
+        this.wish(Wish.Photos(limit.max(1)), move (s, answer) => match answer {
+            Error(e) => { run(s, e)? },
+            text => { run(s, filesOf(text))? },
+        })
+
+    /// Asks once where the device is, and hands the place to `run`.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// button("Near me", ui.location(move (s, place) => match place {
+    ///     Error(e) => { s.problem = e.message() },
+    ///     here => { s.place = Some(here) },
+    /// })?)
+    /// ```
+    ///
+    /// ## Discussion
+    /// The system asks the person first. Package the app with a reason in `APP_LOCATION`, such as
+    /// `APP_LOCATION="Shows shops near you"`; without it the answer is an `Error`. The place is good to about
+    /// a hundred metres, which takes a second or two and little power.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `run` | `(mut state : S, place : Place or Error) -> void or Error with Effects` | Required | Gets the place, or an `Error` whose message says why there is none: refused, turned off, or not found within a minute. It runs even when the view changed since. |
+    ///
+    /// ## Return value
+    /// The message that asks, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, iOS and Android, and Linux desktops with a desktop portal and GeoClue.
+    ///
+    /// ## See also
+    /// - `kui.system.Place`
+    public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error =
+        this.wish(Wish.Location, move (s, answer) => match answer {
+            Error(e) => { run(s, e)? },
+            text => { run(s, placeOf(text))? },
+        })
+
+    /// Offers text, a link or files to other apps in the system's share sheet.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// button("Share", ui.share("https://kestrel-lang.org")?)
+    /// ```
+    ///
+    /// ## Discussion
+    /// When the system refuses, a dialog tells the person why. Linux has no share sheet, so a dialog offers
+    /// to copy the text or the files, or to send the text by email.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `text` | `String` | `""` | Text to share. When all of it is one `https://` address, apps get a link. |
+    /// | `files` | `List[String]` | `[]` | Absolute paths of files to share. |
+    ///
+    /// ## Return value
+    /// The message that opens the sheet, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows 10 and later, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.system.share`
+    public mut function share(text : String = "", files : List[String] = []) : Int or Error =
+        this.wish(Wish.Share(text, files), move (_s, _answer) => {})
+
+    mut function wish(what : Wish, move answered : (mut state : S, answer : String or Error) -> void or Error with Effects) : Int or Error {
+        let number := this.on(move _s => {})?
+        this.wishes.append(Asking(number, what, answered))
+        number
+    }
+
+    // Sends the questions of the buttons that were just pressed.
+    package mut function ask(app : AppRef, mut state : S) : void or Error with Effects {
+        let mut i := this.asked.length()
+        while i > 0 {
+            i -= 1
+            if this.asked[i].number != 0 { continue }
+            match ask(app, this.asked[i].wish) {
+                Error(e) => {
+                    let silent := match this.asked[i].wish { Wish.Share(_, _) => true, _ => false }
+                    if silent {
+                        this.drop(i)
+                        let _ := alert(app, "This could not be shared", e.message(), ["OK"])?
+                    } else { this.settle(i, state, e)? }
+                },
+                number => { if number == 0 { this.drop(i) } else { this.asked[i].number = number } },
+            }
+        }
+    }
+
+    package mut function answer(given : SystemAnswer, mut state : S) : void or Error with Effects {
+        for (i in range(this.asked.length())) {
+            if this.asked[i].number == given.question {
+                let said : String or Error := if given.state == 2 then Error(given.text) else given.text
+                this.settle(i, state, said)?
+                return
+            }
+        }
+    }
+
+    // The question leaves the list before its handler runs.
+    mut function settle(i : Int, mut state : S, said : String or Error) : void or Error with Effects {
+        this.asked.swap(i, this.asked.length() - 1)
+        match this.asked.pop() {
+            Some(question) => { question.answered(state, said)? },
+            None => {},
+        }
+    }
+
+    mut function drop(i : Int) : void {
+        this.asked.swap(i, this.asked.length() - 1)
+        let _ := this.asked.pop()
+    }
+
     /// Names something the app can do, so that people reach it from the keyboard and the command palette.
     ///
     /// ## Example
@@ -1108,6 +1317,7 @@ public class Ui[S] {
     }
 
     package mut function beginScene(app : AppRef) : void with Effects {
+        this.app = app
         for (i in range(this.lists.length())) {
             this.lists[i].measure(app)
         }
@@ -1140,6 +1350,7 @@ public class Ui[S] {
         this.textBindings = Array.empty()
         this.inFlight = false
         this.settingsHandler = 0
+        this.wishes = Array.empty()
         this.savers = Array.empty()
         this.layers = Array.empty()
         this.commands = []
@@ -1187,7 +1398,21 @@ public class Ui[S] {
         edited
     }
 
-    package function dispatch(id : Int, mut state : S) : Bool or Error with Effects {
+    package mut function dispatch(id : Int, mut state : S) : Bool or Error with Effects {
+        for (i in range(this.wishes.length())) {
+            if this.wishes[i].number == id {
+                // It leaves the scene, so the answer finds it after the view changed.
+                this.wishes.swap(i, this.wishes.length() - 1)
+                match this.wishes.pop() {
+                    Some(wish) => {
+                        wish.number = 0
+                        this.asked.append(wish)
+                    },
+                    None => {},
+                }
+                return true
+            }
+        }
         if id < this.first || id >= this.nextId || id % 2 != 0 { return false }
         this.handlers[(id - this.first) / 2](state)?
         true
@@ -1352,7 +1577,7 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
     // Words that start with a dash are switches for the app itself.
     for (word in process.args) { if !word.startsWith("-") { openArgument(word) } }
     // Another copy runs already and has been given what this launch should open.
-    if info.single && !claimInstance(info.id) { return }
+    if !claimInstance(info.id, title, info.single) { return }
     let reports := Crashes(crashes, info)
     reports.open()
     restorePlace(mode)
@@ -1481,9 +1706,10 @@ package function testStep[S, M : Equals + Copy](app : AppRef, mut state : S,
         update : (mut state : S, message : M) -> void or Error with Effects,
         onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
         onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
+        onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
         mut clock : FrameClock) : void or Error with Effects {
     clock.redraw = true
-    pump(app, state, view, ui, messages, update, onEvent, (mut _s : S, _a : AppRef, _w : String) => {}, onFrame, clock, false)?
+    pump(app, state, view, ui, messages, update, onEvent, onOpen, onFrame, clock, false)?
     if !running(app) || !ui.jobs.pending() { return }
     // A window keeps drawing while a job runs. A test waits for it, so its result is on the next frame.
     let i := ui.jobs.ready(jobTime(app, true))
@@ -1540,7 +1766,10 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         let commands := [Offered(command.name, command.about, command.run) for command in ui.commands]
         let resting := !ui.moving() && !clock.moving && !animating(app) && !ui.jobs.pending()
         let (changed, run) := ui.desk.step(app, state, commands, resting)
-        if run != 0 { let _ := ui.dispatch(run, state)? }
+        if run != 0 {
+            let _ := ui.dispatch(run, state)?
+            ui.ask(app, state)?
+        }
         // The next pass draws what the agent changed.
         if changed { clock.redraw = true; return }
     }
@@ -1556,6 +1785,16 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         ui.events.observe(app)
         ui.closeTooltip(app)
         if ui.updates.handle(app)? || ui.crashes.handle(app)? { continue }
+        if systemAnswered(app) {
+            let mut waiting := true
+            while waiting {
+                match nextAnswer()? {
+                    Some(given) => { ui.answer(given, state)? },
+                    None => { waiting = false },
+                }
+            }
+            continue
+        }
         if eventIs(app, EventKind.Open) {
             raiseWindow(app)
             let mut what := openedNext()?
@@ -1591,6 +1830,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         }
         else if eventMsg(app) == SETTINGS { let _ := ui.dispatch(ui.settingsId(), state)? }
     }
+    if running(app) { ui.ask(app, state)? }
     if ui.moving() || clock.moving || animating(app) { waitFrame(app) }
     return
 }

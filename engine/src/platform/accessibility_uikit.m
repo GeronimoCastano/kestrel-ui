@@ -106,7 +106,10 @@ void kui_accessibility_update(KuiAppRec *app) {
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
 }
 
-void kui_accessibility_mark_stale(KuiAppRec *app) { (void)app; }
+bool kui_accessibility_mark_stale(KuiAppRec *app) {
+    (void)app;
+    return true;
+}
 
 void kui_accessibility_shutdown(KuiAppRec *app) {
     if (app == NULL || app->ios_accessibility == NULL) return;

@@ -31,7 +31,12 @@ static struct {
     int count, capacity;
     char *current; /* the last one kui_opened_next returned */
     KuiApp app;    /* receives what another launch sends */
+    char id[256], title[256];
+    bool tapped; /* a tap on a notification started this copy */
 } g_open;
+
+const char *kui_instance_id(void) { return g_open.id; }
+const char *kui_instance_title(void) { return g_open.title; }
 
 static void add(char *what) {
     if (what == NULL) return;
@@ -53,7 +58,7 @@ static void add(char *what) {
 
 void kui_open_push(KuiApp app, const char *what) {
     if (what != NULL && what[0] != '\0') add(SDL_strdup(what));
-    kui_app_post_open(app);
+    kui_app_post_open(app != 0 ? app : g_open.app);
 }
 
 int kui_opened_next(void) {
@@ -74,12 +79,8 @@ int kui_opened_byte(int index) {
     return (unsigned char)g_open.current[index];
 }
 
-#if !defined(KUI_INSTANCE_WINDOWS)
-/* Linux desktops pass a file as file:///home/me/a%20b.md. */
-static char *file_of_url(const char *url) {
-    if (strncmp(url, "file://", 7) != 0) return NULL;
-    const char *path = strchr(url + 7, '/'); /* past a host name */
-    char *decoded = path != NULL ? malloc(strlen(path) + 1) : NULL, *out = decoded;
+static char *without_escapes(const char *path) {
+    char *decoded = malloc(strlen(path) + 1), *out = decoded;
     if (decoded == NULL) return NULL;
     while (*path != '\0') {
         unsigned byte;
@@ -94,6 +95,22 @@ static char *file_of_url(const char *url) {
     *out = '\0';
     return decoded;
 }
+
+#if defined(KUI_INSTANCE_WINDOWS)
+/* Windows starts an app from a notification with "kui-0123456789abcdef:" and the escaped link. */
+static const char *tapped_link(const char *argument) {
+    if (strncmp(argument, "kui-", 4) != 0) return NULL;
+    for (int i = 4; i < 20; i++)
+        if (!isxdigit((unsigned char)argument[i])) return NULL;
+    return argument[20] == ':' ? argument + 21 : NULL;
+}
+#else
+/* Linux desktops pass a file as file:///home/me/a%20b.md. */
+static char *file_of_url(const char *url) {
+    if (strncmp(url, "file://", 7) != 0) return NULL;
+    const char *path = strchr(url + 7, '/'); /* past a host name */
+    return path != NULL ? without_escapes(path) : NULL;
+}
 #endif
 
 /* A relative path means nothing to a copy that already runs, and this one changes its working folder
@@ -101,6 +118,14 @@ static char *file_of_url(const char *url) {
 void kui_open_argument(const char *argument) {
     if (argument == NULL || argument[0] == '\0') return;
 #if defined(KUI_INSTANCE_WINDOWS)
+    const char *link = tapped_link(argument);
+    if (link != NULL) {
+        g_open.tapped = true;
+        char *decoded = without_escapes(link);
+        if (decoded != NULL && decoded[0] != '\0') add(SDL_strdup(decoded));
+        free(decoded);
+        return;
+    }
     wchar_t *wide = (wchar_t *)(void *)SDL_iconv_string("UTF-16LE", "UTF-8", argument, strlen(argument) + 1);
     if (wide != NULL && GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES) {
         DWORD length = GetFullPathNameW(wide, 0, NULL, NULL);
@@ -124,6 +149,20 @@ void kui_open_argument(const char *argument) {
     }
 #endif
     add(SDL_strdup(argument));
+}
+
+static void named(const char *id, const char *title) {
+    SDL_strlcpy(g_open.id, id != NULL ? id : "", sizeof(g_open.id));
+    SDL_strlcpy(g_open.title, title != NULL ? title : "", sizeof(g_open.title));
+#if defined(KUI_INSTANCE_WINDOWS)
+    /* A build that was never packaged goes by the name of its program. */
+    if (g_open.id[0] == '\0') {
+        wchar_t path[MAX_PATH];
+        DWORD length = GetModuleFileNameW(NULL, path, MAX_PATH);
+        while (length > 0 && path[length - 1] != L'\\') length--;
+        WideCharToMultiByte(CP_UTF8, 0, path + length, -1, g_open.id, (int)sizeof(g_open.id) - 1, NULL, NULL);
+    }
+#endif
 }
 
 /* App ids hold characters that a socket or mutex name cannot, and socket names are short. */
@@ -189,9 +228,10 @@ static int listen_main(void *data) {
     return 0;
 }
 
-bool kui_instance_claim(const char *id) {
-    if (id == NULL || g_mutex != NULL) return true;
-    swprintf(g_name, 64, L"kui-%016llx", (unsigned long long)kui_name_hash(id));
+/* False when another copy runs already. */
+static bool hold(void) {
+    if (g_open.id[0] == '\0' || g_mutex != NULL) return true;
+    swprintf(g_name, 64, L"kui-%016llx", (unsigned long long)kui_name_hash(g_open.id));
     /* Unnamed prefixes are per session, so another signed-in user has a copy of their own. */
     g_mutex = CreateMutexW(NULL, FALSE, g_name);
     if (g_mutex == NULL) return true;
@@ -203,6 +243,16 @@ bool kui_instance_claim(const char *id) {
     }
     CloseHandle(g_mutex);
     g_mutex = NULL;
+    return false;
+}
+
+void kui_instance_expect_taps(KuiApp app) {
+    if (hold()) g_open.app = app;
+}
+
+bool kui_instance_claim(const char *id, const char *title, bool single) {
+    named(id, title);
+    if ((!single && !g_open.tapped) || hold()) return true;
     HWND window = NULL;
     /* The other copy may have started a moment ago. */
     for (int tries = 0; tries < 50 && window == NULL; tries++) {
@@ -282,10 +332,11 @@ static bool hand_over(const struct sockaddr_un *address) {
     return sent;
 }
 
-bool kui_instance_claim(const char *id) {
+bool kui_instance_claim(const char *id, const char *title, bool single) {
     char lock[PATH_MAX];
     struct sockaddr_un address;
-    if (id == NULL || g_lock >= 0 || !address_of(id, lock, sizeof(lock), &address)) return true;
+    named(id, title);
+    if (!single || g_open.id[0] == '\0' || g_lock >= 0 || !address_of(id, lock, sizeof(lock), &address)) return true;
     g_lock = open(lock, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
     if (g_lock < 0) return true;
     /* The system drops the lock when its owner ends, however it ends. */
@@ -348,8 +399,9 @@ void kui_instance_release(void) {
 }
 #else
 /* macOS opens the running copy by itself, and phones run one copy. */
-bool kui_instance_claim(const char *id) {
-    (void)id;
+bool kui_instance_claim(const char *id, const char *title, bool single) {
+    (void)single;
+    named(id, title);
     return true;
 }
 

@@ -13,8 +13,32 @@ import std.json
 
 const FRAME_MS : double = 16.0
 
+record Answer(type : String, choose : String)
+
 /// One thing on screen, as `find` and `all` return it. `kui.screen.Shown` describes its fields.
 public alias Item = Shown
+
+/// A message that the app sent with `notify`.
+///
+/// ## Availability
+/// Tests on every platform.
+///
+/// ## See also
+/// - `TestApp.notifications`
+public record Notification(
+    /// The first line.
+    title : String,
+    /// The text below it.
+    body : String,
+    /// What `onOpen` receives after a tap.
+    link : String,
+    /// The app's own key, or one the engine made up.
+    key : String,
+    /// When it shows, in Unix seconds, or `0` when it showed at once.
+    at : Int,
+)
+
+record Opening(type : String, what : String)
 
 /// An app that a test drives. Make one with `testApp` or `testMessages`.
 ///
@@ -36,6 +60,7 @@ public class TestApp[S, M : Equals + Copy] {
     var update : (mut state : S, message : M) -> void or Error with Effects
     var onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects
     var onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects
+    var onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects
 
     package new(
         move state : S,
@@ -45,6 +70,7 @@ public class TestApp[S, M : Equals + Copy] {
         move update : (mut state : S, message : M) -> void or Error with Effects,
         move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
         move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
+        move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
     ) {
         this.state = state
         this.app = app
@@ -55,6 +81,7 @@ public class TestApp[S, M : Equals + Copy] {
         this.update = update
         this.onEvent = onEvent
         this.onFrame = onFrame
+        this.onOpen = onOpen
     }
 
     // Draws one frame, after the event at the front of the queue.
@@ -68,6 +95,7 @@ public class TestApp[S, M : Equals + Copy] {
             this.update,
             this.onEvent,
             this.onFrame,
+            this.onOpen,
             this.clock,
         )
 
@@ -240,6 +268,60 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function scroll(name : String, down : double) : void or Error with Effects =
         this.send(screen.scrolling(this.need(name)?, down))
 
+    /// Answers the next question that the app puts to the person or the system.
+    ///
+    /// ## Discussion
+    /// Call it before the click that asks. Several answers wait in line, up to 16. A question that finds no
+    /// answer is closed, as if the person pressed Cancel.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos`, and `"52.52 13.405 100"` for `ui.location`. Text that starts with `error:` makes the last two fail with the rest of it. At most 511 bytes. |
+    public function answer(text : String) : void with Effects {
+        let _ := kk_test_event(this.app.toDouble(), json.encode(Answer("menu", text)))
+    }
+
+    /// What the app shared last, with the text first and then one path a line. Empty before the first time.
+    public function shared() : String or Error with Effects {
+        let mut bytes : List[Int] = []
+        let mut next := intFromNative(kk_shared_byte(this.app.toDouble(), 0.0))
+        while next != 0 {
+            bytes = bytes + [next]
+            next = intFromNative(kk_shared_byte(this.app.toDouble(), bytes.length().toDouble()))
+        }
+        Bytes(bytes)?.decodeUtf8()
+    }
+
+    /// Opens a link or a file in the app, as the system does, or as a tap on a notification with this link.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `what` | `String` | Required | A link or a path. `onOpen` receives a path that exists as an absolute one. At most 511 bytes. |
+    public mut function open(what : String) : void or Error with Effects =
+        this.send(json.parse(json.encode(Opening("open", what)))?)
+
+    /// The notifications that wait or show, oldest first.
+    ///
+    /// ## Discussion
+    /// `notify` with a key that is in use replaces the earlier one, and `cancelNotification` removes it.
+    /// To try a tap, call `open` with its link.
+    public function notifications() : List[Notification] or Error with Effects {
+        let mut all : List[Notification] = []
+        while intFromNative(kk_notice_length(this.app.toDouble(), all.length().toDouble(), 0.0)) >= 0 {
+            let i := all.length()
+            all = all + [Notification(this.noticeText(i, 0)?, this.noticeText(i, 1)?, this.noticeText(i, 2)?, this.noticeText(i, 3)?,
+                parseInt(this.noticeText(i, 4)?)?)]
+        }
+        all
+    }
+
+    function noticeText(index : Int, field : Int) : String or Error with Effects {
+        let length := intFromNative(kk_notice_length(this.app.toDouble(), index.toDouble(), field.toDouble()))
+        Bytes([intFromNative(kk_notice_byte(this.app.toDouble(), index.toDouble(), field.toDouble(), i.toDouble())) for i in range(length)])?.decodeUtf8()
+    }
+
     /// Lets the app run for this long: timers fire, animations move and background tasks finish.
     ///
     /// ## Parameters
@@ -296,6 +378,7 @@ public class TestApp[S, M : Equals + Copy] {
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | does nothing | As in `run`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
+/// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
 ///
 /// ## Return value
 /// The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -310,6 +393,8 @@ public function testApp[S](
         (mut s : S, a : AppRef) => {},
     move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
         (mut s : S, a : AppRef, ms : double) => false,
+    move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
+        (mut s : S, a : AppRef, w : String) => {},
 ) : TestApp[S, Int] or Error with Effects =
     open(
         state,
@@ -320,6 +405,7 @@ public function testApp[S](
         onEvent,
         onStart,
         onFrame,
+        onOpen,
     )
 
 /// Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -335,6 +421,7 @@ public function testApp[S](
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
+/// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
 public function testMessages[S, M : Equals + Copy](
     move state : S,
     move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error,
@@ -347,6 +434,8 @@ public function testMessages[S, M : Equals + Copy](
         (mut s : S, a : AppRef) => {},
     move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
         (mut s : S, a : AppRef, ms : double) => false,
+    move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
+        (mut s : S, a : AppRef, w : String) => {},
 ) : TestApp[S, M] or Error with Effects =
     open(
         state,
@@ -357,6 +446,7 @@ public function testMessages[S, M : Equals + Copy](
         onEvent,
         onStart,
         onFrame,
+        onOpen,
     )
 
 function open[S, M : Equals + Copy](
@@ -368,12 +458,13 @@ function open[S, M : Equals + Copy](
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
     move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
+    move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
 ) : TestApp[S, M] or Error with Effects {
     kk_test_prepare()
     let mut opened := state
     let mut ui := Ui[S]()
     let app := testSession("Test", width, height, opened, ui, onStart)?
-    let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame)
+    let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame, onOpen)
     test.step()?
     test
 }

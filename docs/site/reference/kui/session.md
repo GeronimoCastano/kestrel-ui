@@ -2618,33 +2618,66 @@ Desktop platforms with SDL camera support.
 ## `notify`
 
 ```kestrel
-public function notify(app : AppRef, title : String, body : String) : Bool with Effects
+public function notify(app : AppRef, title : String, body : String, link : String = "", at : Int = 0, key : String = "") : Bool with Effects
 ```
 
-Posts a local system notification with a title and body.
+Shows a message outside the app's window, now or later.
 
 ## Discussion
-On macOS and iOS the system may require notification permission and a delegate; Android requires the
-notification channel and `POST_NOTIFICATIONS` permission on API 33 and above; Windows uses a
-notification-area balloon. A denied, unsupported or headless bridge returns `false`.
+The first call asks the person for permission on macOS, iOS and Android 13, and the message follows
+their yes. When they tap it, the app opens and `onOpen` receives `link`, also when the tap starts the
+app. Any text can be a link: an app that shows note 12 for `note:12` needs no packaging for it.
+
+A message for later waits with the system and shows even when the app is closed. Linux has no such
+service, so there the app has to be open. Send it again at launch with the same `key`, which replaces
+the one that waits. Android may move the moment by some minutes to save power.
+
+macOS and iOS need the packaged app.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-| `title` | `String` | Required | Notification title text. |
-| `body` | `String` | Required | Notification body text. |
+| `app` | `AppRef` | Required | The open window. |
+| `title` | `String` | Required | A few words. |
+| `body` | `String` | Required | A sentence or two. One of the two texts may be empty. |
+| `link` | `String` | `""` | What `onOpen` receives after a tap. Empty only brings the app forward. |
+| `at` | `Int` | `0` | Unix time in seconds, such as `localZone()?.toUnix(date)` from `std.datetime`. `0` or a time that has passed means now. |
+| `key` | `String` | `""` | Names the message. The next one with the same key takes its place, and `cancelNotification` takes it back. |
 
 ## Return value
-`true` when the notification was queued; `false` when unavailable, denied or headless.
+`false` when the system shows none, or when the person turned notifications off for this app. A
+refusal comes after this function returns, so the next call is the first that reports it.
 
 ## Availability
-macOS, iOS, Android and Windows; other platforms return `false`. Check `nativeAvailable(app,
-NATIVE_NOTIFICATION)` before relying on it.
+macOS, Windows 10 and later, Linux, iOS and Android. Tests read what a headless app sent with
+`notifications` in `kui.testing`.
 
 ## See also
-- `NATIVE_NOTIFICATION`
-- `nativeAvailable`
+- `cancelNotification`
+- `kui.app.run`
+
+## `cancelNotification`
+
+```kestrel
+public function cancelNotification(app : AppRef, key : String) : Bool with Effects
+```
+
+Takes back a message that `notify` sent with this key, whether it waits or still shows.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+| `key` | `String` | Required | The key given to `notify`. Nothing happens when no message has it. |
+
+## Return value
+`false` when the key is empty or the system shows no notifications.
+
+## Availability
+macOS, Windows 10 and later, Linux, iOS and Android.
+
+## See also
+- `notify`
 
 ## `nativeAlert`
 

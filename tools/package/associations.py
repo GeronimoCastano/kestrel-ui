@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Tell the system which links and files an app opens, and why it records.
+"""Tell the system which links and files an app opens, and why it records or asks for the place.
 
 APP_SCHEMES holds link schemes ("counter") and APP_FILE_TYPES file extensions ("md counter"), both
 separated by spaces. APP_MICROPHONE is the sentence the system shows when it asks whether the app may
-record. APP_ID, APP_NAME and APP_TITLE name the app.
+record, and APP_LOCATION the one for asking where the device is. APP_ID, APP_NAME and APP_TITLE name the app.
 
-  associations.py plist Info.plist        macOS: links, files, microphone. Also merges the keys of APP_PLIST
-  associations.py ios-plist Info.plist    iOS: links, microphone. Also merges APP_PLIST
+  associations.py plist Info.plist        macOS: links, files, reasons. Also merges the keys of APP_PLIST
+  associations.py ios-plist Info.plist    iOS: links, reasons. Also merges APP_PLIST
   associations.py desktop                 Linux: prints the MimeType line of a desktop entry
   associations.py mime                    Linux: prints shared-mime-info XML for types it lacks
   associations.py nsis                    Windows: prints the installer's registry macros
@@ -91,6 +91,8 @@ def plist(path, files):
             for extension in types()]
     if os.environ.get("APP_MICROPHONE"):
         info["NSMicrophoneUsageDescription"] = os.environ["APP_MICROPHONE"]
+    if os.environ.get("APP_LOCATION"):
+        info["NSLocationUsageDescription" if files else "NSLocationWhenInUseUsageDescription"] = os.environ["APP_LOCATION"]
     if os.environ.get("APP_PLIST"):
         with open(os.environ["APP_PLIST"], "rb") as extra:
             info.update(plistlib.load(extra))
@@ -115,6 +117,14 @@ def mime():
         print(f"    <comment>{title().replace('&', '&amp;').replace('<', '&lt;')} {extension} file</comment>")
         print(f"    <glob pattern={quoteattr('*.' + extension)}/>\n  </mime-type>")
     print("</mime-info>")
+
+
+def name_hash(name):
+    """The engine's kui_name_hash."""
+    value = 14695981039346656037
+    for byte in name.encode():
+        value = (value ^ byte) * 1099511628211 % 2**64
+    return value
 
 
 def nsis():
@@ -142,6 +152,10 @@ def nsis():
         remove += [f'DeleteRegKey HKCU "{key}"', f'DeleteRegValue HKCU "{dot}\\OpenWithProgids" "{kind}"',
                    f'ReadRegStr $0 HKCU "{dot}" ""', f'StrCmp $0 "{kind}" 0 +2',
                    f'DeleteRegValue HKCU "{dot}" ""']
+    # The app names itself to Windows when it sends its first notification (engine/src/platform/system_win32.c).
+    identifier = os.environ.get("APP_ID") or f"org.example.{os.environ.get('APP_NAME', '')}"
+    remove += [f'DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\{identifier}"',
+               f'DeleteRegKey HKCU "Software\\Classes\\kui-{name_hash(identifier):016x}"']
     changed = ["System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'"] if add else []
     for macro, lines in (("REGISTER", add), ("UNREGISTER", remove)):
         print("\n".join([f"!macro {macro}", *("    " + line for line in lines + changed), "!macroend"]))
@@ -153,6 +167,12 @@ def android():
         print('    <uses-permission android:name="android.permission.RECORD_AUDIO" />')
         # Without this line a store hides the app from devices that have no microphone.
         print('    <uses-feature android:name="android.hardware.microphone" android:required="false" />')
+    if os.environ.get("APP_LOCATION"):
+        # Android asks the person whether the exact or only the rough place is fine.
+        print('    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />')
+        print('    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />')
+        print('    <uses-feature android:name="android.hardware.location" android:required="false" />')
+        print('    <uses-feature android:name="android.hardware.location.gps" android:required="false" />')
     print("    <application>")
     print('        <activity android:name="org.libsdl.app.SDLActivity" android:exported="true">')
     for scheme in schemes():

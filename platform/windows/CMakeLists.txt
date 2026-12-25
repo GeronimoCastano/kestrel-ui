@@ -35,6 +35,7 @@ add_library(kui STATIC
     ../../engine/src/platform/chrome_win32.c
     ../../engine/src/platform/instrument_synth.c
     ../../engine/src/platform/secret_win32.c
+    ../../engine/src/platform/system_win32.c
 )
 
 target_include_directories(kui

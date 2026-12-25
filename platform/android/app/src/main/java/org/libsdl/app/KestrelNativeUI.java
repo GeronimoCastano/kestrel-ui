@@ -3,9 +3,6 @@ package org.libsdl.app;
 import com.geronimocastano.kestrelui.R;
 import android.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -157,33 +154,6 @@ public final class KestrelNativeUI {
         long duration = style == 1 ? 10 : style == 2 ? 18 : style == 3 ? 28 : 24;
         vibrator.vibrate(android.os.VibrationEffect.createOneShot(duration,
             android.os.VibrationEffect.DEFAULT_AMPLITUDE));
-        return true;
-    }
-
-    public static boolean notify(final String title, final String body) {
-        if (Build.VERSION.SDK_INT >= 33
-                && SDLActivity.mSingleton.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
-                   != PackageManager.PERMISSION_GRANTED) {
-            SDLActivity.mSingleton.requestPermissions(
-                new String[]{"android.permission.POST_NOTIFICATIONS"}, 7401);
-            return false;
-        }
-        NotificationManager manager =
-            (NotificationManager)SDLActivity.mSingleton.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return false;
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel("kestrel", "Kestrel",
-                NotificationManager.IMPORTANCE_DEFAULT);
-            manager.createNotificationChannel(channel);
-        }
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(SDLActivity.mSingleton, "kestrel")
-            : new Notification.Builder(SDLActivity.mSingleton);
-        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-               .setContentTitle(title)
-               .setContentText(body)
-               .setAutoCancel(true);
-        manager.notify((int)(System.currentTimeMillis() & 0x7fffffff), builder.build());
         return true;
     }
 

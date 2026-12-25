@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Other apps can read this one folder, and only the files they were given. KestrelSystem.share copies into it. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

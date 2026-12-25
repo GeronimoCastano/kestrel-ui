@@ -98,6 +98,7 @@ nav:
       - AI agents: guides/agents.md
       - Audio and media: guides/audio-and-media.md
       - Notifications: guides/notifications.md
+      - Photos, location and sharing: guides/system.md
       - Live preview in VS Code: guides/live-preview.md
       - Hot reload in development: guides/hot-reload.md
       - Testing: guides/testing.md
@@ -162,6 +163,7 @@ nav:
           - stylevalues: reference/kui/stylevalues.md
           - textedit-buffer: reference/kui/textedit-buffer.md
           - textedit-input: reference/kui/textedit-input.md
+          - system: reference/kui/system.md
           - ui: reference/kui/ui.md
           - updates: reference/kui/updates.md
           - widgets: reference/kui/widgets.md

@@ -1,0 +1,34 @@
+// Photos, the place of the device and the share sheet.
+import kui.app.{run, Ui}
+import kui.system.{Place}
+import kui.ui.{Node, column, image, row, text}
+import kui.widgets.{W_DARK, button}
+
+class Trip {
+    public var photos : List[String] = []
+    public var place : Option[Place] = None
+    public var problem : String = ""
+}
+
+function where(trip : Trip) : String = match trip.place {
+    Some(here) => f"{here.latitude:.3f}, {here.longitude:.3f}",
+    None => "No place yet",
+}
+
+function view(trip : Trip, mut ui : Ui[Trip]) : Node or Error = column(
+    width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        button("Add photos", ui.photos(move (s, files) => match files {
+            Error(e) => { s.problem = e.message() },
+            found => { s.photos = s.photos + found },
+        }, limit = 10)?),
+        button("Where am I?", ui.location(move (s, place) => match place {
+            Error(e) => { s.problem = e.message() },
+            here => { s.place = Some(here) },
+        })?),
+        button("Share", ui.share(where(trip), trip.photos)?),
+        text(where(trip), textColor = W_DARK.text),
+        if trip.problem != "" { text(trip.problem, textColor = W_DARK.danger) },
+        row(gap = 8.0, children = [image(photo, photo, width = 72.0, height = 72.0, radius = 8.0) for photo in trip.photos]),
+    ])
+
+run("Trip", 420, 420, Trip(), view)?

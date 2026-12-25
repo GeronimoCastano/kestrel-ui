@@ -496,7 +496,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     // only its path, and would lose it when the app starts, before the event queue exists.
     private static String openedBy(Intent intent) {
         Uri data = intent != null ? intent.getData() : null;
-        if (data == null) return null;
+        /* The list of recent apps starts an app again with the link it once opened. */
+        if (data == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
         return "file".equals(data.getScheme()) ? data.getPath() : data.toString();
     }
 
@@ -504,7 +505,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String opened = openedBy(intent);
-        if (opened != null) SDLActivity.onNativeDropFile(opened);
+        if (opened != null) KestrelSystem.nativeOpened(opened);
     }
 
     protected void pauseNativeThread() {

@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+void kui_instance_expect_taps(KuiApp app);
+#endif
+
 /* Links and files to open: words of the command line, what the system pushes, and what a second copy
  * hands over. The test starts itself as that second copy. */
 
@@ -52,12 +56,13 @@ int main(int argc, char **argv) {
     if (argc > 1) {
         /* A second copy: it must hand its word over and end. */
         kui_open_argument(argc > 2 ? argv[2] : "");
-        return kui_instance_claim(argv[1]) ? 1 : 0;
+        bool tapped = argc > 2 && strncmp(argv[2], "kui-", 4) == 0;
+        return kui_instance_claim(argv[1], "Test", !tapped) ? 1 : 0;
     }
     char id[64];
     snprintf(id, sizeof(id), "org.example.instance.%llu", (unsigned long long)SDL_GetPerformanceCounter());
     kui_open_argument("counter://first");
-    CHECK(kui_instance_claim(id));
+    CHECK(kui_instance_claim(id, "Test", true));
     KuiApp app = kui_app_create("instance", 100, 100, KUI_APP_HEADLESS);
     CHECK(app != 0);
     kui_instance_listen(app);
@@ -105,6 +110,14 @@ int main(int argc, char **argv) {
     CHECK(next_is(NULL));
     /* Once released, a new launch runs by itself. */
     kui_instance_release();
+#if defined(_WIN32)
+    /* A tap on a notification reaches the copy that sent it, though the app allows several copies. */
+    kui_instance_claim(id, "Test", false);
+    kui_instance_expect_taps(app);
+    second_copy(app, argv[0], id, "kui-0123456789abcdef:note%3A1%262");
+    CHECK(next_is("note:1&2"));
+    kui_instance_release();
+#endif
     const char *words[] = {argv[0], id, "", NULL};
     SDL_Process *copy = SDL_CreateProcess(words, false);
     int code = -1;

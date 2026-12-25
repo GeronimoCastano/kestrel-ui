@@ -1,0 +1,125 @@
+/* Sharing, photos, location and notifications on Android, through KestrelSystem.java and KestrelNotices.java. */
+#include "../internal.h"
+
+#include <jni.h>
+
+/* An Android program has one window. */
+static KuiApp g_asking;
+
+static jclass system_class(JNIEnv *env) {
+    return env != NULL ? (*env)->FindClass(env, "org/libsdl/app/KestrelSystem") : NULL;
+}
+
+/* A Java exception that stays pending would end the program at the next call. */
+static bool clean(JNIEnv *env) {
+    if (!(*env)->ExceptionCheck(env)) return true;
+    (*env)->ExceptionClear(env);
+    return false;
+}
+
+/* NewStringUTF wants Java's own encoding, which differs above U+FFFF, so the text goes as bytes. */
+static jstring java_text(JNIEnv *env, const char *text) {
+    size_t length = strlen(text);
+    jclass type = (*env)->FindClass(env, "java/lang/String");
+    jmethodID make = (*env)->GetMethodID(env, type, "<init>", "([BLjava/lang/String;)V");
+    jbyteArray bytes = (*env)->NewByteArray(env, (jsize)length);
+    if (bytes == NULL) return NULL;
+    (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)length, (const jbyte *)text);
+    jstring made = (*env)->NewObject(env, type, make, bytes, (*env)->NewStringUTF(env, "UTF-8"));
+    (*env)->DeleteLocalRef(env, bytes);
+    return made;
+}
+
+/* Java answers with why it could not, or an empty text. Ends the frame of the call. */
+static bool done(KuiAppRec *app, JNIEnv *env, jstring why) {
+    bool shown = clean(env) && why != NULL && (*env)->GetStringLength(env, why) == 0;
+    if (!shown && why != NULL) {
+        const char *problem = (*env)->GetStringUTFChars(env, why, NULL);
+        if (problem != NULL) {
+            kui_system_error(app, problem);
+            (*env)->ReleaseStringUTFChars(env, why, problem);
+        }
+    }
+    (*env)->PopLocalFrame(env, NULL);
+    return shown;
+}
+
+bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL || (*env)->PushLocalFrame(env, 16) != 0) return false;
+    jmethodID share = (*env)->GetStaticMethodID(env, type, "share", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+    jstring why = share != NULL ? (*env)->CallStaticObjectMethod(env, type, share, java_text(env, text), java_text(env, files)) : NULL;
+    return done(app, env, why);
+}
+
+bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = env != NULL ? (*env)->FindClass(env, "org/libsdl/app/KestrelNotices") : NULL;
+    if (type == NULL || (*env)->PushLocalFrame(env, 32) != 0) return false;
+    jmethodID send = (*env)->GetStaticMethodID(env, type, "send",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Ljava/lang/String;");
+    jstring why = send == NULL ? NULL : (*env)->CallStaticObjectMethod(env, type, send, java_text(env, notice->key),
+        java_text(env, notice->title), java_text(env, notice->body), java_text(env, notice->link), (jlong)notice->at);
+    return done(app, env, why);
+}
+
+bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
+    (void)app;
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = env != NULL ? (*env)->FindClass(env, "org/libsdl/app/KestrelNotices") : NULL;
+    if (type == NULL || (*env)->PushLocalFrame(env, 16) != 0) return false;
+    jmethodID cancel = (*env)->GetStaticMethodID(env, type, "cancel", "(Ljava/lang/String;)V");
+    if (cancel != NULL) (*env)->CallStaticVoidMethod(env, type, cancel, java_text(env, key));
+    bool gone = clean(env) && cancel != NULL;
+    (*env)->PopLocalFrame(env, NULL);
+    return gone;
+}
+
+bool kui_system_photos(KuiAppRec *app, int id, int limit) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL) return false;
+    g_asking = app->handle;
+    jmethodID ask = (*env)->GetStaticMethodID(env, type, "photos", "(II)Z");
+    bool asked = ask != NULL && (*env)->CallStaticBooleanMethod(env, type, ask, id, limit);
+    return clean(env) && asked;
+}
+
+bool kui_system_locate(KuiAppRec *app, int id) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL) return false;
+    g_asking = app->handle;
+    jmethodID ask = (*env)->GetStaticMethodID(env, type, "locate", "(I)Z");
+    bool asked = ask != NULL && (*env)->CallStaticBooleanMethod(env, type, ask, id);
+    return clean(env) && asked;
+}
+
+/* The exact bytes of a path or link matter, and Java's own encoding differs above U+FFFF. */
+static char *own_text(JNIEnv *env, jstring text) {
+    jclass string = (*env)->FindClass(env, "java/lang/String");
+    jmethodID bytes = (*env)->GetMethodID(env, string, "getBytes", "(Ljava/lang/String;)[B");
+    jbyteArray raw = (*env)->CallObjectMethod(env, text, bytes, (*env)->NewStringUTF(env, "UTF-8"));
+    if (!clean(env) || raw == NULL) return NULL;
+    jsize length = (*env)->GetArrayLength(env, raw);
+    char *copy = SDL_calloc(1, (size_t)length + 1);
+    if (copy != NULL) (*env)->GetByteArrayRegion(env, raw, 0, length, (jbyte *)copy);
+    return copy;
+}
+
+JNIEXPORT void JNICALL Java_org_libsdl_app_KestrelSystem_nativeAnswer(JNIEnv *env, jclass type, jint id, jint state,
+                                                                       jstring text) {
+    (void)type;
+    char *copy = own_text(env, text);
+    if (copy != NULL) kui_answer_push(g_asking, id, state, copy);
+    SDL_free(copy);
+}
+
+/* A link can arrive before the app has a window. It waits in line until the app listens. */
+JNIEXPORT void JNICALL Java_org_libsdl_app_KestrelSystem_nativeOpened(JNIEnv *env, jclass type, jstring what) {
+    (void)type;
+    char *copy = own_text(env, what);
+    if (copy != NULL) kui_open_push(0, copy);
+    SDL_free(copy);
+}

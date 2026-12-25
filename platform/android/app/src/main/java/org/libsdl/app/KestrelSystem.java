@@ -1,0 +1,282 @@
+package org.libsdl.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Fragment;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ext.SdkExtensions;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/** Sharing, photos and location for the Kestrel engine (engine/src/platform/system_android.c). */
+public final class KestrelSystem {
+    private static final int GIVEN = 0, CLOSED = 1, FAILED = 2;
+
+    private KestrelSystem() {}
+
+    static native void nativeAnswer(int id, int state, String text);
+    static native void nativeOpened(String what);
+
+    /** Offers text and files to other apps. Returns why it could not, or an empty text. */
+    public static String share(String text, String files) {
+        final Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return "the app has no window";
+        ArrayList<Uri> uris = new ArrayList<>();
+        try {
+            clearShared(activity);
+            for (String path : files.split("\n")) if (!path.isEmpty()) uris.add(offered(activity, new File(path)));
+        } catch (IOException | IllegalArgumentException problem) {
+            return "a file to share could not be read";
+        }
+        Intent intent = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
+        if (!text.isEmpty()) intent.putExtra(Intent.EXTRA_TEXT, text);
+        intent.setType(uris.isEmpty() ? "text/plain" : typeOf(activity, uris));
+        if (uris.size() == 1) intent.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+        else if (uris.size() > 1) intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        if (!uris.isEmpty()) {
+            /* The sheet shows a preview, and the chosen app may read these files and no others. */
+            ClipData clip = ClipData.newUri(activity.getContentResolver(), "", uris.get(0));
+            for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+            intent.setClipData(clip);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+        final Intent chooser = Intent.createChooser(intent, null);
+        activity.runOnUiThread(() -> activity.startActivity(chooser));
+        return "";
+    }
+
+    private static File shared(Context context) { return new File(context.getCacheDir(), "shared"); }
+
+    /** A copy in the one folder that other apps may read from, so the app's own files stay private. */
+    private static Uri offered(Context context, File file) throws IOException {
+        File folder = new File(shared(context), UUID.randomUUID().toString());
+        if (!folder.mkdirs()) throw new IOException("no folder");
+        File copy = new File(folder, file.getName());
+        Files.copy(file.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        return FileProvider.getUriForFile(context, context.getPackageName() + ".files", copy);
+    }
+
+    /** Removes copies older than a day. The apps that got them have read them by now. */
+    private static void clearShared(Context context) {
+        File[] folders = shared(context).listFiles();
+        if (folders == null) return;
+        long yesterday = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+        for (File folder : folders) {
+            File[] files = folder.listFiles();
+            if (files == null || folder.lastModified() > yesterday) continue;
+            for (File file : files) file.delete();
+            folder.delete();
+        }
+    }
+
+    private static String typeOf(Context context, List<Uri> uris) {
+        String shared = null;
+        for (Uri uri : uris) {
+            String type = context.getContentResolver().getType(uri);
+            if (type == null) return "*/*";
+            if (shared == null) shared = type;
+            else if (!shared.equals(type)) {
+                String kind = type.substring(0, type.indexOf('/') + 1);
+                if (!shared.startsWith(kind)) return "*/*";
+                shared = kind + "*";
+            }
+        }
+        return shared == null ? "*/*" : shared;
+    }
+
+    public static boolean photos(int id, int limit) {
+        return ask(new Question(id, limit, false));
+    }
+
+    public static boolean locate(int id) {
+        return ask(new Question(id, 0, true));
+    }
+
+    /** Asks for notifications. The work runs if the person agrees. */
+    static void askToNotify(Runnable agreed) {
+        Question question = new Question(0, 0, false);
+        question.agreed = agreed;
+        ask(question);
+    }
+
+    private static boolean ask(final Question question) {
+        final Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return false;
+        activity.runOnUiThread(() -> activity.getFragmentManager().beginTransaction()
+            .add(question, null).commitAllowingStateLoss());
+        return true;
+    }
+
+    /** One question to the system. It gets the answer in SDL's activity without a change there. */
+    @SuppressWarnings("deprecation")
+    public static final class Question extends Fragment {
+        private static final int REQUEST = 7402;
+        final int id, limit;
+        final boolean place;
+        private boolean asked, answered;
+        private Runnable agreed;
+
+        Question(int id, int limit, boolean place) {
+            this.id = id;
+            this.limit = limit;
+            this.place = place;
+            setRetainInstance(true);
+        }
+
+        /** Android makes one again after it ended the app. Nobody waits for that one. */
+        public Question() { this(0, 1, false); asked = true; }
+
+        @Override public void onStart() {
+            super.onStart();
+            if (asked) return;
+            asked = true;
+            if (agreed != null) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST);
+            else if (place) askForPlace();
+            else askForPhotos();
+        }
+
+        private void answer(int state, String text) {
+            if (answered) return;
+            answered = true;
+            if (id != 0) nativeAnswer(id, state, text);
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (getFragmentManager() != null)
+                    getFragmentManager().beginTransaction().remove(this).commitAllowingStateLoss();
+            });
+        }
+
+        private void askForPhotos() {
+            boolean system = Build.VERSION.SDK_INT >= 33 || SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2;
+            Intent intent;
+            if (system) {
+                intent = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*");
+                if (limit > 1) intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, Math.min(limit, MediaStore.getPickImagesMaxLimit()));
+            } else {
+                intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, limit > 1);
+            }
+            try {
+                startActivityForResult(intent, REQUEST);
+            } catch (RuntimeException problem) {
+                answer(FAILED, "This device has no app that shows photos.");
+            }
+        }
+
+        @Override public void onActivityResult(int request, int result, Intent data) {
+            if (request != REQUEST) return;
+            final List<Uri> uris = new ArrayList<>();
+            if (result == Activity.RESULT_OK && data != null) {
+                ClipData clip = data.getClipData();
+                for (int i = 0; clip != null && i < clip.getItemCount() && uris.size() < limit; i++) uris.add(clip.getItemAt(i).getUri());
+                if (uris.isEmpty() && data.getData() != null) uris.add(data.getData());
+            }
+            if (uris.isEmpty()) { answer(CLOSED, ""); return; }
+            final Context context = getActivity().getApplicationContext();
+            /* A photo may still come down from the cloud. */
+            new Thread(() -> {
+                File folder = new File(context.getCacheDir(), "photos-" + UUID.randomUUID());
+                StringBuilder lines = new StringBuilder();
+                folder.mkdirs();
+                for (int i = 0; i < uris.size(); i++) {
+                    File copy = new File(folder, (i + 1) + "-" + nameOf(context, uris.get(i)));
+                    try (InputStream in = context.getContentResolver().openInputStream(uris.get(i))) {
+                        if (in == null) continue;
+                        Files.copy(in, copy.toPath());
+                        if (lines.length() > 0) lines.append('\n');
+                        lines.append(copy.getPath());
+                    } catch (IOException | SecurityException ignored) { /* the photos that work still count */ }
+                }
+                final String found = lines.toString();
+                new Handler(Looper.getMainLooper()).post(() ->
+                    answer(found.isEmpty() ? FAILED : GIVEN, found.isEmpty() ? "The photos could not be read." : found));
+            }, "kestrel-photos").start();
+        }
+
+        /** The photo's name without anything that could leave the folder or end the line. */
+        private static String nameOf(Context context, Uri uri) {
+            String name = null;
+            try (Cursor row = context.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (row != null && row.moveToFirst()) name = row.getString(0);
+            } catch (RuntimeException ignored) { /* a name is only nice to have */ }
+            if (name == null || name.isEmpty()) name = "photo.jpg";
+            return name.replaceAll("[/\\\\\\p{Cntrl}]", "_");
+        }
+
+        private void askForPlace() {
+            Activity activity = getActivity();
+            List<String> wanted = new ArrayList<>();
+            try {
+                PackageInfo info = activity.getPackageManager().getPackageInfo(activity.getPackageName(), PackageManager.GET_PERMISSIONS);
+                if (info.requestedPermissions != null)
+                    for (String permission : info.requestedPermissions)
+                        if (permission.equals(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                || permission.equals(Manifest.permission.ACCESS_FINE_LOCATION)) wanted.add(permission);
+            } catch (PackageManager.NameNotFoundException ignored) { /* this app exists */ }
+            if (wanted.isEmpty()) answer(FAILED, "Package the app with a reason for using the location, in APP_LOCATION");
+            else if (allowed(activity)) search(activity);
+            else requestPermissions(wanted.toArray(new String[0]), REQUEST);
+        }
+
+        private static boolean allowed(Context context) {
+            return context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+            if (request != REQUEST) return;
+            if (agreed != null) {
+                if (KestrelNotices.allowed(getActivity())) agreed.run();
+                answer(CLOSED, "");
+            } else if (allowed(getActivity())) search(getActivity());
+            else answer(FAILED, "Location is turned off for this app in the system's settings.");
+        }
+
+        private void search(Context context) {
+            LocationManager manager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+            if (manager == null || !manager.isLocationEnabled()) { answer(FAILED, "Location is turned off on this device."); return; }
+            List<String> providers = new ArrayList<>();
+            /* The first two use Wi-Fi and cell towers, which take little time and power. Where there are none, the satellites help. */
+            if (manager.hasProvider(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
+            else if (manager.hasProvider(LocationManager.NETWORK_PROVIDER)) providers.add(LocationManager.NETWORK_PROVIDER);
+            if (manager.hasProvider(LocationManager.GPS_PROVIDER)
+                    && context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                providers.add(LocationManager.GPS_PROVIDER);
+            search(context, manager, providers);
+        }
+
+        /** Asks one provider after the other. Android itself stops each search after half a minute. */
+        private void search(Context context, LocationManager manager, List<String> providers) {
+            if (providers.isEmpty()) { answer(FAILED, "The device could not find where it is."); return; }
+            try {
+                manager.getCurrentLocation(providers.remove(0), null, context.getMainExecutor(), location -> {
+                    if (location == null) search(context, manager, providers);
+                    else answer(GIVEN, String.format(Locale.ROOT, "%.8f %.8f %.1f",
+                        location.getLatitude(), location.getLongitude(), location.getAccuracy()));
+                });
+            } catch (SecurityException refused) {
+                /* The person took the permission back in the settings. */
+                answer(FAILED, "Location is turned off for this app in the system's settings.");
+            }
+        }
+    }
+}

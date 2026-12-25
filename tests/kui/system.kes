@@ -1,0 +1,208 @@
+// What an app asks of the system: photos, the place it is at, and sharing.
+import kui.app.{Ui}
+import kui.system.{Place}
+import kui.session.{AppRef, cancelNotification, notify}
+import kui.testing.{Notification, TestApp, testApp}
+import kui.ui.{Node, column, text}
+import kui.widgets.{button}
+import std.test.{assertEq, assertTrue}
+
+class Trip {
+    public var photos : List[String] = []
+    public var place : Option[Place] = None
+    public var problem : String = ""
+    public var answers : Int = 0
+    public var away : Bool = false
+    public var files : List[String] = []
+}
+
+function view(trip : Trip, mut ui : Ui[Trip]) : Node or Error {
+    if trip.away { return column([text("Another page")]) }
+    column([
+        button("Add photos", ui.photos(move (s, files) => {
+            s.answers += 1
+            match files {
+                Error(e) => { s.problem = e.message() },
+                found => { s.photos = s.photos + found },
+            }
+        }, limit = 10)?),
+        button("Add one", ui.photos(move (s, files) => {
+            s.answers += 1
+            match files {
+                Error(e) => { s.problem = e.message() },
+                found => { s.photos = s.photos + found },
+            }
+        })?),
+        button("Near me", ui.location(move (s, place) => {
+            s.answers += 1
+            match place {
+                Error(e) => { s.problem = e.message() },
+                here => { s.place = Some(here) },
+            }
+        })?),
+        button("Share", ui.share("https://kestrel-lang.org", trip.files)?),
+        text(f"{trip.photos.length()} photos"),
+    ])
+}
+
+@test
+function photosArriveInTheOrderChosen() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.answer("/tmp/a.jpg\n/tmp/ä b.png")
+    window.click("Add photos")?
+    window.wait(50.0)?
+    assertEq(window.state.photos, ["/tmp/a.jpg", "/tmp/ä b.png"])
+    assertEq(window.state.answers, 1)
+    let _ := window.find("2 photos")?
+}
+
+@test
+function aClosedPickerGivesNoPhotos() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.click("Add photos")?
+    window.wait(50.0)?
+    assertEq(window.state.photos, [])
+    assertEq(window.state.problem, "")
+    assertEq(window.state.answers, 1)
+}
+
+@test
+function aPlaceArrivesOnce() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.answer("52.52 -13.405 100")
+    window.click("Near me")?
+    window.wait(50.0)?
+    assertEq(window.state.place, Some(Place(52.52, -13.405, 100.0)))
+    window.wait(500.0)?
+    assertEq(window.state.answers, 1)
+}
+
+@test
+function aRefusalSaysWhy() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.answer("error:Location is turned off for this app.")
+    window.click("Near me")?
+    window.wait(50.0)?
+    assertEq(window.state.place, None)
+    assertEq(window.state.problem, "Location is turned off for this app.")
+}
+
+@test
+function noAnswerIsNoPlace() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.click("Near me")?
+    window.wait(50.0)?
+    assertEq(window.state.place, None)
+    assertTrue(window.state.problem != "")
+}
+
+@test
+function eachQuestionGetsItsOwnAnswer() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.answer("/tmp/a.jpg")
+    window.answer("1 2 3")
+    window.click("Add photos")?
+    window.click("Near me")?
+    window.wait(50.0)?
+    assertEq(window.state.photos, ["/tmp/a.jpg"])
+    assertEq(window.state.place, Some(Place(1.0, 2.0, 3.0)))
+}
+
+@test
+function anAnswerArrivesAfterTheViewChanged() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.answer("/tmp/a.jpg")
+    window.click("Add one")?
+    window.state.away = true
+    window.wait(50.0)?
+    let _ := window.find("Another page")?
+    assertEq(window.state.photos, ["/tmp/a.jpg"])
+}
+
+@test
+function sharingSendsTheTextAndTheFiles() : void or Error with Effects {
+    let state := Trip()
+    state.files = ["/tmp/a.jpg"]
+    let window := testApp(state, view)?
+    assertEq(window.shared()?, "")
+    window.click("Share")?
+    assertEq(window.shared()?, "https://kestrel-lang.org\n/tmp/a.jpg")
+}
+
+class Reminders {
+    public var app : Option[AppRef] = None
+    public var opened : List[String] = []
+
+    public mut function remind(note : Int, at : Int = 0) : void or Error with Effects {
+        match this.app {
+            Some(app) => assertTrue(notify(app, f"Note {note}", "Milk & <bread>", link = f"note:{note}", at = at, key = f"note-{note}")),
+            None => {},
+        }
+    }
+}
+
+function reminders() : TestApp[Reminders, Int] or Error with Effects = testApp(
+    Reminders(),
+    (_s, mut ui) => text("Notes"),
+    onStart = (mut s, app) => { s.app = Some(app) },
+    onOpen = move (mut s, _app, what) => { s.opened = s.opened + [what] },
+)
+
+@test
+function aNotificationKeepsItsLinkAndTime() : void or Error with Effects {
+    let window := reminders()?
+    window.state.remind(12)?
+    window.state.remind(7, at = 4102444800)?
+    assertEq(window.notifications()?, [
+        Notification("Note 12", "Milk & <bread>", "note:12", "note-12", 0),
+        Notification("Note 7", "Milk & <bread>", "note:7", "note-7", 4102444800),
+    ])
+}
+
+@test
+function aTimeThatPassedMeansNow() : void or Error with Effects {
+    let window := reminders()?
+    window.state.remind(1, at = 1000)?
+    assertEq([n.at for n in window.notifications()?], [0])
+}
+
+@test
+function theSameKeyReplacesAndCancels() : void or Error with Effects {
+    let window := reminders()?
+    window.state.remind(1)?
+    window.state.remind(2)?
+    window.state.remind(1, at = 4102444800)?
+    assertEq([n.key for n in window.notifications()?], ["note-2", "note-1"])
+    match window.state.app {
+        Some(app) => {
+            assertTrue(cancelNotification(app, "note-1"))
+            assertTrue(!cancelNotification(app, ""))
+            assertTrue(!notify(app, "", ""))
+        },
+        None => {},
+    }
+    assertEq([n.key for n in window.notifications()?], ["note-2"])
+}
+
+@test
+function aTapOpensTheLink() : void or Error with Effects {
+    let window := reminders()?
+    window.open("note:12")?
+    window.open("https://example.org/a?b=c d")?
+    assertEq(window.state.opened, ["note:12", "https://example.org/a?b=c d"])
+}
+
+function bell(_s : Reminders, mut ui : Ui[Reminders]) : Node or Error = column([
+    button("Ring", ui.on(move (s, app) => { s.opened = [f"{notify(app, "Tea", "Ready", key = "tea")}"] })?),
+    button("Hush", ui.on(move (_, app) => { let _ := cancelNotification(app, "tea") })?),
+])
+
+@test
+function aHandlerCanTakeTheApp() : void or Error with Effects {
+    let window := testApp(Reminders(), bell)?
+    window.click("Ring")?
+    assertEq(window.state.opened, ["true"])
+    assertEq([n.key for n in window.notifications()?], ["tea"])
+    window.click("Hush")?
+    assertEq(window.notifications()?, [])
+}

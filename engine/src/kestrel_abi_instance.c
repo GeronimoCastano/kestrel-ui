@@ -3,8 +3,8 @@
 #include "kestrel_abi_internal.h"
 #include "kui/kui_kestrel.h"
 
-bool kk_instance_claim(const char *id) {
-    return kui_instance_claim(id);
+bool kk_instance_claim(const char *id, const char *title, bool single) {
+    return kui_instance_claim(id, title, single);
 }
 
 void kk_instance_listen(double app) {

@@ -1558,20 +1558,6 @@ int kui_native_tabs(KuiApp handle, const char *title, const char *items, int ini
     return result;
 }
 
-bool kui_native_notify(KuiApp handle, const char *title, const char *body) {
-    KuiAppRec *app = app_from(handle);
-    if (app == NULL) return false;
-    if (app->headless) {
-        native_error(app, "native notifications are unavailable in headless mode");
-        return false;
-    }
-    if (!kui_native_platform_notify(app, title, body)) {
-        if (app->native_error[0] == '\0') native_error(app, "native notifications are unavailable on this platform");
-        return false;
-    }
-    return true;
-}
-
 bool kui_native_sheet(KuiApp handle, const char *title, const char *body) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return false;
@@ -1814,6 +1800,13 @@ bool kui_native_haptic(KuiApp handle, int style) {
 const char *kui_native_error(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     return app != NULL ? app->native_error : "";
+}
+
+int kui_native_error_length(KuiApp handle) { return (int)strlen(kui_native_error(handle)); }
+
+int kui_native_error_byte(KuiApp handle, int index) {
+    if (index < 0 || index >= kui_native_error_length(handle)) return 0;
+    return (unsigned char)kui_native_error(handle)[index];
 }
 
 bool kui_app_set_fullscreen(KuiApp handle, bool fullscreen) {
@@ -2309,6 +2302,8 @@ void kui_app_request_close(KuiApp handle) {
 void kui_app_post_open(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_OPEN); }
 
 void kui_app_post_agent(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_AGENT); }
+
+void kui_app_post_answer(KuiApp handle) { post_queued(handle, 0, NULL, KUI_EVENT_ANSWER); }
 
 bool kui_simulated_time;
 
@@ -7042,8 +7037,9 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
             app->ax_updated_ns = now;
             app->ax_focused = app->focused;
             app->ax_node_count = app->node_count;
+            app->ax_stale = false;
         } else {
-            kui_accessibility_mark_stale(app);
+            app->ax_stale = kui_accessibility_mark_stale(app) && !app->headless;
         }
     }
     const char *sample_env = getenv("KUI_FRAME_SAMPLES");
@@ -7202,6 +7198,18 @@ static double timer_wait_ms(KuiAppRec *app) {
     if (wait < 0.0) return -1.0;
     double now = timer_clock(app);
     return wait > now ? wait - now : 0.0;
+}
+
+/* An app may stop drawing right after a frame that left the accessibility tree behind. The wait for the
+ * next event then ends once, in time to bring it up to date. */
+static double accessibility_wait_ms(KuiAppRec *app) {
+    if (!app->ax_stale) return -1.0;
+    Uint64 now = SDL_GetTicksNS(), due = app->ax_updated_ns + 100000000ULL;
+    if (now < due) return (double)(due - now) / 1e6;
+    kui_accessibility_update(app);
+    app->ax_updated_ns = now;
+    app->ax_stale = false;
+    return -1.0;
 }
 
 static bool post_due(KuiAppRec *app) {
@@ -7483,6 +7491,8 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
     if (blink != UINT64_MAX && (timeout_ms < 0.0 || timeout_ms > blink / 1e6)) timeout_ms = blink / 1e6;
     double timer_ms = timer_wait_ms(app);
     if (timer_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > timer_ms)) timeout_ms = timer_ms;
+    double stale_ms = accessibility_wait_ms(app);
+    if (stale_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > stale_ms)) timeout_ms = stale_ms;
     /* A producer (including a native key handler) may post while the platform
      * fills the current event. Deliver that event before dequeuing the post. */
     if (kui_platform_poll(app, timeout_ms)) {
@@ -8455,7 +8465,8 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         event->kind = KUI_EVENT_NONE;
         event->key = (int)fmin(10000.0, fmax(1.0, json_number(p, "\"frames\"")));
     } else if (strcmp(type, "menu") == 0) {
-        /* Not an input event: the answer the next headless popup menu gives. */
+        /* Not an input event: the answer the next question of a headless run gets. */
+        if (app->menu_answer_next >= app->menu_answer_count) app->menu_answer_next = app->menu_answer_count = 0;
         if (app->menu_answer_count < 16)
             json_string_value(p, "\"choose\"", app->menu_answers[app->menu_answer_count++],
                               sizeof(app->menu_answers[0]));

@@ -1,0 +1,133 @@
+#include "internal.h"
+#include "kui/kui.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+/* What an app asks of the system. Answers wait in line until the app reads them, and a headless app keeps
+ * what it shared and sent. On Windows the test also speaks to the system's own interfaces. */
+
+#define CHECK(condition) \
+    do { \
+        if (!(condition)) { \
+            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); \
+            exit(1); \
+        } \
+    } while (0)
+
+static bool answer_is(int id, int state, const char *expected) {
+    char text[256];
+    int next = kui_answer_next(), length = kui_answer_length();
+    CHECK(length < (int)sizeof(text));
+    for (int i = 0; i < length; i++) text[i] = (char)kui_answer_byte(i);
+    text[length] = '\0';
+    if (next == id && kui_answer_state() == state && strcmp(text, expected) == 0) return true;
+    fprintf(stderr, "answer %d state %d \"%s\"\n", next, kui_answer_state(), text);
+    return false;
+}
+
+static int SDLCALL answers(void *data) {
+    int first = *(int *)data;
+    for (int i = 0; i < 100; i++) kui_answer_push(0, first + i, KUI_ANSWER_GIVEN, "a");
+    return 0;
+}
+
+static void test_answers(KuiApp app) {
+    CHECK(kui_answer_next() == 0);
+    CHECK(kui_answer_byte(0) == 0);
+    kui_answer_push(app, 7, KUI_ANSWER_GIVEN, "/a b.jpg\n/ü.jpg");
+    kui_answer_push(app, 8, KUI_ANSWER_CLOSED, NULL);
+    CHECK(answer_is(7, KUI_ANSWER_GIVEN, "/a b.jpg\n/ü.jpg"));
+    CHECK(kui_answer_byte(-1) == 0 && kui_answer_byte(1000) == 0);
+    CHECK(answer_is(8, KUI_ANSWER_CLOSED, ""));
+    CHECK(kui_answer_next() == 0);
+
+    kui_answer_place(app, 9, -33.8688, 151.20929999, 12.34);
+    CHECK(answer_is(9, KUI_ANSWER_GIVEN, "-33.86880000 151.20929999 12.3"));
+    kui_answer_place(app, 10, -0.5, 0.000000014, -1);
+    CHECK(answer_is(10, KUI_ANSWER_GIVEN, "-0.50000000 0.00000001 0.0"));
+
+    int from[] = {1000, 2000, 3000}, seen = 0, last[] = {999, 1999, 2999};
+    SDL_Thread *threads[3];
+    for (int i = 0; i < 3; i++) threads[i] = SDL_CreateThread(answers, "answers", &from[i]);
+    for (int i = 0; i < 3; i++) SDL_WaitThread(threads[i], NULL);
+    for (int id; (id = kui_answer_next()) != 0; seen++) {
+        int which = id / 1000 - 1;
+        CHECK(id == last[which] + 1); /* each thread's own order stays */
+        last[which] = id;
+    }
+    CHECK(seen == 300);
+}
+
+static bool notice_is(KuiApp app, int index, int field, const char *expected) {
+    int length = kui_notice_length(app, index, field);
+    if (length != (int)strlen(expected)) return false;
+    for (int i = 0; i < length; i++)
+        if (kui_notice_byte(app, index, field, i) != (unsigned char)expected[i]) return false;
+    return true;
+}
+
+static void test_notices(KuiApp app) {
+    CHECK(kui_notice_length(app, 0, 0) == -1);
+    CHECK(!kui_native_notify(app, "", "", "", "", 0));
+    CHECK(strstr(kui_native_error(app), "no text") != NULL);
+    CHECK(kui_native_notify(app, "One", "Body", "note:1", "k", 0));
+    CHECK(kui_native_notify(app, NULL, "Two", NULL, NULL, (double)time(NULL) - 5));
+    CHECK(notice_is(app, 0, 0, "One") && notice_is(app, 0, 2, "note:1") && notice_is(app, 0, 3, "k") && notice_is(app, 0, 4, "0"));
+    CHECK(notice_is(app, 1, 1, "Two") && notice_is(app, 1, 4, "0") && kui_notice_length(app, 1, 3) > 0);
+    CHECK(kui_native_notify(app, "Three", "", "", "k", 4102444800.0));
+    CHECK(notice_is(app, 1, 0, "Three") && notice_is(app, 1, 4, "4102444800"));
+    CHECK(kui_native_notify_cancel(app, "k") && kui_native_notify_cancel(app, "k"));
+    CHECK(!kui_native_notify_cancel(app, ""));
+    CHECK(kui_notice_length(app, 1, 0) == -1);
+    CHECK(kui_notice_length(app, 0, 5) == -1 && kui_notice_length(app, -1, 0) == -1);
+}
+
+static void test_sharing(KuiApp app) {
+    CHECK(!kui_share(app, "", ""));
+    CHECK(kui_share(app, "x", "/a\n/b"));
+    const char *all = "x\n/a\n/b";
+    for (int i = 0; all[i] != '\0'; i++) CHECK(kui_shared_byte(app, i) == all[i]);
+    CHECK(kui_shared_byte(app, (int)strlen(all)) == 0);
+}
+
+#if defined(_WIN32)
+int kui_system_win32_package(const char *text, const char *files);
+int kui_system_win32_waiting(const char *key);
+
+static void test_windows(KuiApp app) {
+    int package = kui_system_win32_package("words", "");
+    printf("share package: %d\n", package);
+    CHECK(package == -1 || package == 1);
+
+    kui_instance_claim("org.kestrel.ui.test", "Kestrel UI Test", false);
+    KuiAppRec *record = kui_internal_app(app);
+    KuiNotice later = {"Tom & \"Ann\"", "<b>\x01 ü 😀\nline", "note:1 2&3", "k", (double)time(NULL) + 3600};
+    bool planned = kui_system_notify(record, &later);
+    int waiting = kui_system_win32_waiting("k");
+    printf("later notification: %d, waiting %d, \"%s\"\n", planned, waiting, record->native_error);
+    /* Wine and the smallest editions of Windows show no notifications. */
+    if (waiting < 0 || !planned) return;
+    CHECK(waiting == 1);
+    CHECK(kui_system_notify(record, &later) && kui_system_win32_waiting("k") == 1);
+    CHECK(kui_system_win32_waiting("other") == 0);
+    CHECK(kui_system_notify_cancel(record, "k") && kui_system_win32_waiting("k") == 0);
+    later.at = 0;
+    CHECK(kui_system_notify(record, &later) && kui_system_notify_cancel(record, "k"));
+}
+#endif
+
+int main(void) {
+    KuiApp app = kui_app_create("System", 100, 100, KUI_APP_HEADLESS);
+    CHECK(app != 0);
+    test_answers(app);
+    test_notices(app);
+    test_sharing(app);
+#if defined(_WIN32)
+    test_windows(app);
+#endif
+    kui_app_destroy(app);
+    return 0;
+}

@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import android.widget.FrameLayout;
@@ -26,7 +25,6 @@ public final class KestrelAccessibility {
                 overlay = new KestrelAccessibilityView(activity);
                 overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                 overlay.setFocusable(false);
-                overlay.setContentDescription("Kestrel accessibility");
                 overlay.setClickable(false);
                 ViewGroup decor = (ViewGroup) activity.findViewById(android.R.id.content);
                 int width = decor.getWidth() > 0 ? decor.getWidth() : activity.getWindow()
@@ -49,7 +47,6 @@ public final class KestrelAccessibility {
                 overlay.layout(0, 0, parent.getWidth(), parent.getHeight());
             }
             overlay.bringToFront();
-            overlay.setContentDescription("Kestrel surface " + labels.length);
             overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             overlay.setNodes(labels, values, types, bounds, messages);
         });
@@ -73,14 +70,23 @@ public final class KestrelAccessibility {
             this.types = types;
             this.bounds = bounds;
             this.messages = messages;
-            invalidate();
-            sendAccessibilityEvent(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+            helper.invalidateRoot();
         }
 
         private final androidx.customview.widget.ExploreByTouchHelper helper =
             new androidx.customview.widget.ExploreByTouchHelper(this) {
                 @Override
-                protected int getVirtualViewAt(float x, float y) { return HOST_ID; }
+                protected int getVirtualViewAt(float x, float y) {
+                    /* Later nodes lie on top. A button wins over the text inside it. */
+                    int found = HOST_ID;
+                    for (int i = labels.length - 1; i >= 0; i--) {
+                        float left = bounds[i * 4], top = bounds[i * 4 + 1];
+                        if (x < left || y < top || x >= left + bounds[i * 4 + 2] || y >= top + bounds[i * 4 + 3]) continue;
+                        if (messages[i] != 0 || types[i] == 2) return i;
+                        if (found == HOST_ID) found = i;
+                    }
+                    return found;
+                }
 
                 @Override
                 protected void getVisibleVirtualViews(java.util.List<Integer> virtualViewIds) {

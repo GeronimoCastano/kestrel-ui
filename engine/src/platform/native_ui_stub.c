@@ -3,7 +3,7 @@
 bool kui_native_platform_available(KuiAppRec *app, int control) {
     (void)app;
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_LINUX)
-    return control == KUI_NATIVE_ALERT;
+    return control == KUI_NATIVE_ALERT || control == KUI_NATIVE_NOTIFICATION;
 #else
     (void)control;
     return false;
@@ -72,11 +72,6 @@ bool kui_native_platform_glass(KuiAppRec *app, const char *title, const char *bo
 
 bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *body) {
     (void)app; (void)title; (void)body; return false;
-}
-
-bool kui_native_platform_notify(KuiAppRec *app, const char *title, const char *body) {
-    (void)app; (void)title; (void)body;
-    return false;
 }
 
 bool kui_native_platform_tabbar_show(KuiAppRec *app, const char *items, int selected) {

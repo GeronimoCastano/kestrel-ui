@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `notify` works on macOS, Windows, Linux, iOS and Android, now or at a time that you give. A tap
+  opens the app with your link in `onOpen`, also when the app was closed. A `key` replaces an earlier
+  message, and `cancelNotification` takes it back. The guide Notifications shows how.
+- `ui.photos` picks photos, `ui.location` asks where the device is, and `ui.share` opens the share
+  sheet. The guide Photos, location and sharing shows them.
+- A handler of `ui.on` can take the app too: `ui.on(move (s, app) => { ... })`. Functions such as
+  `notify`, `openUrl` and `clipboardSetText` need it.
+- Windows shows notifications as toasts in the notification centre, in place of the old balloon.
+- Fixed: on iOS and Android, a screen reader could keep reading the text from before the last change.
+  On Android, touching the screen now finds the button under the finger.
+- Fixed: Android lost a link that arrived while the app was starting again.
 - AI agents such as Claude can use an app. `run(.., agents = offer([tool("add_note", ..)]))` says
   which functions they may call, `--mcp` connects an agent, and `--call` does the same for a script.
   With `screen = true` an agent can also read the window, click and type. The guide AI agents shows
