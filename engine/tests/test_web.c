@@ -46,6 +46,12 @@ static const char *text(int what) {
     return out;
 }
 
+static void report(void) {
+    fprintf(stderr, "state %d, address '%s', ", kui_web_state(g_page), text(KUI_WEB_ADDRESS));
+    fprintf(stderr, "title '%s', ", text(KUI_WEB_TITLE));
+    fprintf(stderr, "problem '%s'\n", text(KUI_WEB_PROBLEM));
+}
+
 static bool finished(void) { return kui_web_state(g_page) != KUI_WEB_LOADING; }
 static const char *g_title;
 static bool titled(void) { return kui_web_state(g_page) == KUI_WEB_READY && strcmp(text(KUI_WEB_TITLE), g_title) == 0; }
@@ -64,7 +70,7 @@ static bool until(bool (*holds)(void)) {
         build();
         if (holds()) return true;
     }
-    fprintf(stderr, "still state %d, title '%s', problem '%s'\n", kui_web_state(g_page), text(KUI_WEB_TITLE), text(KUI_WEB_PROBLEM));
+    report();
     return false;
 }
 
@@ -118,7 +124,9 @@ int main(void) {
 
     /* Nobody answers at this port. */
     kui_web_go(g_page, "http://127.0.0.1:47193/");
-    CHECK(until(finished) && kui_web_state(g_page) == KUI_WEB_FAILED && text(KUI_WEB_PROBLEM)[0] != '\0');
+    bool ended = until(finished);
+    CHECK(ended && kui_web_state(g_page) == KUI_WEB_FAILED && text(KUI_WEB_PROBLEM)[0] != '\0');
+    if (failures > 0) report();
     kui_web_go(g_page, "http://example.com/");
     CHECK(kui_web_state(g_page) == KUI_WEB_FAILED && strstr(text(KUI_WEB_PROBLEM), "https") != NULL);
     /* A page that failed can be used again. */

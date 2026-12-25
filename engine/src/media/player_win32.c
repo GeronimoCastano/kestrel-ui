@@ -26,7 +26,7 @@ typedef struct WindowsPlayer {
     int bitmap_w, bitmap_h;
     bool playing, fresh;
     LONG failed; /* the engine's error, plus one */
-    LONG redraw; /* a seek ended, so the picture of a paused film changed */
+    LONG redraw; /* the first picture came or a seek ended, so the picture of a paused film changed */
 } WindowsPlayer;
 
 static HRESULT STDMETHODCALLTYPE query(IMFMediaEngineNotify *self, REFIID id, void **out) {
@@ -46,7 +46,7 @@ static HRESULT STDMETHODCALLTYPE happened(IMFMediaEngineNotify *self, DWORD even
     WindowsPlayer *p = (WindowsPlayer *)self;
     (void)second;
     if (event == MF_MEDIA_ENGINE_EVENT_ERROR) InterlockedExchange(&p->failed, (LONG)first + 1);
-    if (event == MF_MEDIA_ENGINE_EVENT_SEEKED || event == MF_MEDIA_ENGINE_EVENT_LOADEDDATA) InterlockedExchange(&p->redraw, 1);
+    if (event == MF_MEDIA_ENGINE_EVENT_SEEKED || event == MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY) InterlockedExchange(&p->redraw, 1);
     if (event != MF_MEDIA_ENGINE_EVENT_TIMEUPDATE) kui_player_woke();
     return S_OK;
 }
@@ -122,6 +122,15 @@ void kui_player_system_rate(void *player, double rate) {
     IMFMediaEngine_SetPlaybackRate(((WindowsPlayer *)player)->engine, rate);
 }
 
+/* The engine moves on to the next picture only when it is asked for one. A film that nobody asks finishes no
+ * seek and has no end, so this runs for a film off the screen too. */
+static void look_for_picture(WindowsPlayer *p) {
+    LONGLONG at;
+    if (!IMFMediaEngine_HasVideo(p->engine)) return;
+    if (IMFMediaEngine_OnVideoStreamTick(p->engine, &at) == S_OK) p->fresh = true;
+    if (InterlockedExchange(&p->redraw, 0) != 0) p->fresh = true;
+}
+
 static double number(double value) { return isfinite(value) && value > 0.0 ? value : 0.0; }
 
 void kui_player_system_now(void *player, KuiPlayerNow *now) {
@@ -137,6 +146,7 @@ void kui_player_system_now(void *player, KuiPlayerNow *now) {
     USHORT stage = IMFMediaEngine_GetReadyState(p->engine);
     now->seeking = IMFMediaEngine_IsSeeking(p->engine);
     if (stage < MF_MEDIA_ENGINE_READY_HAVE_METADATA) { now->state = KUI_PLAYER_LOADING; return; }
+    look_for_picture(p);
     now->position = number(IMFMediaEngine_GetCurrentTime(p->engine));
     now->duration = number(IMFMediaEngine_GetDuration(p->engine));
     IMFMediaTimeRange *loaded = NULL;
@@ -159,9 +169,7 @@ void kui_player_system_now(void *player, KuiPlayerNow *now) {
 
 bool kui_player_system_ready(void *player) {
     WindowsPlayer *p = player;
-    LONGLONG at;
-    if (!IMFMediaEngine_HasVideo(p->engine)) return false;
-    if (IMFMediaEngine_OnVideoStreamTick(p->engine, &at) == S_OK || InterlockedExchange(&p->redraw, 0) != 0) p->fresh = true;
+    look_for_picture(p);
     return p->fresh;
 }
 

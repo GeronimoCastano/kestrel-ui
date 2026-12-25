@@ -223,8 +223,16 @@ static void completed(WindowsPage *p, HRESULT result, void *sender, void *given)
     UINT64 navigation = 0;
     ICoreWebView2NavigationCompletedEventArgs_get_NavigationId(news, &navigation);
     if (p->now.state == KUI_WEB_FAILED || navigation != p->navigation) return;
-    /* A page that answers with an error of its own still shows that. A download leaves the page as it was. */
-    if (worked || status == COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN || status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) {
+    /* A site that answers with an error page of its own still shows that. An address that gave no answer at all
+     * can have the same unknown status, and only the missing HTTP status tells them apart. */
+    int answer = 0;
+    ICoreWebView2NavigationCompletedEventArgs2 *newer = NULL;
+    if (SUCCEEDED(ICoreWebView2NavigationCompletedEventArgs_QueryInterface(news, &IID_ICoreWebView2NavigationCompletedEventArgs2, (void **)&newer))) {
+        ICoreWebView2NavigationCompletedEventArgs2_get_HttpStatusCode(newer, &answer);
+        ICoreWebView2NavigationCompletedEventArgs2_Release(newer);
+    }
+    /* A download leaves the page as it was. */
+    if (worked || answer != 0 || status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) {
         p->now.state = KUI_WEB_READY;
         tell(p);
     } else {

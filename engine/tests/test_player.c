@@ -28,7 +28,8 @@ static bool reach(void *player, int state) {
         if (g_now.state == KUI_PLAYER_FAILED) break;
         SDL_Delay(10);
     }
-    fprintf(stderr, "state %d instead of %d at %.2f: %s\n", g_now.state, state, g_now.position, g_now.problem);
+    fprintf(stderr, "state %d%s instead of %d at %.2f: %s\n", g_now.state, g_now.seeking ? " in a seek" : "", state, g_now.position,
+            g_now.problem);
     return false;
 }
 
@@ -48,6 +49,7 @@ static int look(void *player, int width, int height, int *got_w, int *got_h) {
             if (!seen[green]) { seen[green] = true; shades++; }
         }
     kui_player_system_done(player);
+    if (shades <= 8) fprintf(stderr, "a picture of %d by %d with %d shades at %.2f\n", *got_w, *got_h, shades, g_now.position);
     return shades;
 }
 
