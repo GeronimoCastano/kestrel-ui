@@ -6,6 +6,12 @@
   sliders, sideways scrolling and the arrow keys. You write one layout, and handlers read the positions that you
   wrote. `mirror = MIRROR.never` keeps a box as it is and `MIRROR.flip` reflects an arrow. `KUI_MIRROR=1` shows
   any app that way. The guide Languages shows a calendar in Hebrew.
+- On a phone, pop-overs, menus, tooltips and messages open right beside their control: the height of the bar with
+  the clock counted twice. The page of a second window and the shade behind a dialog reach the edges of the glass.
+  `app.safeArea(top = 59.0, bottom = 34.0)` of `kui.testing` gives a test the edges of a phone.
+- Bold text is bold in every script. On Android, Linux and Windows, Hebrew, Arabic, Thai, Chinese, Japanese and
+  Korean headings drew the regular font a little thicker; they now use the bold font of the same family, where
+  the system has one.
 - A native pop-up menu on Windows shows one line for each item, opens at the pointer on a scaled screen and
   answers with the same number as on macOS. On phones its separators no longer show as items.
 - An app brings its own C, Objective-C, Swift and Java files, for Bluetooth, NFC or a company's SDK. They sit beside

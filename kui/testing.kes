@@ -7,7 +7,7 @@ import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
-import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setDark, setLanguages, windowVisible}
+import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
 import std.json
 
@@ -457,6 +457,30 @@ public class TestApp[S, M : Equals + Copy] {
             if !running(this.app) { return }
             this.step()?
         }
+    }
+
+    /// Gives the window the edges of a phone, where the clock, the camera and the home bar are.
+    ///
+    /// ## Example
+    /// ```kestrel ignore
+    /// app.safeArea(top = 59.0, bottom = 34.0)?
+    /// app.safeArea(left = 59.0, right = 59.0, bottom = 21.0)?   // on its side
+    /// ```
+    ///
+    /// ## Discussion
+    /// The scene starts inside the edges, as on the phone, and `ui.safeTop` and `ui.safeBottom` give them. Set
+    /// the size of a phone with `width` and `height` of `testApp`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `top` | `double` | `0.0` | Height of the edge at the top in logical points. |
+    /// | `right` | `double` | `0.0` | Width of the edge at the right. |
+    /// | `bottom` | `double` | `0.0` | Height of the edge at the bottom. |
+    /// | `left` | `double` | `0.0` | Width of the edge at the left. |
+    public mut function safeArea(top : double = 0.0, right : double = 0.0, bottom : double = 0.0, left : double = 0.0) : void or Error with Effects {
+        setSafeArea(this.app, top, right, bottom, left)
+        this.step()?
     }
 
     /// Changes the system's setting to dark or light, as the person would while the app runs.

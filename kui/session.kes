@@ -1787,6 +1787,26 @@ public function safeHeight(app : AppRef) : double with Effects =
 /// - `safeBottom`
 /// - `safeHeight`
 public function safeTop(app : AppRef) : double with Effects =  kk_app_safe_top(app.toDouble()) 
+/// Returns the left safe-area inset in logical points, which a phone on its side has beside its camera.
+///
+/// ## Discussion
+/// In a window that `ui.mirror` turned around, this is the inset at the right, where the scene starts.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// Left inset in points, or `0.0` when none or for an invalid handle.
+///
+/// ## See also
+/// - `safeTop`
+/// - `safeWidth`
+public function safeLeft(app : AppRef) : double with Effects = kk_app_safe_left(app.toDouble())
+// Gives a test the edges of a phone.
+package function setSafeArea(app : AppRef, top : double, right : double, bottom : double, left : double) : void with Effects =
+    kk_app_set_safe_area(app.toDouble(), top, right, bottom, left)
 /// Returns the bottom safe-area inset in logical points.
 ///
 /// ## Parameters

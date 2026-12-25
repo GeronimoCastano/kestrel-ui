@@ -2171,6 +2171,29 @@ Top inset in points, or `0.0` when none or for an invalid handle.
 - `safeBottom`
 - `safeHeight`
 
+## `safeLeft`
+
+```kestrel
+public function safeLeft(app : AppRef) : double with Effects
+```
+
+Returns the left safe-area inset in logical points, which a phone on its side has beside its camera.
+
+## Discussion
+In a window that `ui.mirror` turned around, this is the inset at the right, where the scene starts.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+Left inset in points, or `0.0` when none or for an invalid handle.
+
+## See also
+- `safeTop`
+- `safeWidth`
+
 ## `safeBottom`
 
 ```kestrel

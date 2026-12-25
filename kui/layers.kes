@@ -82,9 +82,10 @@ public function beside(anchor : Spot, window : Spot, windowHeight : double, widt
 }
 
 // One layer over the whole window. The keyboard and the pointer stay inside the layer on top, so
-// it holds what a press beside its content lands on.
-package function layer(key : String, width : double, height : double, index : Int) : Node =
-    box(key = f"{key}-layer", position = FIXED, left = 0.0, top = 0.0, width = width, height = height, zIndex = FIRST_Z + index)
+// it holds what a press beside its content lands on. A scene starts below the bar with the clock, and `safe` leads back
+// to the corner of the window, from which everything in the layer counts.
+package function layer(key : String, safe : Spot, width : double, height : double, index : Int) : Node =
+    box(key = f"{key}-layer", position = FIXED, left = -safe.left, top = -safe.top, width = width, height = height, zIndex = FIRST_Z + index)
 
 // What a press beside the content lands on. A dialog dims the scene with it.
 package function shade(key : String, width : double, height : double, dismiss : Int, color : Int) : Node =
@@ -108,7 +109,9 @@ package function hint(key : String, anchor : Spot, window : Spot, windowHeight :
     let last := window.left + window.width - MARGIN - at.width
     let middle := anchor.left + (anchor.width - at.width) / 2.0
     let left := middle.min(last).max(window.left + MARGIN)
-    column([], key = f"{key}-hint", position = FIXED, left = left, top = at.top, bottom = at.bottom, width = at.width,
+    let top := if at.top == INSET_UNSET then INSET_UNSET else at.top - window.top
+    let bottom := if at.bottom == INSET_UNSET then INSET_UNSET else at.bottom - (windowHeight - window.top - window.height)
+    column([], key = f"{key}-hint", position = FIXED, left = left - window.left, top = top, bottom = bottom, width = at.width,
            align = if left > middle then START else if left < middle then END else CENTER, pointerEvents = false,
            zIndex = FIRST_Z + index, startOpacity = 0.0, transitionMs = 120.0)
 }
@@ -119,18 +122,18 @@ package function label(value : String) : Node =
          radius = 6.0, paddingLeft = 8.0, paddingRight = 8.0, paddingTop = 5.0, paddingBottom = 5.0, role = "tooltip", label = value)
 
 // The bottom of the window, where messages come up. The pointer passes beside them.
-package function tray(key : String, width : double, bottom : double, index : Int) : Node =
-    column([], key = f"{key}-tray", position = FIXED, left = 0.0, bottom = bottom + 2.0 * MARGIN, width = width, align = CENTER,
+package function tray(key : String, width : double, index : Int) : Node =
+    column([], key = f"{key}-tray", position = FIXED, left = 0.0, bottom = 2.0 * MARGIN, width = width, align = CENTER,
            pointerEvents = false, zIndex = FIRST_Z + index, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 200.0, ease = SETTLE)
 
 // The height of the bar of a page.
 package const PAGE_BAR : double = 48.0
 
 // A window of the app on a phone, which has room for one: a page over the whole scene, under a bar with its title.
-package function page(key : String, title : String, width : double, height : double, top : double, bottom : double, close : Int, fill : Int) : Node {
+package function page(key : String, title : String, width : double, height : double, safe : Spot, close : Int, fill : Int) : Node {
     let ink := inkOn(fill)
-    column(key = f"{key}-page", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, paddingTop = top,
-           paddingBottom = bottom, fillColor = fill, pointerEventsAuto = true, startOffsetY = 24.0, startOpacity = 0.0, transitionMs = 220.0,
+    column(key = f"{key}-page", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, paddingTop = safe.top,
+           paddingBottom = height - safe.top - safe.height, paddingLeft = safe.left, paddingRight = width - safe.left - safe.width, fillColor = fill, pointerEventsAuto = true, startOffsetY = 24.0, startOpacity = 0.0, transitionMs = 220.0,
            ease = SETTLE, children = [
         row(height = PAGE_BAR, shrink = 0.0, align = CENTER, paddingLeft = 16.0, paddingRight = 4.0, children = [
             text(title, size = 17.0, fontWeight = 600.0, textColor = ink, shrink = 1.0, whiteSpace = 1, textOverflow = 1),

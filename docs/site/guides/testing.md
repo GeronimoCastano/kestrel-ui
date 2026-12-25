@@ -40,6 +40,8 @@ A name matches a node's `key`, or else the label or text a person sees. A click 
 as a person's would: on a control that is disabled, covered or scrolled out of view it
 gives an Error, and a name nobody can find lists what is on screen.
 
+`app.safeArea(top = 59.0, bottom = 34.0)` gives the window the edges of a phone, for the clock and the home bar.
+
 Time passes only in `wait` and with each action, 16 ms a frame, so a test gives the same
 result on a slow machine. Preferences and secrets stay in memory, and network requests
 fail. Each test runs in a process of its own.

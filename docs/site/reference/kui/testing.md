@@ -94,6 +94,7 @@ public class TestApp[S, M : Equals + Copy] {
     public function isVisible() : Bool with Effects
     public function notifications() : List[Notification] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
+    public mut function safeArea(top : double = 0.0, right : double = 0.0, bottom : double = 0.0, left : double = 0.0) : void or Error with Effects
     public mut function useDark(dark : Bool) : void or Error with Effects
     public function isOpen() : Bool with Effects
     public function snapshot(path : String) : void or Error with Effects
@@ -481,6 +482,32 @@ Lets the app run for this long: timers fire, animations move and background task
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `milliseconds` | `double` | Required | Time on the app's clock, rounded up to whole 16 ms frames. |
+
+### `safeArea`
+
+```kestrel
+public mut function safeArea(top : double = 0.0, right : double = 0.0, bottom : double = 0.0, left : double = 0.0) : void or Error with Effects
+```
+
+Gives the window the edges of a phone, where the clock, the camera and the home bar are.
+
+## Example
+```kestrel
+app.safeArea(top = 59.0, bottom = 34.0)?
+app.safeArea(left = 59.0, right = 59.0, bottom = 21.0)?   // on its side
+```
+
+## Discussion
+The scene starts inside the edges, as on the phone, and `ui.safeTop` and `ui.safeBottom` give them. Set
+the size of a phone with `width` and `height` of `testApp`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `top` | `double` | `0.0` | Height of the edge at the top in logical points. |
+| `right` | `double` | `0.0` | Width of the edge at the right. |
+| `bottom` | `double` | `0.0` | Height of the edge at the bottom. |
+| `left` | `double` | `0.0` | Width of the edge at the left. |
 
 ### `useDark`
 

@@ -1,5 +1,6 @@
 // Panels and dialogs above the scene: where they go, what closes them and where the focus is.
 import kui.app.{Ui}
+import kui.controls.{toast}
 import kui.keyboard.{Key}
 import kui.layers.{Placed, Spot, beside}
 import kui.testing.{Item, TestApp, testApp}
@@ -156,4 +157,40 @@ function aTooltipShowsAfterAMomentAndAPressClosesIt() : void or Error with Effec
     app.hover("send")?
     app.wait(20.0)?
     assertEq(app.shows("Writes the file"), false)
+}
+
+class Phone { public var open : Bool = false; public var window : Bool = false }
+
+function phone(s : Phone, mut ui : Ui[Phone]) : Node or Error {
+    if s.open {
+        ui.popover("menu", box(key = "content", width = 120.0, height = 80.0), move p => { p.open = false }, anchor = "open", width = 120.0, height = 80.0)?
+        toast(ui, "Saved", move _p => {})
+    }
+    column(padding = 20.0, children = [
+        button("Open", ui.on(move p => { p.open = true })?, key = "open", width = 100.0, height = 40.0, tooltip = "Opens the menu"),
+    ])
+}
+
+// A phone keeps a bar with the clock above the scene, and more on its side. What opens beside a control still touches it.
+@test
+function whatOpensKeepsItsPlaceBelowTheClock() : void or Error with Effects {
+    let mut app := testApp(Phone(), phone, width = 400, height = 700)?
+    app.safeArea(top = 59.0, bottom = 34.0, left = 44.0)?
+    let field := app.find("open")?
+    assertEq(field.map(f => (f.x, f.y)), Some((64.0, 79.0)))
+    app.hover("open")?
+    app.wait(1000.0)?
+    match app.find("Opens the menu")? {
+        Some(tip) => assertTrue(tip.y >= 79.0 && tip.y < 140.0),
+        None => assertTrue(false),
+    }
+    app.click("open")?
+    app.wait(400.0)?
+    assertEq(app.find("content")?.map(c => (c.x, c.y)), Some((64.0, 125.0)))
+    // The place beside it closes it up to the edges of the glass.
+    assertEq(app.find("menu-shade")?.map(c => (c.x, c.y, c.width, c.height)), Some((0.0, 0.0, 400.0, 700.0)))
+    match app.find("Saved")? {
+        Some(note) => assertTrue(note.y + note.height > 600.0 && note.y + note.height <= 666.0),
+        None => assertTrue(false),
+    }
 }

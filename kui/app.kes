@@ -17,7 +17,7 @@ import kui.keyboard.{Key, physical, scan}
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
-    eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, languages, time, animating, tick,
+    eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance}
@@ -508,6 +508,7 @@ public class Ui[S] {
     private var floatKeys : List[String]
     // The tooltip under the pointer, where it goes, when it shows, and whether a press closed it.
     private var tip : String = ""
+    private var safeLeft : double
     private var tipAt : Spot = Spot(0.0, 0.0, 0.0, 0.0)
     private var tipDue : double = 0.0
     private var tipShown : Bool = false
@@ -587,6 +588,7 @@ public class Ui[S] {
         this.height = 0.0
         this.safeWidth = 0.0
         this.safeHeight = 0.0
+        this.safeLeft = 0.0
         this.safeTop = 0.0
         this.safeBottom = 0.0
     }
@@ -1691,12 +1693,13 @@ public class Ui[S] {
 
     // Draws the open layers after the scene, inside its root.
     package function drawLayers(app : AppRef, root : NodeRef, places : List[Placed]) : void or Error with Effects {
+        let free := this.free()
         for (i in range(this.layers.length())) {
             let key := this.layers[i].key
-            let above := emitNode(app, layer(key, this.width, this.height, i), root)?
+            let above := emitNode(app, layer(key, free, this.width, this.height, i), root)?
             if this.layers[i].page {
                 let fill := if this.contents[i].fillColor % 256 != 0 then this.contents[i].fillColor else if this.dark then 0x1B1C1FFF else 0xFFFFFFFF
-                let space := emitNode(app, page(key, this.layers[i].title, this.width, this.height, this.safeTop, this.safeBottom, this.layers[i].dismiss, fill), above)?
+                let space := emitNode(app, page(key, this.layers[i].title, this.width, this.height, free, this.layers[i].dismiss, fill), above)?
                 fillNode(app, emitNode(app, this.contents[i], space)?)
                 continue
             }
@@ -1707,9 +1710,8 @@ public class Ui[S] {
             } else { emitNode(app, panel(key, places.at(i)), above)? }
             let _ := emitNode(app, this.contents[i], space)?
         }
-        let free := this.free()
         for (i in range(this.floats.length())) {
-            let space := emitNode(app, tray(this.floatKeys.at(i), this.width, this.safeBottom, this.layers.length() + i), root)?
+            let space := emitNode(app, tray(this.floatKeys.at(i), free.width, this.layers.length() + i), root)?
             let _ := emitNode(app, this.floats[i], space)?
         }
         if this.tipShown {
@@ -1719,7 +1721,7 @@ public class Ui[S] {
     }
 
     // The part of the window that the system leaves free.
-    function free() : Spot = Spot(0.0, this.safeTop, this.width, this.height - this.safeTop - this.safeBottom)
+    function free() : Spot = Spot(this.safeLeft, this.safeTop, this.safeWidth, this.height - this.safeTop - this.safeBottom)
 
     // Follows the tooltip under the pointer, which shows after a moment. Returns whether the one on
     // screen has to go.
@@ -1934,6 +1936,7 @@ public class Ui[S] {
         this.height = height(app).toDouble()
         this.safeWidth = safeWidth(app)
         this.safeHeight = safeHeight(app)
+        this.safeLeft = safeLeft(app)
         this.safeTop = safeTop(app)
         this.safeBottom = safeBottom(app)
         this.languages = languages(app)
