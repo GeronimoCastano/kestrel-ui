@@ -438,7 +438,73 @@ static void stop_install(KuiApp handle, bool hot) { (void)handle; (void)hot; }
 static void stop_forget(KuiApp handle) { (void)handle; }
 #endif
 
+KuiAppRec *kui_window_first(KuiAppRec *app) {
+    KuiAppRec *owner = app->owner != 0 ? app_from(app->owner) : NULL;
+    return owner != NULL ? owner : app;
+}
+
+KuiAppRec *kui_window_owned(const KuiAppRec *owner, const KuiAppRec *last) {
+    bool past = last == NULL;
+    for (int i = 0; owner->handle != 0 && i < KUI_MAX_APPS; i++) {
+        if (g_apps[i] == NULL) continue;
+        if (past && g_apps[i]->owner == owner->handle) return g_apps[i];
+        past = past || g_apps[i] == last;
+    }
+    return NULL;
+}
+
+static KuiApp create(const char *title, int width, int height, int flags, const char *font, const KuiAppRec *owner);
+
 KuiApp kui_app_create_with_font(const char *title, int width, int height, int flags, const char *font) {
+    return create(title, width, height, flags, font, NULL);
+}
+
+KuiApp kui_window_open(KuiApp owner_handle, const char *key, const char *title, int width, int height, int flags) {
+    KuiAppRec *owner = app_from(owner_handle);
+    if (owner == NULL || owner->agent || owner->live != NULL) return 0;
+    KuiApp handle = create(title, width, height, flags & KUI_APP_RESIZABLE, owner->font_path, owner);
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL) return 0;
+    app->window_key = strdup(key != NULL ? key : "");
+    app->close_guarded = true;
+    /* A title bar of the system's own, which names the window. */
+    app->titlebar_style = KUI_TITLEBAR_STANDARD;
+    kui_app_set_chrome(handle, true, owner->bar_color, owner->bar_text_color);
+    app->plain_glyphs = owner->plain_glyphs;
+    app->light_theme = owner->light_theme;
+    app->light_adapt = owner->light_adapt;
+    for (int i = 0; i < KUI_FONT_SLOT_COUNT; i++) {
+        if (owner->loaded_fonts[i].path != NULL)
+            kui_text_font_load(app, KUI_FONT_SLOT_FIRST + i, owner->loaded_fonts[i].path, owner->loaded_fonts[i].weight,
+                               owner->loaded_fonts[i].italic);
+    }
+    return handle;
+}
+
+KuiApp kui_event_window(KuiApp owner) {
+    KuiAppRec *app = app_from(owner);
+    return app == NULL ? 0 : app->event_window != 0 && app_from(app->event_window) != NULL ? app->event_window : owner;
+}
+
+KuiApp kui_window_named(KuiApp handle, const char *key) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || key == NULL) return 0;
+    if (app->owner != 0) app = app_from(app->owner);
+    if (key[0] == '\0') return app->handle;
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w))
+        if (w->window_key != NULL && strcmp(w->window_key, key) == 0) return w->handle;
+    return 0;
+}
+
+void kui_window_title(KuiApp handle, const char *title) {
+    KuiAppRec *app = app_from(handle);
+    if (app != NULL && app->window != NULL && title != NULL) SDL_SetWindowTitle(app->window, title);
+}
+
+/* The KUI_ variables that place, size, script or record a run are about the app's first window. */
+static const char *first_window(const KuiAppRec *owner, const char *name) { return owner == NULL ? getenv(name) : NULL; }
+
+static KuiApp create(const char *title, int width, int height, int flags, const char *font, const KuiAppRec *owner) {
     if (width <= 0 || height <= 0) {
         return 0;
     }
@@ -461,8 +527,9 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         SDL_strlcpy(app->font_path, font_override, sizeof(app->font_path));
     }
     app->height = height;
-    const char *window_width = getenv("KUI_WINDOW_WIDTH");
-    const char *window_height = getenv("KUI_WINDOW_HEIGHT");
+    app->owner = owner != NULL ? owner->handle : 0;
+    const char *window_width = first_window(owner, "KUI_WINDOW_WIDTH");
+    const char *window_height = first_window(owner, "KUI_WINDOW_HEIGHT");
     if (window_width != NULL && atoi(window_width) > 0) app->width = atoi(window_width);
     if (window_height != NULL && atoi(window_height) > 0) app->height = atoi(window_height);
     const char *window_scale = getenv("KUI_WINDOW_SCALE");
@@ -475,7 +542,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     }
     const char *target_hz = getenv("KUI_TARGET_HZ");
     if (target_hz != NULL && atoi(target_hz) > 0) app->target_hz = atoi(target_hz);
-    const char *fullscreen = getenv("KUI_FULLSCREEN");
+    const char *fullscreen = first_window(owner, "KUI_FULLSCREEN");
     if (fullscreen != NULL && atoi(fullscreen) != 0) flags |= KUI_APP_FULLSCREEN;
     app->focused = -1;
     app->focus_keyboard = false;
@@ -497,7 +564,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         }
     }
     app->running = true;
-    app->headless = (flags & KUI_APP_HEADLESS) != 0;
+    app->headless = (flags & KUI_APP_HEADLESS) != 0 || (owner != NULL && owner->headless);
     app->agent = (flags & KUI_APP_AGENT) != 0;
     const char *light = getenv("KUI_LIGHT");
     app->light_theme = light != NULL && strcmp(light, "0") != 0;
@@ -506,7 +573,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
     if (headless != NULL && headless[0] != '\0' && strcmp(headless, "0") != 0) {
         app->headless = true;
     }
-    const char *live = getenv("KUI_LIVE");
+    const char *live = first_window(owner, "KUI_LIVE");
     if (app->headless && live != NULL && atoi(live) > 0 && !kui_live_open(app, atoi(live))) {
         SDL_DestroyMutex(app->post_lock);
         app_memory_free(app);
@@ -514,7 +581,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         return 0;
     }
     kui_reduced_motion_refresh(app);
-    const char *hot_window = getenv("KESTREL_HOT_WINDOW");
+    const char *hot_window = first_window(owner, "KESTREL_HOT_WINDOW");
     if (hot_window != NULL && hot_window[0] != '\0' && !app->agent) {
         SDL_strlcpy(app->hot_window_path, hot_window, sizeof(app->hot_window_path));
         int hot_width = 0, hot_height = 0;
@@ -556,15 +623,15 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         if (app->agent) fprintf(stderr, "start:   fonts skipped (agent)\n");
         else fprintf(stderr, "start: text %.1f ms\n", (double)SDL_GetTicksNS() / 1e6 - phase_start);
     }
-    app->headless_frames = app->live != NULL ? 0 : 1;
-    const char *frames = getenv("KUI_FRAMES");
+    app->headless_frames = app->live != NULL || owner != NULL ? 0 : 1;
+    const char *frames = first_window(owner, "KUI_FRAMES");
     if (frames != NULL) {
         int parsed = atoi(frames);
         if (parsed > 0) app->headless_frames = parsed;
         else fprintf(stderr, "kui: KUI_FRAMES needs a number of frames above 0, not \"%s\"\n", frames);
     }
     if (app->headless) {
-        const char *pointer = getenv("KUI_POINTER");
+        const char *pointer = first_window(owner, "KUI_POINTER");
         if (pointer != NULL) {
             double px = 0.0, py = 0.0;
             if (sscanf(pointer, "%lf,%lf", &px, &py) == 2) {
@@ -579,7 +646,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
             }
         }
     }
-    const char *script = getenv("KUI_SCRIPT");
+    const char *script = first_window(owner, "KUI_SCRIPT");
     if (script != NULL && script[0] != '\0') {
         kui_script_load(app, script);
         if (app->script_count > 0 && getenv("KUI_FRAMES") == NULL) {
@@ -597,6 +664,7 @@ KuiApp kui_app_create_with_font(const char *title, int width, int height, int fl
         free(app);
         return 0;
     }
+    if (owner != NULL) return handle;
     bool hot = app->hot_window_path[0] != '\0';
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
     if (hot) stop_install(handle, true);
@@ -1440,11 +1508,12 @@ int kui_native_color(KuiApp handle, unsigned int initial) {
 /* Headless runs answer a menu or an alert from the script: the label that matches the next queued
  * answer, or -1 (dismissed) when none is queued. */
 static int scripted_answer(KuiAppRec *app, const char *labels, char separator, const char *unavailable) {
-    if (app->menu_answer_next >= app->menu_answer_count) {
+    KuiAppRec *first = kui_window_first(app);
+    if (first->menu_answer_next >= first->menu_answer_count) {
         native_error(app, unavailable);
         return -1;
     }
-    const char *wanted = app->menu_answers[app->menu_answer_next++];
+    const char *wanted = first->menu_answers[first->menu_answer_next++];
     int index = 0;
     for (const char *line = labels; ; index++) {
         const char *end = strchr(line, separator);
@@ -1487,11 +1556,12 @@ int kui_choose_file(KuiApp handle, const char *name, const char *extensions, boo
     if (app == NULL) return -1;
     SDL_free(app->chosen_file);
     app->chosen_file = NULL;
+    KuiAppRec *first = kui_window_first(app);
     if (!app->headless) {
         app->chosen_file = kui_platform_choose_file(app, name != NULL ? name : "", extensions != NULL ? extensions : "", save);
-    } else if (app->menu_answer_next < app->menu_answer_count) {
+    } else if (first->menu_answer_next < first->menu_answer_count) {
         /* A script's answer is the path. */
-        app->chosen_file = SDL_strdup(app->menu_answers[app->menu_answer_next++]);
+        app->chosen_file = SDL_strdup(first->menu_answers[first->menu_answer_next++]);
     }
     return app->chosen_file != NULL && app->chosen_file[0] != '\0' ? (int)strlen(app->chosen_file) : -1;
 }
@@ -1854,7 +1924,9 @@ void kui_app_set_line_height_rounding(KuiApp handle, bool enabled) {
 
 void kui_app_set_font_smoothing(KuiApp handle, bool enabled) {
     KuiAppRec *app = app_from(handle);
-    if (app != NULL) app->plain_glyphs = !enabled;
+    if (app == NULL) return;
+    app->plain_glyphs = !enabled;
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) w->plain_glyphs = !enabled;
 }
 
 bool kui_app_set_target_hz(KuiApp handle, int hz) {
@@ -2084,8 +2156,8 @@ int kui_local_utc_offset(void) {
 }
 
 static void headless_dump(KuiAppRec *app) {
-    const char *snapshot = getenv("KUI_SNAPSHOT");
-    const char *tree = getenv("KUI_TREE");
+    const char *snapshot = app->owner == 0 ? getenv("KUI_SNAPSHOT") : NULL;
+    const char *tree = app->owner == 0 ? getenv("KUI_TREE") : NULL;
     if (snapshot != NULL && snapshot[0] != '\0') kui_write_snapshot(app, snapshot);
     if (tree != NULL && tree[0] != '\0') kui_write_tree(app, tree);
     app->headless_dump_pending = false;
@@ -2098,6 +2170,9 @@ void kui_app_destroy(KuiApp handle) {
     if (app == NULL) {
         return;
     }
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, NULL)) kui_app_destroy(w->handle);
+    for (int i = 0; i < KUI_FONT_SLOT_COUNT; i++) free(app->loaded_fonts[i].path);
+    free(app->window_key);
     if (app->headless && app->headless_dump_pending) headless_dump(app);
     if (app->hot_window_path[0] != '\0') {
         if (!app->headless && app->window != NULL) hot_window_write(app);
@@ -2222,7 +2297,9 @@ int kui_app_titlebar_style(KuiApp app_handle) {
 
 void kui_app_set_light_theme(KuiApp app_handle, bool enabled) {
     KuiAppRec *app = app_from(app_handle);
-    if (app != NULL) app->light_theme = enabled;
+    if (app == NULL) return;
+    app->light_theme = enabled;
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) w->light_theme = enabled;
 }
 
 int kui_app_system_theme(KuiApp app_handle) {
@@ -2239,6 +2316,7 @@ int kui_app_system_theme(KuiApp app_handle) {
 
 static const char *languages(KuiAppRec *app) {
     if (app == NULL) return "";
+    if (app->owner != 0) return languages(app_from(app->owner));
     if (app->languages_known) return app->languages;
     app->languages_known = true;
     app->languages[0] = '\0';
@@ -2297,7 +2375,9 @@ int kui_resolve_mods(int mods) {
 
 void kui_app_set_light_adapt(KuiApp app_handle, bool enabled) {
     KuiAppRec *app = app_from(app_handle);
-    if (app != NULL) app->light_adapt = enabled;
+    if (app == NULL) return;
+    app->light_adapt = enabled;
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) w->light_adapt = enabled;
 }
 
 void kui_app_set_app_icon(KuiApp app_handle, const char *path) {
@@ -7247,7 +7327,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
         if (last) headless_dump(app);
         /* KUI_SNAPSHOT_DIR keeps every frame from KUI_SNAPSHOT_FROM on as frame-NNNNN.png, so a run
          * with a fixed KUI_FRAME_MS step records an animation frame by frame. */
-        const char *frames_dir = getenv("KUI_SNAPSHOT_DIR");
+        const char *frames_dir = app->owner == 0 ? getenv("KUI_SNAPSHOT_DIR") : NULL;
         const char *from = getenv("KUI_SNAPSHOT_FROM");
         if (frames_dir != NULL && frames_dir[0] != '\0' &&
             app->frame >= (unsigned long long)(from != NULL ? atoll(from) : 0)) {
@@ -7612,11 +7692,8 @@ static void input_delivered(KuiAppRec *app) {
     app->input_pending = true;
 }
 
-bool kui_event_poll(KuiApp handle, double timeout_ms) {
-    KuiAppRec *app = app_from(handle);
-    if (app == NULL) {
-        return false;
-    }
+/* A message, a timer or a held touch, which need no wait. */
+static bool event_due(KuiAppRec *app) {
     if (post_due(app)) {
         input_delivered(app);
         return true;
@@ -7626,14 +7703,30 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
         input_delivered(app);
         return true;
     }
+    return false;
+}
+
+/* The same for the window and the ones it opened. */
+static bool any_event_due(KuiAppRec *app) {
+    app->event_window = app->handle;
+    if (event_due(app)) return true;
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) {
+        if (event_due(w) || (w->headless && kui_platform_script(w))) {
+            app->event_window = w->handle;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* How long the window can wait for its next event, up to `timeout_ms`. */
+static double event_wait_ms(KuiAppRec *app, double timeout_ms) {
     /* A held touch must wake at its long press, so an idle wait ends at that moment. */
     if (app->touch_active && !app->touch_long_sent) {
         double remaining = 501.0 - (double)(SDL_GetTicks() - app->touch_start_ms);
         if (remaining < 0.0) remaining = 0.0;
         if (timeout_ms < 0.0 || timeout_ms > remaining) timeout_ms = remaining;
     }
-    /* The display paces frames that people see. Ten a second keep a hidden window's state going. */
-    if (timeout_ms == 0.0 && kui_window_unseen(app)) timeout_ms = 100.0;
     /* Inside a batch the poll takes only what is already queued. */
     if (app->input_batch_open && (!app->headless || app->live != NULL)) timeout_ms = 0.0;
     /* A native scroll view reports its movement at the display's rate. Wake once per frame while
@@ -7649,32 +7742,43 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
     if (timer_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > timer_ms)) timeout_ms = timer_ms;
     double stale_ms = accessibility_wait_ms(app);
     if (stale_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > stale_ms)) timeout_ms = stale_ms;
+    return timeout_ms;
+}
+
+bool kui_event_poll(KuiApp handle, double timeout_ms) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL) {
+        return false;
+    }
+    if (any_event_due(app)) return true;
+    /* The display paces frames that people see. Ten a second keep a hidden window's state going. */
+    bool unseen = kui_window_unseen(app);
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL && unseen; w = kui_window_owned(app, w))
+        unseen = kui_window_unseen(w);
+    if (timeout_ms == 0.0 && unseen) timeout_ms = 100.0;
+    timeout_ms = event_wait_ms(app, timeout_ms);
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w))
+        timeout_ms = event_wait_ms(w, timeout_ms);
     /* A producer (including a native key handler) may post while the platform
      * fills the current event. Deliver that event before dequeuing the post. */
     if (kui_platform_poll(app, timeout_ms)) {
-        if (app->event_kind == KUI_EVENT_SCROLL) {
-            if (app->route_events) app->pending_default = KUI_EVENT_SCROLL;
-            else scroll_event(app);
+        KuiAppRec *at = app_from(app->event_window);
+        if (at->event_kind == KUI_EVENT_SCROLL) {
+            if (at->route_events) at->pending_default = KUI_EVENT_SCROLL;
+            else scroll_event(at);
         }
-        input_delivered(app);
-        app->input_event_tick = SDL_GetPerformanceCounter();
-        app->input_pending = true;
+        input_delivered(at);
+        at->input_event_tick = SDL_GetPerformanceCounter();
+        at->input_pending = true;
         static int event_trace = -1;
         if (event_trace < 0) event_trace = getenv("KUI_ANIM_TRACE") != NULL;
-        if (event_trace) fprintf(stderr, "event kind %d msg %d wait %.1f\n", app->event_kind, app->event_msg, timeout_ms);
+        if (event_trace) fprintf(stderr, "event kind %d msg %d wait %.1f\n", at->event_kind, at->event_msg, timeout_ms);
         return true;
     }
-    if (post_due(app)) {
-        input_delivered(app);
-        return true;
-    }
-    if (timer_due(app)) return true;
-    if (long_press_due(app)) {
-        input_delivered(app);
-        return true;
-    }
+    if (any_event_due(app)) return true;
     /* Nothing more is queued, so the batch ends and the app renders what it has handled. */
     app->input_batch_open = false;
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) w->input_batch_open = false;
     return false;
 }
 
@@ -8088,7 +8192,15 @@ double kui_text_line_width(KuiApp handle, const char *text, int size, int family
 
 bool kui_font_load(KuiApp handle, int slot, const char *path, int weight, bool italic) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL && kui_text_font_load(app, slot, path, weight, italic);
+    if (app == NULL || !kui_text_font_load(app, slot, path, weight, italic)) return false;
+    int kept = slot - KUI_FONT_SLOT_FIRST;
+    free(app->loaded_fonts[kept].path);
+    app->loaded_fonts[kept].path = strdup(path);
+    app->loaded_fonts[kept].weight = weight;
+    app->loaded_fonts[kept].italic = italic;
+    for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w))
+        kui_text_font_load(w, slot, path, weight, italic);
+    return true;
 }
 
 double kui_text_caret_x(KuiApp handle, KuiNode node_handle, int index) {
@@ -8622,10 +8734,11 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         event->key = (int)fmin(10000.0, fmax(1.0, json_number(p, "\"frames\"")));
     } else if (strcmp(type, "menu") == 0) {
         /* Not an input event: the answer the next question of a headless run gets. */
-        if (app->menu_answer_next >= app->menu_answer_count) app->menu_answer_next = app->menu_answer_count = 0;
-        if (app->menu_answer_count < 16)
-            json_string_value(p, "\"choose\"", app->menu_answers[app->menu_answer_count++],
-                              sizeof(app->menu_answers[0]));
+        KuiAppRec *first = kui_window_first(app);
+        if (first->menu_answer_next >= first->menu_answer_count) first->menu_answer_next = first->menu_answer_count = 0;
+        if (first->menu_answer_count < 16)
+            json_string_value(p, "\"choose\"", first->menu_answers[first->menu_answer_count++],
+                              sizeof(first->menu_answers[0]));
     } else if (strcmp(type, "close") == 0) {
         app->script[app->script_count++].kind = KUI_EVENT_CLOSE;
     } else if (strcmp(type, "open") == 0) {

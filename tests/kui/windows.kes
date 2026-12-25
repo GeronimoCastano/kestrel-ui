@@ -1,0 +1,156 @@
+import std.test.{assertEq, assertTrue}
+import kui.app.{Ui}
+import kui.keyboard.{Key}
+import kui.session.{raiseWindow}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, column, text}
+
+class Desk {
+    public var open : List[String] = []
+    public var count : Int = 0
+    public var name : String = "Ana"
+    public var saved : Int = 0
+    public var loaded : String = ""
+    public var twice : Bool = false
+    public var nested : Bool = false
+    public var dirty : Bool = false
+    public var late : Bool = false
+    new() {}
+}
+
+function note(key : String) : (state : Desk, mut ui : Ui[Desk]) -> Node or Error =
+    move (s, mut ui) => {
+        if s.nested { ui.window("inner", "Inner", 100, 100, (_t, mut _u) => box(), move _t => {})? }
+        if s.late { ui.after("later", 40.0, move t => { t.count += 100 }) }
+        if s.dirty { ui.unsaved(move (t, _app) => { t.saved += 1; t.dirty = false; true }, name = key) }
+        ui.jobs.request("load", 1, key, input => (input.toUpper(), 100), (t, value, _p) => { t.loaded = value })
+        let _ := ui.command("Save", move t => { t.saved += 1 }, key = Key.S)?
+        column(children = [
+            text(f"{key} counts {s.count}"),
+            box(key = "add", label = "Add", width = 80.0, height = 30.0, msg = ui.on(move t => { t.count += 1 })?),
+            ui.input("name", s.name, move (t, value) => { t.name = value }, label = "Name"),
+        ])
+    }
+
+function view(s : Desk, mut ui : Ui[Desk]) : Node or Error {
+    for (key in s.open) {
+        ui.window(key, f"Note {key} {s.count}", 320, 240, note(key), move t => { t.open = [other for other in t.open if other != key].toList() })?
+        if s.twice { ui.window(key, "Again", 100, 100, note(key), move _t => {})? }
+    }
+    let _ := ui.command("Count", move t => { t.count += 10 }, key = Key.K)?
+    column(children = [
+        text(f"Count {s.count}, {s.name}"),
+        box(key = "one", label = "One", width = 80.0, height = 30.0, msg = ui.on(move (t, app) => {
+            t.open = t.open + ["one"]
+            raiseWindow(app, "one")
+        })?),
+        box(key = "two", label = "Two", width = 80.0, height = 30.0, msg = ui.on(move t => { t.open = t.open + ["two"] })?),
+    ])
+}
+
+function opened() : TestApp[Desk, Int] or Error with Effects {
+    let mut app := testApp(Desk(), view)?
+    app.click("One")?
+    app.click("Two")?
+    app
+}
+
+function refused(result : void or Error) : Bool = match result { Error(_) => true, _ => false }
+
+@test
+function windowsShareTheState() : void or Error with Effects {
+    let mut app := opened()?
+    assertEq(app.windows(), ["one", "two"])
+    app.useWindow("two")?
+    app.click("Add")?
+    assertTrue(app.shows("two counts 1"))
+    app.useWindow("one")?
+    assertTrue(app.shows("one counts 1"))
+    app.useWindow("")?
+    assertTrue(app.shows("Count 1, Ana"))
+}
+
+@test
+function eachWindowHasItsOwnFocusAndFields() : void or Error with Effects {
+    let mut app := opened()?
+    app.useWindow("one")?
+    app.click("Name")?
+    app.type(" B")?
+    assertEq(app.state.name, "Ana B")
+    app.useWindow("two")?
+    assertTrue(refused(app.type("x")))
+    assertEq(app.find("name")?.map(item => item.text) ?? "", "Ana B")
+}
+
+@test
+function closingAsksTheView() : void or Error with Effects {
+    let mut app := opened()?
+    app.useWindow("one")?
+    app.close()?
+    assertEq(app.windows(), ["two"])
+    assertTrue(app.isOpen())
+    // The test looks at the first window again.
+    assertTrue(app.shows("Count 0"))
+    assertTrue(refused(app.useWindow("one")))
+    app.click("One")?
+    assertEq(app.windows(), ["two", "one"])
+}
+
+@test
+function aWindowGuardsItsWork() : void or Error with Effects {
+    let mut app := opened()?
+    app.state.dirty = true
+    app.wait(16.0)?
+    app.useWindow("one")?
+    app.close()?
+    assertEq(app.windows(), ["one", "two"])
+    app.answer("Save")
+    app.close()?
+    assertEq(app.windows(), ["two"])
+    assertEq(app.state.saved, 1)
+}
+
+@test
+function quittingAsksEveryWindow() : void or Error with Effects {
+    let mut app := opened()?
+    app.state.dirty = true
+    app.wait(16.0)?
+    app.close()?
+    assertTrue(app.isOpen())
+    app.answer("Don't Save")
+    app.answer("Don't Save")
+    app.close()?
+    assertTrue(!app.isOpen())
+}
+
+@test
+function shortcutsReachTheFirstWindow() : void or Error with Effects {
+    let mut app := opened()?
+    app.useWindow("one")?
+    app.press(Key.S, primary = true)?
+    app.press(Key.K, primary = true)?
+    assertEq((app.state.saved, app.state.count), (1, 10))
+}
+
+@test
+function timersAndJobsRunInAWindow() : void or Error with Effects {
+    let mut app := testApp(Desk(), view)?
+    app.click("One")?
+    app.wait(32.0)?
+    assertEq(app.state.loaded, "ONE")
+    app.state.late = true
+    app.wait(32.0)?
+    assertEq(app.state.count, 0)
+    app.wait(64.0)?
+    assertEq(app.state.count, 100)
+}
+
+@test
+function mistakesAreErrors() : void or Error with Effects {
+    let mut twice := opened()?
+    twice.state.twice = true
+    match twice.wait(16.0) { Error(e) => assertTrue(e.message().contains("Two windows have the key \"one\"")), _ => assertTrue(false) }
+    let mut nested := opened()?
+    nested.state.nested = true
+    match nested.wait(16.0) { Error(e) => assertTrue(e.message().contains("in the view of another window")), _ => assertTrue(false) }
+}

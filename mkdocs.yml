@@ -86,6 +86,7 @@ nav:
       - Animation and motion: guides/animation.md
       - Gestures and input: guides/gestures.md
       - Navigation and routing: guides/navigation.md
+      - More than one window: guides/windows.md
       - Controls and forms: guides/controls.md
       - Native controls: guides/native-controls.md
       - Accessibility: guides/accessibility.md

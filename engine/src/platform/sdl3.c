@@ -352,6 +352,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
     }
     if ((flags & KUI_APP_FULLSCREEN) != 0) window_flags |= SDL_WINDOW_FULLSCREEN;
     int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
+    KuiAppRec *owner = app->owner != 0 ? kui_internal_app(app->owner) : NULL;
     if (g_restore.w > 0 && (window_flags & SDL_WINDOW_RESIZABLE) != 0 && window_is_users(app)) {
         restored_place(&x, &y, &create_width, &create_height, width, height);
         app->width = create_width;
@@ -360,6 +361,21 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
             window_flags |= SDL_WINDOW_MAXIMIZED;
             /* Quitting while still maximized keeps the size to go back to. */
             app->normal_frame = g_restore;
+        }
+    } else if (owner != NULL) {
+        /* Beside the window that opened it, a step further for each one that is open, where the display has room. */
+        SDL_Rect room;
+        int left = 0, top = 0, step = 32;
+        for (KuiAppRec *w = kui_window_owned(owner, NULL); w != NULL; w = kui_window_owned(owner, w)) step += 32;
+        if (owner->window != NULL && SDL_GetWindowPosition(owner->window, &left, &top) &&
+            SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(owner->window), &room) &&
+            left + step + create_width <= room.x + room.w && top + step + create_height <= room.y + room.h) {
+            x = left + step;
+            y = top + step;
+#if defined(SDL_PLATFORM_MACOS)
+            /* A place is that of the content, which the first window extends under its title bar and this one does not. */
+            if (owner->titlebar_style == KUI_TITLEBAR_OVERLAY) y += 32;
+#endif
         }
     }
     g_restore.w = 0;
@@ -386,7 +402,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
     }
     /* KUI_WINDOW_X and KUI_WINDOW_Y place the window's top-left corner, in screen points, so a
      * harness can open it beside another window. */
-    if (!app->headless && getenv("KUI_WINDOW_X") != NULL && getenv("KUI_WINDOW_Y") != NULL)
+    if (!app->headless && owner == NULL && getenv("KUI_WINDOW_X") != NULL && getenv("KUI_WINDOW_Y") != NULL)
         SDL_SetWindowPosition(app->window, atoi(getenv("KUI_WINDOW_X")), atoi(getenv("KUI_WINDOW_Y")));
     if (getenv("KUI_START_TRACE") != NULL)
         fprintf(stderr, "start:   window %.1f ms\n", (double)SDL_GetTicksNS() / 1e6 - trace_start);
@@ -1641,6 +1657,26 @@ static bool headless_wait_initialized(void) {
     return true;
 }
 
+/* Hands an event to the window that it happened in: this one or one that it opened. */
+static bool deliver(KuiAppRec *app, const SDL_Event *event) {
+    KuiAppRec *to = app;
+    SDL_Window *window = SDL_GetWindowFromEvent(event);
+    if (window != NULL && window != app->window) {
+        for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w))
+            if (w->window == window) to = w;
+    } else if (window == NULL && event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST) {
+        /* The last events of a window that has closed. */
+        return false;
+    } else if (event->type >= SDL_EVENT_DISPLAY_FIRST && event->type <= SDL_EVENT_DISPLAY_LAST) {
+        for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w))
+            kui_platform_update_refresh_rate(w);
+    }
+    if (!kui_platform_map_event(to, event)) return false;
+    kui_platform_sync_text_input(to);
+    app->event_window = to->handle;
+    return true;
+}
+
 bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
     if (app->live != NULL) return kui_live_poll(app, timeout_ms);
     if (kui_platform_script(app)) {
@@ -1675,10 +1711,7 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (app->agent && event.type == SDL_EVENT_USER && event.user.code == 0) return false;
-        if (kui_platform_map_event(app, &event)) {
-            kui_platform_sync_text_input(app);
-            return true;
-        }
+        if (deliver(app, &event)) return true;
     }
     if (app->headless && isfinite(timeout_ms) && timeout_ms > 0.0) {
         if (headless_wait_initialized()) {
@@ -1692,10 +1725,7 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
             for (;;) {
                 while (SDL_PollEvent(&event)) {
                     if (app->agent && event.type == SDL_EVENT_USER && event.user.code == 0) return false;
-                    if (kui_platform_map_event(app, &event)) {
-                        kui_platform_sync_text_input(app);
-                        return true;
-                    }
+                    if (deliver(app, &event)) return true;
                     if (event.type == SDL_EVENT_USER) return false;
                 }
                 double deadline = (double)SDL_GetTicksNS() / 1000000.0 + fmin(timeout_ms, 2147483647.0);
@@ -1714,10 +1744,7 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
                 if ((double)SDL_GetTicksNS() / 1000000.0 >= deadline) {
                     while (SDL_PollEvent(&event)) {
                         if (app->agent && event.type == SDL_EVENT_USER && event.user.code == 0) return false;
-                        if (kui_platform_map_event(app, &event)) {
-                            kui_platform_sync_text_input(app);
-                            return true;
-                        }
+                        if (deliver(app, &event)) return true;
                         if (event.type == SDL_EVENT_USER) return false;
                     }
                     return false;
@@ -1731,10 +1758,7 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
             double remaining = deadline - (double)SDL_GetTicksNS() / 1000000.0;
             if (remaining <= 0.0 || !SDL_WaitEventTimeout(&event, (Sint32)fmin(ceil(remaining), 2147483647.0))) break;
             if (app->agent && event.type == SDL_EVENT_USER && event.user.code == 0) return false;
-            if (kui_platform_map_event(app, &event)) {
-                kui_platform_sync_text_input(app);
-                return true;
-            }
+            if (deliver(app, &event)) return true;
             /* A worker wake carries no UI input; return to drain its posted message. */
             if (event.type == SDL_EVENT_USER) return false;
         }
@@ -1744,10 +1768,7 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
          * caller passes it only when no timer is pending. */
         while (SDL_WaitEvent(&event)) {
             if (app->agent && event.type == SDL_EVENT_USER && event.user.code == 0) return false;
-            if (kui_platform_map_event(app, &event)) {
-                kui_platform_sync_text_input(app);
-                return true;
-            }
+            if (deliver(app, &event)) return true;
             if (event.type == SDL_EVENT_USER) return false;
         }
     }

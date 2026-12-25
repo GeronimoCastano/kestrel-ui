@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 510 functions. Not exposed: 31.
+ * Exposed: 514 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -264,6 +264,7 @@ double kk_event_text_byte(double app, double index);
 double kk_event_text_len(double app);
 double kk_event_time_ms(double app);
 double kk_event_timer(double app);
+double kk_event_window(double owner);
 double kk_event_x(double app);
 double kk_event_y(double app);
 void kk_focus(double app, double node);
@@ -556,9 +557,12 @@ double kk_update_state(void);
 bool kk_update_verify(const char *text, const char *signature, const char *key);
 void kk_wake(double app);
 double kk_window_frame(double app, double field);
+double kk_window_named(double app, const char *key);
+double kk_window_open(double owner, const char *key, const char *title, double width, double height, double flags);
 void kk_window_raise(double app);
 void kk_window_restore(double x, double y, double width, double height, bool maximized);
 void kk_window_start_hidden(void);
+void kk_window_title(double app, const char *title);
 bool kk_window_visible(double app);
 
 #endif /* KUI_KESTREL_H */

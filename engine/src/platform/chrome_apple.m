@@ -211,6 +211,20 @@ static WheelRecord wheel_pop(void) {
     return record;
 }
 
+/* SDL's id of a native window, or 0. */
+static SDL_WindowID window_id(NSWindow *native) {
+    int count = 0;
+    SDL_WindowID found = 0;
+    SDL_Window **windows = native != nil ? SDL_GetWindows(&count) : NULL;
+    for (int i = 0; windows != NULL && i < count; i++) {
+        SDL_PropertiesID props = SDL_GetWindowProperties(windows[i]);
+        if (SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL) == (__bridge void *)native)
+            found = SDL_GetWindowID(windows[i]);
+    }
+    SDL_free(windows);
+    return found;
+}
+
 /* Queues one scroll event's details for the SDL wheel event that follows it. */
 void kui_platform_wheel_record(void *event_ptr) {
     NSEvent *event = (__bridge NSEvent *)event_ptr;
@@ -244,6 +258,7 @@ void kui_platform_wheel_record(void *event_ptr) {
         SDL_zero(wake);
         wake.type = SDL_EVENT_USER;
         wake.user.code = KUI_USER_WHEEL_PHASE;
+        wake.user.windowID = window_id(event.window);
         SDL_PushEvent(&wake);
     }
 }

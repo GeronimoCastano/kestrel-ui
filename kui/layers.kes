@@ -1,6 +1,6 @@
 // Where a menu, a picker or a dialog goes above the scene. `kui.app` shows them with `ui.popover`
 // and `ui.dialog`; this module holds the geometry, which needs no window.
-import kui.ui.{Node, Ease, INSET_UNSET, box, column, cubicBezier, text}
+import kui.ui.{Node, Ease, INSET_UNSET, box, column, cubicBezier, row, text}
 
 // Room between a layer and what it belongs to, and between a layer and the edge of the window.
 const GAP : double = 6.0
@@ -122,6 +122,33 @@ package function label(value : String) : Node =
 package function tray(key : String, width : double, bottom : double, index : Int) : Node =
     column([], key = f"{key}-tray", position = FIXED, left = 0.0, bottom = bottom + 2.0 * MARGIN, width = width, align = CENTER,
            pointerEvents = false, zIndex = FIRST_Z + index, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 200.0, ease = SETTLE)
+
+// The height of the bar of a page.
+package const PAGE_BAR : double = 48.0
+
+// A window of the app on a phone, which has room for one: a page over the whole scene, under a bar with its title.
+package function page(key : String, title : String, width : double, height : double, top : double, bottom : double, close : Int, fill : Int) : Node {
+    let ink := inkOn(fill)
+    column(key = f"{key}-page", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, paddingTop = top,
+           paddingBottom = bottom, fillColor = fill, pointerEventsAuto = true, startOffsetY = 24.0, startOpacity = 0.0, transitionMs = 220.0,
+           ease = SETTLE, children = [
+        row(height = PAGE_BAR, shrink = 0.0, align = CENTER, paddingLeft = 16.0, paddingRight = 4.0, children = [
+            text(title, size = 17.0, fontWeight = 600.0, textColor = ink, shrink = 1.0, whiteSpace = 1, textOverflow = 1),
+            box(grow = 1.0),
+            box(key = f"{key}-close", width = 44.0, height = 44.0, align = CENTER, justify = CENTER, msg = close, role = "button", label = "Close",
+                children = [text("\u2715", size = 17.0, textColor = ink)]),
+        ]),
+    ])
+}
+
+// The colour of text on this colour.
+package function inkOn(fill : Int) : Int = if isLight(fill) then 0x1B1C1FFF else 0xF2F3F5FF
+
+// Whether dark text reads better than light text on this colour.
+function isLight(color : Int) : Bool {
+    let part := (shift : Int) => (color / shift % 256).toDouble()
+    color % 256 < 128 || 0.299 * part(16777216) + 0.587 * part(65536) + 0.114 * part(256) > 140.0
+}
 
 package function sheet(key : String, width : double, height : double) : Node =
     column([], key = f"{key}-panel", maxWidth = width - 2.0 * MARGIN, maxHeight = height - 2.0 * MARGIN,

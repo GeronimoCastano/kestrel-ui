@@ -53,6 +53,8 @@ public class TestApp[S, M : Equals + Copy] {
     /// The app's own state. A test may change it between steps.
     public var state : S
     var app : AppRef
+    // The key of the window that the test looks at, or nothing for the first one.
+    var looking : String = ""
     var ui : Ui[S]
     var messages : Actions[M]
     var clock : FrameClock
@@ -101,14 +103,14 @@ public class TestApp[S, M : Equals + Copy] {
 
     mut function send(event : json.Json) : void or Error with Effects {
         if !running(this.app) { return Error("The app has closed") }
-        screen.queueEvent(this.app, event)
-        while eventsLeft(this.app) && running(this.app) { this.step()? }
+        screen.queueEvent(this.at(), event)
+        while eventsLeft(this.at()) && running(this.app) { this.step()? }
         // The event's own changes are on the next frame.
         if running(this.app) { this.step()? }
     }
 
     /// Everything on screen, in the order a screen reader meets it.
-    public function all() : List[Item] with Effects = screen.itemsOf(this.app)
+    public function all() : List[Item] with Effects = screen.itemsOf(this.at())
 
     /// The thing with this name, or `None` when nothing on screen has it.
     ///
@@ -279,7 +281,7 @@ public class TestApp[S, M : Equals + Copy] {
     /// | --- | --- | --- | --- |
     /// | `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos`, and `"52.52 13.405 100"` for `ui.location`. Text that starts with `error:` makes the last two fail with the rest of it. At most 511 bytes. |
     public function answer(text : String) : void with Effects {
-        let _ := kk_test_event(this.app.toDouble(), json.encode(Answer("menu", text)))
+        let _ := kk_test_event(this.at().toDouble(), json.encode(Answer("menu", text)))
     }
 
     /// What the app shared last, with the text first and then one path a line. Empty before the first time.
@@ -337,8 +339,52 @@ public class TestApp[S, M : Equals + Copy] {
     /// The app ends, asks about unsaved work, or goes on without a window after `ui.keepRunning`.
     /// `isOpen` and `isVisible` tell what happened.
     public mut function close() : void or Error with Effects {
-        requestClose(this.app)
+        requestClose(this.at())
         if running(this.app) { this.step()? }
+        // The view leaves out a window that closed on the next frame.
+        if running(this.app) { this.step()? }
+    }
+
+    /// The keys of the windows that `ui.window` keeps open, in the order they opened.
+    public function windows() : List[String] {
+        let mut keys : List[String] = []
+        for (i in range(this.ui.windows.length())) { keys = keys + [this.ui.windows[i].key] }
+        keys
+    }
+
+    /// Looks at another window, so that `find`, `click`, `type`, `close` and the other calls go there.
+    ///
+    /// ## Example
+    /// ```kestrel ignore
+    /// app.click("Settings")?
+    /// app.useWindow("settings")?
+    /// app.click("Dark")?
+    /// app.close()?
+    /// assertEq(app.windows(), [])
+    /// ```
+    ///
+    /// ## Discussion
+    /// A test starts with the first window, and returns to it when the window it looks at closes.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | The key that `ui.window` got, or `""` for the first window. |
+    ///
+    /// ## Errors
+    /// An Error when no window with this key is open.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.window`
+    public mut function useWindow(key : String) : void or Error {
+        if key != "" && this.ui.windowAt(key) < 0 { return Error(f"No window with the key \"{key}\" is open. Open windows: {this.windows()}") }
+        this.looking = key
+    }
+
+    // The window that the test looks at.
+    function at() : AppRef {
+        let i := if this.looking == "" then -1 else this.ui.windowAt(this.looking)
+        if i < 0 then this.app else this.ui.windows[i].app
     }
 
     /// Whether the window shows. `false` after someone closed it and `ui.keepRunning` kept the app.
@@ -387,7 +433,7 @@ public class TestApp[S, M : Equals + Copy] {
     /// | --- | --- | --- | --- |
     /// | `path` | `String` | Required | The PNG file to write; a file already there is replaced. |
     public function snapshot(path : String) : void or Error with Effects =
-        screen.savePicture(this.app, path)
+        screen.savePicture(this.at(), path)
 }
 
 /// Opens an app for a test, without a window.

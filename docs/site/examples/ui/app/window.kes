@@ -1,0 +1,43 @@
+import kui.app.{ALIGN, JUSTIFY, Ui, WINDOW_RESIZABLE, run}
+import kui.session.{raiseWindow}
+import kui.ui.{Node, box, column, row, text}
+
+class Paint {
+    public var red : double = 224.0
+    public var inspecting : Bool = false
+    new() {}
+}
+
+const PAPER : Int = 0xF7F5F1FF
+const INK : Int = 0x23211EFF
+
+function color(s : Paint) : Int = s.red.round().toInt() * 16777216 + 0x5A46FF
+
+function button(label : String, msg : Int) : Node =
+    box(height = 38.0, paddingLeft = 18.0, paddingRight = 18.0, radius = 19.0, fillColor = INK, hoverFillColor = 0x45413BFF,
+        align = ALIGN.center, justify = JUSTIFY.center, msg = msg, role = "button", label = label, transitionMs = 140.0,
+        children = [text(label, size = 14.0, fontWeight = 600, textColor = PAPER)])
+
+// The second window. It changes the same state, so the first one follows.
+function inspector(s : Paint, mut ui : Ui[Paint]) : Node or Error =
+    column(fillColor = 0xFFFFFFFF, padding = 24.0, gap = 18.0, children = [
+        text(f"Red {s.red.round().toInt()}", size = 20.0, fontWeight = 650, textColor = INK),
+        row(gap = 10.0, children = [
+            button("Less", ui.on(move p => { p.red = (p.red - 32.0).max(0.0) })?),
+            button("More", ui.on(move p => { p.red = (p.red + 32.0).min(255.0) })?),
+        ]),
+    ])
+
+function view(s : Paint, mut ui : Ui[Paint]) : Node or Error {
+    if s.inspecting { ui.window("inspector", "Inspector", 280, 160, inspector, move p => { p.inspecting = false })? }
+    column(fillColor = PAPER, padding = 32.0, gap = 24.0, align = ALIGN.center, justify = JUSTIFY.center, children = [
+        box(width = 180.0, height = 180.0, radius = 90.0, fillColor = color(s), transitionMs = 200.0),
+        button("Inspect", ui.on(move (p, app) => {
+            p.inspecting = true
+            // It may be open behind this one.
+            raiseWindow(app, "inspector")
+        })?),
+    ])
+}
+
+run("Paint", 460, 360, Paint(), view, mode = WINDOW_RESIZABLE)?

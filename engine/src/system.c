@@ -88,7 +88,8 @@ static bool finish(KuiAppRec *app, bool done, const char *why) {
  * "error:" fails it. Without an answer the question closes too, as if nobody were there. */
 static int scripted(KuiAppRec *app, KuiApp handle) {
     int id = kui_answer_open();
-    const char *said = app->menu_answer_next < app->menu_answer_count ? app->menu_answers[app->menu_answer_next++] : "";
+    KuiAppRec *first = kui_window_first(app);
+    const char *said = first->menu_answer_next < first->menu_answer_count ? first->menu_answers[first->menu_answer_next++] : "";
     bool failed = strncmp(said, "error:", 6) == 0;
     kui_answer_push(handle, id, failed ? KUI_ANSWER_FAILED : said[0] != '\0' ? KUI_ANSWER_GIVEN : KUI_ANSWER_CLOSED,
                     failed ? said + 6 : said);

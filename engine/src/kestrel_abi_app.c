@@ -552,6 +552,11 @@ double kk_event_timer(double app) {
     return (double)kui_event_timer(c_app);
 }
 
+double kk_event_window(double owner) {
+    KuiApp c_owner = (KuiApp)kkimpl_handle_in(owner);
+    return kkimpl_handle_out(kui_event_window(c_owner));
+}
+
 double kk_event_x(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_event_x(c_app);
@@ -1496,4 +1501,22 @@ double kk_tree_json(double app, const char *path) {
 void kk_wake(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_wake(c_app);
+}
+
+double kk_window_named(double app, const char *key) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kkimpl_handle_out(kui_window_named(c_app, key));
+}
+
+double kk_window_open(double owner, const char *key, const char *title, double width, double height, double flags) {
+    KuiApp c_owner = (KuiApp)kkimpl_handle_in(owner);
+    int c_width = kkimpl_int_in(width);
+    int c_height = kkimpl_int_in(height);
+    int c_flags = kkimpl_int_in(flags);
+    return kkimpl_handle_out(kui_window_open(c_owner, key, title, c_width, c_height, c_flags));
+}
+
+void kk_window_title(double app, const char *title) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_window_title(c_app, title);
 }

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 547 functions in the public headers, with the comments from the source.
+The 551 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1462,6 +1462,14 @@ Declared in `kui.h`.
 
 ```c
 int kui_event_timer(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_window`
+
+```c
+KuiApp kui_event_window(KuiApp owner);
 ```
 
 Declared in `kui.h`.
@@ -4624,6 +4632,26 @@ The window's place while it is neither maximized nor fullscreen: x, y, width and
 
 Declared in `kui.h`.
 
+### `kui_window_named`
+
+```c
+KuiApp kui_window_named(KuiApp app, const char *key);
+```
+
+The app's window with this key, from any of its windows, or 0. An empty key names the first window.
+
+Declared in `kui.h`.
+
+### `kui_window_open`
+
+```c
+KuiApp kui_window_open(KuiApp owner, const char *key, const char *title, int width, int height, int flags);
+```
+
+Another window of an app that is open, for a desktop. It takes the owner's fonts, theme and languages, opens beside it, and always sends KUI\_EVENT\_CLOSE instead of closing. kui\_event\_poll of the owner waits for the events of all its windows, and kui\_event\_window says which of them the last one was for. 0 when it could not open.
+
+Declared in `kui.h`.
+
 ### `kui_window_raise`
 
 ```c
@@ -4651,6 +4679,14 @@ void kui_window_start_hidden(void);
 ```
 
 The next window opens hidden, until kui\_window\_raise.
+
+Declared in `kui.h`.
+
+### `kui_window_title`
+
+```c
+void kui_window_title(KuiApp app, const char *title);
+```
 
 Declared in `kui.h`.
 

@@ -4370,7 +4370,7 @@ macOS, Windows and Linux.
 public function raiseWindow(app : AppRef) : void with Effects
 ```
 
-Brings the window in front of others, also after it was minimised.
+Brings a window in front of others, also after it was minimised.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -4379,6 +4379,33 @@ Brings the window in front of others, also after it was minimised.
 
 ## Availability
 macOS, Windows and Linux. Wayland and Windows may flash the taskbar button instead.
+
+## See also
+- `kui.app.Ui.window`
+
+## `raiseWindow`
+
+```kestrel
+public function raiseWindow(app : AppRef, key : String) : void with Effects
+```
+
+Brings the window that `ui.window` opened with this key in front of others.
+
+## Discussion
+Any window of the app may call it. It does nothing while no window has the key. A window that opens
+comes to the front by itself.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `key` | `String` | Required | The key that `ui.window` got, or `""` for the app's first window. |
+
+## Availability
+macOS, Windows and Linux. Phones show such a window as a page, which is always in front.
+
+## See also
+- `kui.app.Ui.window`
 
 ## `openedNext`
 

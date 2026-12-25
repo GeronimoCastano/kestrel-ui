@@ -1261,6 +1261,11 @@ typedef struct KuiAppRec {
     char native_error[192];
     char languages[256]; /* the person's languages, read when first asked for */
     bool languages_known, languages_given;
+    /* A window that another one opened. `owner` polls for both, and `event_window` says which of its windows the
+     * event that it got belongs to. The fonts that an app loads reach all its windows. */
+    KuiApp owner, event_window;
+    char *window_key;
+    struct { char *path; int weight; bool italic; } loaded_fonts[KUI_FONT_SLOT_COUNT];
     int native_glass_selection;
     bool dom_style_sync;
     /* Apple adapters retain a per-app tab coordinator; released before window teardown. */
@@ -2021,6 +2026,10 @@ void kui_app_post_answer(KuiApp handle);
 void kui_app_post_command(KuiApp handle, int index);
 /* desktop.c. The first hides the window of an app that goes on without one, or returns false. */
 bool kui_window_close(KuiAppRec *app);
+/* The window that polls for this one: its owner, or itself. The answers of a test wait there for all windows. */
+KuiAppRec *kui_window_first(KuiAppRec *app);
+/* The next window that belongs to `owner`, after `last`, or NULL. Start with NULL. */
+KuiAppRec *kui_window_owned(const KuiAppRec *owner, const KuiAppRec *last);
 bool kui_window_unseen(const KuiAppRec *app); /* hidden or minimized, so nothing paces its frames */
 void kui_desktop_layout_changed(KuiAppRec *app);
 /* system.c: an id for a question, and its answer from any thread. */

@@ -1856,6 +1856,13 @@ package function emitRoot(app : AppRef, scene : Node) : NodeRef or Error with Ef
 // Adds a node to the frame and returns its handle, so that the caller can put more inside it.
 package function emitNode(app : AppRef, node : Node, parent : NodeRef) : NodeRef or Error with Effects =
     emitPalette(app, node, parent, false, 1, unchanged)
+// The root of a scene fills its window. This has a node inside another one take all its height.
+package function fillNode(app : AppRef, node : NodeRef) : void with Effects {
+    kk_node_f32(app.toDouble(), node.toDouble(), 16.0, 1.0)
+    kk_node_f32(app.toDouble(), node.toDouble(), 17.0, 1.0)
+    kk_node_f32(app.toDouble(), node.toDouble(), 18.0, 0.0)
+}
+
 /// Builds, lays out and draws one complete frame from a root node.
 ///
 /// ## Discussion
@@ -4630,7 +4637,7 @@ public function guardClose(app : AppRef, guarded : Bool) : void with Effects = k
 /// - `stopRuntime`
 public function requestClose(app : AppRef) : void with Effects = kk_app_request_close(app.toDouble())
 
-/// Brings the window in front of others, also after it was minimised.
+/// Brings a window in front of others, also after it was minimised.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -4639,7 +4646,44 @@ public function requestClose(app : AppRef) : void with Effects = kk_app_request_
 ///
 /// ## Availability
 /// macOS, Windows and Linux. Wayland and Windows may flash the taskbar button instead.
+///
+/// ## See also
+/// - `kui.app.Ui.window`
 public function raiseWindow(app : AppRef) : void with Effects = kk_window_raise(app.toDouble())
+
+/// Brings the window that `ui.window` opened with this key in front of others.
+///
+/// ## Discussion
+/// Any window of the app may call it. It does nothing while no window has the key. A window that opens
+/// comes to the front by itself.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `key` | `String` | Required | The key that `ui.window` got, or `""` for the app's first window. |
+///
+/// ## Availability
+/// macOS, Windows and Linux. Phones show such a window as a page, which is always in front.
+///
+/// ## See also
+/// - `kui.app.Ui.window`
+public function raiseWindow(app : AppRef, key : String) : void with Effects = raiseWindow(windowNamed(app, key))
+
+// The app's window with this key, which is NO_APP when there is none.
+package function windowNamed(app : AppRef, key : String) : AppRef with Effects = AppRef(kk_window_named(app.toDouble(), key))
+
+// Another window of the app `owner`. Only kui.app calls these.
+package function openOwned(owner : AppRef, key : String, title : String, width : Int, height : Int, mode : Int) : AppRef or Error with Effects {
+    let app := kk_window_open(owner.toDouble(), key, title, nativeInt(width)?, nativeInt(height)?, nativeInt(mode)?)
+    if app == 0 { return RuntimeError.Io(f"the window \"{key}\" did not open") }
+    AppRef(app)
+}
+package function eventWindow(owner : AppRef) : AppRef with Effects = AppRef(kk_event_window(owner.toDouble()))
+// The colours of a title bar that shows its title.
+package function colorTitle(app : AppRef, barColor : Int, textColor : Int) : void or Error with Effects =
+    kk_app_set_chrome(app.toDouble(), 1.0, nativeUInt(barColor)?, nativeUInt(textColor)?)
+package function renameWindow(app : AppRef, title : String) : void with Effects = kk_window_title(app.toDouble(), title)
 
 // The window's place as x, y, width, height and 1 when maximised. kui.app stores it between runs.
 package function windowFrame(app : AppRef) : List[Int] with Effects {

@@ -714,6 +714,14 @@ void kui_app_stop(KuiApp app);
 void kui_app_guard_close(KuiApp app, bool guarded);
 /* Closes the app as its close button does: at once, or by asking a guarded app. */
 void kui_app_request_close(KuiApp app);
+/* Another window of an app that is open, for a desktop. It takes the owner's fonts, theme and languages, opens
+ * beside it, and always sends KUI_EVENT_CLOSE instead of closing. kui_event_poll of the owner waits for the events of
+ * all its windows, and kui_event_window says which of them the last one was for. 0 when it could not open. */
+KuiApp kui_window_open(KuiApp owner, const char *key, const char *title, int width, int height, int flags);
+/* The app's window with this key, from any of its windows, or 0. An empty key names the first window. */
+KuiApp kui_window_named(KuiApp app, const char *key);
+KuiApp kui_event_window(KuiApp owner);
+void kui_window_title(KuiApp app, const char *title);
 /* The place the next resizable window opens at, in screen points. A place that no display shows any
  * more is ignored; a size larger than the display is reduced. */
 void kui_window_restore(int x, int y, int width, int height, bool maximized);

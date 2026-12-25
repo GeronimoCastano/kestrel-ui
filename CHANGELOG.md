@@ -11,6 +11,10 @@
 - `Outbox` in `kui.outbox` keeps an app working without a network. It stores each change in the app's
   database and sends it when the server can take it, in order and across restarts. The guide Working
   offline shows how.
+- `ui.window` opens another window of the app, such as an inspector, the settings or a second document. It
+  shares the state and keeps focus, fields, menus and shortcuts of its own. A phone shows it as a page.
+  `raiseWindow(app, key)` brings it to the front, and `useWindow` in `kui.testing` tests it.
+- Fixed: on Windows, an app with a light title bar got light buttons on it.
 - Fixed: on macOS and iOS, `httpRequest` sent only the last of several header lines.
 - The Tab key and screen readers reach each link inside a text.
 - The Tab key scrolls to what it reaches. The focus could move to a button out of sight.

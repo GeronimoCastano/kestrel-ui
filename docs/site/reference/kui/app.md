@@ -362,6 +362,7 @@ public class Ui[S] {
     public function refusedShortcuts() : List[String]
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
+    public mut function window(key : String, title : String, width : Int, height : Int, move view : (state : S, mut ui : Ui[S]) -> Node or Error, move onClose : (mut state : S) -> void or Error with Effects, resizable : Bool = true) : void or Error
 }
 ```
 
@@ -1158,6 +1159,53 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.app.Ui.popover`
 - `kui.widgets.dialog`
+
+### `window`
+
+```kestrel
+public mut function window(key : String, title : String, width : Int, height : Int, move view : (state : S, mut ui : Ui[S]) -> Node or Error, move onClose : (mut state : S) -> void or Error with Effects, resizable : Bool = true) : void or Error
+```
+
+Keeps another window of the app open while the view calls this.
+
+## Example
+[An inspector in its own window](../../examples/ui/app/window.kes)
+
+## Discussion
+The window shares the state, so a change in one window shows in all of them. It has fields, menus, dialogs,
+commands and component state of its own. It opens beside the first window, takes its fonts and theme, and
+returns to where the person left it last time. A handler brings a window that is open to the front with
+`raiseWindow(app, key)`.
+
+Its close button runs `onClose`, which changes the state so that the view stops calling `ui.window`. A window
+whose view calls `ui.unsaved` asks first, also when the app quits. The app ends with its first window.
+A shortcut that a window does not have runs the command of the first one.
+
+A phone shows one window at a time, so there it is a page over the scene, with its title and a close button.
+Call `ui.window` in the view of the app; in the view of a window it returns an Error.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | Required | Names the window from scene to scene, as in `"inspector"` or `f"note-{id}"`. |
+| `title` | `String` | Required | The title, which may change. |
+| `width` | `Int` | Required | Width in logical points when it first opens, and the smallest it can get. |
+| `height` | `Int` | Required | Height in logical points when it first opens, and the smallest it can get. |
+| `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | Builds the scene of the window. |
+| `onClose` | `(mut state : S) -> void or Error with Effects` | Required | Runs when the person closes it. |
+| `resizable` | `Bool` | `true` | Whether the person can change its size. |
+
+## Errors
+An Error when two windows have the same key, when the key is empty, and in the view of a window. The app stops with
+an Error when the system cannot open a window; up to 15 can be open.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `dialog`
+- `kui.session.raiseWindow`
+- `kui.testing.TestApp.useWindow`
 
 ## `run`
 

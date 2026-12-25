@@ -87,6 +87,8 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function run(name : String) : void or Error with Effects
     public function tray() : Option[List[String]] or Error with Effects
     public mut function close() : void or Error with Effects
+    public function windows() : List[String]
+    public mut function useWindow(key : String) : void or Error
     public function isVisible() : Bool with Effects
     public function notifications() : List[Notification] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
@@ -363,6 +365,45 @@ Closes the window as its close button does.
 ## Discussion
 The app ends, asks about unsaved work, or goes on without a window after `ui.keepRunning`.
 `isOpen` and `isVisible` tell what happened.
+
+### `windows`
+
+```kestrel
+public function windows() : List[String]
+```
+
+The keys of the windows that `ui.window` keeps open, in the order they opened.
+
+### `useWindow`
+
+```kestrel
+public mut function useWindow(key : String) : void or Error
+```
+
+Looks at another window, so that `find`, `click`, `type`, `close` and the other calls go there.
+
+## Example
+```kestrel ignore
+app.click("Settings")?
+app.useWindow("settings")?
+app.click("Dark")?
+app.close()?
+assertEq(app.windows(), [])
+```
+
+## Discussion
+A test starts with the first window, and returns to it when the window it looks at closes.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | Required | The key that `ui.window` got, or `""` for the first window. |
+
+## Errors
+An Error when no window with this key is open.
+
+## See also
+- `kui.app.Ui.window`
 
 ### `isVisible`
 
