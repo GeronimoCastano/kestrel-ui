@@ -37,7 +37,7 @@ A new `accent` needs its own `accentHover`, `accentPress` and `glow`.
 `ui.dark` says whether the person's system shows dark windows. Choose your colours and the
 controls' theme from it, and the app draws again when the person changes the setting:
 
-```kestrel ignore
+```kestrel
 let look := if ui.dark then NIGHT else DAY
 let theme := if ui.dark then W_DARK else W_LIGHT
 ```

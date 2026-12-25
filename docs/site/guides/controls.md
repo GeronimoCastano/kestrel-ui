@@ -15,7 +15,7 @@ control's own business. You store none of it. That is why each control takes `ui
 
 A long list needs `search`. It opens with a field, and typing keeps the names that fit:
 
-```kestrel ignore
+```kestrel
 select(ui, "country", COUNTRIES, s.country, move (a, i) => { a.country = i }, label = "Country",
        search = "Find a country"),
 ```
@@ -145,7 +145,7 @@ something there that people need.
 
 `kui.testing` drives these controls as a person does. See [Testing](testing.md).
 
-```kestrel ignore
+```kestrel
 app.click("country")?
 app.press(Key.Down)?
 app.press(Key.Enter)?

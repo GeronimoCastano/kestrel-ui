@@ -3,7 +3,7 @@
 `kui.testing` runs your app inside `kestrel test`, without a window. A test clicks,
 types and waits, then reads your state and what is on screen:
 
-```kestrel ignore
+```kestrel
 import kui.keyboard.{Key}
 import kui.testing.{testApp}
 import std.test.{assertEq, assertTrue}
