@@ -57,6 +57,7 @@ static void collect(KuiAppRec *app, int index, int depth) {
     }
     g_shown[g_shown_count] = index;
     g_depth[g_shown_count++] = depth;
+    for (int link = node->first_link; link > 0; link = app->nodes[link].next_sibling) collect(app, link, depth + 1);
     for (int child = node->first_child; child >= 0; child = app->nodes[child].next_sibling)
         collect(app, child, depth + 1);
 }
@@ -64,7 +65,10 @@ static void collect(KuiAppRec *app, int index, int depth) {
 int kui_test_nodes(KuiApp handle) {
     KuiAppRec *app = kui_internal_app(handle);
     g_shown_count = 0;
-    if (app != NULL && app->root >= 0) collect(app, app->root, 0);
+    if (app != NULL && app->root >= 0) {
+        kui_links_place(app);
+        collect(app, app->root, 0);
+    }
     return g_shown_count;
 }
 
@@ -81,12 +85,14 @@ static bool inside(KuiAppRec *app, int index, int ancestor) {
 /* A click at the node's middle reaches it when the topmost node there is part of it, or holds it, as a
  * button holds its label. */
 static bool reachable(KuiAppRec *app, int index, double x, double y) {
+    if (kui_is_link(&app->nodes[index])) index = app->nodes[index].parent;
     int hit = kui_hit_test(app, x, y);
     return hit >= 0 && (inside(app, hit, index) || inside(app, index, hit));
 }
 
 /* The pointer meets the node at its middle, whether or not a click does something there. */
 static bool uncovered(KuiAppRec *app, int index, double x, double y) {
+    if (kui_is_link(&app->nodes[index])) index = app->nodes[index].parent;
     int under = kui_hover_test(app, x, y);
     return under >= 0 && inside(app, under, index);
 }

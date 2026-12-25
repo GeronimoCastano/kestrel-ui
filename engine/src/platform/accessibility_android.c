@@ -59,6 +59,7 @@ static unsigned long long tree_hash(KuiAppRec *app) {
 
 void kui_accessibility_update(KuiAppRec *app) {
     if (app == NULL) return;
+    kui_links_place(app);
     unsigned long long hash = tree_hash(app);
     if (hash == g_accessibility_hash) return;
     JNIEnv *env = android_env();

@@ -150,6 +150,7 @@ nav:
           - layers: reference/kui/layers.md
           - list: reference/kui/list.md
           - look: reference/kui/look.md
+          - markdown: reference/kui/markdown.md
           - painttext: reference/kui/painttext.md
           - rangeslider: reference/kui/rangeslider.md
           - router: reference/kui/router.md

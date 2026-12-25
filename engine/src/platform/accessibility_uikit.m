@@ -53,6 +53,7 @@ void kui_accessibility_update(KuiAppRec *app) {
     if (app == NULL) return;
     UIView *root = root_view(app);
     if (root == nil) return;
+    kui_links_place(app);
     KuiIosAccessibilityOverlay *overlay = (__bridge KuiIosAccessibilityOverlay *)app->ios_accessibility;
     if (overlay != nil && overlay.superview != root) {
         kui_accessibility_shutdown(app);

@@ -61,6 +61,7 @@ void kui_node_invalidate_identity(KuiAppRec *app, int index) {
     for (;;) {
         KuiNodeRec *node = &app->nodes[current];
         node->identity_hash = 0;
+        for (int link = node->first_link; link > 0; link = app->nodes[link].next_sibling) app->nodes[link].identity_hash = 0;
         if (node->first_child >= 0) {
             current = node->first_child;
             continue;
@@ -178,6 +179,8 @@ int kui_focus_step(KuiAppRec *app, int direction) {
     int count = 0, visited = 0, index = app->root;
     while (live(app, index) && visited++ < app->node_count) {
         if (kui_focus_allowed(app, index)) order[count++] = index;
+        for (int link = app->nodes[index].first_link; link > 0; link = app->nodes[link].next_sibling)
+            if (kui_focus_allowed(app, link)) order[count++] = link;
         if (app->nodes[index].first_child >= 0) {
             index = app->nodes[index].first_child;
         } else {

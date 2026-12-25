@@ -11,6 +11,8 @@ dump the same tree with `KUI_TREE`.
   describe. `aria`-style hidden naming is not needed.
 - Give a control with a value a `valueText`, such as `40%`; a screen reader says it
   after the label. `slider` from `kui.widgets` does so by itself.
+- The Tab key reaches every button, field and link in a text, and scrolls to what it
+  reaches.
 - Use `labelFor` and `focusScope` to associate labels and keep Tab inside a
   dialog. `trapFocus` remembers the previous focus; call `restoreFocus`.
 - Images need alt text through `label`; decorative images use an empty role.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `markdown` in `kui.markdown` shows Markdown: headings, lists, tasks, tables, quotes, links and code
+  with a button that copies it. The guide Text and fonts shows it.
+- The Tab key and screen readers reach each link inside a text.
+- The Tab key scrolls to what it reaches. The focus could move to a button out of sight.
+- Long pages open faster. A text out of sight is no longer drawn, which took the first frame of a
+  page with 115 kB of text from 2.7 to 1.2 seconds.
+- Fixed: a click or a tap on a link inside a text did nothing.
 - `notify` works on macOS, Windows, Linux, iOS and Android, now or at a time that you give. A tap
   opens the app with your link in `onOpen`, also when the app was closed. A `key` replaces an earlier
   message, and `cancelNotification` takes it back. The guide Notifications shows how.

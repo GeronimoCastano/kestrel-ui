@@ -634,6 +634,12 @@ typedef struct KuiNodeRec {
     /* Inline spans of the text: the frame's span arena holds span_count of them from span_first. */
     int span_first;
     int span_count;
+    /* A link inside a text is a node of its own, so the Tab key, assistive technology and tests reach it.
+     * It holds the bytes link_start to link_end of its parent. The text draws it and takes its clicks, so
+     * it is not among the children of the text: first_link (0 for none) and next_sibling chain the links. */
+    int first_link;
+    int link_start;
+    int link_end;
 } KuiNodeRec;
 
 typedef struct KuiParagraph KuiParagraph;
@@ -891,6 +897,9 @@ typedef struct KuiNodeState {
     unsigned long long node_hash;
     /* This frame's layout hash, computed once in layout_hash and reused by build_node. */
     unsigned long long layout_scratch;
+    /* Where a link lies in its text, and a hash of what decided it. */
+    unsigned long long link_hash;
+    double link_rect[4];
     float cached_layout[4];
     /* The geometry the node was painted with on the last frame. The pointer is tested against what
      * is on screen, as a browser does: this frame's tree is laid out at its resting values before
@@ -1401,6 +1410,7 @@ typedef struct KuiAppRec {
     /* What shows of the long text being drawn, in its own coordinates: left, top, right, bottom. */
     double text_window[4];
     bool text_windowed;
+    bool text_hidden; /* no line of the text is near the part that shows */
     bool text_cull;
     struct KuiOutlineSink *text_sink; /* collects glyph outlines in place of quads while set */
     bool text_drawing;
@@ -2206,6 +2216,12 @@ bool kui_focus_key_held(KuiAppRec *app, const char *key);
 void kui_click_focus(KuiAppRec *app, int hit);
 int kui_label_target(KuiAppRec *app, int index);
 int kui_focus_step(KuiAppRec *app, int direction);
+int kui_click_message(KuiAppRec *app, int hit, double x, double y);
+bool kui_is_link(const KuiNodeRec *node);
+/* Gives a link its label and its place, or every link of the frame. */
+void kui_link_place(KuiAppRec *app, int index);
+void kui_links_place(KuiAppRec *app);
+void kui_focus_reveal(KuiAppRec *app, int index);
 int kui_focus_group_step(KuiAppRec *app, int direction);
 bool kui_focus_scope_push_rec(KuiAppRec *app, int index);
 bool kui_focus_scope_pop_rec(KuiAppRec *app);

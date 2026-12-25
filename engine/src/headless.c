@@ -263,6 +263,7 @@ static void write_a11y(FILE *out, KuiAppRec *app, int index, bool *first) {
         fprintf(out, "}");
         *first = false;
     }
+    for (int link = node->first_link; link > 0; link = app->nodes[link].next_sibling) write_a11y(out, app, link, first);
     for (int child = node->first_child; child >= 0; child = app->nodes[child].next_sibling) {
         if (app->nodes[child].used) {
             write_a11y(out, app, child, first);
@@ -276,6 +277,7 @@ static void write_tree(FILE *out, KuiAppRec *app) {
     if (app->root >= 0) kui_tree_write_node(out, app, app->root, 0);
     fprintf(out, "],\"accessibility\":[");
     bool first = true;
+    kui_links_place(app);
     if (app->root >= 0) write_a11y(out, app, app->root, &first);
     fprintf(out, "]");
     if (app->last_popup[0] != '\0') {

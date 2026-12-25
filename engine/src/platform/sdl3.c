@@ -504,6 +504,7 @@ static void focus_key(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mods) {
     if (key == SDLK_TAB) {
         app->focus_from_pointer = false;
         app->event_node = kui_focus_step(app, (mods & SDL_KMOD_SHIFT) != 0 ? -1 : 1);
+        kui_focus_reveal(app, app->event_node);
         return;
     }
     if ((key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN) &&
@@ -913,6 +914,16 @@ static void pointer_move(KuiAppRec *app, double x, double y, int mods) {
     else app->event_node = kui_hit_test(app, x, y);
 }
 
+/* A drag that selects the words of a link does not open it, and neither does a press that began on other
+ * words. */
+static int released_message(KuiAppRec *app, int index, double x, double y) {
+    const KuiNodeRec *node = &app->nodes[index];
+    int message = kui_click_message(app, index, x, y), from = 0, to = 0;
+    if (message == node->msg) return message;
+    bool dragged = kui_text_selection_range(app, node, &from, &to) && from != to;
+    return !dragged && kui_click_message(app, index, app->press_x, app->press_y) == message ? message : 0;
+}
+
 static void pointer_up(KuiAppRec *app, double x, double y, int mods) {
     set_event_base(app, KUI_EVENT_POINTER_UP);
     read_pointer(app, (float)x, (float)y);
@@ -939,7 +950,7 @@ static void pointer_up(KuiAppRec *app, double x, double y, int mods) {
         if (activates || kui_focus_allowed(app, captured)) {
             app->event_node = captured;
             if (hit == captured) {
-                app->event_msg = app->nodes[captured].msg;
+                app->event_msg = released_message(app, captured, x, y);
                 app->event_activated = true;
             }
         }
@@ -1214,7 +1225,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
             if (!canceled && !moved && down >= 0 && hit == down && down < app->node_count && kui_pointer_allowed(app, down)) {
                 kui_click_focus(app, down);
                 app->event_activated = true;
-                app->event_msg = app->nodes[down].msg;
+                app->event_msg = kui_click_message(app, down, fx, fy);
             }
             if (app->press_node == down) app->press_node = -1;
             return true;
@@ -1310,7 +1321,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
             }
             if (!canceled && !swipe && !app->touch_long_sent && hit >= 0 && hit == app->press_node) {
                 app->event_node = hit;
-                app->event_msg = app->nodes[hit].msg;
+                app->event_msg = kui_click_message(app, hit, fx, fy);
                 app->event_activated = true;
             }
             app->press_node = -1;

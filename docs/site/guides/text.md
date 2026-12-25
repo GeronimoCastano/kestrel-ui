@@ -21,7 +21,35 @@ On macOS text has the fuller strokes of a native app. Pass
 `fontSmoothing = false` to `run` for the thin strokes of a web page that sets
 `-webkit-font-smoothing: antialiased`.
 
-`textSpans` applies font, color and decoration to ranges inside one node.
+`textSpans` applies font, color and decoration to ranges inside one node. A span
+with a `message` is a link: a click, a tap and the Return key run its handler, the
+Tab key reaches it, and a screen reader names it.
+
+## Markdown
+
+`markdown` shows a text with headings, lists, tasks, tables, quotes, links and code.
+It suits notes, help pages, messages and the answers of an AI model.
+
+```kestrel
+import kui.markdown.{markdown}
+
+scroll(key = "page", height = ui.height, padding = 24.0, children = [markdown(ui, "note", s.text)?])
+```
+
+A text from a stranger is safe: HTML shows as text, and an address that would run a
+script opens nothing. A press on a link opens it in the browser. Give `onLink` to
+open a page of your app:
+
+```kestrel
+markdown(ui, "help", s.page, onLink = move (notes, app, url) => {
+    if url.endsWith(".md") { notes.open(url)? } else { let _ := openUrl(app, url) }
+})?
+```
+
+`picture` gives the file of a picture. For a text of more than a few pages, keep
+`parse(text)` from `std.markdown` in your state and pass the blocks.
+
+## Fonts
 
 Fonts are selected by the `fontFamily` slot. Zero is the UI sans (Inter), 1 the
 bundled mono (JetBrains Mono), 2 to 6 the serif, sans and platform faces, and 7

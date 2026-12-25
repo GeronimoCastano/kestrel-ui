@@ -1,0 +1,37 @@
+// A note with its Markdown on the left and the page on the right.
+import kui.app.{run, Ui}
+import kui.markdown.{markdown}
+import kui.ui.{Node, column, row, scroll}
+import kui.widgets.{W_DARK}
+
+const FIRST : String = """
+    # Sunday bread
+
+    Mix *slowly*, then rest the dough for **40 minutes**. The [baker's notes](https://en.wikipedia.org/wiki/Baker_percentage) explain the numbers.
+
+    - [x] flour and water
+    - [ ] salt
+    - [ ] olive oil
+
+    | Part | Grams | Share |
+    |:-----|------:|------:|
+    | Flour | 500 | 100% |
+    | Water | 350 | 70% |
+
+    > A wet dough sticks. Wet hands help.
+
+    ```kestrel
+    let water := flour * 70 / 100
+    ```
+    """
+
+class Note { public var text : String = FIRST }
+
+function view(s : Note, mut ui : Ui[Note]) : Node or Error =
+    row(width = ui.width, height = ui.height, fillColor = W_DARK.canvas, children = [
+        ui.input("source", s.text, move (n, text) => { n.text = text }, label = "Markdown", multiline = true,
+                 width = ui.width / 2.0, height = ui.height, radius = 0.0, fontSize = 14.0, fillColor = W_DARK.surface),
+        scroll(key = "page", width = ui.width / 2.0, padding = 24.0, scrollbar = 1, children = [markdown(ui, "note", s.text)?]),
+    ])
+
+run("Note", 960, 620, Note(), view)?

@@ -75,6 +75,57 @@ static void click(KuiApp app, double x, double y) {
     kui_app_touch_up(app, x, y);
 }
 
+/* A press and a release at a point, as a mouse or a finger sends them. The message of the release. */
+static int press(KuiApp app, double x, double y, bool finger, bool raw) {
+    kui_app_multi_pointer(app, raw);
+    for (int part = 0; part < 2; part++) {
+        SDL_Event event = {0};
+        if (finger) {
+            event.type = part == 0 ? SDL_EVENT_FINGER_DOWN : SDL_EVENT_FINGER_UP;
+            event.tfinger.fingerID = 1;
+            event.tfinger.x = (float)(x / 640.0);
+            event.tfinger.y = (float)(y / 480.0);
+        } else {
+            event.type = part == 0 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.clicks = 1;
+            event.button.x = (float)x;
+            event.button.y = (float)y;
+        }
+        CHECK(SDL_PushEvent(&event));
+        int wanted = part == 0 ? KUI_EVENT_POINTER_DOWN : KUI_EVENT_POINTER_UP;
+        /* The window's own events can come first. */
+        for (int tries = 0; tries < 8 && kui_event_poll(app, 50.0) && kui_event_kind(app) != wanted; tries++) {}
+    }
+    return kui_event_kind(app) == KUI_EVENT_POINTER_UP ? kui_event_msg(app) : -1;
+}
+
+/* Tab and assistive technology meet a link as a thing of its own, after the text that holds it. */
+static void link_checks(KuiApp app, const Tree *t) {
+    double y = kui_node_y(app, t->linked) + kui_node_h(app, t->linked) / 2.0;
+    double link = (kui_text_caret_x(app, t->linked, 5) + kui_text_caret_x(app, t->linked, 13)) / 2.0;
+    double plain = kui_text_caret_x(app, t->linked, 0) + 2.0;
+    for (int way = 0; way < 3; way++) {
+        CHECK(press(app, link, y, way > 0, way == 2) == 42);
+        CHECK(press(app, plain, y, way > 0, way == 2) == 7);
+    }
+    KuiNode found = kui_node_find(app, "linked/1");
+    CHECK(found != 0);
+    int links = 0;
+    for (int i = 0, count = kui_test_nodes(app); i < count; i++) {
+        if (kui_test_text_length(app, i, KUI_TEST_ROLE) != 4 || kui_test_text_byte(app, i, KUI_TEST_ROLE, 0) != 'l') continue;
+        links++;
+        if (links > 1) continue;
+        CHECK(kui_test_text_length(app, i, KUI_TEST_LABEL) == 8); /* "the page" */
+        CHECK(fabs(kui_test_number(app, i, KUI_TEST_X) - kui_text_caret_x(app, t->linked, 5)) < 1.0);
+        CHECK(kui_test_number(app, i, KUI_TEST_REACHABLE) == 1.0);
+    }
+    CHECK(links == 3);
+    kui_focus(app, t->linked);
+    kui_focus_next(app, 1);
+    CHECK(kui_node_is_focused(app, found));
+}
+
 /* A span's hover color paints its glyphs while the pointer is over them. A press paints the active
  * color, which wins over hover, and releasing returns the glyphs to hover while the pointer stays.
  * A headless app reads KUI_POINTER when it is created, so each pointer state gets its own app. The
@@ -217,6 +268,7 @@ int main(void) {
         CHECK(kui_event_msg(app) == 11);
         click(app, (kui_text_caret_x(app, t.mixed_a, 10) + kui_text_caret_x(app, t.mixed_a, 14)) / 2.0, a_y);
         CHECK(kui_event_msg(app) == 12);
+        link_checks(app, &t);
     }
     kui_app_destroy(app);
     hover_checks();

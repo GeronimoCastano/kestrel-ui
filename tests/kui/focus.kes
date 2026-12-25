@@ -1,0 +1,73 @@
+// The Tab key shows what it reaches, however far down the page it is.
+import kui.app.{Ui}
+import kui.keyboard.{Key}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, column, row, scroll}
+import kui.widgets.{button}
+import std.test.{assertEq, assertTrue}
+
+class Page { public var pressed : List[String] = [] }
+
+function pressable(mut ui : Ui[Page], key : String) : Node or Error =
+    button(key, ui.on(move page => { page.pressed = page.pressed + [key] })?, key = key)
+
+function long(page : Page, mut ui : Ui[Page]) : Node or Error =
+    column([scroll(key = "list", height = 200.0, children = [pressable(ui, f"b{i}")? for i in 0..30].toList())])
+
+// A row that scrolls sideways, far down a page that scrolls down.
+function nested(page : Page, mut ui : Ui[Page]) : Node or Error =
+    column([scroll(key = "page", height = 300.0, children = [
+        pressable(ui, "top")?,
+        box(height = 900.0, shrink = 0.0),
+        scroll(key = "shelf", width = 300.0, height = 80.0, children = [
+            row([pressable(ui, f"c{i}")? for i in 0..12].toList(), gap = 10.0),
+        ]),
+        box(height = 900.0, shrink = 0.0),
+        pressable(ui, "bottom")?,
+    ])])
+
+function reached(app : TestApp[Page, Int]) : String or Error with Effects {
+    for (item in app.all()) {
+        if item.focused {
+            if !item.uncovered { return Error(f"{item.key} has the focus out of sight at {item.x}, {item.y}") }
+            return item.key
+        }
+    }
+    Error("Nothing has the focus")
+}
+
+@test
+function tabScrollsAListDownAndUp() : void or Error with Effects {
+    let app := testApp(Page(), long)?
+    for (i in 0..30) {
+        app.press(Key.Tab)?
+        assertEq(reached(app)?, f"b{i}")
+    }
+    // After the last one comes the first, at the other end.
+    app.press(Key.Tab)?
+    assertEq(reached(app)?, "b0")
+    app.press(Key.Tab, shift = true)?
+    assertEq(reached(app)?, "b29")
+    app.press(Key.Enter)?
+    assertEq(app.state.pressed, ["b29"])
+}
+
+@test
+function tabScrollsAViewInsideAnother() : void or Error with Effects {
+    let app := testApp(Page(), nested)?
+    for (key in ["top", ..[f"c{i}" for i in 0..12], "bottom", "top"]) {
+        app.press(Key.Tab)?
+        assertEq(reached(app)?, key)
+    }
+}
+
+@test
+function aButtonInSightDoesNotMoveThePage() : void or Error with Effects {
+    let app := testApp(Page(), long)?
+    app.press(Key.Tab)?
+    let before := (app.find("b0")? ?? return Error("no button")).y
+    app.press(Key.Tab)?
+    app.press(Key.Tab)?
+    assertEq((app.find("b0")? ?? return Error("no button")).y, before)
+    assertTrue(reached(app)? == "b2")
+}

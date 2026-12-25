@@ -1,0 +1,104 @@
+// Markdown on screen: what a person reads, clicks, reaches with the keyboard and copies.
+import kui.app.{Ui}
+import kui.keyboard.{Key}
+import kui.markdown.{markdown}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, column, scroll}
+import std.markdown.{parse}
+import std.test.{assertEq, assertTrue}
+
+class Page {
+    public var text : String
+    public var opened : List[String] = []
+    new(text : String) { this.text = text }
+}
+
+function view(page : Page, mut ui : Ui[Page]) : Node or Error =
+    column([markdown(ui, "note", page.text, onLink = move (p, _app, url) => { p.opened = p.opened + [url] },
+                     picture = url => if url == "cat.png" then Some("tests/fixtures/none.png") else None)?], width = ui.width, padding = 20.0)
+
+function focused(app : TestApp[Page, Int], name : String) : Bool or Error with Effects =
+    match app.find(name)? { Some(item) => item.focused, None => Error(f"Nothing is called {name}") }
+
+@test
+function theOutlineSaysWhatEachPartIs() : void or Error with Effects {
+    let app := testApp(Page("""
+        # Bread
+
+        Mix *slowly* and read [the **long** notes](https://a.example).
+
+        1. flour
+        2. water
+
+        - [x] done
+        - [ ] open
+
+        | Part | Grams |
+        |------|------:|
+        | Salt | 10 |
+
+        > Wet hands help.
+        """), view)?
+    let outline := app.outline()
+    for (line in ["heading \"Bread\"", "text \"Mix slowly and read the long notes.\"", "link \"the long notes\"", "text \"1.\"", "text \"flour\"",
+                  "checkbox \"Done\"", "checkbox \"Not done\"", "columnheader", "text \"Salt\"", "text \"Wet hands help.\""]) {
+        if !outline.contains(line) { return Error(f"{line} is not in\n{outline}") }
+    }
+}
+
+@test
+function aPressOnALinkOpensIt() : void or Error with Effects {
+    let app := testApp(Page("See [one](https://one.example) and [two](https://two.example)."), view)?
+    app.click("two")?
+    assertEq(app.state.opened, ["https://two.example"])
+    app.click("one")?
+    assertEq(app.state.opened, ["https://two.example", "https://one.example"])
+}
+
+@test
+function theTabKeyReachesEachLink() : void or Error with Effects {
+    let app := testApp(Page("See [one](https://one.example), [**t**wo](https://two.example) and plain words.\n\n`code`"), view)?
+    app.press(Key.Tab)?
+    assertTrue(focused(app, "one")?)
+    app.press(Key.Tab)?
+    assertTrue(focused(app, "two")?)
+    app.press(Key.Enter)?
+    assertEq(app.state.opened, ["https://two.example"])
+    app.press(Key.Tab)?
+    assertTrue(!focused(app, "two")?)
+}
+
+@test
+function aDragSelectsTheWordsOfALinkWithoutOpeningIt() : void or Error with Effects {
+    let app := testApp(Page("See [a rather long link](https://one.example)."), view)?
+    app.drag("a rather long link", right = 40.0)?
+    assertTrue(app.state.opened.isEmpty())
+    app.click("a rather long link")?
+    assertEq(app.state.opened, ["https://one.example"])
+}
+
+@test
+function aLinkThatWrapsCanBePressed() : void or Error with Effects {
+    let words := "word " * 30
+    let app := testApp(Page(f"{words}[{words}](https://long.example) {words}"), view, width = 400)?
+    app.press(Key.Tab)?
+    app.click("note-1/1")?
+    assertEq(app.state.opened, ["https://long.example"])
+}
+
+@test
+function aPictureShowsWhenTheAppHasItsFile() : void or Error with Effects {
+    let app := testApp(Page("![A cat](cat.png)\n\n![A dog](https://dog.example/x.png)"), view)?
+    assertEq(app.find("A cat")?.map(item => item.role), Some("image"))
+    app.click("A dog")?
+    assertEq(app.state.opened, ["https://dog.example/x.png"])
+}
+
+@test
+function anyTextShowsSomething() : void or Error with Effects {
+    for (text in ["", " ", "[](x)", "[ ](x)", "***", "- ", "1.", "|a|\n|-|", "```", "> > >", "![]()", "[a]()", "#", "a\u0000b", "\u202Eabc"]) {
+        let app := testApp(Page(text), view)?
+        let _ := app.outline()
+        app.press(Key.Tab)?
+    }
+}

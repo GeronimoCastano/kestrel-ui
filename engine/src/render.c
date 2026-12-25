@@ -93,11 +93,12 @@ static int text_quads(size_t bytes) {
     return (int)(most < KUI_LONG_TEXT * 3 ? most : KUI_LONG_TEXT * 3);
 }
 
-/* The part of the node's own space that `clip` shows, for a long text to draw its visible lines only.
- * Anything drawn outside its line, such as a shadow or a blur, needs `reach` more pixels. */
+/* The part of the node's own space that `clip` shows. A long text draws its visible lines only, and a
+ * text with no line near `clip` draws nothing, so the first frame of a long page does not shape all of
+ * its words. Anything drawn outside its line, such as a shadow or a blur, needs `reach` more pixels. */
 static void open_text_window(KuiAppRec *app, const KuiNodeRec *node, const float clip[4], double reach) {
-    app->text_windowed = false;
-    if (strnlen(node->text, KUI_LONG_TEXT) < KUI_LONG_TEXT || node->style.vertical_lr) return;
+    app->text_windowed = app->text_hidden = false;
+    if (node->style.vertical_lr) return;
     KuiTransform t = node->transform;
     double det = t.a * t.d - t.b * t.c;
     if (t.px != 0.0 || t.py != 0.0 || t.pw != 0.0 || fabs(det) < 1e-9) return;
@@ -117,12 +118,20 @@ static void open_text_window(KuiAppRec *app, const KuiNodeRec *node, const float
         w[i] -= margin;
         w[i + 2] += margin;
     }
-    app->text_windowed = true;
+    size_t length = strnlen(node->text, KUI_LONG_TEXT);
+    if (node->kind == KUI_TEXT && length < KUI_LONG_TEXT) {
+        /* The text starts at the top of its box, and it has at most one line for each byte. */
+        double line = node->style.font_size * fmax(3.0, node->style.line_height);
+        app->text_hidden = node->y > w[3] ||
+                           node->y + node->style.padding[1] + ((double)length + 1.0) * line < w[1];
+    }
+    app->text_windowed = length >= KUI_LONG_TEXT;
 }
 
 /* Emits a node's text at the end of the quads, growing them until all of it fits. The caller adds the
  * returned count. */
 static int emit_node_text(KuiAppRec *app, const KuiNodeRec *node, uint32_t color) {
+    if (app->text_hidden) return 0;
     for (int room = text_quads(strlen(node->text) + strlen(node->preedit)); reserve_quads(app, room); room *= 2) {
         int free_quads = app->quad_capacity - app->quad_count;
         int count = kui_text_node_emit(app, node, color, app->quads + app->quad_count, free_quads);
@@ -2525,6 +2534,22 @@ static void paint_depth_slice(KuiAppRec *app, const KuiNodeRec *plane, const Kui
     app->active_clip_chain = saved;
 }
 
+static void add_focus_ring(KuiAppRec *app, double x, double y, double w, double h, const double radius[4],
+                           double opacity, const float clip[4]) {
+    KuiQuad *ring = next_quad(app, clip);
+    if (ring == NULL) return;
+    ring->x = (float)(x - 2.0);
+    ring->y = (float)(y - 2.0);
+    ring->w = (float)(w + 4.0);
+    ring->h = (float)(h + 4.0);
+    set_color(ring->color, 0x2F6BFFFFu, opacity);
+    for (int i = 0; i < 4; i++) {
+        ring->border[i] = 2.0f;
+        ring->radii[i] = (float)(radius[i] + 2.0);
+    }
+    ring->kind = 4;
+}
+
 static void collect_node_body(KuiAppRec *app, int index, const float parent_clip[4],
                               double parent_opacity, uint32_t parent_backdrop, uint32_t parent_outer,
                               const float *path_clip, int path_chain) {
@@ -3255,7 +3280,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
                 kui_paint_glyphs(kui_paint_find(app, node->paint), app->quads + start, count, node->x + style->text_paint_x);
             app->quad_count += count;
         }
-        app->text_windowed = false;
+        app->text_windowed = app->text_hidden = false;
         app->text_raster_boost = 1.0;
         if (style->text_decoration != 0 && node->text[0] != '\0') {
             double tw = 0.0, th = 0.0;
@@ -3425,27 +3450,21 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
     }
     app->active_clip_chain = saved_clip_chain;
     /* The ring shows for :focus-visible only, so a pointer press leaves no ring on a button. */
-    if (app->focused >= 0 && node == &app->nodes[app->focused] && !node->no_focus_ring &&
-        kui_focus_visible(app, app->focused)) {
+    if (app->focused >= 0 && !app->nodes[app->focused].no_focus_ring && kui_focus_visible(app, app->focused)) {
+        const KuiNodeRec *focused = &app->nodes[app->focused];
         first_quad = app->quad_count;
-        KuiQuad *ring = next_quad(app, parent_clip);
-        if (ring != NULL) {
-            ring->x = (float)(node->x - 2.0);
-            ring->y = (float)(node->y - 2.0);
-            ring->w = (float)(node->w + 4.0);
-            ring->h = (float)(node->h + 4.0);
-            set_color(ring->color, 0x2F6BFFFFu, opacity);
-            ring->border[0] = 2.0f;
-            ring->border[1] = 2.0f;
-            ring->border[2] = 2.0f;
-            ring->border[3] = 2.0f;
-            ring->radii[0] = (float)(node->style.radius[0] + 2.0);
-            ring->radii[1] = (float)(node->style.radius[1] + 2.0);
-            ring->radii[2] = (float)(node->style.radius[2] + 2.0);
-            ring->radii[3] = (float)(node->style.radius[3] + 2.0);
-            ring->kind = 4;
-            transform_quads(app, first_quad, node->transform);
+        if (focused == node) {
+            add_focus_ring(app, node->x, node->y, node->w, node->h, node->style.radius, opacity, parent_clip);
+        } else if (kui_is_link(focused) && focused->parent == index) {
+            /* A link that wraps gets a ring on each of its lines. */
+            static const double round[4] = {2.0, 2.0, 2.0, 2.0};
+            int lines = kui_text_node_ranges(app, node, focused->link_start, focused->link_end);
+            for (int i = 0; i < lines; i++) {
+                const float *line = app->range_rects[i];
+                if (line[2] > 0.0f) add_focus_ring(app, line[0], line[1], line[2], line[3], round, opacity, parent_clip);
+            }
         }
+        transform_quads(app, first_quad, node->transform);
     }
     for (int span = 0; span < filter_spans + (int)isolate; span++) add_filter_end(app, parent_clip);
 }

@@ -2460,8 +2460,8 @@ void kui_frame_begin(KuiApp handle) {
     app->native_key_count = 0;
 }
 
-KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
-    KuiAppRec *app = app_from(handle);
+/* `last_link` is the link before this one in the text `parent`, or -1, and -2 for a node that is no link. */
+static KuiNode add_node(KuiAppRec *app, int kind, KuiNode parent, const char *key, int last_link) {
     if (app == NULL || !app->in_frame || app->node_count >= KUI_MAX_NODES) {
         return 0;
     }
@@ -2515,17 +2515,92 @@ KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
         }
         node->parent = p;
         KuiNodeRec *parent_node = &app->nodes[p];
-        if (parent_node->last_child >= 0) {
+        if (last_link != -2) {
+            node->sibling_ordinal = last_link < 0 ? 1 : app->nodes[last_link].sibling_ordinal + 1;
+            if (last_link < 0) parent_node->first_link = index;
+            else app->nodes[last_link].next_sibling = index;
+        } else if (parent_node->last_child >= 0) {
             node->sibling_ordinal = app->nodes[parent_node->last_child].sibling_ordinal + 1;
             app->nodes[parent_node->last_child].next_sibling = index;
         } else {
             parent_node->first_child = index;
         }
-        parent_node->last_child = index;
+        if (last_link == -2) parent_node->last_child = index;
     }
     app->node_count++;
     kui_focus_node_built(app, index);
     return handle_of(index);
+}
+
+KuiNode kui_node(KuiApp handle, int kind, KuiNode parent, const char *key) {
+    return add_node(app_from(handle), kind, parent, key, -2);
+}
+
+bool kui_is_link(const KuiNodeRec *node) { return node->link_end > 0; }
+
+/* Makes the node of a link in the text `at`. Spans that touch and send one message are one link, such as
+ * the bold and the plain half of a title. */
+static void add_link(KuiAppRec *app, int at, const KuiTextSpan *span) {
+    if (app->dom != NULL || span->message == 0 || span->start < 0 || span->end <= span->start) return;
+    int last = -1;
+    for (int link = app->nodes[at].first_link; link > 0; link = app->nodes[link].next_sibling) last = link;
+    if (last >= 0 && app->nodes[last].msg == span->message && app->nodes[last].link_end == span->start) {
+        app->nodes[last].link_end = span->end;
+        return;
+    }
+    char key[KUI_KEY_CAP + 16] = "";
+    if (app->nodes[at].key[0] != '\0')
+        SDL_snprintf(key, sizeof(key), "%s/%d", app->nodes[at].key, last < 0 ? 1 : app->nodes[last].sibling_ordinal + 1);
+    int index = index_of(app, add_node(app, KUI_BOX, handle_of(at), key, last));
+    if (index < 0) return;
+    KuiNodeRec *link = &app->nodes[index];
+    link->msg = span->message;
+    link->link_start = span->start;
+    link->link_end = span->end;
+    SDL_strlcpy(link->role, "link", sizeof(link->role));
+}
+
+/* The place is the widest line of the link: a link that wraps has other words in the box around it, and
+ * a press on the middle must reach it. */
+void kui_link_place(KuiAppRec *app, int index) {
+    KuiNodeRec *link = &app->nodes[index];
+    const KuiNodeRec *text = &app->nodes[link->parent];
+    int length = (int)strlen(text->text);
+    int start = link->link_start < length ? link->link_start : length;
+    int end = link->link_end < length ? link->link_end : length;
+    if (link->label[0] == '\0' && end > start) {
+        size_t room = (size_t)(end - start) + 1;
+        SDL_utf8strlcpy(link->label, text->text + start, room < sizeof(link->label) ? room : sizeof(link->label));
+    }
+    KuiNodeState *state = kui_node_state(app, index);
+    unsigned long long hash = kui_hash_bytes(kui_node_state(app, link->parent)->node_hash, &text->w, sizeof(text->w));
+    hash = kui_hash_bytes(hash, &link->link_start, sizeof(link->link_start));
+    hash = kui_hash_bytes(hash, &link->link_end, sizeof(link->link_end)) | 1;
+    if (hash != state->link_hash) {
+        state->link_hash = hash;
+        memset(state->link_rect, 0, sizeof(state->link_rect));
+        int lines = kui_text_node_ranges(app, text, start, end);
+        for (int i = 0; i < lines; i++) {
+            const float *line = app->range_rects[i];
+            if (line[2] <= state->link_rect[2]) continue;
+            state->link_rect[0] = line[0] - text->x;
+            state->link_rect[1] = line[1] - text->y;
+            state->link_rect[2] = line[2];
+            state->link_rect[3] = line[3];
+        }
+    }
+    link->x = text->x + state->link_rect[0];
+    link->y = text->y + state->link_rect[1];
+    link->w = state->link_rect[2];
+    link->h = state->link_rect[3];
+    link->transform = text->transform;
+    link->ancestor_scroll_x = text->ancestor_scroll_x;
+    link->ancestor_scroll_y = text->ancestor_scroll_y;
+}
+
+void kui_links_place(KuiAppRec *app) {
+    for (int i = 0; i < app->node_count; i++)
+        if (app->nodes[i].used && kui_is_link(&app->nodes[i])) kui_link_place(app, i);
 }
 
 bool kui_nodes_full(KuiApp handle) {
@@ -3947,6 +4022,7 @@ void kui_node_text_span(KuiApp handle, KuiNode node_handle, const KuiTextSpan *s
         return;
     app->text_span_arena[app->text_span_arena_count++] = *span;
     n->span_count++;
+    add_link(app, at, span);
 }
 
 void kui_node_hint(KuiApp handle, KuiNode node_handle, const char *hint) {
@@ -4783,6 +4859,42 @@ void kui_scroll_into_view(KuiApp handle, KuiNode node_handle) {
         double bottom = container->y + container->ancestor_scroll_y + container->h - container->style.border[3];
         entry->y = (node_bottom - top) - (bottom - top);
         entry->glide_y.active = false;
+    }
+}
+
+/* How far a view from `low` to `high` must scroll to show what lies from `from` to `to`, with some room
+ * around it. What is larger than the view shows its start. */
+static double reveal_by(double from, double to, double low, double high) {
+    double room = fmin(8.0, fmax(0.0, (high - low - (to - from)) * 0.5));
+    if (from - room < low) return from - room - low;
+    return to + room > high ? fmin(to + room - high, from - room - low) : 0.0;
+}
+
+/* Scrolls the views around a node as little as shows it, as a browser does when Tab moves the focus. */
+void kui_focus_reveal(KuiAppRec *app, int index) {
+    if (index < 0 || index >= app->node_count) return;
+    if (kui_is_link(&app->nodes[index])) kui_link_place(app, index);
+    const KuiNodeRec *node = &app->nodes[index];
+    double frame[4] = {node->x, node->y, node->w, node->h};
+    for (int ancestor = node->parent; ancestor >= 0; ancestor = app->nodes[ancestor].parent) {
+        const KuiNodeRec *view = &app->nodes[ancestor];
+        if (view->kind != KUI_SCROLL || view->hidden) continue;
+        KuiScrollEntry *entry = scroll_entry(app, kui_node_identity(app, ancestor), view->style.scroll_x, view->style.scroll_y);
+        const double *border = view->style.border;
+        if (entry->app_x == 0.0) {
+            double by = reveal_by(frame[0], frame[0] + frame[2], view->x + border[0], view->x + view->w - border[2]);
+            by = fmax(by, -entry->x);
+            if (by != 0.0) entry->glide_x.active = false;
+            entry->x += by;
+            frame[0] -= by;
+        }
+        if (entry->app_y == 0.0) {
+            double by = reveal_by(frame[1], frame[1] + frame[3], view->y + border[1], view->y + view->h - border[3]);
+            by = fmax(by, -entry->y);
+            if (by != 0.0) entry->glide_y.active = false;
+            entry->y += by;
+            frame[1] -= by;
+        }
     }
 }
 
@@ -7537,7 +7649,7 @@ bool kui_app_wait_event(KuiApp handle) {
 }
 
 /* The message a click posts: the one of the span under the pointer when it has one, else the node's. */
-static int click_message(KuiAppRec *app, int hit, double x, double y) {
+int kui_click_message(KuiAppRec *app, int hit, double x, double y) {
     if (hit < 0) return 0;
     const KuiNodeRec *node = &app->nodes[hit];
     if (node->span_count > 0) {
@@ -7583,7 +7695,7 @@ void kui_app_touch_down(KuiApp app_handle, double x, double y) {
     app->press_y = y;
     app->press_text_identity = kui_node_identity(app, kui_hover_test(app, x, y));
     app->event_node = hit;
-    app->event_msg = click_message(app, hit, x, y);
+    app->event_msg = kui_click_message(app, hit, x, y);
     app->touch_active = true;
     app->touch_long_sent = false;
     app->touch_start_x = x;
@@ -7628,7 +7740,7 @@ void kui_app_touch_up(KuiApp app_handle, double x, double y) {
         /* A long press already consumed this touch, so its release does not activate the node. */
         if (app->touch_active && !app->touch_long_sent && hit == app->press_node) {
             app->event_node = hit;
-            app->event_msg = click_message(app, hit, x, y);
+            app->event_msg = kui_click_message(app, hit, x, y);
             /* A click moves focus as a browser does: the nearest focusable ancestor takes it, and a
              * click on nothing focusable clears it. Without the second half a field stayed focused for
              * the rest of the session once it had been clicked. */

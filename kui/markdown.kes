@@ -1,0 +1,309 @@
+// Shows Markdown. `std.markdown` reads the text, and this module draws its blocks as ordinary nodes.
+import std.markdown.{parse, plainText, Align, Block, Inline, Item}
+import kui.app.{Ui}
+import kui.look.{look}
+import kui.session as host
+import kui.ui.{Node, SPAN_ITALIC, SPAN_STRIKE, SPAN_UNDERLINE, TextSpan, box, button, column, image, row, scroll, text, textSpan}
+import kui.widgets.{W_DARK, WidgetTheme, mark}
+
+const START : Int = 1
+const CENTER : Int = 2
+const END : Int = 3
+const ABSOLUTE : Int = 1
+const RELATIVE : Int = 3
+const POINTER : Int = 1
+const MONO : Int = 1
+const KEEP_SPACES : Int = 3
+
+// The size, weight and room above of a heading, as parts of the text size. The first is `#`.
+const HEADINGS : List[(double, Int, double)] =
+    [(1.8, 700, 1.5), (1.45, 700, 1.4), (1.2, 650, 1.2), (1.05, 650, 1.0), (1.0, 650, 0.9), (0.9, 650, 0.9)]
+
+// How the text around a part looks. `link` is the message that a press sends.
+record Style(weight : Int, flags : Int, link : Int)
+
+const PLAIN : Style = Style(0, 0, 0)
+
+// Draws the blocks. It numbers the nodes, because each one needs a name of its own.
+class Page {
+    final key : String
+    final theme : WidgetTheme
+    final size : double
+    // The message that opens each address.
+    final links : Map[String, Int]
+    var count : Int = 0
+
+    new(key : String, theme : WidgetTheme, size : double, links : Map[String, Int]) {
+        this.key = key
+        this.theme = theme
+        this.size = size
+        this.links = links
+    }
+
+    mut function name() : String {
+        this.count += 1
+        f"{this.key}-{this.count}"
+    }
+
+    // The spans of the parts that look different. `at` is where the parts start in the words of the line.
+    function spans(parts : List[Inline], around : Style, at : Int) : List[TextSpan] {
+        let mut found : List[TextSpan] := []
+        let mut start := at
+        for (part in parts) {
+            let end := start + plainText([part]).byteLength()
+            found = found + match part {
+                Inline.Text(_) => this.span(start, end, around, false),
+                Inline.Code(_) => this.span(start, end, around, true),
+                Inline.Image(url, _, _) => this.span(start, end, around.update(link = this.links.get(url) ?? 0), false),
+                Inline.Break => [],
+                Inline.Emphasis(inner) => this.spans(inner, around.update(flags = around.flags | SPAN_ITALIC), start),
+                Inline.Strike(inner) => this.spans(inner, around.update(flags = around.flags | SPAN_STRIKE), start),
+                Inline.Strong(inner) => this.spans(inner, around.update(weight = 700), start),
+                Inline.Link(url, _, inner) => this.spans(inner, around.update(link = this.links.get(url) ?? 0), start),
+            }
+            start = end
+        }
+        found
+    }
+
+    function span(start : Int, end : Int, style : Style, code : Bool) : List[TextSpan] {
+        if end == start || !code && style == PLAIN { return [] }
+        let flags := if style.link != 0 then style.flags | SPAN_UNDERLINE else style.flags
+        [if code then textSpan(start, end, family = MONO, fontSize = this.size * 0.88, background = this.theme.raised, radius = 4.0,
+                               padX = 4.0, padY = 1.5, weight = style.weight, flags = flags, message = style.link)
+         else textSpan(start, end, weight = style.weight, flags = flags, message = style.link,
+                       color = if style.link != 0 then this.theme.accentHover else 0)]
+    }
+
+    mut function line(parts : List[Inline], size : double, color : Int, weight : Int = 0, role : String = "", align : Int = 0) : Node {
+        text(plainText(parts), key = this.name(), size = size, fontWeight = weight.toDouble(), textColor = color, role = role, textAlign = align,
+             lineHeight = if role == "heading" then 1.3 else 1.55, overflowWrap = 1, textSpans = this.spans(parts, PLAIN, 0), selectable = true)
+    }
+
+    public mut function blocks[S](mut ui : Ui[S], picture : (url : String) -> Option[String], list : List[Block], color : Int, gap : double) : List[Node] or Error {
+        let mut drawn : List[Node] := []
+        for ((i, block) in list.enumerate()) {
+            // The first block starts at the top, and the others leave room above.
+            let above := if i == 0 then 0.0 else gap
+            drawn = drawn + [match block {
+                Block.Heading(level, parts) => {
+                    let (scale, weight, room) := HEADINGS.at(level - 1)
+                    column([this.line(parts, this.size * scale, color, weight = weight, role = "heading")],
+                           marginTop = if i == 0 then 0.0 else this.size * room)
+                },
+                Block.Paragraph([Inline.Image(url, title, alt)]) => column([match picture(url) {
+                    Some(file) => image(this.name(), file, maxWidthPercent = 100.0, radius = 6.0, label = alt, role = "image"),
+                    None => this.line([Inline.Image(url, title, alt)], this.size, color),
+                }], marginTop = above, align = START),
+                Block.Paragraph(parts) => column([this.line(parts, this.size, color)], marginTop = above),
+                Block.CodeBlock(language, code) => this.code(ui, language, code, above)?,
+                Block.Quote(inner) => column(this.blocks(ui, picture, inner, this.theme.muted, gap)?, marginTop = above, paddingLeft = 16.0,
+                                             borderSideLeft = 3.0, borderLeftColor = this.theme.border, role = "blockquote"),
+                Block.Items(start, tight, items) => this.items(ui, picture, start, tight, items, color, above)?,
+                Block.Table(columns, header, rows) => this.table(columns, [header, ..rows], color, above),
+                Block.Rule => box(height = 1.0, marginTop = this.size * 1.4, marginBottom = this.size * 0.4, fillColor = this.theme.border),
+            }]
+        }
+        drawn
+    }
+
+    mut function code[S](mut ui : Ui[S], language : String, code : String, above : double) : Node or Error {
+        let name := this.name()
+        let shown := if code.endsWith("\n") then code[:code.length() - 1] else code
+        // A finger cannot hover, so a phone always shows the button.
+        let rest := if look().hover then 0.0 else 1.0
+        column(key = name, marginTop = above, radius = 8.0, position = RELATIVE, fillColor = this.theme.surface, borderWidth = 1.0,
+               borderColor = this.theme.border, clip = true, children = [
+            scroll(key = f"{name}-scroll", padding = 14.0, label = language, children = [
+                text(shown, key = f"{name}-code", size = this.size * 0.88, fontFamily = MONO, textColor = this.theme.text, lineHeight = 1.5,
+                     whiteSpace = KEEP_SPACES, selectable = true),
+            ]),
+            column(position = ABSOLUTE, top = 7.0, right = 7.0, opacity = rest, hoverScope = name, hoverOpacity = 1.0, children = [
+                button("Copy", ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?, key = f"{name}-copy",
+                       width = 52.0, height = 26.0, radius = 6.0, fontSize = 12.0, textColor = this.theme.muted, hoverTextColor = this.theme.text,
+                       fillColor = this.theme.raised, cursor = POINTER),
+            ]),
+        ])
+    }
+
+    mut function items[S](mut ui : Ui[S], picture : (url : String) -> Option[String], start : Option[Int], tight : Bool, items : List[Item], color : Int, above : double) : Node or Error {
+        // The numbers of a list end at the same place.
+        let digits := match start { Some(first) => (first + items.length() - 1).text().length(), None => 0 }
+        let room := if digits == 0 then this.size * 1.5 else this.size * (0.62 * digits.toDouble() + 0.95)
+        let mut drawn : List[Node] := []
+        for ((i, item) in items.enumerate()) {
+            let sign := match item.done {
+                Some(done) => this.tick(done),
+                None => text(match start { Some(first) => f"{first + i}.", None => "•" }, key = this.name(), size = this.size,
+                             lineHeight = 1.55, textColor = this.theme.muted, tabularNums = true),
+            }
+            drawn = drawn + [row(marginTop = if i == 0 then 0.0 else this.size * (if tight then 0.3 else 0.8), role = "listitem", children = [
+                row([sign], width = room, shrink = 0.0, paddingRight = this.size * 0.55, justify = END),
+                column(this.blocks(ui, picture, item.blocks, color, this.size * 0.6)?, grow = 1.0, shrink = 1.0, flexBasis = 0.0),
+            ])]
+        }
+        column(drawn, marginTop = above, role = "list")
+    }
+
+    // The box of a task. A press does nothing: the text belongs to the app.
+    mut function tick(done : Bool) : Node {
+        let name := this.name()
+        let side := this.size.round()
+        column(key = name, width = side, height = side, marginTop = this.size * 0.28, radius = 4.0, align = CENTER, justify = CENTER,
+               borderWidth = if done then 0.0 else 1.5, borderColor = this.theme.control, fillColor = if done then this.theme.accent else 0,
+               role = "checkbox", label = if done then "Done" else "Not done", selected = done,
+               children = [if done { mark([5.0, 12.5, 10.0, 17.5, 10.0, 17.5, 19.0, 7.0], f"{name}-tick", side - 3.0, this.theme.onAccent) }])
+    }
+
+    // `rows` starts with the titles.
+    mut function table(columns : List[Align], rows : List[List[List[Inline]]], color : Int, above : double) : Node {
+        // A column gets room for its longest cell, within limits, and the cells wrap.
+        let shares := [(rows.map(cells => plainText(cells.at(at)).length()).toList().max() ?? 0).max(4).min(48).toDouble()
+                       for at in range(columns.length())].toList()
+        // No column is narrower than its longest word, up to a limit. A table that needs more room scrolls sideways.
+        let least := [rows.map(cells => longestWord(plainText(cells.at(at)))).toList().max() ?? 0 for at in range(columns.length())]
+            .map(letters => letters.min(20).toDouble() * this.size * 0.62 + 26.0).toList()
+        let mut drawn : List[Node] := []
+        for ((r, cells) in rows.enumerate()) {
+            let title := r == 0
+            let mut line : List[Node] := []
+            for ((at, cell) in cells.enumerate()) {
+                let align := match columns.at(at) { Align.Center => 1, Align.End => 2, _ => 0 }
+                line = line + [column([this.line(cell, this.size * 0.95, color, weight = if title then 650 else 0, align = align)],
+                                      grow = shares.at(at), shrink = 1.0, flexBasis = 0.0, minWidth = least.at(at), padding = 8.0, paddingLeft = 12.0, paddingRight = 12.0,
+                                      role = if title then "columnheader" else "cell")]
+            }
+            drawn = drawn + [row(line, role = "row", minWidth = least.sum(), borderSideTop = if title then 0.0 else 1.0, borderTopColor = this.theme.border,
+                                 fillColor = if title then this.theme.surface else 0)]
+        }
+        let name := this.name()
+        column([scroll(drawn, key = f"{name}-scroll")], key = name, marginTop = above, radius = 8.0, clip = true, borderWidth = 1.0,
+               borderColor = this.theme.border, role = "table")
+    }
+}
+
+function longestWord(text : String) : Int = text.split(" ").map(word => word.length()).toList().max() ?? 0
+
+// Every address in the blocks, once.
+function addresses(blocks : List[Block]) : List[String] {
+    let found : MutSet[String] := MutSet()
+    for (block in blocks) { inBlock(block, found) }
+    found.toList()
+}
+
+function inBlock(block : Block, mut found : MutSet[String]) : void {
+    match block {
+        Block.Heading(_, parts) => inParts(parts, found),
+        Block.Paragraph(parts) => inParts(parts, found),
+        Block.Quote(blocks) => { for (inner in blocks) { inBlock(inner, found) } },
+        Block.Items(_, _, items) => { for (item in items) { for (inner in item.blocks) { inBlock(inner, found) } } },
+        Block.Table(_, header, rows) => { for (cells in [header, ..rows]) { for (cell in cells) { inParts(cell, found) } } },
+        _ => {},
+    }
+}
+
+function inParts(parts : List[Inline], mut found : MutSet[String]) : void {
+    for (part in parts) {
+        match part {
+            Inline.Emphasis(inner) => inParts(inner, found),
+            Inline.Strong(inner) => inParts(inner, found),
+            Inline.Strike(inner) => inParts(inner, found),
+            Inline.Link(url, _, inner) => { found.add(url); inParts(inner, found) },
+            Inline.Image(url, _, _) => { found.add(url) },
+            _ => {},
+        }
+    }
+}
+
+// Opens what a browser, a mail program or a phone opens. A path such as `notes.md` means something only to the app.
+function openOutside(app : host.AppRef, url : String) : void with Effects {
+    let scheme := url.toLower()
+    if ["https://", "http://", "mailto:", "tel:"].any(start => scheme.startsWith(start)) { let _ := host.openUrl(app, url) }
+}
+
+/// Shows Markdown text: headings, lists, tasks, tables, quotes, code and links.
+///
+/// ## Example
+/// [A note with a preview](../../examples/ui/markdown/note.kes)
+///
+/// ## Discussion
+/// The text may come from a file, a server or an AI model, and it may arrive piece by piece: pass what
+/// you have on every scene. Text from a stranger is safe. HTML shows as text, and an address that
+/// would run a script opens nothing.
+///
+/// A press on a link opens web, mail and phone addresses in the system's own app. Give `onLink` to open
+/// a page of your app in place of that. A button copies the text of a code block. People can select
+/// and copy the text.
+///
+/// The view takes the width of its parent and the height of its text. Put it in a `scroll`. For a
+/// text longer than a few pages, keep the result of `parse` from `std.markdown` in your state and
+/// pass it in place of the text, so that it is read once.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the view, one for each. |
+/// | `value` | `String` | required | The Markdown source. Every text is valid. |
+/// | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the text and the boxes. |
+/// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
+/// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
+///
+/// ## Return value
+/// A column with one node for each block.
+///
+/// ## Errors
+/// The errors of `ui.on`, when no message number is left.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.ui.text`
+/// - `kui.ui.scroll`
+public function markdown[S](mut ui : Ui[S], key : String, value : String, size : double = 15.0, theme : WidgetTheme = W_DARK,
+                            move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
+                            move picture : (url : String) -> Option[String] = move _url => None) : Node or Error =
+    markdown(ui, key, parse(value), size, theme, onLink, picture)
+
+/// Shows blocks that `parse` of `std.markdown` gave.
+///
+/// ## Example
+/// [A note with a preview](../../examples/ui/markdown/note.kes)
+///
+/// ## Discussion
+/// Use this form for a long text, or to change the blocks before people see them.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the view, one for each. |
+/// | `blocks` | `List[Block]` | required | The blocks from top to bottom. |
+/// | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the text and the boxes. |
+/// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
+/// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
+///
+/// ## Return value
+/// A column with one node for each block.
+///
+/// ## Errors
+/// The errors of `ui.on`, when no message number is left.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.ui.text`
+/// - `kui.ui.scroll`
+public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], size : double = 15.0, theme : WidgetTheme = W_DARK,
+                            move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
+                            move picture : (url : String) -> Option[String] = move _url => None) : Node or Error {
+    let mut links : Map[String, Int] := Map()
+    for (url in addresses(blocks)) {
+        if url != "" { links = links.put(url, ui.on(move (s, app) => { onLink(s, app, url)? })?) }
+    }
+    column(Page(key, theme, size, links).blocks(ui, picture, blocks, theme.text, size * 0.95)?, key = key)
+}

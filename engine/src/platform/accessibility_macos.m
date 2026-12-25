@@ -222,6 +222,7 @@ static void ax_rebuild(KuiAppRec *app) {
     NSView *view = app_view(app);
     if (view == nil) return;
     ax_stale = NO;
+    kui_links_place(app);
     install_children(view);
     @autoreleasepool {
         /* Elements mostly come back in the order they were left in, so each is looked for at the
