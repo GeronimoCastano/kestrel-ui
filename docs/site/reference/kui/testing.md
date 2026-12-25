@@ -82,6 +82,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function press(key : Key, shift : Bool = false, primary : Bool = false, alt : Bool = false) : void or Error with Effects
     public mut function scroll(name : String, down : double) : void or Error with Effects
     public function answer(text : String) : void with Effects
+    public function push(answer : String) : void with Effects
     public function camera(picture : String) : void with Effects
     public function shared() : String or Error with Effects
     public mut function open(what : String) : void or Error with Effects
@@ -310,6 +311,26 @@ answer is closed, as if the person pressed Cancel.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos`, `"52.52 13.405 100"` for `ui.location` and `"yes"` for `ui.unlock`. Text that starts with `error:` makes the last three fail with the rest of it. At most 511 bytes. |
+
+### `push`
+
+```kestrel
+public function push(answer : String) : void with Effects
+```
+
+Says what Apple or Google answer when the app asks for its address for push messages.
+
+## Discussion
+Without this call the answer is the address `pretend-device` of the service `apple-test`. When the app has
+an address already, it gets the new one at once, as a real app does now and then.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `answer` | `String` | Required | The service, a space and the address, such as `"google abc123"`. `"refused"` stands for a person who does not allow notifications, and text that starts with `error:` for a service that fails with that message. |
+
+## See also
+- `kui.push.Push`
 
 ### `camera`
 

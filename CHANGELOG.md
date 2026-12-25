@@ -9,6 +9,9 @@
   The guide Audio and media shows it with a list of songs.
 - `Camera` in `kui.camera` shows a live picture of the camera, saves photos and reads QR codes on every system,
   phones included. `qrCode` in `kui.widgets` draws a code. The guide Audio and media shows both.
+- `Push` in `kui.push` gets the address for messages that your server sends while the app is closed, through
+  Apple on iOS and macOS and through Google on Android. A tap opens the app with the link of the message. The
+  guide Notifications shows it.
 - `ui.unlock` keeps a page closed until the person shows a finger, a face or the PIN of the device, on macOS,
   Windows, iOS and Android. The guide about photos, location, unlocking and sharing shows it. `biometryRequest`
   works on Windows and Android too.

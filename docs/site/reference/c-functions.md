@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 604 functions in the public headers, with the comments from the source.
+The 609 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4412,6 +4412,50 @@ Declared in `kui.h`.
 
 ```c
 int kui_pty_write(KuiApp app, const char *data);
+```
+
+Declared in `kui.h`.
+
+### `kui_push_close`
+
+```c
+void kui_push_close(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_push_open`
+
+```c
+int kui_push_open(KuiApp app, bool ask, int msg);
+```
+
+Declared in `kui.h`.
+
+### `kui_push_state`
+
+```c
+int kui_push_state(void);
+```
+
+the address stops working
+
+Declared in `kui.h`.
+
+### `kui_push_text_byte`
+
+```c
+int kui_push_text_byte(int index);
+```
+
+0 is the service: apple, apple-test or google; 1 the address, 2 why it failed
+
+Declared in `kui.h`.
+
+### `kui_push_text_length`
+
+```c
+int kui_push_text_length(int field);
 ```
 
 Declared in `kui.h`.

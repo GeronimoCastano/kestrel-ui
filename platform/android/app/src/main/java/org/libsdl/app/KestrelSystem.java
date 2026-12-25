@@ -229,10 +229,11 @@ public final class KestrelSystem {
         return "";
     }
 
-    /** Asks for notifications. The work runs if the person agrees. */
-    static void askToNotify(Runnable agreed) {
+    /** Asks for notifications and then runs what fits the answer. */
+    static void askToNotify(Runnable agreed, Runnable refused) {
         Question question = new Question(0, 0, false);
         question.agreed = agreed;
+        question.refused = refused;
         ask(question);
     }
 
@@ -251,7 +252,7 @@ public final class KestrelSystem {
         final int id, limit;
         final boolean place;
         private boolean asked, answered;
-        private Runnable agreed;
+        private Runnable agreed, refused;
 
         Question(int id, int limit, boolean place) {
             this.id = id;
@@ -362,7 +363,7 @@ public final class KestrelSystem {
         @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
             if (request != REQUEST) return;
             if (agreed != null) {
-                if (KestrelNotices.allowed(getActivity())) agreed.run();
+                (KestrelNotices.allowed(getActivity()) ? agreed : refused).run();
                 answer(CLOSED, "");
             } else if (allowed(getActivity())) search(getActivity());
             else answer(FAILED, "Location is turned off for this app in the system's settings.");

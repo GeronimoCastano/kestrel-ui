@@ -1,0 +1,38 @@
+// Asks for messages from a server and shows where the server has to send them.
+import kui.app.{run, Ui}
+import kui.push.{Push, PushStatus}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+
+class News {
+    public var push : Push = Push()
+    public var opened : String = ""
+}
+
+// Your app sends the address to your server here, together with the person who is signed in.
+function heading(news : News) : String = match news.push.status {
+    PushStatus.Off => "Do you want to know when something is new?",
+    PushStatus.Asking => "One moment…",
+    PushStatus.On => match news.push.address {
+        Some(at) => f"Send messages to {at.service}: {at.token}",
+        None => "",
+    },
+    PushStatus.Refused => "Turn on notifications for this app in the settings of your device.",
+    PushStatus.Missing => "This system shows messages only while the app is open.",
+    PushStatus.Failed(why) => why,
+}
+
+function view(news : News, mut ui : Ui[News]) : Node or Error = column(
+    width = ui.width, height = ui.height, padding = 24.0, gap = 16.0, fillColor = W_DARK.canvas, children = [
+        text(heading(news), textColor = W_DARK.text, width = ui.width - 48.0),
+        if news.opened != "" { text(f"You opened {news.opened}", textColor = W_DARK.text) },
+        match news.push.status {
+            PushStatus.On => button("Stop", ui.on((mut s) => { s.push.close() })?),
+            _ => button("Tell me", ui.on((mut s, app) => { s.push.ask(app) })?),
+        },
+    ])
+
+run("News", 420, 480, News(), view,
+    onStart = (mut s, app) => { s.push.open(app) },
+    onEvent = (mut s, app) => s.push.handle(app),
+    onOpen = (mut s, _app, link) => { s.opened = link })?

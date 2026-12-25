@@ -5,7 +5,7 @@ APP_SCHEMES holds link schemes ("counter") and APP_FILE_TYPES file extensions ("
 separated by spaces. APP_MICROPHONE is the sentence the system shows when it asks whether the app may
 record, and APP_LOCATION the one for asking where the device is. APP_UNLOCK is the one for Face ID; the phone scripts
 set it for an app that calls ui.unlock. APP_CAMERA is the one for the camera; the scripts set it for an
-app that opens a Camera. APP_PLAYS_ON=1 lets a phone app play sound
+app that opens a Camera. The Android script sets APP_PUSH for an app that uses kui.push. APP_PLAYS_ON=1 lets a phone app play sound
 behind other apps; the phone scripts set it for an app that calls Player.nowPlaying. APP_ID, APP_NAME and APP_TITLE name the app.
 
   associations.py plist Info.plist        macOS: links, files, reasons. Also merges the keys of APP_PLIST
@@ -14,12 +14,14 @@ behind other apps; the phone scripts set it for an app that calls Player.nowPlay
   associations.py mime                    Linux: prints shared-mime-info XML for types it lacks
   associations.py nsis                    Windows: prints the installer's registry macros
   associations.py android                 Android: prints a manifest to merge into the app's
+  associations.py firebase FILE BUNDLE    Android: prints the resources that google-services.json stands for
 """
+import json
 import os
 import plistlib
 import re
 import sys
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 # Taking these over would hijack the browser or break the system's own use of them.
 RESERVED = {"http", "https", "file", "content", "javascript", "data", "about", "blob"}
@@ -205,6 +207,20 @@ def android():
         print('        <meta-data android:name="SDL_ENV.SDL_ANDROID_BLOCK_ON_PAUSE" android:value="0" />')
         print('        <service android:name="org.libsdl.app.KestrelMedia" android:exported="false"'
               ' android:foregroundServiceType="mediaPlayback" />')
+    if os.environ.get("APP_PUSH"):
+        # The address is the installation's ID. Google's older registration tokens go away.
+        print('        <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />')
+        # Nothing asks Google for an address before the person said yes, and nothing is measured.
+        for setting in ("firebase_messaging_auto_init_enabled", "firebase_analytics_collection_enabled",
+                        "delivery_metrics_exported_to_big_query_enabled"):
+            print(f'        <meta-data android:name="{setting}" android:value="false" />')
+        print('        <meta-data android:name="com.google.firebase.messaging.default_notification_icon"'
+              ' android:resource="@drawable/kestrel_notice" />')
+        print('        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id"'
+              ' android:value="kestrel" />')
+        print('        <service android:name="org.libsdl.app.KestrelPush" android:exported="false">\n            <intent-filter>\n'
+              '                <action android:name="com.google.firebase.MESSAGING_EVENT" />\n'
+              "            </intent-filter>\n        </service>")
     print('        <activity android:name="org.libsdl.app.SDLActivity" android:exported="true">')
     for scheme in schemes():
         print("            <intent-filter>")
@@ -215,9 +231,31 @@ def android():
     print("        </activity>\n    </application>\n</manifest>")
 
 
+def firebase(path, bundle):
+    """What Google's own Gradle plugin reads from google-services.json, as the resources that its library looks for."""
+    with open(path, encoding="utf-8") as file:
+        project = json.load(file)
+    clients = [client for client in project["client"]
+               if client["client_info"]["android_client_info"]["package_name"] == bundle]
+    if not clients:
+        sys.exit(f"{path} knows no app {bundle}. Add it to the Firebase project, or set ANDROID_BUNDLE to the one it knows.")
+    values = {
+        "google_app_id": clients[0]["client_info"]["mobilesdk_app_id"],
+        "google_api_key": clients[0]["api_key"][0]["current_key"],
+        "gcm_defaultSenderId": project["project_info"]["project_number"],
+        "project_id": project["project_info"]["project_id"],
+    }
+    print("<resources>")
+    for name, value in values.items():
+        print(f'    <string name="{name}" translatable="false">{escape(value)}</string>')
+    print("</resources>")
+
+
 if __name__ == "__main__":
     kind = sys.argv[1]
     if kind in ("plist", "ios-plist"):
         plist(sys.argv[2], kind == "plist")
+    elif kind == "firebase":
+        firebase(sys.argv[2], sys.argv[3])
     else:
         {"desktop": desktop, "mime": mime, "nsis": nsis, "android": android}[kind]()

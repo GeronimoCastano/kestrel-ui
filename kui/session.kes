@@ -7464,6 +7464,21 @@ package function webText(id : Int, what : Int) : String with Effects {
     }
 }
 
+// The address of kui.push.
+package function pushOpen(app : AppRef, asks : Bool, msg : Int) : Int with Effects = match nativeInt(msg) {
+    Error(_) => 0,
+    word => intFromNative(kk_push_open(app.toDouble(), asks, word)),
+}
+package function pushClose() : void with Effects { kk_push_close() }
+package function pushState() : Int with Effects = intFromNative(kk_push_state())
+package function pushText(field : Int) : String with Effects {
+    let length := intFromNative(kk_push_text_length(field.toDouble()))
+    match Bytes([intFromNative(kk_push_text_byte(i.toDouble())) for i in range(length)]) {
+        Error(_) => "",
+        data => data.decodeUtf8() ?? "",
+    }
+}
+
 // The store of kui.store.
 package function storeOpen(app : AppRef, products : String, msg : Int) : Int with Effects = match nativeInt(msg) {
     Error(_) => 0,

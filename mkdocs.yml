@@ -171,6 +171,7 @@ nav:
           - outbox: reference/kui/outbox.md
           - player: reference/kui/player.md
           - camera: reference/kui/camera.md
+          - push: reference/kui/push.md
           - print: reference/kui/print.md
           - sketch: reference/kui/sketch.md
           - slider: reference/kui/slider.md

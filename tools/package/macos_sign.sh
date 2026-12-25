@@ -5,6 +5,7 @@
 #
 # MACOS_IDENTITY       a "Developer ID Application" certificate; without it the signature is ad hoc
 # MACOS_ENTITLEMENTS   optional property list, for example to use Bluetooth
+# MACOS_PROFILE        the app's provisioning profile, which push messages need; the signature gets its rights
 # APP_MICROPHONE       when set, the app may use the microphone; MACOS_ENTITLEMENTS replaces this
 # APP_CAMERA           when set, the app may use the camera; MACOS_ENTITLEMENTS replaces this
 # APP_LOCATION         when set, the app may ask for the place; MACOS_ENTITLEMENTS replaces this
@@ -34,7 +35,21 @@ allowed=''
 [[ -z ${APP_MICROPHONE:-} ]] || allowed+='<key>com.apple.security.device.audio-input</key><true/>'
 [[ -z ${APP_CAMERA:-} ]] || allowed+='<key>com.apple.security.device.camera</key><true/>'
 [[ -z ${APP_LOCATION:-} ]] || allowed+='<key>com.apple.security.personal-information.location</key><true/>'
-if [[ -n $allowed && -z ${MACOS_ENTITLEMENTS:-} ]]; then
+profile=${MACOS_PROFILE:-}
+if [[ -n $profile ]]; then
+    cp "$profile" "$app/Contents/embedded.provisionprofile"
+    # The rights that Apple gave this app, without the wildcards for its Keychain.
+    security cms -D -i "$profile" >"$work/profile.plist"
+    allowed+=$(python3 - "$work/profile.plist" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], "rb") as file:
+    rights = plistlib.load(file)["Entitlements"]
+rights = {key: value for key, value in rights.items() if "*" not in str(value)}
+print(plistlib.dumps(rights).decode().split("<dict>", 1)[1].rsplit("</dict>", 1)[0])
+PY
+)
+fi
+if [[ -n $allowed$profile && -z ${MACOS_ENTITLEMENTS:-} ]]; then
     MACOS_ENTITLEMENTS="$work/entitlements.plist"
     printf '%s\n' "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>$allowed</dict></plist>" > "$MACOS_ENTITLEMENTS"
 fi

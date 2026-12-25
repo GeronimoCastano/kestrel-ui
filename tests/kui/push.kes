@@ -1,0 +1,73 @@
+// The address for push messages without Apple or Google: a test says what they answer.
+import kui.push.{Push, PushAddress, PushStatus}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{column}
+import kui.widgets.{button}
+import std.json as json
+import std.test.{assertEq, assertTrue}
+
+class Chat {
+    public var push : Push = Push()
+    public var known : List[PushAddress] = []
+    public var opened : List[String] = []
+}
+
+function chat() : TestApp[Chat, Int] or Error with Effects = testApp(Chat(), (_s, mut ui) =>
+    column(width = 300.0, height = 200.0, children = [
+        button("Tell me", ui.on((mut s, app) => { s.push.ask(app) })?),
+        button("Sign out", ui.on((mut s) => { s.push.close() })?),
+    ]),
+    onStart = (mut s, app) => { s.push.open(app) },
+    onEvent = (mut s, app) => {
+        if !s.push.handle(app) { return false }
+        if let Some(address) := s.push.address { s.known = s.known + [address] }
+        true
+    },
+    onOpen = (mut s, _app, link) => { s.opened = s.opened + [link] })
+
+@test
+function anAppGetsAnAddressAfterItAsks() : void or Error with Effects {
+    let window := chat()?
+    assertTrue(match window.state.push.status { PushStatus.Off => true, _ => false })
+    window.click("Tell me")?
+    assertTrue(match window.state.push.status { PushStatus.On => true, _ => false })
+    assertEq(window.state.known, [PushAddress("apple-test", "pretend-device")])
+    let sent : PushAddress := json.decode(json.encode(window.state.known[0]))?
+    assertEq(sent, window.state.known[0])
+}
+
+@test
+function aNewAddressReplacesTheOldOne() : void or Error with Effects {
+    let window := chat()?
+    window.push("google first:abc")
+    window.click("Tell me")?
+    window.push("google second:" + "x" * 300)
+    window.wait(20.0)?
+    assertEq(window.state.known.map(a => a.token.slice(0, 7)).toList(), ["first:a", "second:"])
+    assertEq(window.state.push.address.map(a => a.token.length()), Some(307))
+}
+
+@test
+function aRefusalAndAFailureAreApart() : void or Error with Effects {
+    let window := chat()?
+    window.push("refused")
+    window.click("Tell me")?
+    assertTrue(match window.state.push.status { PushStatus.Refused => true, _ => false })
+    window.push("error:Google cannot be reached")
+    window.click("Tell me")?
+    assertTrue(match window.state.push.status { PushStatus.Failed(why) => why == "Google cannot be reached", _ => false })
+    assertEq(window.state.push.address, None)
+    assertEq(window.state.known, [])
+}
+
+@test
+function nothingArrivesAfterSigningOut() : void or Error with Effects {
+    let window := chat()?
+    window.click("Tell me")?
+    window.click("Sign out")?
+    assertTrue(match window.state.push.status { PushStatus.Off => true, _ => false })
+    window.push("google later")
+    window.wait(20.0)?
+    assertEq(window.state.push.address, None)
+    assertEq(window.state.known.length(), 1)
+}

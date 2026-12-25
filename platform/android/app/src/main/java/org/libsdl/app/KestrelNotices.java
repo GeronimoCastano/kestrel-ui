@@ -44,7 +44,7 @@ public final class KestrelNotices extends BroadcastReceiver {
             if (store.getBoolean("", false) && !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
                 return REFUSED;
             store.edit().putBoolean("", true).apply();
-            KestrelSystem.askToNotify(() -> accept(activity, key, notice));
+            KestrelSystem.askToNotify(() -> accept(activity, key, notice), () -> {});
             return "";
         }
         NotificationManager manager = activity.getSystemService(NotificationManager.class);
@@ -121,11 +121,27 @@ public final class KestrelNotices extends BroadcastReceiver {
         }
     }
 
+    /** The system lists the channel in the app's settings, under the app's own name. */
+    static void channel(Context context) {
+        CharSequence name = context.getApplicationInfo().loadLabel(context.getPackageManager());
+        context.getSystemService(NotificationManager.class)
+            .createNotificationChannel(new NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT));
+    }
+
+    /** A message from a server that came while the app is in front. */
+    static void arrived(Context context, String key, String title, String body, String link) {
+        JSONObject notice = new JSONObject();
+        try {
+            notice.put("title", title != null ? title : "").put("body", body != null ? body : "").put("link", link != null ? link : "");
+        } catch (JSONException impossible) {
+            return;
+        }
+        show(context, key, notice);
+    }
+
     private static void show(Context context, String key, JSONObject notice) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        /* The system lists the channel in the app's settings, under the app's own name. */
-        CharSequence name = context.getApplicationInfo().loadLabel(context.getPackageManager());
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT));
+        channel(context);
         Intent open = new Intent(context, SDLActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         String link = notice.optString("link");
         if (!link.isEmpty()) open.setData(Uri.parse(link));

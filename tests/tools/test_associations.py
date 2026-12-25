@@ -117,6 +117,32 @@ class Associations(unittest.TestCase):
         self.assertNotIn("FOREGROUND_SERVICE", quiet)
         self.assertNotIn("<service", quiet)
 
+    def test_push_messages_reach_the_app(self):
+        space = "{http://schemas.android.com/apk/res/android}"
+        root = ElementTree.fromstring(self.run_tool("android", APP_PUSH="1").stdout)
+        self.assertEqual([service.get(space + "name") for service in root.iter("service")], ["org.libsdl.app.KestrelPush"])
+        self.assertEqual([action.get(space + "name") for action in root.iter("action")], ["com.google.firebase.MESSAGING_EVENT"])
+        settings = {data.get(space + "name"): data.get(space + "value") for data in root.iter("meta-data")}
+        # Google hears of the device only after the person agreed.
+        self.assertEqual(settings["firebase_messaging_auto_init_enabled"], "false")
+        self.assertEqual(settings["firebase_messaging_installation_id_enabled"], "true")
+        self.assertNotIn("firebase", self.run_tool("android").stdout)
+
+    def test_the_firebase_project_becomes_resources(self):
+        def client(bundle, app):
+            return {"client_info": {"mobilesdk_app_id": app, "android_client_info": {"package_name": bundle}},
+                    "api_key": [{"current_key": f"key & {app}"}]}
+        project = self.root / "google-services.json"
+        project.write_text(json.dumps({"project_info": {"project_number": "12", "project_id": "news"},
+                                       "client": [client("org.example.other", "1:2:a"), client("org.example.news", "1:2:b")]}))
+        result = self.run_tool("firebase", project, "org.example.news")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({value.get("name"): value.text for value in ElementTree.fromstring(result.stdout)},
+                         {"google_app_id": "1:2:b", "google_api_key": "key & 1:2:b", "gcm_defaultSenderId": "12", "project_id": "news"})
+        result = self.run_tool("firebase", project, "org.example.unknown")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("knows no app org.example.unknown", result.stderr)
+
     def test_refuses_what_an_app_cannot_own(self):
         for settings in ({"APP_SCHEMES": "https"}, {"APP_SCHEMES": "Counter"}, {"APP_SCHEMES": "a\"b"},
                          {"APP_FILE_TYPES": ".md"}, {"APP_FILE_TYPES": "*"}):

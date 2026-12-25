@@ -495,9 +495,12 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     // Kestrel UI: what another app asks this one to open. A link keeps its scheme. SDL would pass
     // only its path, and would lose it when the app starts, before the event queue exists.
     private static String openedBy(Intent intent) {
-        Uri data = intent != null ? intent.getData() : null;
         /* The list of recent apps starts an app again with the link it once opened. */
-        if (data == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null;
+        Uri data = intent.getData();
+        /* A message that Firebase showed brings its link as an extra. */
+        if (data == null && intent.hasExtra("google.message_id")) return intent.getStringExtra("link");
+        if (data == null) return null;
         return "file".equals(data.getScheme()) ? data.getPath() : data.toString();
     }
 

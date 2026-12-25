@@ -97,7 +97,9 @@ python3 tools/package/associations.py ios-plist "$APP/Info.plist"
 # (ios_sign_device.sh); the simulator reads it from the program, where Xcode puts it too.
 ENTITLEMENTS=
 if [ "${IOS_PLATFORM:-device}" = simulator ]; then
-    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>SIMULATOR0.%s</string></dict></plist>\n' "$BUNDLE" > "$OUT/$NAME.entitlements"
+    RIGHTS=
+    if grep -q 'kk_push_open(' "$COMPILE_SOURCE"; then RIGHTS='<key>aps-environment</key><string>development</string>'; fi
+    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>SIMULATOR0.%s</string>%s</dict></plist>\n' "$BUNDLE" "$RIGHTS" > "$OUT/$NAME.entitlements"
     ENTITLEMENTS="-Wl,-sectcreate,__TEXT,__entitlements,$OUT/$NAME.entitlements"
 fi
 

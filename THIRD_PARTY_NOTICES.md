@@ -54,6 +54,9 @@ carries no copy of it.
 An Android app that sells things includes Google's Play Billing library, under the Android Software
 Development Kit License Agreement. Gradle downloads it. Other apps carry no part of it.
 
+An Android app that uses `kui.push` includes Google's Firebase Cloud Messaging library, under the Apache
+License 2.0. Gradle downloads it. Other apps carry no part of it.
+
 When an app bundle includes a library that is dynamically linked, keep that
 library replaceable. Ship the licence texts for every bundled library.
 

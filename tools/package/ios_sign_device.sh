@@ -18,6 +18,11 @@ cat > "$work/Stub/main.swift" <<'SWIFT'
 import UIKit
 UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, nil)
 SWIFT
+# Apple gives an app an address for push messages only when its App ID has that right. A free team cannot have it.
+rights=
+if nm "$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")" | grep -q ' _kk_push_open$'; then
+    rights='    entitlements: {path: Stub.entitlements, properties: {aps-environment: development}}'
+fi
 cat > "$work/project.yml" <<YAML
 name: Stub
 targets:
@@ -32,6 +37,7 @@ targets:
       CODE_SIGN_STYLE: Automatic
       GENERATE_INFOPLIST_FILE: YES
       TARGETED_DEVICE_FAMILY: "1,2"
+$rights
 YAML
 (cd "$work" && xcodegen generate --quiet)
 xcodebuild -project "$work/Stub.xcodeproj" -scheme Stub -configuration Release -sdk iphoneos \

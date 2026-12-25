@@ -8834,6 +8834,10 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         if (first->menu_answer_count < 16)
             json_string_value(p, "\"choose\"", first->menu_answers[first->menu_answer_count++],
                               sizeof(first->menu_answers[0]));
+    } else if (strcmp(type, "push") == 0) {
+        KuiAppRec *first = kui_window_first(app);
+        json_string_value(p, "\"what\"", first->push_says, sizeof(first->push_says));
+        if (first->push_pretend != NULL) first->push_pretend(first);
     } else if (strcmp(type, "camera") == 0) {
         json_string_value(p, "\"what\"", app->camera_sees, sizeof(app->camera_sees));
     } else if (strcmp(type, "close") == 0) {

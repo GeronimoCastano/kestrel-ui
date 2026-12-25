@@ -75,6 +75,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_media_camera.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_media_now.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_media_player.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_push_push.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_store_store.c
@@ -84,6 +85,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_web_web.c
     ${CMAKE_CURRENT_LIST_DIR}/src/web/web.c
     ${CMAKE_CURRENT_LIST_DIR}/src/store/store.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/push/push.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/monocypher/monocypher.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/monocypher/monocypher-ed25519.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/qrcodegen/qrcodegen.c

@@ -122,12 +122,14 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `APP_CAMERA` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may use the camera; the scripts set one for an app that opens a `Camera` |
 | `APP_PLAYS_ON` | iOS, Android | `1` lets the app play sound behind other apps; the scripts set it for an app that calls `Player.nowPlaying` |
 | `APP_UNLOCK` | iOS, Android | The sentence iOS shows the first time an app asks for Face ID; the scripts set one for an app that calls `ui.unlock` |
+| `APP_FIREBASE` | Android | The file `google-services.json` of the Firebase project, for an app that uses `kui.push` |
 | `APP_LOCATION` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may know where the device is; an app that uses `ui.location` needs it |
 | `APP_SCHEMES` | all platforms | Links the app opens, such as `counter` for `counter://`, separated by spaces |
 | `APP_FILE_TYPES` | macOS, Windows, Linux | Extensions of the files the app opens, separated by spaces |
 | `APP_SINGLE_INSTANCE` | Windows, Linux | `1` lets one copy run at a time. An app with links or file types does so anyway |
 | `APP_PLIST` | macOS, iOS | Property list whose keys go into `Info.plist`, for example a Bluetooth message |
 | `MACOS_ENTITLEMENTS` | `macos_sign.sh` | Property list of entitlements for the signature |
+| `MACOS_PROFILE` | `macos_sign.sh` | Provisioning profile of the app, which `kui.push` needs; the signature gets the rights it names |
 | `MACOS_NOTARY_PROFILE` | `macos_sign.sh` | Login that `xcrun notarytool store-credentials` saved |
 | `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` | `macos_sign.sh` | App Store Connect API key for a build server: the `.p8` file, its ID and its issuer |
 | `KUI_UPDATE_KEY` | `release.py` | The private signing key, for a build server without the key file |

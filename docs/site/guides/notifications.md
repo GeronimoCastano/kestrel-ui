@@ -51,8 +51,62 @@ time, so keep the information in the app too.
 
 ## Messages from your server
 
-A message that starts on your server, such as a chat message for a closed app, goes through Apple or
-Google. Kestrel UI does not include that yet.
+A chat message for a closed app starts on your server and travels through Apple or Google. They give each
+device an address, and your server sends the message to that address. `Push` in `kui.push` gets it:
+
+```kestrel title="news.kes"
+--8<-- "examples/ui/notify/news.kes"
+```
+
+`ask` asks the person, so call it when they press something. `open` in `onStart` asks nobody. It gets the
+address again when the person agreed before, because Apple and Google change it now and then.
+
+Send `service` and `token` to your server each time `handle` returns `true`, together with the person who is
+signed in. When they sign out, call `close` and let your server forget the address. Otherwise the messages of
+one person reach the next.
+
+The system shows the message, also while your app is open, and a tap calls `onOpen` with the `link` of the
+message.
+
+| System | What it needs |
+|---|---|
+| iOS | A paid Apple developer account, and an App ID with Push Notifications turned on. |
+| macOS | The same, and the app's provisioning profile in `MACOS_PROFILE` when you package. |
+| Android | A free Firebase project. Give its file `google-services.json` in `APP_FIREBASE` when you package. The device needs Google's services. |
+| Windows, Linux | Not available, and `status` is `Missing`. An open app can use [live connections](live-connections.md). |
+
+### What your server sends
+
+To Apple, for an address whose service is `apple`, a `POST` over HTTP/2 to
+`https://api.push.apple.com/3/device/TOKEN`. For `apple-test` the server is
+`https://api.sandbox.push.apple.com`. [Apple describes the
+headers](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns).
+
+```json
+{"aps": {"alert": {"title": "Ana", "body": "Dinner at eight?"}, "sound": "default"}, "link": "chat:12"}
+```
+
+To Google, a `POST` to `https://fcm.googleapis.com/v1/projects/PROJECT/messages:send`. [Google describes how
+to sign in](https://firebase.google.com/docs/cloud-messaging/send/v1-api).
+
+```json
+{"message": {"fid": "TOKEN", "notification": {"title": "Ana", "body": "Dinner at eight?"}, "data": {"link": "chat:12"}}}
+```
+
+When Apple answers `410` or Google answers `UNREGISTERED`, the app is gone from that device. Forget the
+address.
+
+Messages can get lost or come late, and both companies can read them. Say that something is new, and let
+the app read the rest from your server.
+
+### Try it
+
+The iPhone simulator gets a real address of Apple's test service on a Mac with Apple silicon. You can also
+show a message without a server:
+
+```sh
+xcrun simctl push booted org.example.news message.json
+```
 
 ## Test it
 
@@ -64,4 +118,12 @@ assertEq(window.notifications()?.map(n => n.key).toList(), ["tea"])
 window.open("tea:done")?
 window.wait(50.0)?
 assertTrue(window.shows("Enjoy your tea."))
+```
+
+`window.push` plays Apple and Google. Without it, `ask` gets the address `pretend-device` of `apple-test`:
+
+```kestrel
+window.push("google new-address")
+window.push("refused")
+window.push("error:No network")
 ```

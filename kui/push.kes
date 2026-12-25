@@ -1,0 +1,149 @@
+/// Messages that your server sends while the app is closed, through Apple or Google.
+///
+/// ## Discussion
+/// Apple and Google give each device an address. The app hands the address to your server, and your server asks
+/// Apple or Google to show a message on that device. This module gets the address. [Push
+/// messages](../../guides/notifications.md#messages-from-your-server) shows both halves.
+import kui.session as host
+
+/// What `Push` is doing.
+public enum PushStatus {
+    /// It has no address. `ask` was not called, or `close` was.
+    Off
+    /// It waits for the person or for Apple or Google.
+    Asking
+    /// It has an address.
+    On
+    /// The person did not allow notifications. They can change that in the settings of the system.
+    Refused
+    /// This system has no such service.
+    Missing
+    /// It got no address, and this says why.
+    Failed(String)
+}
+
+/// Where a message for this device goes. Send both parts to your server, which needs the service to know whom to ask.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `service` | `String` | Required | `"apple"` and `"google"`, or `"apple-test"` for an app that Xcode signed: Apple has a server of its own for those. |
+/// | `token` | `String` | Required | The address itself. It names the app on one device and stays below 4096 bytes. |
+public record PushAddress(
+    /// Whom to ask: `"apple"`, `"apple-test"` or `"google"`.
+    service : String,
+    /// The address itself.
+    token : String
+)
+
+// The event that belongs to the address. Handler ids are even, so no handler has it.
+const NEWS : Int = 2147483475
+
+const SERVICE : Int = 0
+const TOKEN : Int = 1
+const PROBLEM : Int = 2
+
+/// Gets the address for messages that your server sends while the app is closed.
+///
+/// ## Discussion
+/// Keep one in the app's state and pass every event to `handle` in `onEvent`.
+///
+/// ```kestrel ignore
+/// button("Tell me about new messages", ui.on((mut s, app) => { s.push.ask(app) }))
+/// ```
+///
+/// `ask` asks the person, so call it when they press something that explains why. `open` never asks. Call it in
+/// `onStart` when somebody is signed in: Apple and Google change an address now and then, and your server must
+/// know the new one. Call `close` when they sign out, or the messages of one person reach the next.
+///
+/// The system shows a message itself, also while the app is open. A tap brings the app to the front, and
+/// `onOpen` receives the `link` of the message.
+///
+/// A message can get lost, and a person can turn them off. Use it to say that something is new, and read the news
+/// from your server.
+///
+/// ## Availability
+/// iOS, macOS and Android. Windows and Linux have no such service, so the status is `Missing` there. An app that
+/// is open can use `kui.live` on every system.
+///
+/// ## Example
+/// [News from a server](../../examples/ui/notify/news.kes)
+///
+/// ## See also
+/// - `kui.session.notify`
+/// - `kui.live`
+///
+/// ## Topics
+/// System
+public class Push {
+    /// What it is doing.
+    public var status : PushStatus
+    /// Where messages for this device go, once the status is `On`.
+    public var address : Option[PushAddress]
+
+    /// Creates one that has no address yet.
+    new() {
+        this.status = PushStatus.Off
+        this.address = None
+    }
+
+    /// Gets the address if the person allowed notifications before. It never asks them.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    public mut function open(app : host.AppRef) : void with Effects {
+        let _ := host.pushOpen(app, false, NEWS)
+        this.read()
+    }
+
+    /// Asks the person whether the app may send notifications, and gets the address when they agree.
+    ///
+    /// ## Discussion
+    /// The system asks once and remembers the answer. After a refusal the status is `Refused`, and only the
+    /// settings of the system can change that.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    public mut function ask(app : host.AppRef) : void with Effects {
+        let _ := host.pushOpen(app, true, NEWS)
+        this.read()
+    }
+
+    /// Gives the address back, so no message arrives any more. Tell your server too.
+    public mut function close() : void with Effects {
+        host.pushClose()
+        this.read()
+    }
+
+    /// Takes the events that belong to the address. Call it from `onEvent`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The window of the event. |
+    ///
+    /// ## Return value
+    /// `true` when `status` or `address` is new. Send the address to your server then.
+    public mut function handle(app : host.AppRef) : Bool with Effects {
+        if host.eventMsg(app) != NEWS || !host.eventIs(app, host.EventKind.Worker) { return false }
+        this.read()
+        true
+    }
+
+    mut function read() : void with Effects {
+        let state := host.pushState()
+        this.status = match state {
+            1 => PushStatus.Off,
+            2 => PushStatus.Asking,
+            3 => PushStatus.On,
+            4 => PushStatus.Refused,
+            5 => PushStatus.Failed(host.pushText(PROBLEM)),
+            _ => PushStatus.Missing,
+        }
+        this.address = if state == 3 { Some(PushAddress(host.pushText(SERVICE), host.pushText(TOKEN))) } else { None }
+    }
+}

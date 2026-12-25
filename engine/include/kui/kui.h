@@ -1209,6 +1209,21 @@ bool kui_web_can_move(int id, int step);
 int kui_web_state(int id);
 int kui_web_text_length(int id, int what); /* KUI_WEB_TITLE, KUI_WEB_ADDRESS or KUI_WEB_PROBLEM */
 int kui_web_text_byte(int id, int what, int index);
+/* The address for messages that a server sends while the app is closed: from Apple on iOS and macOS, from Firebase on
+ * Android. `ask` asks the person first; without it an app only gets its address when they allowed notifications
+ * before. `msg` arrives as a worker event after each change. A program has one address, and a headless app gets the
+ * one that the test event "push" names. */
+#define KUI_PUSH_NONE 0 /* this system has no such service */
+#define KUI_PUSH_OFF 1
+#define KUI_PUSH_ASKING 2
+#define KUI_PUSH_ON 3
+#define KUI_PUSH_REFUSED 4
+#define KUI_PUSH_FAILED 5
+int kui_push_open(KuiApp app, bool ask, int msg);
+void kui_push_close(void); /* the address stops working */
+int kui_push_state(void);
+int kui_push_text_length(int field); /* 0 is the service: apple, apple-test or google; 1 the address, 2 why it failed */
+int kui_push_text_byte(int index);   /* of the text that kui_push_text_length measured */
 /* The App Store on iOS and Google Play on Android. `products` holds one product on a line: "o" for one that is
  * bought once, "c" for one that is used up or "s" for a subscription, then a space and its id. `msg` arrives as a
  * worker event after each change, and the state is JSON then. A program has one store. A headless app and one

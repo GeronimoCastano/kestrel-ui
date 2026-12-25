@@ -285,6 +285,23 @@ public class TestApp[S, M : Equals + Copy] {
         let _ := kk_test_event(this.at().toDouble(), json.encode(Answer("menu", text)))
     }
 
+    /// Says what Apple or Google answer when the app asks for its address for push messages.
+    ///
+    /// ## Discussion
+    /// Without this call the answer is the address `pretend-device` of the service `apple-test`. When the app has
+    /// an address already, it gets the new one at once, as a real app does now and then.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `answer` | `String` | Required | The service, a space and the address, such as `"google abc123"`. `"refused"` stands for a person who does not allow notifications, and text that starts with `error:` for a service that fails with that message. |
+    ///
+    /// ## See also
+    /// - `kui.push.Push`
+    public function push(answer : String) : void with Effects {
+        let _ := kk_test_event(this.at().toDouble(), json.encode(Sight("push", answer)))
+    }
+
     /// Puts a picture in front of the camera. It stays there until the next call.
     ///
     /// ## Discussion

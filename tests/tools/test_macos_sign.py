@@ -1,5 +1,6 @@
 """Signs a small app with macos_sign.sh. A stand-in xcrun plays Apple's notary service."""
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -94,6 +95,25 @@ class MacSign(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             shown = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(self.app)], capture_output=True, text=True)
             self.assertEqual({name for name, right in rights.items() if right in shown.stdout}, set(given))
+
+    def test_a_profile_brings_its_rights(self):
+        rights = {"com.apple.developer.aps-environment": "production", "com.apple.application-identifier": "TEAM.org.example.counter",
+                  "keychain-access-groups": ["TEAM.*"]}
+        key, certificate, profile = (self.temp / name for name in ("key.pem", "certificate.pem", "counter.provisionprofile"))
+        content = self.temp / "content.plist"
+        content.write_bytes(plistlib.dumps({"Name": "Counter", "Entitlements": rights}))
+        # Apple signs a profile the same way.
+        subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=Test", "-days", "2",
+                        "-keyout", str(key), "-out", str(certificate)], check=True, capture_output=True)
+        subprocess.run(["/usr/bin/openssl", "smime", "-sign", "-binary", "-nodetach", "-outform", "DER", "-in", str(content),
+                        "-signer", str(certificate), "-inkey", str(key), "-out", str(profile)], check=True, capture_output=True)
+        result = self.sign(stand_in=False, MACOS_PROFILE=str(profile), APP_CAMERA="Scans codes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.app / "Contents/embedded.provisionprofile").read_bytes(), profile.read_bytes())
+        shown = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(self.app)], capture_output=True).stdout
+        self.assertEqual(plistlib.loads(shown), {
+            "com.apple.security.device.camera": True, "com.apple.developer.aps-environment": "production",
+            "com.apple.application-identifier": "TEAM.org.example.counter"})
 
     def test_notarizes_the_app_and_then_the_image(self):
         result = self.sign(MACOS_IDENTITY="Developer ID Application: Me (TEAM)", MACOS_NOTARY_PROFILE="release")

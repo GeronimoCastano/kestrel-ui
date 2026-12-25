@@ -1295,6 +1295,8 @@ typedef struct KuiAppRec {
     void *native_switches;
     void *reader; /* accessibility_kit.c: this window's link to a screen reader */
     void *ios_accessibility; /* Retained UIKit overlay, released by accessibility_shutdown. */
+    char push_says[512]; /* what a headless push service answers: a service, a space and a token, "refused" or "error:why" */
+    void (*push_pretend)(KuiAppRec *app); /* set by push/push.c, so that only an app with kui.push links it */
     char camera_sees[512]; /* what a headless camera looks at: a picture, "refused" or "error:why" */
     int biometry_state, biometry_question;
     char biometry_error[160];

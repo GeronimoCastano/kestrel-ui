@@ -38,6 +38,7 @@ add_library(kui STATIC
     ../../../engine/src/media/now_android.c
     ../../../engine/src/web/web_android.c
     ../../../engine/src/store/store_android.c
+    ../../../engine/src/push/push_android.c
 )
 
 target_include_directories(kui

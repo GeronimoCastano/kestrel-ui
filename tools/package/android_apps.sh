@@ -57,13 +57,24 @@ PY
     if [ -z "$unlock" ] && grep -q 'kk_unlock(\|kk_biometry_request(' "build/android/$name.c"; then unlock="Checks that it is you"; fi
     camera=${APP_CAMERA:-}
     if [ -z "$camera" ] && grep -q 'kk_camera_open(\|kk_camera_start(' "build/android/$name.c"; then camera="Shows what your camera sees"; fi
-    APP_CAMERA=$camera APP_UNLOCK=$unlock APP_PLAYS_ON=$plays APP_NAME=$name python3 tools/package/associations.py android > "build/android/$name-manifest.xml"
+    # Firebase's library joins an app that gets push messages, with what its project file says about the app.
+    push=
+    if grep -q 'kk_push_open(' "build/android/$name.c"; then
+        push=-PkuiPush
+        if [ -n "${APP_FIREBASE:-}" ]; then
+            mkdir -p "build/android/res-$name/values"
+            python3 tools/package/associations.py firebase "$APP_FIREBASE" "${ANDROID_BUNDLE:-com.geronimocastano.kestrelui.$name}" > "build/android/res-$name/values/firebase.xml"
+        else
+            echo "$name uses kui.push: set APP_FIREBASE to the file google-services.json of its Firebase project" >&2
+        fi
+    fi
+    APP_PUSH=$push APP_CAMERA=$camera APP_UNLOCK=$unlock APP_PLAYS_ON=$plays APP_NAME=$name python3 tools/package/associations.py android > "build/android/$name-manifest.xml"
     label="Kestrel $name"
     if [ -n "${KUI_SOURCE:-}" ]; then label=$name; fi
     # Google's billing library joins an app that sells something, and no other.
     billing=
     if grep -q 'kk_store_open(' "build/android/$name.c"; then billing=-PkuiStore; fi
-    (cd platform/android && ./gradlew assembleDebug $billing \
+    (cd platform/android && ./gradlew assembleDebug $billing $push \
         -PkuiAssets="$ROOT/build/android/assets-$name/assets" -PkuiRes="$ROOT/build/android/res-$name" -PkuiManifest="$ROOT/build/android/$name-manifest.xml" -PkuiApp="$name" -PkuiApplicationId="${ANDROID_BUNDLE:-com.geronimocastano.kestrelui.$name}" \
         -PkuiAppName="$label" >/dev/null)
     cp platform/android/app/build/outputs/apk/debug/app-debug.apk "build/android/dist/$name.apk"
