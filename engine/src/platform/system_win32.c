@@ -219,8 +219,9 @@ static HRESULT STDMETHODCALLTYPE cursor_many(Cursor *self, UINT32 room, Item **i
     FileCursor *cursor = (FileCursor *)self;
     *given = 0;
     while (*given < room && cursor->at < cursor->files->count) {
-        items[*given] = cursor->files->item[cursor->at++];
-        IUnknown_AddRef((IUnknown *)items[(*given)++]);
+        Item *item = cursor->files->item[cursor->at++];
+        IUnknown_AddRef((IUnknown *)item); /* a macro, which reads its argument twice */
+        items[(*given)++] = item;
     }
     return S_OK;
 }
