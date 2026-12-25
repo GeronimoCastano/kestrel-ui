@@ -239,7 +239,7 @@ public class Outbox {
         if !host.eventIs(app, host.EventKind.Worker) || host.eventMsg(app) != REPLIED || this.id == 0 || host.eventHttp(app) != this.id { return false }
         let status := host.httpStatus(app, this.id)?
         // An answer that is not text still counts as an answer.
-        let answer := match host.httpText(app, this.id) { Error(_) => "", text => text }
+        let answer := host.httpText(app, this.id) ?? ""
         host.httpFree(app, this.id)?
         this.id = 0
         match this.sending {

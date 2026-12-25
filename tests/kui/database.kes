@@ -152,7 +152,7 @@ function newerFileIsRefusedUntouched() : void with Effects {
 
 function addressNamesTheSameFile() : void or Error with Effects {
     assertEq(sql.databaseAddress("tests")?, "sqlite::memory:")
-    let path := match process.env("KUI_TEST_DB_FILE") { Some(value) => value, _ => "" }
+    let path := process.env("KUI_TEST_DB_FILE") ?? ""
     if path == "" { return }
     let address := sql.databaseAddress("tests", "KUI_TEST_DB_FILE")?
     assertTrue(address.startsWith("sqlite:") && address.endsWith("shared.sqlite3"))

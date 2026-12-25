@@ -31,7 +31,7 @@ public function startHelper(app : AppRef, mut state : ChatState) : void with Eff
     state.port = 0
     state.cursor = 0
     state.link = "starting"
-    let given := match process.env("CHAT_BRIDGE") { Some(path) => path, _ => "" }
+    let given := process.env("CHAT_BRIDGE") ?? ""
     // The helper sits beside the app's own program; a build from source has it under build/. The
     // paths arrive as $1 and $2, so no character in them can change the script.
     let script := "umask 077; mkdir -p \"$2\"; " +
@@ -45,7 +45,7 @@ public function startHelper(app : AppRef, mut state : ChatState) : void with Eff
 public function findHelper(app : AppRef, mut state : ChatState) : Bool or Error with Effects {
     let file := state.dir + "bridge.json"
     if state.port != 0 || !exists(file) { return false }
-    let json := parseJson(match readFile(file) { Error(_) => "", text => text })
+    let json := parseJson(readFile(file) ?? "")
     let port := int(json, "port")
     let token := str(json, "token")
     if port == 0 || token == "" { return false }
@@ -185,7 +185,7 @@ public function onAnswer(app : AppRef, mut state : ChatState, id : Int, nowMs : 
     }
     state.pending = rest
     let status := httpStatus(app, id)?
-    let body := match httpText(app, id) { Error(_) => "", text => text }
+    let body := httpText(app, id) ?? ""
     httpFree(app, id)?
     if purpose == 0 { return }
     let json := parseJson(body)

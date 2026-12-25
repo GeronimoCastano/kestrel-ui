@@ -198,7 +198,7 @@ public function menuButton[S](mut ui : Ui[S], key : String, label : String, item
     quietButton(shown(label, state), toggle, key, state, width, theme)
 }
 
-function points(text : String) : double = match parseDouble(text) { Error(_) => 0.0, value => value }
+function points(text : String) : double = parseDouble(text) ?? 0.0
 
 /// Opens a menu at the pointer when someone right-clicks an element, or holds a finger on it.
 ///
@@ -405,7 +405,7 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
         ]), opened, "", first = f"{name}-text", left = (ui.width - width) / 2.0, top = ui.height * 0.16, width = width)
 }
 
-function whole(text : String) : Int = match parseInt(text) { Error(_) => 0, value => value }
+function whole(text : String) : Int = parseInt(text) ?? 0
 
 function hint(key : Key, shift : Bool, alt : Bool) : String = shortcutLabel(fallback(key), shift = shift, option = alt)
 

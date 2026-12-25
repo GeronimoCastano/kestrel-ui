@@ -8,6 +8,7 @@ import http.server
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -58,7 +59,7 @@ class SignIn(unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def start(self, *clicks, server=None):
+    def start(self, *clicks, server=None, company="github"):
         """Runs the app, which presses these buttons one after another."""
         steps = []
         for click in clicks:
@@ -72,7 +73,7 @@ class SignIn(unittest.TestCase):
             [BINARY], stderr=subprocess.STDOUT, cwd=ROOT,
             env={**os.environ, "KUI_HEADLESS": "1", "KUI_HTTP_LIVE": "1", "KUI_FRAMES": "100000",
                  "KUI_SCRIPT": str(script), "KUI_SIGNIN_FILE": str(self.page),
-                 "KUI_TEST_SERVER": address, "KUI_TEST_SAYS": str(self.says)})
+                 "KUI_TEST_SERVER": address, "KUI_TEST_COMPANY": company, "KUI_TEST_SAYS": str(self.says)})
 
         def stop():
             (self.temp / "says.stop").touch()
@@ -122,6 +123,18 @@ class SignIn(unittest.TestCase):
         page = self.visit(query["return"], code="a code", state=query["state"])
         self.assertIn("go back to the app", page)
         self.said("SignedIn|Ada|s1|")
+
+    def test_opens_the_page_for_passkeys_and_passwords(self):
+        self.start("in", company="passkey")
+        self.assertEqual(self.opened()[0], "/signin/passkey")
+
+    def test_offers_apple_first_on_apple_systems(self):
+        self.start()
+        self.said("SignedOut|||")
+        others = ["Sign in with GitHub", "Use a passkey or password"]
+        apple = ["Sign in with Apple"]
+        self.assertEqual((self.temp / "says.choices").read_text().splitlines(),
+                         apple + others if sys.platform == "darwin" else others + apple)
 
     def test_refuses_an_answer_to_another_sign_in(self):
         self.start("in")

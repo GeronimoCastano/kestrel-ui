@@ -9,7 +9,7 @@ import std.json.{Json, parse}
 package record AppInfo(id : String, title : String, version : String, single : Bool)
 
 package function appInfo() : AppInfo with Effects {
-    let info := match readFile() { Error(_) => Json.JNull, data => data }
+    let info := readFile() ?? Json.JNull
     AppInfo(field(info, "id"), field(info, "title"), field(info, "version"),
         match member(info, "single") { JBool(on) => on, _ => false })
 }

@@ -14,6 +14,38 @@ public enum SignInStatus {
 
 Where a sign-in stands.
 
+## `SignInChoice`
+
+```kestrel
+public record SignInChoice(company : String, label : String, message : Int)
+```
+
+One way to sign in, for a button.
+
+### `company`
+
+```kestrel
+company : String
+```
+
+The name that the server knows, such as `google`. It also makes a good `key`.
+
+### `label`
+
+```kestrel
+label : String
+```
+
+What the button says, such as `Sign in with Google`.
+
+### `message`
+
+```kestrel
+message : Int
+```
+
+The message of the button.
+
 ## `SignIn`
 
 ```kestrel
@@ -25,6 +57,7 @@ public class SignIn {
     public var problem : String
     new(server : String, companies : List[String], scheme : String = "")
     public function start(company : String) : Int
+    public function choices() : List[SignInChoice]
     public function cancel() : Int
     public function signOut() : Int
     public function remove() : Int
@@ -112,7 +145,7 @@ Creates the sign-in of an app. Nothing is read until `open`.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `server` | `String` | Required | The address of the app's server without a slash at the end, such as `https://shop.example`. It must use HTTPS, except on the same computer. |
-| `companies` | `List[String]` | Required | The names the server knows, such as `["apple", "google", "github"]`. |
+| `companies` | `List[String]` | Required | The names the server knows, such as `["passkey", "apple", "google", "github"]`. |
 | `scheme` | `String` | `""` | The link scheme that brings a phone back to the app, such as `com.example.shop`. The server must know the same one. Desktop systems do not use it. |
 
 ### `start`
@@ -131,6 +164,23 @@ The message for a button that signs in with one company, as in
 
 ## Return value
 A message id.
+
+### `choices`
+
+```kestrel
+public function choices() : List[SignInChoice]
+```
+
+The ways to sign in, in the order that suits this system, as in
+`[button(c.label, c.message, key = c.company) for c in s.account.choices()]`.
+
+## Discussion
+The order is the one of the constructor, with one change: Apple comes first on Apple's systems and
+last on the others. The name `passkey` stands for the accounts of the app's own server, whose page
+takes a passkey or a password. A name that this module does not know shows as it is.
+
+## Return value
+One entry for each company.
 
 ### `cancel`
 

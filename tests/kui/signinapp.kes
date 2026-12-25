@@ -11,14 +11,15 @@ import std.time as clock
 class Page {
     public var account : SignIn
     public var said : String = ""
-    new(server : String) { this.account = SignIn(server, ["apple", "github"]) }
+    public final company : String
+    new(server : String, company : String) { this.company = company; this.account = SignIn(server, ["github", "apple", "passkey"]) }
 }
 
-function setting(name : String) : String with Effects = match process.env(name) { Some(value) => value, _ => "" }
+function setting(name : String) : String with Effects = process.env(name) ?? ""
 
 function view(page : Page, mut ui : Ui[Page]) : Node or Error =
     column(children = [
-        button("In", page.account.start("github"), key = "in", width = 100.0, height = 40.0),
+        button("In", page.account.start(page.company), key = "in", width = 100.0, height = 40.0),
         button("Stop", page.account.cancel(), key = "stop", width = 100.0, height = 40.0),
         button("Out", page.account.signOut(), key = "out", width = 100.0, height = 40.0),
         button("Remove", page.account.remove(), key = "remove", width = 100.0, height = 40.0),
@@ -38,4 +39,7 @@ function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
     handled
 }
 
-run("signin", 200, 300, Page(setting("KUI_TEST_SERVER")), view, onStart = (mut p, app) => { p.account.open() }, onEvent = event)?
+run("signin", 200, 300, Page(setting("KUI_TEST_SERVER"), process.env("KUI_TEST_COMPANY") ?? "github"), view, onStart = (mut p, app) => {
+        p.account.open()
+        fs.writeFile(setting("KUI_TEST_SAYS") + ".choices", [c.label for c in p.account.choices()].join("\n"))?
+    }, onEvent = event)?

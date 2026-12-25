@@ -14,7 +14,7 @@ class Page {
     new(server : String) { this.line = Live(server) }
 }
 
-function setting(name : String) : String with Effects = match process.env(name) { Some(value) => value, _ => "" }
+function setting(name : String) : String with Effects = process.env(name) ?? ""
 
 function view(page : Page, mut ui : Ui[Page]) : Node or Error = column(children = [text(f"{page.line.status}")])
 

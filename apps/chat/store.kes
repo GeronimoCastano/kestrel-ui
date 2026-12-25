@@ -35,13 +35,13 @@ public function commit(db : Database) : Bool with Effects {
 }
 
 public function setting(db : Database, key : String, fallback : String = "") : String with Effects {
-    let value := match getTextDatabase(db, key) { Error(_) => "", text => text }
+    let value := getTextDatabase(db, key) ?? ""
     if value == "" then copyOf(fallback) else value
 }
 public function keep(db : Database, key : String, value : String) : void with Effects { let _ok := putTextDatabase(db, key, value) }
 
-function cell(db : Database, row : Int, column : Int) : String with Effects = match queryTextDatabase(db, row, column) { Error(_) => "", text => text }
-function number(db : Database, row : Int, column : Int) : Int with Effects = match queryIntDatabase(db, row, column) { Error(_) => 0, n => n }
+function cell(db : Database, row : Int, column : Int) : String with Effects = queryTextDatabase(db, row, column) ?? ""
+function number(db : Database, row : Int, column : Int) : Int with Effects = queryIntDatabase(db, row, column) ?? 0
 
 public function count(db : Database, statement : String) : Int with Effects =
     if queryDatabase(db, statement) > 0 then number(db, 0, 0) else 0

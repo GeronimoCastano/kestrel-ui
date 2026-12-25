@@ -352,7 +352,7 @@ public class Updates {
 
     private mut function found(app : host.AppRef) : void or Error with Effects {
         let code := host.httpStatus(app, this.request)?
-        let text := match host.httpText(app, this.request) { Error(_) => "", body => body }
+        let text := host.httpText(app, this.request) ?? ""
         host.httpFree(app, this.request)?
         this.request = 0
         if code == 0 { this.fail(app, "The update server did not answer. Check your connection and try again.")?; return }
@@ -458,7 +458,7 @@ package function readRelease(text : String, source : UpdateSource, id : String, 
         field(entry, "sha512"), match member(entry, "size") { JNumber(size) => size, _ => 0.0 })
 }
 
-function number(text : String) : Int = match parseInt(text) { Error(_) => -1, value => value }
+function number(text : String) : Int = parseInt(text) ?? -1
 
 // Semantic version order: 1.10.0 follows 1.9.2, and 2.0.0-beta.1 precedes 2.0.0.
 package function newer(candidate : String, current : String) : Bool {

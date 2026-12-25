@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Screen readers read and press apps on Windows (Narrator, NVDA, JAWS) and Linux (Orca). AccessKit joins
+  them, and the packagers put its library beside the app. The guide Accessibility tells more.
+- TalkBack on Android says whether a box is checked, a control is off or a text is a heading, and its
+  volume keys and swipes move a slider. VoiceOver on iOS moves a slider too.
+- Fixed: a screen reader's press did nothing on `select`, `menuButton` and other controls that open a list,
+  and could reach nothing at all when the page had been drawn again since the reader read it.
+- `SignIn` of `kui.signin` takes `passkey` for accounts of the app's own server. The browser offers saved
+  passkeys and passwords, suggests a strong password and can use a phone. `choices()` gives the sign-in
+  buttons with their labels, in the order that suits the system.
+- Fixed: closing a dialog on a phone opened the keyboard when nothing had the focus before.
+- Emoji reach TalkBack, tabs and menus on Android. The text went to Java in an encoding that has none.
+- Android and iOS tell a screen reader what a field holds.
+- A dialog of `ui.dialog` tells a screen reader that it is one.
+- An update is checked with Monocypher in place of our own Ed25519 code, and `release.py` signs with it.
+  Keys and signatures stay the same. Signing now needs Clang.
+- An `https` request no longer follows a redirect to `http`, on any platform.
+- Kestrel Music keeps its Spotify login in the system's credential store. It moves an old login there.
+- Kestrel UI needs the next Kestrel version: `process.env` gives an `Option`, and `??` takes an `Error`.
 - `markdown` in `kui.markdown` shows Markdown: headings, lists, tasks, tables, quotes, links and code
   with a button that copies it. The guide Text and fonts shows it.
 - `ui.languages` gives the person's languages, and the app draws again when they change. With

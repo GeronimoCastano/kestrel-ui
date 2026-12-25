@@ -12,7 +12,7 @@ import std.json.{Json,parse,stringify}
 /// | `decode` | `(Json,T) -> T` | Convert JSON to the requested value type. |
 public function get[T : Copy](key : String,fallback : T,decode : (value : Json,fallback : T) -> T) : T with Effects {
     when target.os == "macos" {
-        let raw := match host.macDefault(key) { Error(_) => "", text => text }
+        let raw := host.macDefault(key) ?? ""
         return match parse(raw) { Error(_) => fallback, data => decode(data,fallback) }
     }
     match getTextDatabase(preferencesDatabase(),key) {

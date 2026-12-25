@@ -67,6 +67,6 @@ function frame(mut s : Notes, app : AppRef, _ms : double) : Bool or Error with E
     false
 }
 
-let title := match process.env("KUI_TEST_TITLE") { Some(name) => name, _ => "Agent notes" }
+let title := process.env("KUI_TEST_TITLE") ?? "Agent notes"
 run(title, 420, 420, Notes(), view, onStart = started, onFrame = frame,
     agents = offer(tools, about = "A list of notes.", screen = true))?

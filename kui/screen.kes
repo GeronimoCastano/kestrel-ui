@@ -75,7 +75,7 @@ package function itemsOf(app : AppRef) : List[Shown] with Effects {
                 ]
             match Bytes(bytes) {
                 Error(_) => "",
-                data => match data.decodeUtf8() { Error(_) => "", read => read },
+                data => data.decodeUtf8() ?? "",
             }
         }
         items.append(

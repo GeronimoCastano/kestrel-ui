@@ -1986,7 +1986,7 @@ package function recordProblem() : String with Effects {
     let bytes := [intFromNative(kk_record_error_byte(i.toDouble())) for i in range(intFromNative(kk_record_error_length()))]
     match Bytes(bytes) {
         Error(_) => "The recording failed",
-        data => match data.decodeUtf8() { Error(_) => "The recording failed", words => words },
+        data => data.decodeUtf8() ?? "The recording failed",
     }
 }
 
@@ -1996,7 +1996,7 @@ package function pointerTooltip(app : AppRef) : String with Effects {
     if length == 0 { return "" }
     match Bytes([intFromNative(kk_tooltip_byte(app.toDouble(), i.toDouble())) for i in range(length)]) {
         Error(_) => "",
-        data => match data.decodeUtf8() { Error(_) => "", text => text },
+        data => data.decodeUtf8() ?? "",
     }
 }
 
@@ -6074,7 +6074,7 @@ package function socketReason(app : AppRef, id : Int) : String with Effects {
     }
     match Bytes(bytes.toList()) {
         Error(_) => "",
-        data => match data.decodeUtf8() { Error(_) => "", text => text },
+        data => data.decodeUtf8() ?? "",
     }
 }
 

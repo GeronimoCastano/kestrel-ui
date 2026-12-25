@@ -92,7 +92,7 @@ package class Crashes {
     package mut function open() : void with Effects {
         // A build that was never packaged has no identity, and its developer reads the terminal.
         if this.target.url == "" || this.info.id == "" { return }
-        let folder := match host.cacheDirectory(this.info.id) { Error(_) => "", path => path }
+        let folder := host.cacheDirectory(this.info.id) ?? ""
         if folder != "" && host.crashWatch(folder, f"{this.info.title} {this.info.version}") { this.file = folder + "crash.txt" }
     }
 

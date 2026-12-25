@@ -49,7 +49,7 @@ function readSettings(mut state : ChatState) : void with Effects {
     state.receipts = setting(state.db, "receipts", "1") == "1"
     state.returnSends = setting(state.db, "return_sends", "1") == "1"
     state.appearance = match parseInt(setting(state.db, "appearance", "0")) { Error(_) => 0, n => n.max(0).min(2) }
-    state.textSize = match parseInt(setting(state.db, "text_size", "1")) { Error(_) => 1, n => n }
+    state.textSize = parseInt(setting(state.db, "text_size", "1")) ?? 1
 }
 
 function openAccount(app : AppRef) : ChatState or Error with Effects {

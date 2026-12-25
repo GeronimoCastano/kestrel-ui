@@ -56,4 +56,4 @@ function view(s : Rows, mut ui : Ui[Rows]) : Node or Error {
     column(width = ui.width, height = ui.height, fillColor = 0x0D0C11FF, children = [bar] + body)
 }
 
-run("Rows", 400, 500, Rows(process.env("ALL_ROWS")?.isSome()), view)?
+run("Rows", 400, 500, Rows(process.env("ALL_ROWS").isSome()), view)?
