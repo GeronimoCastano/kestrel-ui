@@ -2394,7 +2394,18 @@ void kui_focus_frame_begin(KuiAppRec *app);
 void kui_focus_node_built(KuiAppRec *app, int index);
 void kui_focus_frame_end(KuiAppRec *app);
 
-/* Decodes an image stb_image can't (WebP and others) into malloc'd straight-alpha RGBA, or NULL. */
+/* PNG, JPEG, GIF, BMP and PPM files on every platform, and WebP on Linux (media/picture.c): the upright size, and
+ * the pixels as malloc'd straight-alpha RGBA. `max_side` refuses a larger picture, 0 takes any size. */
+bool kui_picture_size(const char *file, int *width, int *height);
+unsigned char *kui_picture_load(const char *file, int *width, int *height);
+unsigned char *kui_picture_decode(const void *data, size_t length, int max_side, int *width, int *height);
+/* Turns malloc'd pixels the way that an Exif orientation from 1 to 8 asks for. Frees what it was given. */
+unsigned char *kui_picture_turn(unsigned char *pixels, int orientation, int *width, int *height);
+/* Unpacks zlib data into `out`, for the tests that read a PDF file back. */
+bool kui_unpack(const void *data, size_t length, void *out, size_t capacity, size_t *written);
+/* The formats that the system knows besides, such as WebP and HEIC (media/decode_*). The scaled one may give
+ * a picture whose longer side is about max_side; NULL when the platform always decodes all of it. */
+bool kui_platform_image_size(const char *path, int *width, int *height);
 unsigned char *kui_platform_decode_image(const char *path, int *width, int *height);
 /* The file that an asset's path stands for, and all its pixels as malloc'd straight-alpha RGBA. */
 const char *kui_image_file(const char *path);

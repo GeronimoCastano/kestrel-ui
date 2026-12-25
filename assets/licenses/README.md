@@ -14,8 +14,9 @@ licensed under the SIL Open Font License 1.1. See `Lexend-OFL.txt`.
 Project Authors, licensed under the SIL Open Font License 1.1. See
 `JetBrainsMono-OFL.txt`.
 
-`third_party/stb_image.h` and `third_party/stb_image_write.h` are public domain
-or MIT, at the author's choice, as stated in each header.
+`third_party/stb_image_write.h` is public domain or MIT, at the author's choice,
+as stated in the header. `third_party/wuffs/wuffs.c` is copyright 2023 The Wuffs
+Authors, under the MIT license at the top of the file.
 
 The bundled Arabic, Hebrew and Devanagari Noto fonts use SIL OFL 1.1; see
 `Noto-OFL.txt`.

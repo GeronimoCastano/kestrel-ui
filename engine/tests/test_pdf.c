@@ -9,7 +9,18 @@
 static int failures;
 #define CHECK(value) do { if (!(value)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #value); failures++; } } while (0)
 
-char *stbi_zlib_decode_malloc(const char *data, int size, int *out);
+/* The packed parts of the file are opened with another program than the one that wrote them. */
+static char *unpacked(const char *data, int size, int *length) {
+    size_t capacity = (size_t)size * 64 + 4096, written = 0;
+    char *out = malloc(capacity);
+    *length = 0;
+    if (!kui_unpack(data, (size_t)size, out, capacity, &written)) {
+        free(out);
+        return NULL;
+    }
+    *length = (int)written;
+    return out;
+}
 
 static KuiNode words(KuiApp app, KuiNode parent, const char *key, const char *value, double size) {
     KuiNode node = kui_node(app, KUI_TEXT, parent, key);
@@ -120,7 +131,7 @@ static char *read_file(const char *data, size_t size, int *objects) {
         CHECK(stated != NULL);
         int packed = stated != NULL ? atoi(stated + 8) : 0, got = 0;
         CHECK(memcmp(body + 7 + packed, "\nendstream", 10) == 0);
-        char *plain = stbi_zlib_decode_malloc(body + 7, packed, &got);
+        char *plain = unpacked(body + 7, packed, &got);
         CHECK(plain != NULL);
         all = realloc(all, length + (size_t)got + 1);
         if (plain != NULL) memcpy(all + length, plain, (size_t)got);

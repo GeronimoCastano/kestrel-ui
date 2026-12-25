@@ -22,6 +22,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/layout.c
     ${CMAKE_CURRENT_LIST_DIR}/src/mirror.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/decode.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/media/picture.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/camera.c
     ${CMAKE_CURRENT_LIST_DIR}/src/qr.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/player.c

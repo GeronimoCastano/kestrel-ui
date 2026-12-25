@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A photo from a phone stands upright. On macOS and iOS a portrait photo was stretched, and on Windows, Linux and
+  Android it lay on its side. A WebP or HEIC picture now has a natural size, so `width` alone is enough.
+- Pictures are safer to open: Wuffs reads PNG, JPEG, GIF and BMP in place of stb_image, so a damaged file cannot
+  reach memory outside its buffers. The formats PSD, TGA, HDR and PIC no longer open on Windows, Linux and
+  Android.
+- Windows and Android read WebP, and Android reads HEIC and AVIF, through the decoder of the system. Android loads
+  a thumbnail of a large JPEG without the whole photo in memory.
 - `ui.mirror(l.rightToLeft())` turns a window around for Arabic, Hebrew, Persian and Urdu: rows, sides, menus,
   sliders, sideways scrolling and the arrow keys. You write one layout, and handlers read the positions that you
   wrote. `mirror = MIRROR.never` keeps a box as it is and `MIRROR.flip` reflects an arrow. `KUI_MIRROR=1` shows

@@ -35,6 +35,7 @@ add_library(kui STATIC
     ../../../engine/src/platform/secret_android.c
     ../../../engine/src/platform/system_android.c
     ../../../engine/src/media/player_android.c
+    ../../../engine/src/media/decode_android.c
     ../../../engine/src/media/now_android.c
     ../../../engine/src/web/web_android.c
     ../../../engine/src/store/store_android.c
@@ -55,16 +56,9 @@ target_include_directories(kui
 target_compile_definitions(kui PRIVATE KUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../.." _CRT_SECURE_NO_WARNINGS)
 target_compile_definitions(kui PRIVATE _GNU_SOURCE)
 target_compile_options(kui PRIVATE -Wall -Wextra -Wno-unused-parameter)
-target_link_libraries(kui PUBLIC SDL3::SDL3 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype android log)
+target_link_libraries(kui PUBLIC SDL3::SDL3 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype android jnigraphics log)
 target_link_libraries(kui PRIVATE
     ${VCPKG_PREFIX}/lib/libfribidi.a
     ${VCPKG_PREFIX}/lib/libunibreak.a
     ${VCPKG_PREFIX}/lib/libsqlite3.a
 )
-
-# WebP artwork decodes through libwebp where the build finds it (vcpkg install libwebp).
-find_package(WebP CONFIG QUIET)
-if(WebP_FOUND)
-    target_compile_definitions(kui PRIVATE KUI_HAVE_WEBP)
-    target_link_libraries(kui PRIVATE WebP::webp)
-endif()

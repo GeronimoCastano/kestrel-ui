@@ -2362,10 +2362,10 @@ def raster_decodes(path: Path) -> bool:
         return False
 
 
-# Formats the engine decodes itself (stb_image and nanosvg). Other formats are transcoded with Pillow, and so
-# is an engine format whose EXIF orientation or color profile a browser would apply; see needs_transcode.
-ENGINE_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga", ".psd", ".hdr", ".pic",
-                         ".ppm", ".pgm", ".pbm", ".pnm", ".svg"}
+# Formats the engine decodes itself on every system (engine/src/media/picture.c and nanosvg). Other formats
+# are transcoded with Pillow, and so is an engine format whose EXIF orientation or color profile a browser
+# would apply; see needs_transcode.
+ENGINE_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ppm", ".pgm", ".svg"}
 IMPORT_RULE = re.compile(r"@import\s+(?:url\(\s*([\"']?)([^)\"']+)\1\s*\)|([\"'])([^\"']+)\3)[^;]*;")
 DATA_IMAGE = re.compile(r"data:image/(png|jpeg|jpg|gif|webp|bmp|svg\+xml);base64,(.*)", re.S)
 DATA_IMAGE_SUFFIX = {"png": ".png", "jpeg": ".jpg", "jpg": ".jpg", "gif": ".gif", "webp": ".webp",

@@ -47,6 +47,6 @@ target_link_libraries(main PRIVATE
     ${VCPKG}/lib/libbrotlidec.a
     ${VCPKG}/lib/libbrotlicommon.a
     ${VCPKG}/lib/libz.a
-    android log ${KUI_APP_LIBRARIES}
+    android jnigraphics log ${KUI_APP_LIBRARIES}
     c++_static
 )

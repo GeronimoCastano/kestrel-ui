@@ -6788,6 +6788,10 @@ image("cover", "covers/album.jpg", width = 200.0, height = 200.0, radius = 12.0)
 `key` identifies the picture between frames. `fit` decides how it fills a size with other
 proportions, `tint` colours an icon, and `repeat` tiles the picture as a background.
 
+PNG, JPEG, GIF (the first frame), BMP and SVG files work on every system. WebP works too, on
+Windows with the decoder that Windows 11 brings. macOS, iOS and Android also read HEIC and AVIF.
+A photo stands upright, however the camera was held.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |

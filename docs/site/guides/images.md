@@ -5,6 +5,19 @@
 width or height in points; the other side follows `aspectRatio`. The image path
 is resolved against the app's asset directory at runtime.
 
+| Format | macOS, iOS, Android | Linux | Windows |
+| --- | --- | --- | --- |
+| PNG, JPEG, BMP, SVG, first frame of a GIF | yes | yes | yes |
+| WebP | yes | yes | with the system's decoder |
+| HEIC, AVIF | yes | no | with the system's decoder |
+
+Windows 11 brings the decoder for WebP. Windows 10 gets it from the Microsoft Store.
+
+A phone stores a photo the way its sensor lies and adds a note about how you held it. Kestrel UI
+follows that note, so the photo stands upright and has the right proportions. A picture may come from
+a stranger: Wuffs reads the formats of the first row, in a language that rules out reads and writes
+outside a buffer.
+
 `imageRepeat`, `imageTileWidth`, `imageTileHeight`, `imageOffsetX/Y` and
 `imagePositionX/Y` control tiling and alignment. `tint` multiplies the image
 colour. `radius`, clipping and `transitionMs` work like a box node.

@@ -16,7 +16,8 @@ Their full notices travel with the source that uses them.
 | quirc | `third_party/quirc/` | ISC, see `third_party/quirc/LICENSE` |
 | Monocypher | `third_party/monocypher/` | BSD-2-Clause or CC0, see `third_party/monocypher/LICENCE.md` |
 | AccessKit (header) | `third_party/accesskit/` | MIT or Apache 2.0, with parts under BSD-3-Clause, see the licences beside it |
-| stb_image, stb_image_write | `third_party/stb_image*.h` | Public domain or MIT, stated in each header |
+| Wuffs | `third_party/wuffs/` | MIT or Apache 2.0, stated in the file |
+| stb_image_write | `third_party/stb_image_write.h` | Public domain or MIT, stated in the header |
 | dr_flac, dr_mp3 | `engine/src/audio/` | Public domain or MIT-0, stated in each header |
 | stb_vorbis | `engine/src/audio/stb_vorbis.c` | Public domain, stated in the file |
 

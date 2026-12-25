@@ -16,8 +16,6 @@
 #include <unistd.h>
 #endif
 
-#define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wsign-compare"
 #pragma clang diagnostic ignored "-Wunused-function"
@@ -244,7 +242,7 @@ void kui_image_invalidate(KuiAppRec *app, const char *path) {
  * of the repository it came from, whatever directory it is started from. */
 #ifdef SDL_PLATFORM_ANDROID
 #include <sys/stat.h>
-/* An APK's assets are not files: stb_image and nanosvg cannot open them. The first use of an
+/* An APK's assets are not files: nanosvg cannot open them. The first use of an
  * assets/ path copies it from the package into the app's cache directory, once per size, and the
  * loaders read that copy. */
 static const char *android_asset_copy(const char *path) {
@@ -344,8 +342,8 @@ static KuiIntrinsicEntry *probe_intrinsic(const char *path, KuiIntrinsicEntry *e
             nsvgDelete(svg);
         }
     } else {
-        int w = 0, h = 0, channels = 0;
-        if (stbi_info(asset, &w, &h, &channels) != 0 && w > 0 && h > 0) {
+        int w = 0, h = 0;
+        if (kui_picture_size(asset, &w, &h) || kui_platform_image_size(asset, &w, &h)) {
             entry->ok = true;
             entry->width = w;
             entry->height = h;
@@ -590,11 +588,7 @@ static unsigned char *svg_embedded_png(const char *markup, int *width, int *heig
     unsigned char *bytes = NULL;
     size_t length = 0;
     if (!base64_decode((const unsigned char *)data, (size_t)(stop - data), &bytes, &length)) return NULL;
-    int w, h, channels;
-    unsigned char *rgba = NULL;
-    if (stbi_info_from_memory(bytes, (int)length, &w, &h, &channels) &&
-        w > 0 && h > 0 && w <= 4096 && h <= 4096)
-        rgba = stbi_load_from_memory(bytes, (int)length, width, height, &channels, 4);
+    unsigned char *rgba = kui_picture_decode(bytes, length, 4096, width, height);
     free(bytes);
     return rgba;
 }
@@ -757,7 +751,7 @@ static KuiLookup *lookup_find(KuiAppRec *app, const char *key) {
 
 static void lookup_free(KuiAppRec *app, KuiLookup *p) {
     kui_live_texture_free(app, &p->live);
-    stbi_image_free(p->source);
+    free(p->source);
     SDL_free(p->key);
     SDL_free(p->path);
     free(p);
@@ -971,8 +965,7 @@ bool kui_image_lookup_source(KuiApp handle, int slot, const char *path) {
     p->key = SDL_strdup(key);
     p->path = SDL_strdup(path);
     const char *asset = resolved_asset(path);
-    int channels;
-    if (asset) p->source = stbi_load(asset, &p->w, &p->h, &channels, 4);
+    if (asset) p->source = kui_image_pixels(asset, &p->w, &p->h);
     if (!p->source || !p->path || !p->key) { lookup_free(app, p); return false; }
     size_t pixels = (size_t)p->w * (size_t)p->h;
     for (size_t j = 0; j < pixels; j++) {
@@ -1092,7 +1085,6 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     }
     int w = 0;
     int h = 0;
-    int channels = 0;
     /* A background paint is rasterized here and cached like an image: "paint:<hash>:<w>x<h>". */
     if (strncmp(path, "paint:", 6) == 0) {
         unsigned long long hash = 0;
@@ -1173,14 +1165,13 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         pixels = svg_pixels(app, asset, target_width, target_height, &w, &h);
     } else if (asset != NULL) {
         /* A row avatar or cover thumbnail asks for a display size well below the file's: ask
-         * the platform to decode straight to it. This used to be only a fallback for when
-         * stb_image failed, so every JPEG cover became a full-resolution texture with mips. */
+         * the platform to decode straight to it, or every cover becomes a full-resolution
+         * texture with mips. */
         /* The target is already in device pixels. */
         int wanted = decode_side(path, target_width, target_height);
         pixels = kui_platform_decode_image_scaled(asset, wanted, &w, &h);
         if (pixels == NULL) {
-            pixels = stbi_load(asset, &w, &h, &channels, 4);
-            if (pixels == NULL) pixels = kui_platform_decode_image(asset, &w, &h);
+            pixels = kui_image_pixels(asset, &w, &h);
             if (pixels != NULL) halve_to(pixels, &w, &h, wanted);
         }
     }
@@ -1188,10 +1179,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     bool adapts = themed && !(document != NULL && ((NSVGimage *)document->image)->shapes == NULL);
     if (animated) nsvgDelete(animated);
     if (pixels == NULL || w <= 0 || h <= 0) {
-        if (pixels != NULL) {
-            if (svg) free(pixels);
-            else stbi_image_free(pixels);
-        }
+        free(pixels);
         if (document == NULL) remember_missing_image(app, path, asset, cached, target_width, target_height, themed);
         return NULL;
     }
@@ -1199,8 +1187,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     app->texture_epoch++;
     if (soft_images(app)) {
         SDL_GPUTexture *image = soft_image(pixels, w, h);
-        if (svg) free(pixels);
-        else stbi_image_free(pixels);
+        free(pixels);
         if (image == NULL) return NULL;
         if (cached != NULL) {
             cached->width = w;
@@ -1233,8 +1220,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         .sample_count = SDL_GPU_SAMPLECOUNT_1,
     });
     if (texture == NULL) {
-        if (svg) free(pixels);
-        else stbi_image_free(pixels);
+        free(pixels);
         return NULL;
     }
     SDL_GPUTransferBuffer *transfer = SDL_CreateGPUTransferBuffer(app->gpu,
@@ -1244,15 +1230,13 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         });
     if (transfer == NULL) {
         SDL_ReleaseGPUTexture(app->gpu, texture);
-        if (svg) free(pixels);
-        else stbi_image_free(pixels);
+        free(pixels);
         return NULL;
     }
     unsigned char *mapped = SDL_MapGPUTransferBuffer(app->gpu, transfer, false);
     memcpy(mapped, pixels, (size_t)w * (size_t)h * 4);
     SDL_UnmapGPUTransferBuffer(app->gpu, transfer);
-    if (svg) free(pixels);
-    else stbi_image_free(pixels);
+    free(pixels);
     SDL_GPUCommandBuffer *command = SDL_AcquireGPUCommandBuffer(app->gpu);
     SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(command);
     SDL_UploadToGPUTexture(copy,
@@ -1329,12 +1313,8 @@ void kui_image_shutdown(KuiAppRec *app) {
 const char *kui_image_file(const char *path) { return path != NULL ? resolved_asset(path) : NULL; }
 
 unsigned char *kui_image_pixels(const char *file, int *width, int *height) {
-    int channels;
-    unsigned char *pixels = stbi_load(file, width, height, &channels, 4);
-    if (pixels == NULL) pixels = kui_platform_decode_image(file, width, height);
-    if (pixels == NULL || (*width > 0 && *height > 0)) return pixels;
-    stbi_image_free(pixels);
-    return NULL;
+    unsigned char *pixels = kui_picture_load(file, width, height);
+    return pixels != NULL ? pixels : kui_platform_decode_image(file, width, height);
 }
 
 /* A cover's tone for the gradient a page header draws behind it: the average of the image's
@@ -1354,7 +1334,7 @@ uint32_t kui_image_accent_color(const char *path) {
         double k = 0.15 + sat * sat * (hi / 255.0);
         r += pr * k; g += pg * k; b += pb * k; weight += k;
     }
-    stbi_image_free(pixels);
+    free(pixels);
     r /= weight; g /= weight; b /= weight;
     /* Keep the hue, cap the brightness: dark header tones sit around 35-55% lightness. */
     double hi = fmax(r, fmax(g, b));

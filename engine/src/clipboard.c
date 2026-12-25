@@ -2,7 +2,6 @@
 #include "internal.h"
 #include "kui/kui.h"
 
-#include "stb_image.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,9 +48,7 @@ static void forget(Copied *copied) {
 static bool load(const char *path, Copied *copied) {
     size_t size = 0;
     void *file = SDL_LoadFile(path, &size);
-    int channels;
-    if (file != NULL && is_png(file, size) &&
-        stbi_info_from_memory(file, (int)size, &copied->width, &copied->height, &channels)) {
+    if (file != NULL && is_png(file, size) && kui_picture_size(path, &copied->width, &copied->height)) {
         copied->png = file;
         copied->size = size;
         return true;
@@ -63,13 +60,13 @@ static bool load(const char *path, Copied *copied) {
 
 static bool save(const char *path, const void *data, size_t size) {
     if (is_png(data, size)) return SDL_SaveFile(path, data, size);
-    int width, height, channels;
-    unsigned char *pixels = data != NULL ? stbi_load_from_memory(data, (int)size, &width, &height, &channels, 4) : NULL;
+    int width, height;
+    unsigned char *pixels = data != NULL ? kui_picture_decode(data, size, 0, &width, &height) : NULL;
     size_t length = 0;
     void *png = pixels != NULL ? encode(pixels, width, height, &length) : NULL;
     bool saved = png != NULL && SDL_SaveFile(path, png, length);
     SDL_free(png);
-    stbi_image_free(pixels);
+    free(pixels);
     return saved;
 }
 
