@@ -66,3 +66,8 @@ double kk_shared_byte(double app, double index) {
     int c_index = kkimpl_int_in(index);
     return (double)kui_shared_byte(c_app, c_index);
 }
+
+double kk_unlock(double app, const char *reason) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_unlock(c_app, reason);
+}

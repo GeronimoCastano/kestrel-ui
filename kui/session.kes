@@ -1922,11 +1922,11 @@ public function frame(app : AppRef, scene : Node) : Bool or Error with Effects {
 /// invalid or headless handle.
 ///
 /// ## Availability
-/// Uses the platform biometric service where available; returns unavailable on builds without a
-/// biometry bridge.
+/// macOS, Windows, iOS and Android. Linux desktops are always unavailable.
 ///
 /// ## See also
 /// - `biometryRequest`
+/// - `kui.app.Ui.unlock`
 public function biometryState(app : AppRef) : Int with Effects =  intFromNative(kk_biometry_state(app.toDouble()))
 /// Returns whether a node is a descendant of another node in the current tree.
 ///
@@ -2295,6 +2295,9 @@ public function localUtcOffset() : Int with Effects = intFromNative(kk_local_utc
 /// or unavailable; a second call while already pending returns `true` without presenting another
 /// prompt.
 ///
+/// For a button, `ui.unlock` is shorter, brings the answer to your state and can be tested. Use this one
+/// where there is no button, such as when the app starts.
+///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
@@ -2306,11 +2309,12 @@ public function localUtcOffset() : Int with Effects = intFromNative(kk_local_utc
 /// the platform rejected the request.
 ///
 /// ## Availability
-/// Apple platforms with a biometric bridge; other platforms return `false` and set the state to
-/// unavailable. Always `false` headless.
+/// macOS and iOS ask for Touch ID or Face ID alone. Windows and Android also take the PIN of the device.
+/// `false` on Linux and headless.
 ///
 /// ## See also
 /// - `biometryState`
+/// - `kui.app.Ui.unlock`
 public function biometryRequest(app : AppRef, reason : String) : Bool with Effects =
      kk_biometry_request(app.toDouble(), reason) 
 
@@ -4765,6 +4769,7 @@ package function shareSheet(app : AppRef, text : String, files : String) : Bool 
     kk_share(app.toDouble(), text, files)
 package function askPhotos(app : AppRef, limit : Int) : Int with Effects = intFromNative(kk_pick_photos(app.toDouble(), limit.toDouble()))
 package function askLocation(app : AppRef) : Int with Effects = intFromNative(kk_locate(app.toDouble()))
+package function askUnlock(app : AppRef, reason : String) : Int with Effects = intFromNative(kk_unlock(app.toDouble(), reason))
 package function systemAnswered(app : AppRef) : Bool with Effects = eventIs(app, ANSWER_EVENT)
 package function nextAnswer() : Option[SystemAnswer] or Error with Effects {
     let question := intFromNative(kk_answer_next())

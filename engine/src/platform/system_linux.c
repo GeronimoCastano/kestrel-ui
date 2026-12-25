@@ -262,6 +262,13 @@ bool kui_system_locate(KuiAppRec *app, int id) {
     return true;
 }
 
+/* No service of the Linux desktops asks this for an app. */
+bool kui_system_unlock(KuiAppRec *app, int id, const char *reason) {
+    (void)id; (void)reason;
+    kui_system_error(app, "Linux desktops cannot check who is using the computer.");
+    return false;
+}
+
 /* The desktop shows a message at once or not at all, and tells taps to whoever listens. So a thread keeps
  * the messages: the ones for later until their time, and the shown ones until the person closes them. */
 typedef struct Kept {

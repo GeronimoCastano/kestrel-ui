@@ -47,7 +47,7 @@ elseif(APPLE)
         target_compile_definitions(kui PRIVATE KUI_APPKIT_PROTOTYPE=1)
     endif()
 else()
-    target_sources(kui PRIVATE src/platform/instrument_synth.c src/platform/biometry_stub.c src/platform/microphone_stub.c src/platform/menu_stub.c src/platform/native_ui_stub.c src/platform/scroll_stub.c src/platform/tooltip_stub.c src/platform/text_fallback_stub.c src/platform/chrome_stub.c)
+    target_sources(kui PRIVATE src/platform/instrument_synth.c src/platform/microphone_stub.c src/platform/menu_stub.c src/platform/native_ui_stub.c src/platform/scroll_stub.c src/platform/tooltip_stub.c src/platform/text_fallback_stub.c src/platform/chrome_stub.c)
 endif()
 
 if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")

@@ -3,7 +3,8 @@
 
 APP_SCHEMES holds link schemes ("counter") and APP_FILE_TYPES file extensions ("md counter"), both
 separated by spaces. APP_MICROPHONE is the sentence the system shows when it asks whether the app may
-record, and APP_LOCATION the one for asking where the device is. APP_PLAYS_ON=1 lets a phone app play sound
+record, and APP_LOCATION the one for asking where the device is. APP_UNLOCK is the one for Face ID; the phone scripts
+set it for an app that calls ui.unlock. APP_PLAYS_ON=1 lets a phone app play sound
 behind other apps; the phone scripts set it for an app that calls Player.nowPlaying. APP_ID, APP_NAME and APP_TITLE name the app.
 
   associations.py plist Info.plist        macOS: links, files, reasons. Also merges the keys of APP_PLIST
@@ -98,6 +99,8 @@ def plist(path, files):
         info["NSMicrophoneUsageDescription"] = os.environ["APP_MICROPHONE"]
     if os.environ.get("APP_LOCATION"):
         info["NSLocationUsageDescription" if files else "NSLocationWhenInUseUsageDescription"] = os.environ["APP_LOCATION"]
+    if not files and os.environ.get("APP_UNLOCK"):
+        info["NSFaceIDUsageDescription"] = os.environ["APP_UNLOCK"]
     if not files and plays_on():
         info["UIBackgroundModes"] = ["audio"]
     if os.environ.get("APP_PLIST"):
@@ -184,6 +187,8 @@ def android():
         print('    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />')
         print('    <uses-feature android:name="android.hardware.location" android:required="false" />')
         print('    <uses-feature android:name="android.hardware.location.gps" android:required="false" />')
+    if os.environ.get("APP_UNLOCK"):
+        print('    <uses-permission android:name="android.permission.USE_BIOMETRIC" />')
     if plays_on():
         for permission in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"):
             print(f'    <uses-permission android:name="android.permission.{permission}" />')

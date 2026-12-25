@@ -1,5 +1,6 @@
 // What an app asks of the system it runs on: the share sheet, the photo picker, the place of the
-// device and opening at login. `Ui.share`, `Ui.photos` and `Ui.location` in `kui.app` build a button's message from these.
+// device, unlocking and opening at login. `Ui.share`, `Ui.photos`, `Ui.location` and `Ui.unlock` in `kui.app` build a
+// button's message from these.
 import kui.session as host
 
 /// Where a device is.
@@ -100,6 +101,7 @@ public function opensAtLogin(app : host.AppRef) : Bool with Effects = host.atLog
 package enum Wish {
     Photos(limit : Int)
     Location
+    Unlock(reason : String)
     Share(text : String, files : List[String])
 }
 
@@ -108,6 +110,7 @@ package function ask(app : host.AppRef, wish : Wish) : Int or Error with Effects
     let number := match wish {
         Wish.Photos(limit) => host.askPhotos(app, limit),
         Wish.Location => host.askLocation(app),
+        Wish.Unlock(reason) => host.askUnlock(app, reason),
         Wish.Share(text, files) => {
             share(app, text, files)?
             return 0

@@ -1295,7 +1295,7 @@ typedef struct KuiAppRec {
     void *native_switches;
     void *reader; /* accessibility_kit.c: this window's link to a screen reader */
     void *ios_accessibility; /* Retained UIKit overlay, released by accessibility_shutdown. */
-    int biometry_state;
+    int biometry_state, biometry_question;
     char biometry_error[160];
     int draw_calls;
     unsigned long long render_allocs;
@@ -2121,6 +2121,7 @@ bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_print(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_system_photos(KuiAppRec *app, int id, int limit);
 bool kui_system_locate(KuiAppRec *app, int id);
+bool kui_system_unlock(KuiAppRec *app, int id, const char *reason);
 /* clipboard.c: the pictures that SDL does not carry. `png` is NULL when the file was not a PNG. */
 #if defined(_WIN32)
 bool kui_system_copy_image(KuiAppRec *app, const unsigned char *pixels, int width, int height, const void *png, size_t size);
@@ -2134,6 +2135,8 @@ uint64_t kui_name_hash(const char *id);
 /* Keeps the file of a watched app's messages small. */
 void kui_crash_trim(void);
 void kui_biometry_complete(KuiApp app, int state, const char *error);
+/* Whether the answer belongs to kui_biometry_request, which takes it. */
+bool kui_biometry_answered(KuiApp app, int id, int state, const char *text);
 int kui_biometry_platform_kind(void);
 bool kui_biometry_platform_available(void);
 bool kui_biometry_platform_request(KuiApp app, const char *reason);

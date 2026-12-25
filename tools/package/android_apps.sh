@@ -53,7 +53,9 @@ PY
     # An app that shows its sound on the lock screen plays on behind other apps.
     plays=0
     if grep -q 'kk_player_show(' "build/android/$name.c"; then plays=1; fi
-    APP_PLAYS_ON=$plays APP_NAME=$name python3 tools/package/associations.py android > "build/android/$name-manifest.xml"
+    unlock=${APP_UNLOCK:-}
+    if [ -z "$unlock" ] && grep -q 'kk_unlock(\|kk_biometry_request(' "build/android/$name.c"; then unlock="Checks that it is you"; fi
+    APP_UNLOCK=$unlock APP_PLAYS_ON=$plays APP_NAME=$name python3 tools/package/associations.py android > "build/android/$name-manifest.xml"
     label="Kestrel $name"
     if [ -n "${KUI_SOURCE:-}" ]; then label=$name; fi
     # Google's billing library joins an app that sells something, and no other.

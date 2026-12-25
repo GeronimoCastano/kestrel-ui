@@ -124,7 +124,40 @@ static void test_pictures(KuiApp app) {
     SDL_DestroySurface(made);
 }
 
+static void test_unlock(KuiApp app) {
+    KuiAppRec *record = kui_internal_app(app);
+    CHECK(kui_unlock(app, "") == 0 && kui_unlock(app, NULL) == 0 && record->native_error[0] != '\0');
+    /* Nobody answers, so it stays locked. */
+    int id = kui_unlock(app, "Open your diary");
+    CHECK(id != 0 && answer_is(id, KUI_ANSWER_CLOSED, ""));
+    CHECK(!kui_biometry_request(app, "Open your diary") && kui_biometry_state(app) == KUI_BIOMETRY_UNAVAILABLE);
+    /* The older call takes its own answer and leaves the others in line. */
+    static const int states[][2] = {{KUI_ANSWER_GIVEN, KUI_BIOMETRY_SUCCESS}, {KUI_ANSWER_CLOSED, KUI_BIOMETRY_FAILED},
+                                    {KUI_ANSWER_FAILED, KUI_BIOMETRY_UNAVAILABLE}};
+    for (int i = 0; i < 3; i++) {
+        record->biometry_question = 50;
+        kui_answer_push(app, 51, KUI_ANSWER_GIVEN, "yes");
+        CHECK(kui_biometry_state(app) != states[i][1]);
+        kui_answer_push(app, 50, states[i][0], "why");
+        CHECK(kui_biometry_state(app) == states[i][1] && strcmp(kui_biometry_error(app), "why") == 0);
+        CHECK(answer_is(51, KUI_ANSWER_GIVEN, "yes") && kui_answer_next() == 0);
+    }
+}
+
 #if defined(_WIN32)
+/* Asks the real Windows Hello, which a build server does not have. Elsewhere it would show its question. */
+static void test_hello(KuiApp app) {
+    if (getenv("CI") == NULL) return;
+    KuiAppRec *record = kui_internal_app(app);
+    if (!kui_system_unlock(record, 90, "Kestrel UI test")) return;
+    int id = 0;
+    for (int i = 0; i < 300 && (id = kui_answer_next()) == 0; i++) SDL_Delay(100);
+    char text[128] = "";
+    for (int i = 0; i < kui_answer_length() && i < 127; i++) text[i] = (char)kui_answer_byte(i);
+    printf("Windows Hello: state %d, \"%s\"\n", kui_answer_state(), text);
+    CHECK(id == 90 && kui_answer_state() == KUI_ANSWER_FAILED && text[0] != '\0');
+}
+
 int kui_system_win32_package(const char *text, const char *files);
 int kui_system_win32_waiting(const char *key);
 
@@ -157,7 +190,9 @@ int main(void) {
     test_notices(app);
     test_sharing(app);
     test_pictures(app);
+    test_unlock(app);
 #if defined(_WIN32)
+    test_hello(app);
     test_windows(app);
 #endif
     kui_app_destroy(app);

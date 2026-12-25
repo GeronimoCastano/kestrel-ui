@@ -3,6 +3,7 @@ package org.libsdl.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.Fragment;
+import android.app.KeyguardManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -12,6 +13,8 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
@@ -40,7 +43,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Sharing, photos and location for the Kestrel engine (engine/src/platform/system_android.c). */
+/** Sharing, photos, location and unlocking for the Kestrel engine (engine/src/platform/system_android.c). */
 public final class KestrelSystem {
     private static final int GIVEN = 0, CLOSED = 1, FAILED = 2;
 
@@ -199,6 +202,31 @@ public final class KestrelSystem {
 
     public static boolean locate(int id) {
         return ask(new Question(id, 0, true));
+    }
+
+    /** Asks for a fingerprint, a face or the code of the screen lock. Returns why it cannot, or an empty text. */
+    public static String unlock(int id, String reason) {
+        final Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return "the app has no window";
+        final int ways = BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+        if (activity.checkSelfPermission(Manifest.permission.USE_BIOMETRIC) != PackageManager.PERMISSION_GRANTED)
+            return "Package the app with a reason for asking, in APP_UNLOCK";
+        if (!activity.getSystemService(KeyguardManager.class).isDeviceSecure()) return "Set a screen lock on this device first.";
+        activity.runOnUiThread(() -> new BiometricPrompt.Builder(activity)
+            .setTitle(activity.getApplicationInfo().loadLabel(activity.getPackageManager())).setSubtitle(reason)
+            .setAllowedAuthenticators(ways).build()
+            .authenticate(new CancellationSignal(), activity.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    nativeAnswer(id, GIVEN, "yes");
+                }
+                @Override public void onAuthenticationError(int code, CharSequence why) {
+                    boolean gaveUp = code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                        || code == BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT || code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT
+                        || code == BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT;
+                    nativeAnswer(id, gaveUp ? CLOSED : FAILED, gaveUp || why == null ? "" : why.toString());
+                }
+            }));
+        return "";
     }
 
     /** Asks for notifications. The work runs if the person agrees. */

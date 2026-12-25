@@ -1051,6 +1051,43 @@ public class Ui[S] {
             text => { run(s, placeOf(text))? },
         })
 
+    /// Asks the person to show that the device is theirs, and hands the answer to `run`.
+    ///
+    /// ## Example
+    /// [A locked diary](../../examples/ui/system/diary.kes)
+    ///
+    /// ## Discussion
+    /// The system asks for what opens the device: Face ID, Touch ID, a fingerprint, Windows Hello, or the
+    /// passcode, PIN or password when that does not work. The app never sees any of it.
+    ///
+    /// This keeps other people with the open device away from a page. It does not encrypt anything, so keep
+    /// tokens and keys in `kui.secrets`. A server cannot trust the answer either; use a passkey of
+    /// `kui.signin` to sign in.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `reason` | `String` | Required | What the person unlocks, such as `"Open your diary"`. The system shows it. Empty text gives an `Error`. |
+    /// | `run` | `(mut state : S, opened : Bool or Error) -> void or Error with Effects` | Required | Gets `true` when it was the person, `false` when they gave up or failed, and an `Error` that says why the device cannot ask, such as one without a screen lock. It runs even when the view changed since. |
+    ///
+    /// ## Return value
+    /// The message that asks, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows with Windows Hello, iOS and Android. Linux desktops have no such question, so the answer
+    /// is an `Error` there.
+    ///
+    /// ## See also
+    /// - `kui.secrets`
+    public mut function unlock(reason : String, move run : (mut state : S, opened : Bool or Error) -> void or Error with Effects) : Int or Error =
+        this.wish(Wish.Unlock(reason), move (s, answer) => match answer {
+            Error(e) => { run(s, e)? },
+            text => { run(s, text == "yes")? },
+        })
+
     /// Offers text, a link or files to other apps in the system's share sheet.
     ///
     /// ## Example

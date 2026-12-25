@@ -120,6 +120,7 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `APP_NAME` | `copy_assets.sh` | Program name in `app.json`; without it no `app.json` is written. `app.sh` sets it |
 | `APP_MICROPHONE` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may record; an app that uses `Recorder` needs it |
 | `APP_PLAYS_ON` | iOS, Android | `1` lets the app play sound behind other apps; the scripts set it for an app that calls `Player.nowPlaying` |
+| `APP_UNLOCK` | iOS, Android | The sentence iOS shows the first time an app asks for Face ID; the scripts set one for an app that calls `ui.unlock` |
 | `APP_LOCATION` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may know where the device is; an app that uses `ui.location` needs it |
 | `APP_SCHEMES` | all platforms | Links the app opens, such as `counter` for `counter://`, separated by spaces |
 | `APP_FILE_TYPES` | macOS, Windows, Linux | Extensions of the files the app opens, separated by spaces |

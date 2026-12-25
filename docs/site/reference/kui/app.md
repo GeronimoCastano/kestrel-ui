@@ -355,6 +355,7 @@ public class Ui[S] {
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
+    public mut function unlock(reason : String, move run : (mut state : S, opened : Bool or Error) -> void or Error with Effects) : Int or Error
     public mut function share(text : String = "", files : List[String] = []) : Int or Error
     public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
     public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
@@ -901,6 +902,44 @@ macOS, Windows, iOS and Android, and Linux desktops with a desktop portal and Ge
 
 ## See also
 - `kui.system.Place`
+
+### `unlock`
+
+```kestrel
+public mut function unlock(reason : String, move run : (mut state : S, opened : Bool or Error) -> void or Error with Effects) : Int or Error
+```
+
+Asks the person to show that the device is theirs, and hands the answer to `run`.
+
+## Example
+[A locked diary](../../examples/ui/system/diary.kes)
+
+## Discussion
+The system asks for what opens the device: Face ID, Touch ID, a fingerprint, Windows Hello, or the
+passcode, PIN or password when that does not work. The app never sees any of it.
+
+This keeps other people with the open device away from a page. It does not encrypt anything, so keep
+tokens and keys in `kui.secrets`. A server cannot trust the answer either; use a passkey of
+`kui.signin` to sign in.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `reason` | `String` | Required | What the person unlocks, such as `"Open your diary"`. The system shows it. Empty text gives an `Error`. |
+| `run` | `(mut state : S, opened : Bool or Error) -> void or Error with Effects` | Required | Gets `true` when it was the person, `false` when they gave up or failed, and an `Error` that says why the device cannot ask, such as one without a screen lock. It runs even when the view changed since. |
+
+## Return value
+The message that asks, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows with Windows Hello, iOS and Android. Linux desktops have no such question, so the answer
+is an `Error` there.
+
+## See also
+- `kui.secrets`
 
 ### `share`
 

@@ -1,6 +1,6 @@
-# Photos, location and sharing
+# Photos, location, unlocking and sharing
 
-Three messages for a button ask the system for something and bring the answer back to your state.
+Four messages for a button ask the system for something and bring the answer back to your state.
 
 ```kestrel title="trip.kes"
 --8<-- "examples/ui/system/trip.kes"
@@ -28,6 +28,25 @@ turned off, or when nothing is found within a minute. Its message is a sentence 
 
 `accuracy` says how far off the place may be, in metres.
 
+## Unlocking
+
+`ui.unlock` asks the person to show that the device is theirs. The system asks for Face ID, Touch ID, a
+fingerprint or Windows Hello, and for the passcode, PIN or password when that does not work:
+
+```kestrel title="diary.kes"
+--8<-- "examples/ui/system/diary.kes"
+```
+
+The answer is `true`, `false` when the person gave up, or an `Error` when the device cannot ask. One without a
+screen lock cannot, and neither can a Linux desktop. Decide what your app does then: a diary could open and
+suggest a screen lock, and an app for payments should stay closed.
+
+It keeps other people with your open device away from a page. The data stays as it is, so tokens and keys
+belong in `kui.secrets`. To sign in at a server, use a passkey, as the guide Sign in shows.
+
+The packaging scripts see the call and ask for what the phones need. `APP_UNLOCK="Opens your diary"` replaces
+the sentence that iOS shows the first time an app asks for a face.
+
 ## Sharing
 
 `ui.share` opens the share sheet with a text, a link or files. Linux has none, so a dialog there offers
@@ -49,3 +68,5 @@ window.wait(50.0)?
 window.click("Share")?
 assertEq(window.shared()?, "52.520, 13.405")
 ```
+
+For `ui.unlock` the answer is `"yes"`. Without an answer the person gave up.

@@ -2317,11 +2317,11 @@ State code: `0` idle, `1` pending, `2` succeeded, `3` failed, `4` unavailable; a
 invalid or headless handle.
 
 ## Availability
-Uses the platform biometric service where available; returns unavailable on builds without a
-biometry bridge.
+macOS, Windows, iOS and Android. Linux desktops are always unavailable.
 
 ## See also
 - `biometryRequest`
+- `kui.app.Ui.unlock`
 
 ## `inside`
 
@@ -2537,6 +2537,9 @@ Returns immediately while the prompt runs. Poll `biometryState(app)` for pending
 or unavailable; a second call while already pending returns `true` without presenting another
 prompt.
 
+For a button, `ui.unlock` is shorter, brings the answer to your state and can be tested. Use this one
+where there is no button, such as when the app starts.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -2548,11 +2551,12 @@ prompt.
 the platform rejected the request.
 
 ## Availability
-Apple platforms with a biometric bridge; other platforms return `false` and set the state to
-unavailable. Always `false` headless.
+macOS and iOS ask for Touch ID or Face ID alone. Windows and Android also take the PIN of the device.
+`false` on Linux and headless.
 
 ## See also
 - `biometryState`
+- `kui.app.Ui.unlock`
 
 ## `cameraStart`
 

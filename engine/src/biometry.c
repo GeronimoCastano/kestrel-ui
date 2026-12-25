@@ -1,6 +1,35 @@
 #include "internal.h"
 #include "kui/kui.h"
 
+#if !defined(SDL_PLATFORM_APPLE)
+/* Windows and Android say no more than that someone unlocked, so their one question serves here too. */
+int kui_biometry_platform_kind(void) { return KUI_BIOMETRY_NONE; }
+
+bool kui_biometry_platform_available(void) {
+#if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_ANDROID)
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool kui_biometry_platform_request(KuiApp handle, const char *reason) {
+    KuiAppRec *app = kui_internal_app(handle);
+    app->biometry_question = kui_answer_open();
+    return kui_system_unlock(app, app->biometry_question, reason);
+}
+#endif
+
+bool kui_biometry_answered(KuiApp handle, int id, int state, const char *text) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL || app->biometry_question == 0 || app->biometry_question != id) return false;
+    app->biometry_question = 0;
+    kui_biometry_complete(handle, state == KUI_ANSWER_GIVEN    ? KUI_BIOMETRY_SUCCESS
+                                  : state == KUI_ANSWER_CLOSED ? KUI_BIOMETRY_FAILED
+                                                               : KUI_BIOMETRY_UNAVAILABLE, text);
+    return true;
+}
+
 int kui_biometry_kind(void) {
     return kui_biometry_platform_kind();
 }
@@ -11,7 +40,7 @@ bool kui_biometry_available(void) {
 
 bool kui_biometry_request(KuiApp handle, const char *reason) {
     KuiAppRec *app = kui_internal_app(handle);
-    if (app == NULL || !kui_biometry_available()) {
+    if (app == NULL || app->headless || !kui_biometry_available()) {
         if (app != NULL) {
             app->biometry_state = KUI_BIOMETRY_UNAVAILABLE;
         }

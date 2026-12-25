@@ -1,4 +1,4 @@
-// What an app asks of the system: photos, the place it is at, and sharing.
+// What an app asks of the system: photos, the place it is at, unlocking and sharing.
 import kui.app.{Ui}
 import kui.system.{Place}
 import kui.session.{AppRef, cancelNotification, notify}
@@ -127,6 +127,42 @@ function sharingSendsTheTextAndTheFiles() : void or Error with Effects {
     assertEq(window.shared()?, "")
     window.click("Share")?
     assertEq(window.shared()?, "https://kestrel-lang.org\n/tmp/a.jpg")
+}
+
+class Diary {
+    public var open : Bool = false
+    public var problem : String = ""
+    public var answers : Int = 0
+}
+
+function diary(reason : String = "Open your diary") : TestApp[Diary, Int] or Error with Effects = testApp(Diary(), move (_s, mut ui) =>
+    button("Unlock", ui.unlock(reason, move (s, opened) => {
+        s.answers += 1
+        match opened {
+            Error(e) => { s.problem = e.message() },
+            yes => { s.open = yes },
+        }
+    })?))
+
+@test
+function onlyAYesUnlocks() : void or Error with Effects {
+    for ((said, open, problem) in [("yes", true, ""), ("no", false, ""), ("", false, ""),
+        ("error:Set a screen lock on this device first.", false, "Set a screen lock on this device first.")]) {
+        let window := diary()?
+        if said != "" { window.answer(said) }
+        window.click("Unlock")?
+        window.wait(50.0)?
+        assertEq((window.state.open, window.state.problem, window.state.answers), (open, problem, 1))
+    }
+}
+
+@test
+function unlockingNeedsAReason() : void or Error with Effects {
+    let window := diary("")?
+    window.answer("yes")
+    window.click("Unlock")?
+    window.wait(50.0)?
+    assertEq((window.state.open, window.state.problem), (false, "Say what the person unlocks."))
 }
 
 class Reminders {

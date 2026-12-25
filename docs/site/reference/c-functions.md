@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 591 functions in the public headers, with the comments from the source.
+The 592 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3192,7 +3192,7 @@ Declared in `kui.h`.
 int kui_answer_next(void);
 ```
 
-The id of the next answer, which kui\_pick\_photos or kui\_locate returned, or 0 when none is left. The other three describe that answer: its state, and its text byte by byte.
+The id of the next answer, which kui\_pick\_photos, kui\_locate or kui\_unlock returned, or 0 when none is left. The other three describe that answer: its state, and its text byte by byte.
 
 Declared in `kui.h`.
 
@@ -4821,6 +4821,16 @@ Declared in `kui.h`.
 ```c
 int kui_ts_token_start(double index);
 ```
+
+Declared in `kui.h`.
+
+### `kui_unlock`
+
+```c
+int kui_unlock(KuiApp app, const char *reason);
+```
+
+Asks the person to show that the device is theirs, with a fingerprint, their face or the device's own code. The answer is "yes", or closed when they did not. It fails where the device has no such lock.
 
 Declared in `kui.h`.
 

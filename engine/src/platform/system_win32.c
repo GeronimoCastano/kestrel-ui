@@ -1,4 +1,4 @@
-/* Sharing, location and notifications on Windows 10 and later, through the system's own interfaces. Its entry points
+/* Sharing, location, unlocking and notifications on Windows 10 and later, through the system's own interfaces. Its entry points
  * are found at run time, so no app links another library. */
 #include "../internal.h"
 #define COBJMACROS
@@ -7,6 +7,7 @@
 #include <windows.applicationmodel.datatransfer.h>
 #include <windows.data.xml.dom.h>
 #include <windows.devices.geolocation.h>
+#include <windows.security.credentials.ui.h>
 #include <windows.storage.h>
 #include <windows.ui.notifications.h>
 #include <stdio.h>
@@ -42,6 +43,9 @@ typedef __FIVectorView_1_Windows__CUI__CNotifications__CScheduledToastNotificati
 static const IID ID_AGILE = {0x94ea2b94, 0xe9cc, 0x49e0, {0xc0, 0xff, 0xee, 0x64, 0xca, 0x8f, 0x5b, 0x90}};
 static const IID ID_ASYNC = {0x00000036, 0x0000, 0x0000, {0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
 static const IID ID_FILES = {0x5984c710, 0xdaf2, 0x43c8, {0x8b, 0xb4, 0xa4, 0xd3, 0xea, 0xcf, 0xd0, 0x3f}};
+static const IID ID_HELLO = {0xaf4f3f91, 0x564c, 0x4ddc, {0xb8, 0xb5, 0x97, 0x34, 0x47, 0x62, 0x7c, 0x65}};
+static const IID ID_HELLO_ASKED = {0xfd596ffd, 0x2318, 0x558f, {0x9d, 0xbe, 0xd2, 0x1d, 0xf4, 0x37, 0x64, 0xa5}};
+static const IID ID_HELLO_WINDOW = {0x39e050c3, 0x4e74, 0x441a, {0x8d, 0xc0, 0xb8, 0x11, 0x04, 0xdf, 0x94, 0x9c}};
 static const IID ID_INSPECTABLE = {0xaf86e2e0, 0xb12d, 0x4c6a, {0x9c, 0x5a, 0xd7, 0xaa, 0x65, 0x10, 0x1e, 0x90}};
 static const IID ID_INTEROP = {0x3a3dcd6c, 0x3eab, 0x43dc, {0xbc, 0xde, 0x45, 0x67, 0x1c, 0xe8, 0x00, 0xc8}};
 static const IID ID_ITEM = {0x4207a996, 0xca2f, 0x42f7, {0xbd, 0xe8, 0x8b, 0x10, 0x45, 0x7a, 0x7f, 0x30}};
@@ -73,6 +77,20 @@ typedef struct {
                                                      __FIAsyncOperation_1_Windows__CStorage__CStorageFile **);
 } FileStaticsVtbl;
 struct FileStatics { const FileStaticsVtbl *lpVtbl; };
+
+typedef __x_ABI_CWindows_CSecurity_CCredentials_CUI_CIUserConsentVerifierStatics Hello;
+typedef __FIAsyncOperation_1_UserConsentVerificationResult Asked;
+typedef struct HelloWindow HelloWindow;
+typedef struct {
+    HRESULT(STDMETHODCALLTYPE *QueryInterface)(HelloWindow *, REFIID, void **);
+    ULONG(STDMETHODCALLTYPE *AddRef)(HelloWindow *);
+    ULONG(STDMETHODCALLTYPE *Release)(HelloWindow *);
+    HRESULT(STDMETHODCALLTYPE *GetIids)(HelloWindow *, ULONG *, IID **);
+    HRESULT(STDMETHODCALLTYPE *GetRuntimeClassName)(HelloWindow *, HSTRING *);
+    HRESULT(STDMETHODCALLTYPE *GetTrustLevel)(HelloWindow *, TrustLevel *);
+    HRESULT(STDMETHODCALLTYPE *RequestVerificationForWindowAsync)(HelloWindow *, HWND, HSTRING, REFIID, void **);
+} HelloWindowVtbl;
+struct HelloWindow { const HelloWindowVtbl *lpVtbl; };
 
 typedef struct Interop Interop;
 typedef struct {
@@ -501,6 +519,68 @@ bool kui_system_locate(KuiAppRec *app, int id) {
     SDL_Thread *thread = SDL_CreateThread(locate, "kui-location", question);
     if (thread == NULL) {
         SDL_free(question);
+        return false;
+    }
+    SDL_DetachThread(thread);
+    return true;
+}
+
+typedef struct {
+    KuiApp app;
+    int id;
+    HWND window;
+    char reason[];
+} Lock;
+
+/* Windows Hello: a face, a finger or its PIN. Windows 11 puts the question above the app's window; Windows 10 lacks
+ * that call and picks a place itself. */
+static int SDLCALL unlock(void *data) {
+    static const wchar_t NAME[] = L"Windows.Security.Credentials.UI.UserConsentVerifier";
+    Lock *lock = data;
+    HelloWindow *above = NULL;
+    Hello *hello = NULL;
+    Asked *asked = NULL;
+    __x_ABI_CWindows_CSecurity_CCredentials_CUI_CUserConsentVerificationResult said = UserConsentVerificationResult_DeviceNotPresent;
+    HRESULT result = kui_winrt.initialize(RO_INIT_MULTITHREADED);
+    HSTRING reason = kui_hstring(lock->reason, strlen(lock->reason));
+    if (SUCCEEDED(result) && kui_winrt_factory(NAME, &ID_HELLO_WINDOW, (void **)&above)) {
+        result = above->lpVtbl->RequestVerificationForWindowAsync(above, lock->window, reason, &ID_HELLO_ASKED, (void **)&asked);
+        above->lpVtbl->Release(above);
+    } else if (SUCCEEDED(result) && kui_winrt_factory(NAME, &ID_HELLO, (void **)&hello)) {
+        result = hello->lpVtbl->RequestVerificationAsync(hello, reason, &asked);
+        hello->lpVtbl->Release(hello);
+    } else result = E_NOINTERFACE;
+    kui_winrt.release(reason);
+    if (SUCCEEDED(result) && asked != NULL) {
+        /* Windows closes its question after a while. The limit is for one that never ends. */
+        if (!finished((IUnknown *)asked, 10 * 60 * 1000) || FAILED(asked->lpVtbl->GetResults(asked, &said)))
+            said = UserConsentVerificationResult_Canceled;
+        asked->lpVtbl->Release(asked);
+    }
+    const char *why = said == UserConsentVerificationResult_NotConfiguredForUser ? "Set up Windows Hello in Settings, Accounts, Sign-in options."
+                      : said == UserConsentVerificationResult_DisabledByPolicy   ? "Windows Hello is turned off on this computer."
+                      : said == UserConsentVerificationResult_DeviceBusy         ? "Windows Hello is busy. Try again."
+                                                                                 : "This computer has no Windows Hello.";
+    if (said == UserConsentVerificationResult_Verified) kui_answer_push(lock->app, lock->id, KUI_ANSWER_GIVEN, "yes");
+    else if (said == UserConsentVerificationResult_Canceled || said == UserConsentVerificationResult_RetriesExhausted)
+        kui_answer_push(lock->app, lock->id, KUI_ANSWER_CLOSED, "");
+    else kui_answer_push(lock->app, lock->id, KUI_ANSWER_FAILED, why);
+    SDL_free(lock);
+    return 0;
+}
+
+bool kui_system_unlock(KuiAppRec *app, int id, const char *reason) {
+    if (!kui_winrt_open()) return false;
+    size_t size = strlen(reason) + 1;
+    Lock *lock = SDL_malloc(sizeof(*lock) + size);
+    if (lock == NULL) return false;
+    lock->app = app->handle;
+    lock->id = id;
+    lock->window = SDL_GetPointerProperty(SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+    memcpy(lock->reason, reason, size);
+    SDL_Thread *thread = SDL_CreateThread(unlock, "kui-unlock", lock);
+    if (thread == NULL) {
+        SDL_free(lock);
         return false;
     }
     SDL_DetachThread(thread);

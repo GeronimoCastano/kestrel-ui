@@ -1,0 +1,28 @@
+// A diary that opens for the owner of the device.
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+
+class Diary {
+    public var open : Bool = false
+    public var problem : String = ""
+}
+
+function view(diary : Diary, mut ui : Ui[Diary]) : Node or Error = column(
+    width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = if diary.open then [
+        text("25 December", size = 22.0, textColor = W_DARK.text),
+        text("Snow at last. We walked to the lake.", textColor = W_DARK.text),
+        button("Lock", ui.on((mut d) => { d.open = false })?),
+    ] else [
+        text("Your diary is locked", size = 22.0, textColor = W_DARK.text),
+        button("Unlock", ui.unlock("Open your diary", move (d, opened) => match opened {
+            Error(e) => { d.problem = e.message() },
+            yes => {
+                d.open = yes
+                d.problem = ""
+            },
+        })?),
+        text(diary.problem, textColor = W_DARK.danger),
+    ])
+
+run("Diary", 420, 260, Diary(), view)?

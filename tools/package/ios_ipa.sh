@@ -84,6 +84,10 @@ $ICON_PLIST
 PLIST
 # An app that shows its sound on the lock screen plays on behind other apps.
 if grep -q 'kk_player_show(' "$COMPILE_SOURCE"; then APP_PLAYS_ON=1; export APP_PLAYS_ON; fi
+# iOS ends an app that asks for a face without a reason.
+if grep -q 'kk_unlock(\|kk_biometry_request(' "$COMPILE_SOURCE"; then
+    APP_UNLOCK=${APP_UNLOCK:-Checks that it is you}; export APP_UNLOCK
+fi
 python3 tools/package/associations.py ios-plist "$APP/Info.plist"
 
 # The Keychain needs to know which app asks. A device build learns it from its signature

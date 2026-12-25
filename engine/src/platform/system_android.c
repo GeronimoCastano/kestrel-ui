@@ -121,6 +121,16 @@ bool kui_system_locate(KuiAppRec *app, int id) {
     return clean(env) && asked;
 }
 
+bool kui_system_unlock(KuiAppRec *app, int id, const char *reason) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL || (*env)->PushLocalFrame(env, 16) != 0) return false;
+    g_asking = app->handle;
+    jmethodID ask = (*env)->GetStaticMethodID(env, type, "unlock", "(ILjava/lang/String;)Ljava/lang/String;");
+    jstring why = ask != NULL ? (*env)->CallStaticObjectMethod(env, type, ask, id, java_text(env, reason)) : NULL;
+    return done(app, env, why);
+}
+
 /* The exact bytes of a path or link matter, and Java's own encoding differs above U+FFFF. */
 static char *own_text(JNIEnv *env, jstring text) {
     jclass string = (*env)->FindClass(env, "java/lang/String");

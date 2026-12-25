@@ -772,6 +772,9 @@ int kui_shared_byte(KuiApp app, int index);
 int kui_pick_photos(KuiApp app, int limit);
 /* Asks once where the device is, and for permission first. The answer is "latitude longitude metres". */
 int kui_locate(KuiApp app);
+/* Asks the person to show that the device is theirs, with a fingerprint, their face or the device's own code.
+ * The answer is "yes", or closed when they did not. It fails where the device has no such lock. */
+int kui_unlock(KuiApp app, const char *reason);
 /* What an app leaves on a desktop besides its window. kui_hotkeys_set asks for shortcuts that work in every
  * program, each a line "scancode mods name" with Command or Control implied; it replaces the last list. A
  * refusal can come later, after a KUI_EVENT_WORKER with message 0. */
@@ -790,7 +793,7 @@ void kui_window_start_hidden(void);
 /* Whether the app opens when the person logs in. kui_native_error says why a change failed. */
 bool kui_login_set(KuiApp app, bool on);
 bool kui_login_get(KuiApp app);
-/* The id of the next answer, which kui_pick_photos or kui_locate returned, or 0 when none is left. The
+/* The id of the next answer, which kui_pick_photos, kui_locate or kui_unlock returned, or 0 when none is left. The
  * other three describe that answer: its state, and its text byte by byte. */
 int kui_answer_next(void);
 int kui_answer_state(void);

@@ -7,6 +7,9 @@
 - `Player.nowPlaying` shows a sound with its title and cover on the lock screen and in the media controls of
   every system, and the media keys and headset buttons work. On a phone the sound plays on behind other apps.
   The guide Audio and media shows it with a list of songs.
+- `ui.unlock` keeps a page closed until the person shows a finger, a face or the PIN of the device, on macOS,
+  Windows, iOS and Android. The guide about photos, location, unlocking and sharing shows it. `biometryRequest`
+  works on Windows and Android too.
 - `WebPage` in `kui.web` shows a page that somebody else made, in a box of your app: a form, a help page
   or HTML that you have as text. It uses the web view of the system, opens the sites you name and sends
   every other link to the browser. The guide Web pages in the app shows it.

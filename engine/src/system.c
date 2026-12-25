@@ -25,6 +25,7 @@ static struct {
 int kui_answer_open(void) { return (SDL_AddAtomicInt(&g_answers.asked, 1) & 0x3fffffff) + 1; }
 
 void kui_answer_push(KuiApp app, int id, int state, const char *text) {
+    if (kui_biometry_answered(app, id, state, text)) return;
     size_t size = strlen(text != NULL ? text : "") + 1;
     Answer *answer = SDL_malloc(sizeof(*answer) + size);
     if (answer == NULL) return;
@@ -140,6 +141,18 @@ int kui_locate(KuiApp handle) {
     if (app->headless) return scripted(app, handle);
     int id = kui_answer_open();
     return finish(app, kui_system_locate(app, id), "this system cannot tell where it is") ? id : 0;
+}
+
+int kui_unlock(KuiApp handle, const char *reason) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return 0;
+    if (reason == NULL || reason[0] == '\0') {
+        kui_system_error(app, "Say what the person unlocks.");
+        return 0;
+    }
+    if (app->headless) return scripted(app, handle);
+    int id = kui_answer_open();
+    return finish(app, kui_system_unlock(app, id, reason), "this system cannot check who is using it") ? id : 0;
 }
 
 /* Messages of headless apps, for tests, oldest first. */
