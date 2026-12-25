@@ -20,7 +20,7 @@ def main():
         ['x86_64-w64-mingw32-gcc', '-Wall', '-Wextra',
          '-Iengine/include', '-I' + str(prefix / 'include'), '-I' + str(prefix / 'include/freetype2'),
          'engine/tests/test_native_win32.c', str(OUT / 'controls.o'),
-         str(prefix / 'lib/libSDL3.a'), '-lcomctl32', '-luser32', '-lgdi32', '-ldwmapi', '-lcomdlg32',
+         str(prefix / 'lib/libSDL3.a'), '-lcomctl32', '-luser32', '-lgdi32', '-ldwmapi', '-ldwrite', '-lcomdlg32',
          '-lwinmm', '-limm32', '-lole32', '-loleaut32', '-lversion', '-luuid',
          '-ladvapi32', '-lsetupapi', '-lshell32', '-ldinput8',
          '-o', str(OUT / 'controls.exe')],

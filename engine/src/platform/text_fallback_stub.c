@@ -3,14 +3,6 @@
 #include <stdint.h>
 #include "../internal.h"
 
-/* Platforms without a system text fallback leave a codepoint the loaded faces lack unmapped. */
-bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity,
-                                int *face_index, char *postscript, size_t postscript_capacity) {
-    (void)codepoint; (void)path; (void)path_capacity; (void)face_index;
-    (void)postscript; (void)postscript_capacity;
-    return false;
-}
-
 /* Only CoreText names a platform's system font file. Elsewhere the named candidates stand. */
 bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacity) {
     (void)rounded;
@@ -32,6 +24,7 @@ bool kui_platform_glyph_advances(const char *path, int face_index, int size64, i
     return false;
 }
 
+/* FreeType reads every colour font of these systems, with text_color.c. */
 bool kui_platform_glyph_image(const char *path, int face_index, int size64, uint32_t glyph, int phase,
                               unsigned char **pixels, int *width, int *height, int *left, int *top) {
     (void)phase;

@@ -40,6 +40,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/svgfilter.c
     ${CMAKE_CURRENT_LIST_DIR}/src/testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/text.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/text_color.c
     ${CMAKE_CURRENT_LIST_DIR}/src/update.c
     ${CMAKE_CURRENT_LIST_DIR}/src/worker.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi.c

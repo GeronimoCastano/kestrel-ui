@@ -923,7 +923,7 @@ static int system_face_for(KuiAppRec *app, uint32_t cp) {
     if (kui_platform_fallback_face(cp, path, sizeof(path), &face_index, name, sizeof(name))) {
         int free_slot = -1;
         for (int s = 0; s < KUI_SYSTEM_FACE_COUNT && slot == 0; s++) {
-            int index = KUI_SYSTEM_FACE_BASE + s;
+            int index = KUI_SYSTEM_FACE(s);
             if (app->faces[index] == NULL) {
                 if (free_slot < 0) free_slot = s;
             } else if (strcmp(app->system_face_name[s], name) == 0) {
@@ -931,8 +931,8 @@ static int system_face_for(KuiAppRec *app, uint32_t cp) {
             }
         }
         if (slot == 0 && free_slot >= 0 &&
-            load_face_index_at(app, KUI_SYSTEM_FACE_BASE + free_slot, path, face_index)) {
-            int index = KUI_SYSTEM_FACE_BASE + free_slot;
+            load_face_index_at(app, KUI_SYSTEM_FACE(free_slot), path, face_index)) {
+            int index = KUI_SYSTEM_FACE(free_slot);
             FT_Set_Pixel_Sizes(app->faces[index], 0, 16);
             app->face_weights[index] = -1;
             app->face_sizes[index] = -1;
@@ -956,14 +956,26 @@ static int system_face_for(KuiAppRec *app, uint32_t cp) {
     return slot;
 }
 
-/* Codepoints whose default presentation is a colour emoji. A text face can carry a
- * monochrome stub for these; the colour face paints them as the platform does. */
-static bool emoji_color_codepoint(uint32_t cp) {
-    return (cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0x1F1E6 && cp <= 0x1F1FF);
+/* Codepoints whose default presentation is a colour emoji (Emoji_Presentation in Unicode's emoji-data.txt). A
+ * text face can carry a monochrome stub for these; the colour face paints them as the platform does. */
+bool kui_emoji_codepoint(uint32_t cp) {
+    if (cp >= 0x1F000 && cp <= 0x1FAFF) return true;
+    if (cp < 0x231A || cp > 0x2B55) return false;
+    static const uint16_t ranges[][2] = {
+        {0x231A, 0x231B}, {0x23E9, 0x23EC}, {0x23F0, 0x23F0}, {0x23F3, 0x23F3}, {0x25FD, 0x25FE}, {0x2614, 0x2615},
+        {0x2648, 0x2653}, {0x267F, 0x267F}, {0x2693, 0x2693}, {0x26A1, 0x26A1}, {0x26AA, 0x26AB}, {0x26BD, 0x26BE},
+        {0x26C4, 0x26C5}, {0x26CE, 0x26CE}, {0x26D4, 0x26D4}, {0x26EA, 0x26EA}, {0x26F2, 0x26F3}, {0x26F5, 0x26F5},
+        {0x26FA, 0x26FA}, {0x26FD, 0x26FD}, {0x2705, 0x2705}, {0x270A, 0x270B}, {0x2728, 0x2728}, {0x274C, 0x274C},
+        {0x274E, 0x274E}, {0x2753, 0x2755}, {0x2757, 0x2757}, {0x2795, 0x2797}, {0x27B0, 0x27B0}, {0x27BF, 0x27BF},
+        {0x2B1B, 0x2B1C}, {0x2B50, 0x2B50}, {0x2B55, 0x2B55},
+    };
+    for (size_t i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++)
+        if (cp >= ranges[i][0] && cp <= ranges[i][1]) return true;
+    return false;
 }
 
 static int face_for_preferred(KuiAppRec *app, int preferred, uint32_t cp) {
-    if (emoji_color_codepoint(cp)) {
+    if (kui_emoji_codepoint(cp)) {
         int color = color_emoji_face(app);
         if (color > 0 && FT_Get_Char_Index(app->faces[color], cp) != 0) return color;
     }
@@ -1218,13 +1230,19 @@ static double face_density(KuiAppRec *app, FT_Face face) {
     return app->text_raster_boost > 1.0 ? base * app->text_raster_boost : base;
 }
 
+/* The density a glyph is kept under. A picture from a font has a scale of its own, so the screen's stands. */
+static double glyph_key_density(KuiAppRec *app, FT_Face face) {
+    if (!FT_IS_SCALABLE(face)) return app->render_scale >= 1.0 ? app->render_scale : 1.0;
+    return face_density(app, face);
+}
+
 static KuiGlyph *glyph_find(KuiAppRec *app, int size, int face_index, unsigned int glyph_id, int phase,
                             int light, int italic) {
-    double density = face_density(app, app->faces[face_index]);
+    double density = glyph_key_density(app, app->faces[face_index]);
     for (int i = 0; i < app->glyph_count; i++) {
         KuiGlyph *glyph = &app->glyphs[i];
         if (glyph->used && glyph->size == size && glyph->font_weight == font_weight(app) && glyph->face_index == face_index &&
-            glyph->glyph_id == glyph_id && glyph->raster_scale == density && glyph->subpixel_x == phase &&
+            glyph->glyph_id == glyph_id && glyph->key_density == density && glyph->subpixel_x == phase &&
             glyph->light_level == light && glyph->italic == italic && glyph->blur_q == app->text_blur_q) {
             return glyph;
         }
@@ -1260,6 +1278,10 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
                          : face_density(app, face);
     unsigned char *platform_pixels = NULL;
     int platform_w = 0, platform_h = 0, platform_left = 0, platform_top = 0;
+    /* A font that paints its colours with outlines. */
+    bool painted = FT_HAS_COLOR(face) && !bitmap_color &&
+                   kui_color_glyph(face, glyph_id, size / 64.0 * density, phase / 8.0, light > 0, &platform_pixels,
+                                   &platform_w, &platform_h, &platform_left, &platform_top);
     bool loaded = FT_Load_Glyph(face, glyph_id, bitmap_color ? FT_LOAD_COLOR : FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) == 0;
     /* KUI_TEXT_PLATFORM=1 rasterizes every glyph with the platform text system, which matches the
      * browser's CoreText on macOS. The platform bitmap is coverage, kept in its alpha channel. */
@@ -1269,7 +1291,9 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
         platform_text = env != NULL ? atoi(env) : 0;
     }
     bool platform_grey = false;
-    if (loaded && !bitmap_color && FT_IS_SCALABLE(face) && platform_text != 0 &&
+    if (painted) {
+        if (!loaded) { free(platform_pixels); return NULL; }
+    } else if (loaded && !bitmap_color && FT_IS_SCALABLE(face) && platform_text != 0 &&
         kui_platform_glyph_image(app->face_path[face_index], app->face_file_index[face_index],
                                  (int)llround((size / 64.0) * density * 64.0), glyph_id, phase,
                                  &platform_pixels, &platform_w, &platform_h, &platform_left,
@@ -1283,6 +1307,26 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
             return NULL;
     }
     FT_GlyphSlot slot = face->glyph;
+    /* A font with one large picture for every size, such as Noto Color Emoji on Linux, needs a small copy.
+     * The renderer would skip most of its pixels. */
+    double wanted = size / 64.0 * (app->render_scale >= 1.0 ? app->render_scale : 1.0);
+    if (bitmap_color && platform_pixels == NULL && slot->bitmap.pixel_mode == FT_PIXEL_MODE_BGRA && slot->bitmap.pitch > 0 &&
+        face->size->metrics.y_ppem >= 2.0 * wanted &&
+        kui_color_strike(slot->bitmap.buffer, slot->bitmap.pitch, (int)slot->bitmap.width, (int)slot->bitmap.rows,
+                         face->size->metrics.y_ppem / wanted, slot->bitmap_left, slot->bitmap_top, &platform_pixels,
+                         &platform_w, &platform_h, &platform_left, &platform_top)) density = wanted / (size / 64.0);
+    /* Apple draws an emoji larger than its em at small sizes, and a little below the baseline. */
+    double box_x = 0.0, box_y = 0.0, box_w = 0.0, box_h = 0.0;
+    double full_x = 0.0, full_y = 0.0, full_w = slot->bitmap.width, full_h = slot->bitmap.rows;
+    const char *file = app->face_path[face_index];
+    int file_index = app->face_file_index[face_index];
+    bool boxed = bitmap_color && kui_platform_glyph_box(file, file_index, size, glyph_id, &box_x, &box_y, &box_w, &box_h) &&
+                 box_w > 0.0 && box_h > 0.0;
+    if (boxed && platform_pixels != NULL)
+        boxed = kui_platform_glyph_box(file, file_index, (int)llround((size / 64.0) * density * 64.0), glyph_id,
+                                       &full_x, &full_y, &full_w, &full_h);
+    boxed = boxed && full_w > 0.0 && full_h > 0.0;
+    if (boxed) density = full_w / box_w;
     if (slot->format == FT_GLYPH_FORMAT_OUTLINE) {
         double darken_x = 0.0, darken_y = 0.0;
         stem_darkening(size / 64.0, light, density, &darken_x, &darken_y);
@@ -1431,6 +1475,7 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
     glyph->used = true;
     glyph->size = size;
     glyph->raster_scale = density;
+    glyph->key_density = glyph_key_density(app, face);
     glyph->subpixel_x = phase;
     glyph->light_level = (unsigned char)light;
     glyph->font_weight = font_weight(app);
@@ -1443,6 +1488,13 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
     glyph->colored = colored;
     glyph->bearing_x = platform_bitmap ? platform_left : slot->bitmap_left;
     glyph->bearing_y = platform_bitmap ? platform_top : slot->bitmap_top;
+    if (boxed) {
+        /* The platform's own picture has a margin around the box; a strike fills it. */
+        int margin_x = platform_bitmap ? platform_left - (int)lround(full_x) : 0;
+        int margin_y = platform_bitmap ? platform_top - (int)lround(full_y + full_h) : 0;
+        glyph->bearing_x = (int)lround(box_x * density) + margin_x;
+        glyph->bearing_y = (int)lround((box_y + box_h) * density) + margin_y;
+    }
     glyph->bearing_x -= blur_pad;
     glyph->bearing_y += blur_pad;
     glyph->blur_q = blur_pad > 0 ? app->text_blur_q : 0;
@@ -1678,12 +1730,15 @@ static void span_box(KuiAppRec *app, int span, double left, double right, double
 static void apply_platform_advances(KuiAppRec *app, int face, int size64, const hb_glyph_info_t *info,
                                     hb_glyph_position_t *pos, int count) {
     /* Face 8 is the platform UI face, faces 15 and 16 the platform monospace faces, and the rounded
-     * face the platform rounded UI face. kui_text_init_fonts loads them all. */
-    if ((face != 8 && face != 15 && face != KUI_FACE_MONO_BOLD && face != KUI_FACE_SYSTEM_ROUNDED) ||
+     * face the platform rounded UI face. Apple widens small emoji, so theirs come from the platform too. kui_text_init_fonts loads them all. */
+    if ((face != 8 && face != 15 && face != KUI_FACE_MONO_BOLD && face != KUI_FACE_SYSTEM_ROUNDED && face != KUI_FACE_COLOR_EMOJI) ||
         app->face_path[face][0] == '\0') {
         return;
     }
     hb_font_t *font = (hb_font_t *)app->hb_fonts[face];
+    /* HarfBuzz gives the widths of a fixed picture in the picture's pixels. */
+    FT_Face ft = app->faces[face];
+    double strike = !FT_IS_SCALABLE(ft) && ft->size && ft->size->metrics.y_ppem ? size64 / (64.0 * ft->size->metrics.y_ppem) : 1.0;
     enum { PART = 512 };
     for (int from = 0; from < count; from += PART) {
         uint32_t glyphs[PART];
@@ -1697,7 +1752,7 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
         for (int g = 0; g < part; g++) {
             hb_glyph_position_t *at = &pos[from + g];
             if (at->x_advance == 0) continue;
-            hb_position_t nominal = hb_font_get_glyph_h_advance(font, glyphs[g]);
+            hb_position_t nominal = (hb_position_t)lround(hb_font_get_glyph_h_advance(font, glyphs[g]) * strike);
             at->x_advance = (hb_position_t)lround(advances[g] * 64.0) + (at->x_advance - nominal);
         }
     }
@@ -1993,9 +2048,10 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
         /* U+FE0F asks for the colour form of the symbol before it, such as a red heart. */
         int color = i > 0 && chars[i] == 0xFE0F ? color_emoji_face(app) : -1;
         if (color > 0 && FT_Get_Char_Index(app->faces[color], chars[i - 1]) != 0) items[i - 1].face = color;
-        if (i > 0 && (inherited || chars[i] == 0x200C || chars[i] == 0x200D) &&
-            (FT_Get_Char_Index(app->faces[items[i - 1].face], chars[i]) != 0 ||
-             chars[i] == 0x200C || chars[i] == 0x200D)) items[i].face = items[i - 1].face;
+        /* A selector and a joiner have no picture, so a font may leave them out and still use them. */
+        bool unseen = chars[i] == 0x200C || chars[i] == 0x200D || chars[i] == 0xFE0F;
+        if (i > 0 && (inherited || unseen) &&
+            (unseen || FT_Get_Char_Index(app->faces[items[i - 1].face], chars[i]) != 0)) items[i].face = items[i - 1].face;
         /* These change or follow the character before them, so no line starts here. */
         items[i].joined = inherited || chars[i] == 0xFE0F || chars[i] == 0x200C || chars[i] == 0x200D;
         if (types[i] == FRIBIDI_TYPE_BS) previous = HB_SCRIPT_COMMON;
@@ -2090,7 +2146,6 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
         hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buffer, NULL);
         if (!hb_buffer_allocation_successful(buffer)) { hb_buffer_destroy(buffer); cuts = NULL; continue; }
         for (unsigned g = 0; base > 0 && g < glyph_count; g++) info[g].cluster += (uint32_t)base;
-        apply_platform_advances(app, run->face, run->size64, info, pos, (int)glyph_count);
         /* HarfBuzz's FT backend returns fixed bitmap metrics at the selected strike.
          * Use CSS pixels for advances and offsets, as for the bitmap bearings below. */
         FT_Face run_face = app->faces[run->face];
@@ -2102,6 +2157,7 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                 pos[g].y_offset = (hb_position_t)lround(pos[g].y_offset * ratio);
             }
         }
+        apply_platform_advances(app, run->face, run->size64, info, pos, (int)glyph_count);
         int cluster_end = run->end;
         for (unsigned int i = 0; i < glyph_count;) {
             unsigned int next = i + 1;
@@ -2171,7 +2227,7 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
                             const char *at = text + cluster_start;
                             uint32_t cp = next_codepoint(&at);
                             double center = x + line_height(app, size) * 0.5;
-                            if (fallback_index_for(cp) == 4 || emoji_color_codepoint(cp)) {
+                            if (fallback_index_for(cp) == 4 || kui_emoji_codepoint(cp)) {
                                 hb_position_t ox, oy;
                                 hb_font_get_glyph_v_origin(app->hb_fonts[run->face], info[g].codepoint, &ox, &oy);
                                 quad->x += (float)(center - x - pen - ox / 64.0);

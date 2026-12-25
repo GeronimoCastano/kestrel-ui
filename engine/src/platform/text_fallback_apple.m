@@ -51,13 +51,18 @@ bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capa
         if (!mapped || url == nil || name == nil) return false;
         /* A collection holds several faces; the index is the one whose PostScript name matches. */
         NSArray *descriptors = (__bridge_transfer NSArray *)CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url);
-        NSInteger index = -1;
+        /* A variable font lists each of its named weights too, and those share one face and its name table. */
+        NSInteger index = -1, face = -1;
+        NSData *names = nil;
         for (NSUInteger i = 0; i < descriptors.count; i++) {
             CTFontRef candidate = CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)descriptors[i], 12.0, NULL);
             NSString *candidate_name = (__bridge_transfer NSString *)CTFontCopyPostScriptName(candidate);
+            NSData *table = (__bridge_transfer NSData *)CTFontCopyTable(candidate, kCTFontTableName, kCTFontTableOptionNoOptions);
             CFRelease(candidate);
+            if (face < 0 || ![table isEqualToData:names]) face++;
+            names = table;
             if ([candidate_name isEqualToString:name]) {
-                index = (NSInteger)i;
+                index = face;
                 break;
             }
         }

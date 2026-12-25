@@ -15,21 +15,23 @@
 #define KUI_ROLE_CAP 32
 /* Font face slots. 5 mono, 6 sans, 7 serif, 8 platform UI, 9 serif italic, 10 sans italic,
  * 15 monospace (Menlo on macOS, as Chromium resolves ui-monospace), 16 its bold (Menlo Bold, the
- * second face of Menlo.ttc). Slots 11 to 14 hold the system fonts that cover a codepoint no loaded
+ * second face of Menlo.ttc). KUI_SYSTEM_FACE(n) gives the slots of the system fonts that cover a codepoint no loaded
  * face maps. Slots KUI_FONT_SLOT_FIRST up to the end of the custom range hold the custom faces of
  * @font-face rules. The slot after them, KUI_FACE_SYSTEM_ROUNDED, holds the platform rounded UI
  * face, so no custom slot can reach it. */
 #define KUI_FACE_MONO_BOLD 16
 #define KUI_FACE_SYSTEM_ROUNDED (KUI_FONT_SLOT_FIRST + KUI_FONT_SLOT_COUNT)
-/* The platform colour emoji font, loaded on first use. It has its own slot so the four generic
+/* The platform colour emoji font, loaded on first use. It has its own slot so the generic
  * fallback slots can fill with script fonts without hiding the emoji. */
 #define KUI_FACE_COLOR_EMOJI (KUI_FACE_SYSTEM_ROUNDED + 1)
 #define KUI_FACE_SANS_BOLD (KUI_FACE_COLOR_EMOJI + 1)
 /* The bundled display face, Lexend Deca, which font family 7 draws. */
 #define KUI_FACE_DISPLAY (KUI_FACE_SANS_BOLD + 1)
-#define KUI_FACE_COUNT (KUI_FACE_DISPLAY + 1)
-#define KUI_SYSTEM_FACE_BASE 11
-#define KUI_SYSTEM_FACE_COUNT 4
+/* A list of languages in their own scripts needs more system fonts than slots 11 to 14, so the rest go here. */
+#define KUI_FACE_MORE_SYSTEM (KUI_FACE_DISPLAY + 1)
+#define KUI_SYSTEM_FACE_COUNT 16
+#define KUI_SYSTEM_FACE(n) ((n) < 4 ? 11 + (n) : KUI_FACE_MORE_SYSTEM + (n) - 4)
+#define KUI_FACE_COUNT (KUI_FACE_MORE_SYSTEM + KUI_SYSTEM_FACE_COUNT - 4)
 #define KUI_LABEL_CAP 160
 #define KUI_VALUE_CAP 48
 #define KUI_EVENT_TEXT_CAP 256
@@ -828,6 +830,7 @@ typedef struct KuiWheel {
 
 typedef struct KuiGlyph {
     double raster_scale;
+    double key_density; /* what glyph_find compares; a font's own pictures have another raster_scale */
     int subpixel_x;
     unsigned char light_level;
     bool used;
@@ -1804,8 +1807,11 @@ int kui_drag_cursor(KuiAppRec *app);
 int kui_family_face_for(KuiAppRec *app, int family, int italic);
 
 /* The system font the platform's text system picks for a codepoint the loaded faces lack
- * (CoreText on Apple). Writes its file, its face index in that file and its PostScript name,
- * and returns true only when that font maps the codepoint. Platforms without one return false. */
+ * (CoreText on Apple, DirectWrite on Windows, fontconfig on Linux, the font matcher on Android). Writes its
+ * file, its face index in that file and a name that tells it from other fonts, and returns true only when that
+ * font maps the codepoint. For a codepoint in kui_emoji_codepoint it prefers a font with colours. */
+/* Codepoints that are a colour picture unless the text asks for something else. */
+bool kui_emoji_codepoint(uint32_t codepoint);
 bool kui_platform_fallback_face(uint32_t codepoint, char *path, size_t path_capacity,
                                 int *face_index, char *postscript, size_t postscript_capacity);
 
@@ -1828,6 +1834,14 @@ bool kui_caret_blink_due(KuiAppRec *app);
  * offset in eighths of a device pixel, so a glyph lands where fractional pen positions put it. */
 bool kui_platform_glyph_image(const char *path, int face_index, int size64, uint32_t glyph, int phase,
                               unsigned char **pixels, int *width, int *height, int *left, int *top);
+/* text_color.c: a glyph that the font paints with coloured outlines, at `ppem` device pixels and moved `shift`
+ * pixels to the right. `light` text gives a light ink where the font asks for the text's own colour. The answer
+ * has the form of kui_platform_glyph_image. Returns false when the glyph has no colours. */
+bool kui_color_glyph(void *font, uint32_t glyph, double ppem, double shift, bool light, unsigned char **pixels,
+                     int *width, int *height, int *left, int *top);
+/* A smaller copy of a colour picture from a font, each pixel the average of those it covers. */
+bool kui_color_strike(const unsigned char *from, int pitch, int w, int h, double shrink, int from_left, int from_top,
+                      unsigned char **pixels, int *width, int *height, int *left, int *top);
 uint32_t kui_platform_accent_rgba(void);
 uint32_t kui_accent_rgba(KuiAppRec *app);
 bool kui_platform_glyph_box(const char *path, int face_index, int size64, uint32_t glyph,

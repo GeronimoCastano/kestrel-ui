@@ -10,6 +10,11 @@
 - `MapView` in `kui.map` shows a map with pins and lines on every system, from OpenStreetMap or the service that
   you choose. It moves with a finger, a mouse, a trackpad or the keyboard, and keeps what it saw for use
   without a network. The guide Maps shows it.
+- Emoji show in color on Windows, Linux and Android, and scripts such as Thai, Georgian and Tamil show there
+  too. They used to be empty boxes. The guide Text and fonts tells where the letters come from.
+- Fixed on macOS and iOS: Georgian, Armenian, Amharic, Tamil and Bengali showed as boxes, and a small emoji
+  stood too high and too close to the next one.
+- One app can use 16 fonts of the system at a time, up from 4.
 - `eventScale` tells how far a pinch went, and a trackpad pinches now too. A pinch ends when either finger
   leaves, and `eventClicks` counts the taps of a finger.
 - `pixelScale` gives the pixels of a point.

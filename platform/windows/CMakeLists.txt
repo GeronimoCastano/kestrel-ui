@@ -33,6 +33,7 @@ add_library(kui STATIC
     ../../engine/src/platform/scroll_stub.c
     ../../engine/src/platform/tooltip_stub.c
     ../../engine/src/platform/text_fallback_stub.c
+    ../../engine/src/platform/text_fallback_win32.cpp
     ../../engine/src/platform/chrome_win32.c
     ../../engine/src/platform/instrument_synth.c
     ../../engine/src/platform/secret_win32.c
@@ -61,7 +62,7 @@ target_compile_definitions(kui PRIVATE _GNU_SOURCE)
 target_compile_options(kui PRIVATE -Wall -Wextra -Wno-unused-parameter)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../engine/accesskit.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../engine/webview2.cmake)
-target_link_libraries(kui PUBLIC SDL3::SDL3 dwmapi comdlg32 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype)
+target_link_libraries(kui PUBLIC SDL3::SDL3 dwmapi dwrite comdlg32 PRIVATE yogacore harfbuzz::harfbuzz Freetype::Freetype)
 target_link_libraries(kui PRIVATE
     ${VCPKG_PREFIX}/lib/libfribidi.a
     ${VCPKG_PREFIX}/lib/libunibreak.a

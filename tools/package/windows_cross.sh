@@ -75,7 +75,7 @@ XML
         "$V/lib/libpng16.a" "$V/lib/libbz2.a" "$V/lib/libbrotlidec.a" \
         "$V/lib/libbrotlicommon.a" "$V/lib/libzs.a" \
         -static -lstdc++ -lwinpthread -mwindows -lm \
-        -lkernel32 -luser32 -lgdi32 -ldwmapi -lcomdlg32 -lwinmm -limm32 -lole32 -loleaut32 -lversion \
+        -lkernel32 -luser32 -lgdi32 -ldwmapi -ldwrite -lcomdlg32 -lwinmm -limm32 -lole32 -loleaut32 -lversion \
         -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8 -lws2_32 -lbcrypt -lwinhttp -lcrypt32 -lmfuuid -lwindowscodecs -o "$OUT/$name.exe"
     rm -rf "$OUT/dist/$name"
     mkdir -p "$OUT/dist/$name"

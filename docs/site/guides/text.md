@@ -55,8 +55,12 @@ Fonts are selected by the `fontFamily` slot. Zero is the UI sans (Inter), 1 the
 bundled mono (JetBrains Mono), 2 to 6 the serif, sans and platform faces, and 7
 the bundled display face (Lexend Deca). App-loaded fonts go through
 `kui.session.fontLoad`. The bundled fonts Inter, JetBrains Mono, Lexend Deca and
-Noto are OFL; see `assets/licenses`. The platform's system font is the fallback
-for scripts not covered by a bundled font.
+Noto are OFL; see `assets/licenses`.
+
+A character that none of them has, such as an emoji or a Thai letter, comes from the
+fonts of the system. So an emoji looks like the others on that device, and Windows
+shows the two letters of a country in place of its flag. A Linux desktop without
+emoji needs a font package such as `fonts-noto-color-emoji`.
 
 The engine reads the bundled fonts from `assets/fonts` beside the app (or in a
 macOS bundle's `Resources`), then from the kestrel-ui folder it was built from,
