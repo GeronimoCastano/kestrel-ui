@@ -8,6 +8,30 @@
 #endif
 #include "../internal.h"
 
+/* SDL types into a hidden text field below the root view. */
+void kui_uikit_keyboard(SDL_Window *window, int kind) {
+    UIWindow *shown = (__bridge UIWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, NULL);
+    UITextField *field = nil;
+    for (UIView *view in shown.rootViewController.view.subviews)
+        if ([view isKindOfClass:UITextField.class] && view.isFirstResponder) field = (UITextField *)view;
+    if (field == nil) return;
+    if (kind == KUI_INPUT_PHONE) {
+        field.keyboardType = UIKeyboardTypePhonePad;
+        field.textContentType = UITextContentTypeTelephoneNumber;
+    } else if (kind == KUI_INPUT_URL) {
+        field.keyboardType = UIKeyboardTypeURL;
+        field.textContentType = UITextContentTypeURL;
+    } else if (kind == KUI_INPUT_CARD_NUMBER) {
+        field.keyboardType = UIKeyboardTypeNumberPad;
+        field.textContentType = UITextContentTypeCreditCardNumber;
+    } else if (kind == KUI_INPUT_NEW_PASSWORD) {
+        field.textContentType = UITextContentTypeNewPassword;
+    }
+    field.returnKeyType = kind == KUI_INPUT_SEARCH ? UIReturnKeySearch : UIReturnKeyDefault;
+    [field reloadInputViews];
+}
+
 static UIViewController *kui_root_view_controller(KuiAppRec *app) {
     if (app == NULL || app->window == NULL) return nil;
     UIWindow *window = (__bridge UIWindow *)SDL_GetPointerProperty(

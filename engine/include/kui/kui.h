@@ -520,8 +520,8 @@ typedef int64_t KuiDb;
 #define KUI_INPUT_DATE 15
 #define KUI_INPUT_TIME 16
 #define KUI_INPUT_DATETIME 17
-/* The keyboard type for a text field: 0 sentences, 1 words, 2 all characters, 3 none. */
 #define KUI_PROP_INPUT_TYPE 389
+/* Capitals that a phone keyboard starts with: 0 what fits the kind, 1 sentences, 2 words, 3 all characters. */
 #define KUI_PROP_INPUT_CAPITALIZATION 390
 /* 1 to allow autocorrect and the predictive bar, 0 to turn them off. */
 #define KUI_PROP_INPUT_AUTOCORRECT 391

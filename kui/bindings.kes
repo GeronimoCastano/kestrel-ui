@@ -3,7 +3,7 @@
 import kui.session.{AppRef, NodeRef, focused, focusKey, nodeFind, editInput, eventActivated, eventMsg, eventNode, eventIs, EventKind, eventX, eventKey, nodeIsNull, nodeParent, nodeKeyIs, nodeWidth, nodeLeft}
 import kui.textedit.buffer.{TextBuffer}
 import kui.textedit.input.{textEditor}
-import kui.ui.{Node, KIND_BUTTON, column, row, text, button}
+import kui.ui.{InputKind, Node, KIND_BUTTON, column, row, text, button}
 import kui.widgets.{checkbox, slider}
 
 /// A durable two-way binding for a text field, keeping selection, undo and IME state in a `TextBuffer`.
@@ -100,6 +100,7 @@ public class TextBinding {
     /// | `focusRing` | `Bool` | `true` | `true` shows focus: a field with a border recolours it and draws a soft glow, and a field without one gets the engine's ring. `false` shows neither. |
     /// | `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points; a negative value keeps the default inset of `10.0`. |
     /// | `focusColor` | `Int` | `0x2E6BFFFF` | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
+    /// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
     ///
     /// ## Return value
     /// A new text input `Node` for this binding.
@@ -111,7 +112,7 @@ public class TextBinding {
         textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0,
         borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "",
         placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0,
-        focusColor : Int = 0x2E6BFFFF) : Node {
+        focusColor : Int = 0x2E6BFFFF, kind : InputKind = InputKind.Text) : Node {
         let glow := focusRing && borderWidth > 0.0
         textEditor(this.buffer, this.key, this.label, focused = this.hasFocus,
                    width = width, height = height, multiline = multiline,
@@ -120,7 +121,7 @@ public class TextBinding {
                    placeholderText = placeholderText, placeholderColor = placeholderColor,
                    focusRing = focusRing && !glow, paddingX = paddingX,
                    focusBorderColor = if glow then focusColor else 0,
-                   focusGlowColor = if glow then focusColor / 256 * 256 + focusColor % 256 / 4 else 0)
+                   focusGlowColor = if glow then focusColor / 256 * 256 + focusColor % 256 / 4 else 0, kind = kind)
     }
 
     // Call from Application.onEvent; every event updates selection and focus.

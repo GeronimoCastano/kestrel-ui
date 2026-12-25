@@ -7,7 +7,7 @@ import kui.app.{Ui}
 import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
 import kui.session as host
-import kui.ui.{Node, EASE, box, button, column, row, scroll, text}
+import kui.ui.{InputKind, Node, EASE, box, button, column, row, scroll, text}
 import kui.widgets.{W_DARK, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, chevronRight, quietButton}
 
 const START : Int = 1
@@ -260,9 +260,10 @@ public function contextMenu[S](mut ui : Ui[S], target : String, items : List[Str
 /// | `placeholder` | `String` | `""` | Shown while the field is empty. |
 /// | `problem` | `String` | `""` | Why the text cannot be used, or nothing. |
 /// | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs on Enter. |
-/// | `secure` | `Bool` | `false` | Hides the text, for passwords. |
+/// | `secure` | `Bool` | `false` | Hides the text. The kinds `Password`, `NewPassword` and `Pin` hide it anyway. |
 /// | `width` | `double` | `280.0` | Width in points. |
 /// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the field. |
+/// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -273,13 +274,14 @@ public function textInput[S](mut ui : Ui[S], key : String, value : String,
                              move onChange : (mut state : S, text : String) -> void or Error with Effects,
                              label : String = "", placeholder : String = "", problem : String = "",
                              move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
-                             secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK) : Node {
+                             secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK,
+                             kind : InputKind = InputKind.Text) : Node {
     let bad := problem != ""
     let name := if label != "" then label else placeholder
     let field := ui.input(key, value, onChange, label = if bad then f"{name}, {problem}" else name, placeholder = placeholder,
         onSubmit = onSubmit, secure = secure, width = width, height = 40.0, fillColor = theme.raised, textColor = theme.text,
         placeholderColor = theme.muted, fontSize = 14.0, borderWidth = 1.0, borderColor = if bad then theme.danger else theme.border,
-        focusColor = if bad then theme.danger else theme.accent, paddingX = 12.0)
+        focusColor = if bad then theme.danger else theme.accent, paddingX = 12.0, kind = kind)
     column(width = width, gap = 6.0, children = [
         if label != "" { text(label, key = f"{key}-label", size = 13.0, fontWeight = 500.0, textColor = theme.text) },
         field,

@@ -722,6 +722,7 @@ int kui_text_input_type(int kind, bool secure) {
     case KUI_INPUT_PASSWORD:
     case KUI_INPUT_NEW_PASSWORD:
         return secure ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_VISIBLE;
+    case KUI_INPUT_ONE_TIME_CODE: return SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_VISIBLE; /* iOS offers the code of a message */
     case KUI_INPUT_PIN:
         return secure ? SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_HIDDEN : SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_VISIBLE;
     case KUI_INPUT_NUMBER:
@@ -740,7 +741,8 @@ int kui_text_input_android_type(int kind, bool secure) {
               TYPE_CLASS_PHONE = 0x00000003, TYPE_TEXT_VARIATION_EMAIL_ADDRESS = 0x00000020,
               TYPE_TEXT_VARIATION_PERSON_NAME = 0x00000060, TYPE_TEXT_VARIATION_URI = 0x00000010,
               TYPE_TEXT_VARIATION_PASSWORD = 0x00000080, TYPE_TEXT_VARIATION_VISIBLE_PASSWORD = 0x00000090,
-              TYPE_NUMBER_VARIATION_PASSWORD = 0x00000010, TYPE_TEXT_FLAG_NO_SUGGESTIONS = 0x00080000;
+              TYPE_NUMBER_VARIATION_PASSWORD = 0x00000010, TYPE_TEXT_FLAG_NO_SUGGESTIONS = 0x00080000,
+              TYPE_NUMBER_FLAG_SIGNED = 0x00001000, TYPE_NUMBER_FLAG_DECIMAL = 0x00002000;
     switch (kind) {
     case KUI_INPUT_EMAIL: return TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
     case KUI_INPUT_USERNAME: return TYPE_CLASS_TEXT | TYPE_TEXT_FLAG_NO_SUGGESTIONS;
@@ -750,11 +752,11 @@ int kui_text_input_android_type(int kind, bool secure) {
         return TYPE_CLASS_TEXT | (secure ? TYPE_TEXT_VARIATION_PASSWORD : TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
     case KUI_INPUT_PIN:
         return TYPE_CLASS_NUMBER | (secure ? TYPE_NUMBER_VARIATION_PASSWORD : 0);
-    case KUI_INPUT_NUMBER:
+    case KUI_INPUT_NUMBER: return TYPE_CLASS_NUMBER | TYPE_NUMBER_FLAG_SIGNED | TYPE_NUMBER_FLAG_DECIMAL;
     case KUI_INPUT_CARD_CVC: return TYPE_CLASS_NUMBER;
     case KUI_INPUT_PHONE: return TYPE_CLASS_PHONE;
-    case KUI_INPUT_URL:
-    case KUI_INPUT_SEARCH: return TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_URI;
+    case KUI_INPUT_URL: return TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_URI;
+    case KUI_INPUT_SEARCH: return TYPE_CLASS_TEXT;
     case KUI_INPUT_CARD_NUMBER:
     case KUI_INPUT_CARD_EXPIRY:
     case KUI_INPUT_ONE_TIME_CODE: return TYPE_CLASS_NUMBER;
@@ -793,9 +795,15 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
      * change that alters it restarts the input session, exactly as switching fields in a browser
      * does. */
     int type = custom ? SDL_TEXTINPUT_TYPE_TEXT : kui_text_input_type(node->style.input_type, node->secure);
-    int capitalization = custom ? SDL_CAPITALIZE_NONE : node->style.input_capitalization;
-    int autocorrect = custom ? 0 : node->style.input_autocorrect;
+    int kind = custom ? KUI_INPUT_TEXT : node->style.input_type;
     bool multiline = !custom && node->multiline;
+    int capitalization = custom ? SDL_CAPITALIZE_NONE : node->style.input_capitalization;
+    if (!custom && capitalization == 0 && !node->secure) {
+        if (kind == KUI_INPUT_NAME) capitalization = SDL_CAPITALIZE_WORDS;
+        else if (kind == KUI_INPUT_TEXT && multiline) capitalization = SDL_CAPITALIZE_SENTENCES;
+    }
+    /* Correcting an address, a user name or a code only breaks it. */
+    int autocorrect = !custom && kind == KUI_INPUT_TEXT && !node->secure && node->style.input_autocorrect;
     double rect[4];
     if (custom) {
         memcpy(rect, app->custom_caret, sizeof(rect));
@@ -837,6 +845,7 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
 #endif
     bool changed = SDL_TextInputActive(app->window) &&
                    (app->text_input_custom_active != custom || app->text_input_multiline != multiline || app->text_input_type != type ||
+                    app->text_input_kind != kind ||
                     app->text_input_capitalization != capitalization ||
                     app->text_input_autocorrect != autocorrect);
     if (changed) SDL_StopTextInput(app->window);
@@ -853,12 +862,16 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
         if (shown) kui_android_keyboard(app->window, android);
 #else
         SDL_StartTextInputWithProperties(app->window, properties);
+#if defined(SDL_PLATFORM_IOS)
+        kui_uikit_keyboard(app->window, kind);
+#endif
 #endif
         SDL_DestroyProperties(properties);
         app->text_input_begun = true;
         app->text_input_multiline = multiline;
         app->text_input_custom_active = custom;
         app->text_input_type = type;
+        app->text_input_kind = kind;
         app->text_input_capitalization = capitalization;
         app->text_input_autocorrect = autocorrect;
     }

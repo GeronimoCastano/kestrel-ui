@@ -105,7 +105,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `textInput`
 
 ```kestrel
-public function textInput[S](mut ui : Ui[S], key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", problem : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK) : Node
+public function textInput[S](mut ui : Ui[S], key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", problem : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK, kind : InputKind = InputKind.Text) : Node
 ```
 
 Creates a text field in the colours of a theme, with a place to say what is wrong.
@@ -128,9 +128,10 @@ turns red, shows the reason below, and a screen reader says it.
 | `placeholder` | `String` | `""` | Shown while the field is empty. |
 | `problem` | `String` | `""` | Why the text cannot be used, or nothing. |
 | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs on Enter. |
-| `secure` | `Bool` | `false` | Hides the text, for passwords. |
+| `secure` | `Bool` | `false` | Hides the text. The kinds `Password`, `NewPassword` and `Pin` hide it anyway. |
 | `width` | `double` | `280.0` | Width in points. |
 | `theme` | `WidgetTheme` | `W_DARK` | Colours of the field. |
+| `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.

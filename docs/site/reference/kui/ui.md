@@ -6630,8 +6630,8 @@ reader when `label` is empty.
 | `disabled` | `Bool` | `false` | Whether the node is disabled and ignores activation; false leaves it enabled. |
 | `multiline` | `Bool` | `false` | Whether an input accepts and wraps multiple lines; false is single-line. |
 | `kind` | `InputKind` | `InputKind.Text` | The input kind from `InputKind`, selecting the keyboard, autofill and screen-reader behaviour. |
-| `capitalization` | `Int` | `0` | The input autocapitalisation mode code; `0` leaves the platform default. |
-| `autocorrect` | `Bool` | `true` | Whether the input enables autocorrection; true leaves the platform behaviour on. |
+| `capitalization` | `Int` | `0` | Capitals that a phone keyboard starts with: `0` what fits the kind, `1` sentences, `2` words, `3` all letters. |
+| `autocorrect` | `Bool` | `true` | Whether a phone corrects the spelling. Only `InputKind.Text` is ever corrected. |
 | `androidInputType` | `Int` | `0` | An explicit Android `InputType` code; `0` derives the type from `kind`. |
 | `transitionMs` | `double` | `0.0` | The transition duration in milliseconds; `0.0` disables transitions. |
 | `transitionDelayMs` | `double` | `0.0` | The transition delay in milliseconds; `0.0` starts immediately. |

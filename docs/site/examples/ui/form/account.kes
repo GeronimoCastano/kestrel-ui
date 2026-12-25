@@ -1,7 +1,7 @@
 // A form that says what is wrong once someone tries to send it.
 import kui.app.{run, Ui}
 import kui.controls.{textInput}
-import kui.ui.{Node, column, text}
+import kui.ui.{InputKind, Node, column, text}
 import kui.widgets.{W_DARK, button}
 
 class Account {
@@ -21,9 +21,11 @@ class Account {
 function view(s : Account, mut ui : Ui[Account]) : Node or Error =
     column(width = ui.width, height = ui.height, padding = 24.0, gap = 14.0, fillColor = W_DARK.canvas, children = [
         textInput(ui, "email", s.email, move (a, words) => { a.email = words }, label = "Email",
-                  placeholder = "ada@example.com", problem = if s.tried then s.emailProblem() else ""),
+                  placeholder = "ada@example.com", problem = if s.tried then s.emailProblem() else "",
+                  kind = InputKind.Email),
         textInput(ui, "password", s.password, move (a, words) => { a.password = words }, label = "Password",
-                  problem = if s.tried then s.passwordProblem() else "", onSubmit = move a => { a.send() }, secure = true),
+                  problem = if s.tried then s.passwordProblem() else "", onSubmit = move a => { a.send() },
+                  kind = InputKind.NewPassword),
         button("Create account", ui.on(move a => { a.send() })?, key = "send"),
         if s.done { text("Welcome", textColor = W_DARK.text) },
     ])

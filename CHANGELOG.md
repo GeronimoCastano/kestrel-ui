@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `kind` on `ui.input` and `textInput` says what a field takes, so a phone shows the right keyboard and offers
+  saved addresses, codes and passwords. Phones no longer correct the spelling of addresses, names and codes.
 - `Player` in `kui.player` plays video and sound from a file or the web on macOS, Windows, Linux, iOS and
   Android, with controls or as a plain picture in your own layout. The guide Audio and media shows it.
 - `Player.nowPlaying` shows a sound with its title and cover on the lock screen and in the media controls of

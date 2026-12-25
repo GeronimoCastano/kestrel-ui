@@ -3,7 +3,9 @@ import kui.app.{Ui}
 import kui.controls.{commandPalette, contextMenu, matching, menuButton, select, textInput}
 import kui.keyboard.{Key}
 import kui.testing.{Item, TestApp, testApp}
-import kui.ui.{Node, box, column}
+import kui.textedit.buffer.{TextBuffer}
+import kui.textedit.input.{textEditor}
+import kui.ui.{InputKind, Node, box, column, inputKindCode}
 import kui.widgets.{button, tabs}
 import std.test.{assertEq, assertTrue}
 
@@ -198,4 +200,26 @@ function aLongLabelWidensItsButton() : void or Error with Effects {
     assertTrue(width(app, "Einstellungen jetzt speichern")? > 200.0)
     assertEq(width(app, "Konto")?, 110.0)
     assertTrue(width(app, "Benachrichtigungen und Töne")? > 180.0)
+}
+
+class Kinds { public var pin : String = "" }
+
+function kinds(s : Kinds, mut ui : Ui[Kinds]) : Node or Error =
+    column(width = 400.0, height = 200.0, children = [
+        textInput(ui, "pin", s.pin, move (k, words) => { k.pin = words }, label = "Code", kind = InputKind.Pin),
+    ])
+
+@test
+function aFieldTellsThePhoneWhatItTakes() : void or Error with Effects {
+    let node := textEditor(TextBuffer(""), "mail", "Mail", kind = InputKind.Email)
+    assertEq(match node.input { Some(input) => input.inputKind, None => -1 }, inputKindCode(InputKind.Email))
+}
+
+@test
+function aPinIsHiddenWithoutAsking() : void or Error with Effects {
+    let mut app := testApp(Kinds(), kinds, width = 400, height = 200)?
+    app.click("pin")?
+    app.type("4821")?
+    assertEq(app.state.pin, "4821")
+    assertEq(app.outline().contains("4821"), false)
 }

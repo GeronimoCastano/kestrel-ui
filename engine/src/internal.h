@@ -1329,6 +1329,7 @@ typedef struct KuiAppRec {
     /* The text input properties last handed to the platform, so a focus change that alters them
      * restarts the input session (new keyboard, new autofill behaviour). */
     int text_input_type;
+    int text_input_kind;
     int text_input_capitalization;
     int text_input_autocorrect;
     bool gpu_window_claimed;
@@ -1893,6 +1894,8 @@ void kui_platform_sync_text_input(KuiAppRec *app);
 void kui_android_keyboard(SDL_Window *window, int type);
 /* The platform text input type for an engine input kind; secure hides the characters. */
 int kui_text_input_type(int kind, bool secure);
+/* iOS: the keyboards that SDL has no kind for, on the field that SDL has just started. */
+void kui_uikit_keyboard(SDL_Window *window, int kind);
 /* The Android InputType for an engine input kind, or 0 for the platform default. */
 int kui_text_input_android_type(int kind, bool secure);
 /* True when the fast fragment program draws this quad exactly as the full one does. */

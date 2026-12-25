@@ -1,4 +1,4 @@
-import kui.ui.{Node, ShadowLayer, SHADOW_FOCUS}
+import kui.ui.{InputKind, inputKindCode, Node, ShadowLayer, SHADOW_FOCUS}
 import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
     backspace, deleteForward, undo, redo, cancelPreedit, insert}
 
@@ -45,6 +45,7 @@ import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
 /// | `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points. A negative value keeps the engine's default inset of `10.0`. |
 /// | `focusBorderColor` | `Int` | `0` | Border colour while the field has focus, in `0xRRGGBBAA` order; `0` keeps `borderColor`. |
 /// | `focusGlowColor` | `Int` | `0` | Colour of a 3-point ring around the field while it has focus; `0` draws none. |
+/// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
 ///
 /// ## Return value
 /// A `Node` for the text input snapshot with the given style and gutter options.
@@ -67,7 +68,7 @@ public function textEditor(buffer : TextBuffer, key : String, label : String,
                            showPlaceholder : Bool = true, fontFamily : Int = 0,
                            gutterWidth : double = 0.0, gutterFillColor : Int = 0, gutterTextColor : Int = 0,
                            paddingX : double = -1.0, focusBorderColor : Int = 0,
-                           focusGlowColor : Int = 0) : Node =
+                           focusGlowColor : Int = 0, kind : InputKind = InputKind.Text) : Node =
     Node(8, key = key, text = buffer.value, width = width, height = height, multiline = multiline,
          fillColor = fillColor, textColor = textColor, radius = radius, placeholder = showPlaceholder,
          hint = placeholderText, placeholderColor = placeholderColor,
@@ -80,7 +81,8 @@ public function textEditor(buffer : TextBuffer, key : String, label : String,
          fontSize = fontSize, role = "textbox", label = label, secure = buffer.secure,
          selectionStart = if focused then buffer.anchor else buffer.caret,
          selectionEnd = buffer.caret, caretIndex = buffer.caret, caretVisible = focused,
-         preedit = if focused then buffer.preedit else "", preeditCaret = buffer.preeditCaret)
+         preedit = if focused then buffer.preedit else "", preeditCaret = buffer.preeditCaret,
+         inputKind = inputKindCode(kind))
 
 // These are SDL's portable logical key codes, not hardware scancodes.
 /// `handleKey` applies one logical key press to a `TextBuffer` and reports whether it consumed it.

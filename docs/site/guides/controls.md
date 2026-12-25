@@ -27,6 +27,14 @@ reason below, and a screen reader says it. An empty reason means that all is wel
 The form waits for the first try before it complains. Nobody wants to read that an address is
 wrong while they still type it.
 
+`kind` says what a field takes. A phone then shows the keyboard for it and offers what it knows:
+the `@` key and your address for `InputKind.Email`, a number pad and the code of a new message for
+`InputKind.OneTimeCode`, saved passwords for `InputKind.Password`. The password kinds and `Pin` hide
+the text. Only plain text gets spelling correction, and a field of several lines starts its
+sentences with a capital.
+
+`kind` checks nothing. People can still paste any text, so keep the `problem`.
+
 `ui.input` is the same field without the theme, the label above and the problem below. Use it
 when the design is your own.
 

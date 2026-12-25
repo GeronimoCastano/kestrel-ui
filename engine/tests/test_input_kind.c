@@ -46,6 +46,9 @@ int main(void) {
     CHECK(kui_text_input_android_type(KUI_INPUT_EMAIL, false) == 0x00000021);
     CHECK(kui_text_input_android_type(KUI_INPUT_CARD_NUMBER, false) == 0x00000002);
     CHECK(kui_text_input_android_type(KUI_INPUT_TEXT, false) == 0);
+    CHECK(kui_text_input_android_type(KUI_INPUT_NUMBER, false) == 0x00003002);
+    CHECK(kui_text_input_android_type(KUI_INPUT_SEARCH, false) == 0x00000001);
+    CHECK(kui_text_input_type(KUI_INPUT_ONE_TIME_CODE, false) == SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_VISIBLE);
 
     /* Reading a data file reaches the app as bytes, so nothing C-shaped crosses to Kestrel. */
     const char *path = "/tmp/kui-text-file.txt";

@@ -26,7 +26,7 @@ import kui.look.{look}
 import kui.list.{visibleRows}
 import kui.bindings.{TextBinding}
 import kui.actions.{Actions}
-import kui.ui.{Node, Ease, EASE, KIND_SCROLL, column, spacer}
+import kui.ui.{InputKind, inputKindSecret, Node, Ease, EASE, KIND_SCROLL, column, spacer}
 import kui.updates.{Updates, UpdateSource, fromUrl}
 import kui.appinfo.{appInfo, AppInfo}
 import kui.agents.{AgentAccess, Desk, Offered, answerAgent, nobody}
@@ -899,7 +899,7 @@ public class Ui[S] {
     /// | `label` | `String` | `""` | Name for screen readers. An empty label uses the placeholder. |
     /// | `placeholder` | `String` | `""` | Shown while the field is empty. |
     /// | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs when someone presses Enter in a field of one line. |
-    /// | `secure` | `Bool` | `false` | Hides the text, for passwords. |
+    /// | `secure` | `Bool` | `false` | Hides the text. The kinds `Password`, `NewPassword` and `Pin` hide it anyway. |
     /// | `multiline` | `Bool` | `false` | Allows line breaks. |
     /// | `width` | `double` | `280.0` | Width in points. |
     /// | `height` | `double` | `44.0` | Height in points. |
@@ -912,6 +912,7 @@ public class Ui[S] {
     /// | `focusColor` | `Int` | `0x2E6BFFFF` | Border and glow while the field has the focus. |
     /// | `radius` | `double` | `8.0` | Corner radius in points. |
     /// | `paddingX` | `double` | `-1.0` | Room beside the text in points. Below zero takes the default. |
+    /// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
     ///
     /// ## Availability
     /// macOS, Windows, Linux, iOS and Android.
@@ -925,11 +926,13 @@ public class Ui[S] {
             secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0,
             fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0,
             fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
-            focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0) : Node {
+            focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0,
+            kind : InputKind = InputKind.Text) : Node {
+        let hides := secure || inputKindSecret(kind)
         let mut at := 0
         while at < this.fields.length() && this.fields[at].binding.key != key { at += 1 }
         if at == this.fields.length() {
-            this.fields.append(Field(TextBinding(key, if label != "" then label else placeholder, value, secure = secure)))
+            this.fields.append(Field(TextBinding(key, if label != "" then label else placeholder, value, secure = hides)))
         }
         if this.fields[at].binding.value() != value { this.fields[at].binding.setValue(value) }
         this.fields[at].shown = true
@@ -945,7 +948,8 @@ public class Ui[S] {
         }
         this.fields[at].binding.input(width = width, height = height, multiline = multiline, fillColor = fillColor,
             textColor = textColor, fontSize = fontSize, borderColor = borderColor, borderWidth = borderWidth, radius = radius,
-            placeholderText = placeholder, placeholderColor = placeholderColor, paddingX = paddingX, focusColor = focusColor)
+            placeholderText = placeholder, placeholderColor = placeholderColor, paddingX = paddingX, focusColor = focusColor,
+            kind = kind)
     }
 
     /// Runs something once, after its key has been in the view for some time.
