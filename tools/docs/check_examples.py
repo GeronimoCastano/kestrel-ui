@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,23 +42,45 @@ def programs(page: Path) -> tuple[list[tuple[int, str]], list[int]]:
     return found, fragments
 
 
+def compile_one(env: dict[str, str], command: str, name: str, program: Path | str) -> str:
+    """Builds or checks a file, or the text of one. Returns its name; the compiler's message goes with a failure."""
+    with tempfile.TemporaryDirectory(prefix="kui-docs-") as temp:
+        source = Path(temp) / "app.kes"
+        if isinstance(program, Path):
+            source = program
+        else:
+            source.write_text(program)
+        output = ["-o", str(Path(temp) / "app")] if command == "build" else []
+        done = subprocess.run([compiler(), command, "--root", str(ROOT), str(source), *output],
+                              cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if done.returncode != 0:
+        raise SystemExit(f"{name} does not compile:\n{done.stdout}")
+    return name
+
+
+def compile_all(env: dict[str, str], command: str, work: list[tuple[str, Path | str]]) -> int:
+    # Clang needs about a gigabyte for one of these, so not every core gets one.
+    with ThreadPoolExecutor(max(1, min(6, (os.cpu_count() or 2) // 2))) as pool:
+        jobs = [pool.submit(compile_one, env, command, name, program) for name, program in work]
+        try:
+            for job in jobs:
+                print("ok " + job.result(), flush=True)
+        except SystemExit:
+            pool.shutdown(cancel_futures=True)
+            raise
+    return len(work)
+
+
 def check_pages(env: dict[str, str]) -> int:
-    count = 0
+    work = []
     for page in [ROOT / "README.md", *sorted((ROOT / "docs/site").rglob("*.md"))]:
         found, fragments = programs(page)
         # The reference pages are generated from the source, so their signatures are current.
         if ROOT / "docs/site/reference" not in page.parents:
             for line in fragments:
                 print(f"not compiled (fragment) {page.relative_to(ROOT)}:{line}")
-        for line, source in found:
-            with tempfile.TemporaryDirectory(prefix="kui-docs-page-") as temp:
-                file = Path(temp) / "app.kes"
-                file.write_text(source)
-                subprocess.run([compiler(), "build", "--root", str(ROOT), str(file), "-o", str(Path(temp) / "app")],
-                               cwd=ROOT, env=env, check=True)
-            print(f"ok {page.relative_to(ROOT)}:{line}")
-            count += 1
-    return count
+        work += [(f"{page.relative_to(ROOT)}:{line}", source) for line, source in found]
+    return compile_all(env, "build", work)
 
 
 # The names that the examples in documentation comments may use without showing them.
@@ -75,7 +98,7 @@ function view(s : Counter, mut ui : Ui[Counter]) : Node or Error {
 
 
 def check_comments(env: dict[str, str]) -> int:
-    count = 0
+    work = []
     for module in (ROOT / "kui/ui.kes", ROOT / "kui/app.kes"):
         text = module.read_text()
         for block in re.finditer(r"^/// ## Example\n/// ```kestrel(?: ignore)?\n(.*?)^/// ```", text, re.S | re.M):
@@ -85,25 +108,14 @@ def check_comments(env: dict[str, str]) -> int:
                 program = COMMENT_PROGRAM % ("text(\"One\")", source)
             else:
                 program = COMMENT_PROGRAM % ("\n    ".join(lines), 'run("Example", 320, 180, Counter(), view)?')
-            with tempfile.TemporaryDirectory(prefix="kui-docs-comment-") as temp:
-                file = Path(temp) / "app.kes"
-                file.write_text(program)
-                subprocess.run([compiler(), "check", "--root", str(ROOT), str(file)], cwd=ROOT, env=env, check=True)
-            print(f"ok {module.relative_to(ROOT)}:{text.count(chr(10), 0, block.start()) + 1}")
-            count += 1
-    return count
+            work.append((f"{module.relative_to(ROOT)}:{text.count(chr(10), 0, block.start()) + 1}", program))
+    return compile_all(env, "check", work)
 
 
 def main() -> int:
     env = environment()
-    examples = sorted((ROOT / "docs/site/examples").rglob("*.kes"))
-    for source in examples:
-        with tempfile.TemporaryDirectory(prefix="kui-docs-example-") as temp:
-            output = Path(temp) / "example"
-            subprocess.run([compiler(), "build", "--root", str(ROOT), str(source), "-o", str(output)],
-                           cwd=ROOT, env=env, check=True)
-        print("ok " + str(source.relative_to(ROOT)))
-    print(f"compiled {len(examples)} docs examples and {check_pages(env)} programs from pages, "
+    examples = [(str(source.relative_to(ROOT)), source) for source in sorted((ROOT / "docs/site/examples").rglob("*.kes"))]
+    print(f"compiled {compile_all(env, 'build', examples)} docs examples and {check_pages(env)} programs from pages, "
           f"checked {check_comments(env)} examples from comments")
     return 0
 
