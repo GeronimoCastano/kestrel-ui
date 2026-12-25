@@ -1,4 +1,4 @@
-import kui.ui.{Node, Ease, ShadowLayer, SHADOW_FOCUS, EASE, TEXT_WIDTH, cubicBezier, column, row, box, text, scroll}
+import kui.ui.{Node, Ease, ShadowLayer, SHADOW_FOCUS, EASE, TEXT_WIDTH, cubicBezier, column, row, box, text, scroll, image}
 
 /// `W_DEFAULT` is the normal interactive widget state (value `0`).
 ///
@@ -1323,3 +1323,41 @@ public function badge(label : String, key : String = "", state : Int = W_DEFAULT
         text(shown(label, state), key = f"{key}-text", size = 11.0, fontWeight = 600.0,
              textColor = if state == W_ERROR then theme.onAccent else theme.onSuccess),
     ])
+
+/// `qrCode` draws a QR code that a camera can read.
+///
+/// ## Discussion
+/// The code is black on white in every theme, with the white edge that readers need, and stays sharp at any
+/// size. A link needs about 120 points, and a longer text more. It repairs itself
+/// when up to 15 % of it is covered. `kui.camera.Camera` reads codes.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `content` | `String` | required | A link or any other text, from 1 to 500 bytes. A phone has trouble with more. |
+/// | `size` | `double` | `200.0` | Width and height in logical points, with the white edge. |
+/// | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
+/// | `label` | `String` | `"QR code"` | What a screen reader says. Say what the code is for, such as `"Ticket"`. |
+/// | `radius` | `double` | `0.0` | Corner radius in logical points. |
+///
+/// ## Return value
+/// A `Node` for the code.
+///
+/// ## Errors
+/// Refuses an empty text and one of more than 500 bytes.
+///
+/// ## Availability
+/// All supported platforms.
+///
+/// ## Example
+/// ```kestrel
+/// qrCode("https://kestrel-lang.org", size = 160.0, label = "Kestrel's website")?
+/// ```
+///
+/// ## See also
+/// - `kui.camera.Camera`
+public function qrCode(content : String, size : double = 200.0, key : String = "", label : String = "QR code", radius : double = 0.0) : Node or Error {
+    if content == "" { return Error("A QR code needs some text") }
+    if content.bytes().length() > 500 { return Error("A QR code holds at most 500 bytes") }
+    image(key, f"qr:{content}", width = size, height = size, radius = radius, label = label, role = "img")
+}

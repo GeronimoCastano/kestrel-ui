@@ -26,6 +26,19 @@
 #pragma GCC diagnostic pop
 #endif
 
+static void jpeg_part(void *context, void *data, int size) {
+    SDL_IOStream *out = context;
+    if (size > 0) SDL_WriteIO(out, data, (size_t)size);
+}
+
+bool kui_write_jpeg(const char *path, const unsigned char *rgb, int width, int height) {
+    SDL_IOStream *out = SDL_IOFromFile(path, "wb");
+    if (out == NULL) return false;
+    bool made = stbi_write_jpg_to_func(jpeg_part, out, width, height, 3, rgb, 88) != 0;
+    bool wrote = SDL_GetIOStatus(out) != SDL_IO_STATUS_ERROR;
+    return SDL_CloseIO(out) && made && wrote;
+}
+
 /* A scene measures 96 units to the inch, as a browser does, and a PDF 72 points. */
 #define POINTS 0.75
 #define FONT_GLYPHS 255

@@ -1303,6 +1303,30 @@ void kui_pty_stop(KuiApp app);
 
 int kui_git_run(KuiApp app, const char *dir, const char *command, const char *node_key);
 
+/* The camera of the device. A program has one open at a time, and opening another closes it. It asks for
+ * permission first. `front` prefers the side of the screen. The image "camera:<id>" shows the live picture upright,
+ * and as in a mirror unless the camera faces away. A KUI_EVENT_WORKER with `msg` comes when the state, the size or
+ * the code changes. A headless run sees the picture that the test event "camera" names. */
+#define KUI_CAMERA_OPENING 0
+#define KUI_CAMERA_OPEN 1
+#define KUI_CAMERA_REFUSED 2
+#define KUI_CAMERA_FAILED 3
+int kui_camera_open(KuiApp app, bool front, bool codes, int msg);
+void kui_camera_close(int id);
+int kui_camera_state(int id);
+int kui_camera_width(int id);
+int kui_camera_height(int id);
+bool kui_camera_front(int id);
+bool kui_camera_flips(int id); /* whether there is another camera for kui_camera_flip */
+void kui_camera_flip(int id);
+/* Saves the newest picture as .jpg or .png, not mirrored. */
+bool kui_camera_photo(int id, const char *path);
+/* field 0 is why it failed, 1 the text of the QR code it saw last, until kui_camera_code_done, and 2 why the last
+ * photo was not saved. */
+int kui_camera_text_length(int id, int field);
+int kui_camera_text_byte(int id, int field, int index);
+void kui_camera_code_done(int id);
+/* The older calls write the newest picture to a file. */
 bool kui_camera_start(KuiApp app, int width, int height);
 bool kui_camera_update(KuiApp app, const char *path);
 bool kui_camera_active(void);

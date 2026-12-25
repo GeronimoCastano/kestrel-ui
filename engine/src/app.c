@@ -2140,7 +2140,7 @@ bool kui_app_animating(KuiApp handle) {
         if (kui_node_box_active(app, i)) return true;
         if (kui_node_state(app, i)->shadow_color_active) return true;
     }
-    if (side_transitions_running(app) || app->scroll_gliding || kui_player_due(app) || kui_web_due(app)) return true;
+    if (side_transitions_running(app) || app->scroll_gliding || kui_player_due(app) || kui_camera_due(app) || kui_web_due(app)) return true;
     return kui_caret_blink_due(app);
 }
 
@@ -2188,6 +2188,7 @@ void kui_app_destroy(KuiApp handle) {
     kui_child_stop(handle);
     kui_record_abandon(handle);
     kui_player_abandon(handle);
+    kui_camera_abandon(handle);
     kui_web_abandon(handle);
     KuiAppRec *app = app_from(handle);
     if (app == NULL) {
@@ -7821,6 +7822,8 @@ static double event_wait_ms(KuiAppRec *app, double timeout_ms) {
     if (timer_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > timer_ms)) timeout_ms = timer_ms;
     double player_ms = kui_player_wait_ms(app);
     if (player_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > player_ms)) timeout_ms = player_ms;
+    double camera_ms = kui_camera_wait_ms(app);
+    if (camera_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > camera_ms)) timeout_ms = camera_ms;
     double web_ms = kui_web_wait_ms(app);
     if (web_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > web_ms)) timeout_ms = web_ms;
     double stale_ms = accessibility_wait_ms(app);
@@ -7834,9 +7837,11 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
         return false;
     }
     kui_player_step(app);
+    kui_camera_step(app);
     kui_web_step(app);
     for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) {
         kui_player_step(w);
+        kui_camera_step(w);
         kui_web_step(w);
     }
     if (any_event_due(app)) return true;
@@ -8829,6 +8834,8 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         if (first->menu_answer_count < 16)
             json_string_value(p, "\"choose\"", first->menu_answers[first->menu_answer_count++],
                               sizeof(first->menu_answers[0]));
+    } else if (strcmp(type, "camera") == 0) {
+        json_string_value(p, "\"what\"", app->camera_sees, sizeof(app->camera_sees));
     } else if (strcmp(type, "close") == 0) {
         app->script[app->script_count++].kind = KUI_EVENT_CLOSE;
     } else if (strcmp(type, "open") == 0) {

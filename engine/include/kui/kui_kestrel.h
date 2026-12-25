@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 555 functions. Not exposed: 31.
+ * Exposed: 567 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -133,9 +133,21 @@ bool kk_biometry_request(double app, const char *reason);
 double kk_biometry_state(double app);
 double kk_cache_dir_byte(const char *app_name, double index);
 bool kk_camera_active(void);
+void kk_camera_close(double id);
+void kk_camera_code_done(double id);
+void kk_camera_flip(double id);
+bool kk_camera_flips(double id);
+bool kk_camera_front(double id);
+double kk_camera_height(double id);
+double kk_camera_open(double app, bool front, bool codes, double msg);
+bool kk_camera_photo(double id, const char *path);
 bool kk_camera_start(double app, double width, double height);
+double kk_camera_state(double id);
 void kk_camera_stop(double app);
+double kk_camera_text_byte(double id, double field, double index);
+double kk_camera_text_length(double id, double field);
 bool kk_camera_update(double app, const char *path);
+double kk_camera_width(double id);
 double kk_child_run(double app);
 double kk_child_start(double app, const char *command);
 void kk_child_stop(double app);

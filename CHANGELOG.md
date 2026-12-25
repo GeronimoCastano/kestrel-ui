@@ -7,6 +7,8 @@
 - `Player.nowPlaying` shows a sound with its title and cover on the lock screen and in the media controls of
   every system, and the media keys and headset buttons work. On a phone the sound plays on behind other apps.
   The guide Audio and media shows it with a list of songs.
+- `Camera` in `kui.camera` shows a live picture of the camera, saves photos and reads QR codes on every system,
+  phones included. `qrCode` in `kui.widgets` draws a code. The guide Audio and media shows both.
 - `ui.unlock` keeps a page closed until the person shows a finger, a face or the PIN of the device, on macOS,
   Windows, iOS and Android. The guide about photos, location, unlocking and sharing shows it. `biometryRequest`
   works on Windows and Android too.
@@ -16,6 +18,7 @@
 - `MapView` in `kui.map` shows a map with pins and lines on every system, from OpenStreetMap or the service that
   you choose. It moves with a finger, a mouse, a trackpad or the keyboard, and keeps what it saw for use
   without a network. The guide Maps shows it.
+- Fixed on Android: an app that waited for input kept one core of the phone busy. It sleeps now.
 - Emoji show in color on Windows, Linux and Android, and scripts such as Thai, Georgian and Tamil show there
   too. They used to be empty boxes. The guide Text and fonts tells where the letters come from.
 - Fixed on macOS and iOS: Georgian, Armenian, Amharic, Tamil and Bengali showed as boxes, and a small emoji

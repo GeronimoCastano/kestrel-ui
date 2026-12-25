@@ -14,6 +14,7 @@ import std.json
 const FRAME_MS : double = 16.0
 
 record Answer(type : String, choose : String)
+record Sight(type : String, what : String)
 
 /// One thing on screen, as `find` and `all` return it. `kui.screen.Shown` describes its fields.
 public alias Item = Shown
@@ -282,6 +283,23 @@ public class TestApp[S, M : Equals + Copy] {
     /// | `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos`, `"52.52 13.405 100"` for `ui.location` and `"yes"` for `ui.unlock`. Text that starts with `error:` makes the last three fail with the rest of it. At most 511 bytes. |
     public function answer(text : String) : void with Effects {
         let _ := kk_test_event(this.at().toDouble(), json.encode(Answer("menu", text)))
+    }
+
+    /// Puts a picture in front of the camera. It stays there until the next call.
+    ///
+    /// ## Discussion
+    /// A test has no camera. Without this call a `Camera` sees a grey wall of 1280 by 720 pixels. It reads a QR
+    /// code in the picture as it would on a device.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `picture` | `String` | Required | A picture file. `"refused"` stands for a person who does not allow the camera, and text that starts with `error:` for a camera that fails for that reason. At most 511 bytes. |
+    ///
+    /// ## See also
+    /// - `kui.camera.Camera`
+    public function camera(picture : String) : void with Effects {
+        let _ := kk_test_event(this.at().toDouble(), json.encode(Sight("camera", picture)))
     }
 
     /// What the app shared last, with the text first and then one path a line, or the title of what it printed.

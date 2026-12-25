@@ -23,3 +23,10 @@ void kui_microphone_ask(void) {
         dispatch_async(dispatch_get_main_queue(), ^{ kui_record_answer(allowed); });
     }];
 }
+
+bool kui_camera_declared(char *why, size_t size) {
+    NSBundle *bundle = NSBundle.mainBundle;
+    if (bundle.bundleIdentifier == nil || [bundle objectForInfoDictionaryKey:@"NSCameraUsageDescription"] != nil) return true;
+    SDL_strlcpy(why, "Package the app with a reason for using the camera, in APP_CAMERA or --camera", size);
+    return false;
+}

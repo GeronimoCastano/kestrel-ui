@@ -2564,31 +2564,26 @@ macOS and iOS ask for Touch ID or Face ID alone. Windows and Android also take t
 public function cameraStart(app : AppRef, width : Int, height : Int) : Bool or Error with Effects
 ```
 
-Opens a camera for still capture and requests the preferred frame size.
-
-## Discussion
-Picks a camera whose name contains `FaceTime` when present, otherwise the first camera. Calling
-again while a camera is open returns `true` without reopening. Captured frames are written by
-`cameraUpdate` as BMP files.
+Turns the camera on, for pictures in files. `kui.camera.Camera` is the easier way and shows them live.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-| `width` | `Int` | Required | Preferred capture width in pixels; `0` or a negative value asks for `640`. |
-| `height` | `Int` | Required | Preferred capture height in pixels; `0` or a negative value asks for `480`. |
+| `app` | `AppRef` | Required | The open window. |
+| `width` | `Int` | Required | Kept for older apps. The engine picks a size up to full HD. |
+| `height` | `Int` | Required | Kept for older apps, as `width`. |
 
 ## Return value
-`true` when a camera is open or already active; `false` when no camera is available or the open
-failed.
+`false` when no camera could open.
 
 ## Errors
 `RuntimeError.Arithmetic` when `width` or `height` is outside the signed 32-bit Int range.
 
 ## Availability
-Desktop platforms with SDL camera support; headless sessions always return `false`.
+macOS, Windows, Linux, iOS and Android.
 
 ## See also
+- `kui.camera.Camera`
 - `cameraUpdate`
 - `cameraStop`
 
@@ -2598,20 +2593,20 @@ Desktop platforms with SDL camera support; headless sessions always return `fals
 public function cameraUpdate(app : AppRef, path : String) : void with Effects
 ```
 
-Captures the latest camera frame and saves it to a file as a BMP image.
+Saves the newest picture of the camera as a BMP file.
 
 ## Discussion
-Silently does nothing if no camera is active, permission is denied, no frame is ready or writing
-fails. Call after `cameraStart`.
+Does nothing before the first picture, without permission or when the file cannot be written.
+`Camera.photo` of `kui.camera` saves a JPEG or PNG and says what went wrong.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-| `path` | `String` | Required | Destination filesystem path for the BMP image; an empty or unwritable path fails silently. |
+| `app` | `AppRef` | Required | The open window. |
+| `path` | `String` | Required | The file to write. |
 
 ## Availability
-Desktop platforms with SDL camera support; a no-op when no camera is active.
+macOS, Windows, Linux, iOS and Android.
 
 ## See also
 - `cameraStart`
@@ -2623,18 +2618,15 @@ Desktop platforms with SDL camera support; a no-op when no camera is active.
 public function cameraStop(app : AppRef) : void with Effects
 ```
 
-Closes the active camera and releases its device.
-
-## Discussion
-Safe to call when no camera is open.
+Turns the camera off.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `app` | `AppRef` | Required | The open window. |
 
 ## Availability
-Desktop platforms with SDL camera support.
+macOS, Windows, Linux, iOS and Android.
 
 ## See also
 - `cameraStart`

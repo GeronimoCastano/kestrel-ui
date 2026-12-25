@@ -4,7 +4,8 @@
 APP_SCHEMES holds link schemes ("counter") and APP_FILE_TYPES file extensions ("md counter"), both
 separated by spaces. APP_MICROPHONE is the sentence the system shows when it asks whether the app may
 record, and APP_LOCATION the one for asking where the device is. APP_UNLOCK is the one for Face ID; the phone scripts
-set it for an app that calls ui.unlock. APP_PLAYS_ON=1 lets a phone app play sound
+set it for an app that calls ui.unlock. APP_CAMERA is the one for the camera; the scripts set it for an
+app that opens a Camera. APP_PLAYS_ON=1 lets a phone app play sound
 behind other apps; the phone scripts set it for an app that calls Player.nowPlaying. APP_ID, APP_NAME and APP_TITLE name the app.
 
   associations.py plist Info.plist        macOS: links, files, reasons. Also merges the keys of APP_PLIST
@@ -97,6 +98,8 @@ def plist(path, files):
             for extension in types()]
     if os.environ.get("APP_MICROPHONE"):
         info["NSMicrophoneUsageDescription"] = os.environ["APP_MICROPHONE"]
+    if os.environ.get("APP_CAMERA"):
+        info["NSCameraUsageDescription"] = os.environ["APP_CAMERA"]
     if os.environ.get("APP_LOCATION"):
         info["NSLocationUsageDescription" if files else "NSLocationWhenInUseUsageDescription"] = os.environ["APP_LOCATION"]
     if not files and os.environ.get("APP_UNLOCK"):
@@ -181,6 +184,10 @@ def android():
         print('    <uses-permission android:name="android.permission.RECORD_AUDIO" />')
         # Without this line a store hides the app from devices that have no microphone.
         print('    <uses-feature android:name="android.hardware.microphone" android:required="false" />')
+    if os.environ.get("APP_CAMERA"):
+        print('    <uses-permission android:name="android.permission.CAMERA" />')
+        for part in ("camera", "camera.any", "camera.autofocus", "camera.front"):
+            print(f'    <uses-feature android:name="android.hardware.{part}" android:required="false" />')
     if os.environ.get("APP_LOCATION"):
         # Android asks the person whether the exact or only the rough place is fine.
         print('    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />')

@@ -786,7 +786,8 @@ void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *heig
     if (app == NULL || path == NULL || path[0] == '\0') return;
     KuiLookup *lut = lookup_find(app, path);
     if (lut) { *width = lut->w; *height = lut->h; return; }
-    if (kui_player_image_size(path, width, height)) return;
+    if (strncmp(path, "qr:", 3) == 0) { *width = *height = 200; return; }
+    if (kui_player_image_size(path, width, height) || kui_camera_image_size(path, width, height)) return;
     uint64_t hash = inline_svg_hash(path);
     if (hash != 0) {
         KuiSvgDocument *document = kui_svg_document_find(app, hash);
@@ -1066,9 +1067,17 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     KuiLookup *lut = lookup_find(app, path);
     if (lut) { *width = lut->w; *height = lut->h; return lut->live.texture; }
     if (strncmp(path, "video:", 6) == 0) return kui_player_image(app, path, target_width, target_height, width, height);
+    if (strncmp(path, "camera:", 7) == 0) return kui_camera_image(app, path, target_width, target_height, width, height);
     if (kui_web_image_name(path)) return kui_web_image(app, path, width, height);
     int first = owner ? owner->first_child : -1;
     char variant[512];
+    const char *qr = strncmp(path, "qr:", 3) == 0 ? path + 3 : NULL;
+    if (qr != NULL) { /* the text may be longer than the name of a cached image */
+        uint64_t hash = 14695981039346656037u;
+        for (const char *c = qr; *c != '\0'; c++) hash = (hash ^ (unsigned char)*c) * 1099511628211u;
+        SDL_snprintf(variant, sizeof(variant), "qr:%016llx:%zu", (unsigned long long)hash, strlen(qr));
+        path = variant;
+    }
     if (first >= 0) {
         SDL_snprintf(variant, sizeof(variant), "%s#s%016llx", path, (unsigned long long)svg_part_hash(app, first));
         path = variant;
@@ -1153,7 +1162,9 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     const char *asset = document == NULL ? resolved_asset(path) : path;
     bool svg = document != NULL || svg_path(asset);
     unsigned char *pixels = NULL;
-    if (document != NULL) {
+    if (qr != NULL) {
+        pixels = kui_qr_pixels(qr, target_width, target_height, &w, &h);
+    } else if (document != NULL) {
         app->svg_rasters++;
         pixels = svg_document_pixels(document, strchr(path, '#') ? atoi(strchr(path, '#') + 1) : 0,
                                      parse_dash(path, &dash) ? &dash : NULL, target_width, target_height, &w, &h);
@@ -1288,6 +1299,7 @@ void kui_image_shutdown(KuiAppRec *app) {
         lookup_free(app, p);
     }
     kui_player_forget_textures(app);
+    kui_camera_forget_textures(app);
     kui_web_forget_textures(app);
     for (int i = 0; i < app->image_count; i++) release_texture(app, app->images[i].texture);
     for (int i = 0; i < app->svg_cache_count; i++) {

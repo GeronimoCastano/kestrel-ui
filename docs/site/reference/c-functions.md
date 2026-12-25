@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 592 functions in the public headers, with the comments from the source.
+The 604 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3262,10 +3262,88 @@ bool kui_camera_active(void);
 
 Declared in `kui.h`.
 
+### `kui_camera_close`
+
+```c
+void kui_camera_close(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_code_done`
+
+```c
+void kui_camera_code_done(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_flip`
+
+```c
+void kui_camera_flip(int id);
+```
+
+whether there is another camera for kui\_camera\_flip
+
+Declared in `kui.h`.
+
+### `kui_camera_flips`
+
+```c
+bool kui_camera_flips(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_front`
+
+```c
+bool kui_camera_front(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_height`
+
+```c
+int kui_camera_height(int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_open`
+
+```c
+int kui_camera_open(KuiApp app, bool front, bool codes, int msg);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_photo`
+
+```c
+bool kui_camera_photo(int id, const char *path);
+```
+
+Saves the newest picture as .jpg or .png, not mirrored.
+
+Declared in `kui.h`.
+
 ### `kui_camera_start`
 
 ```c
 bool kui_camera_start(KuiApp app, int width, int height);
+```
+
+The older calls write the newest picture to a file.
+
+Declared in `kui.h`.
+
+### `kui_camera_state`
+
+```c
+int kui_camera_state(int id);
 ```
 
 Declared in `kui.h`.
@@ -3278,10 +3356,36 @@ void kui_camera_stop(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_camera_text_byte`
+
+```c
+int kui_camera_text_byte(int id, int field, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_text_length`
+
+```c
+int kui_camera_text_length(int id, int field);
+```
+
+field 0 is why it failed, 1 the text of the QR code it saw last, until kui\_camera\_code\_done, and 2 why the last photo was not saved.
+
+Declared in `kui.h`.
+
 ### `kui_camera_update`
 
 ```c
 bool kui_camera_update(KuiApp app, const char *path);
+```
+
+Declared in `kui.h`.
+
+### `kui_camera_width`
+
+```c
+int kui_camera_width(int id);
 ```
 
 Declared in `kui.h`.

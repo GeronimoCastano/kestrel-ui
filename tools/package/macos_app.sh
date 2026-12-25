@@ -86,5 +86,9 @@ if [[ -n ${APP_ICON:-} ]]; then
     cp "$APP_ICON" "$app/Contents/Resources/AppIcon.icns"
     set_key CFBundleIconFile string AppIcon
 fi
+# macOS ends an app that opens the camera without a reason.
+if grep -q 'kk_camera_open(\|kk_camera_start(' "$work/$arch.c"; then
+    export APP_CAMERA="${APP_CAMERA:-Shows what your camera sees}"
+fi
 python3 tools/package/associations.py plist "$plist"
 tools/package/macos_sign.sh "$app" "$out/dist/$name-$version-macos"

@@ -88,6 +88,9 @@ if grep -q 'kk_player_show(' "$COMPILE_SOURCE"; then APP_PLAYS_ON=1; export APP_
 if grep -q 'kk_unlock(\|kk_biometry_request(' "$COMPILE_SOURCE"; then
     APP_UNLOCK=${APP_UNLOCK:-Checks that it is you}; export APP_UNLOCK
 fi
+if grep -q 'kk_camera_open(\|kk_camera_start(' "$COMPILE_SOURCE"; then
+    APP_CAMERA=${APP_CAMERA:-Shows what your camera sees}; export APP_CAMERA
+fi
 python3 tools/package/associations.py ios-plist "$APP/Info.plist"
 
 # The Keychain needs to know which app asks. A device build learns it from its signature

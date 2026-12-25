@@ -1,0 +1,221 @@
+// The camera: a live picture, photos and QR codes. The engine turns the pictures upright, and each one is
+// an image of the scene.
+import kui.session as host
+import kui.ui.{Node, box, image, text}
+
+/// What a `Camera` is doing.
+public enum CameraStatus {
+    /// `open` was not called yet, or `close` was.
+    Closed
+    /// It waits for the person's permission or for the first picture.
+    Opening
+    /// It shows what it sees.
+    Open
+    /// The person did not allow it. They can change that in the settings of the system.
+    Refused
+    /// It cannot work, and this says why.
+    Failed(String)
+}
+
+// The event that belongs to the camera. Handler ids are even, so no handler has it.
+const NEWS : Int = 2147483477
+
+const PROBLEM : Int = 0
+const CODE : Int = 1
+
+/// Shows what the camera sees, takes photos and reads QR codes.
+///
+/// ## Discussion
+/// Keep one in the app's state and pass every event to `handle` in `onEvent`. `open` asks for permission
+/// first, so call it when the person wants the camera, such as from a button. `close` turns it off again.
+/// `view` draws the live picture.
+///
+/// ```kestrel ignore
+/// button("Take a photo", ui.on((mut s) => { s.camera.photo("photo.jpg")? }))
+/// ```
+///
+/// A photo has the size of the live picture, up to 1920 by 1080 pixels or a little more. For a larger one from
+/// a phone, let the person choose it with `ui.photos`.
+///
+/// Packaging sees the camera and asks for what the systems need. `APP_CAMERA="Scans your ticket"` replaces the
+/// sentence that a person reads when the system asks.
+///
+/// A phone turns the camera off while another app is in front, and it goes on when yours comes back. An app has
+/// one camera open at a time.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## Example
+/// [A scanner for QR codes](../../examples/ui/camera/scanner.kes)
+///
+/// ## See also
+/// - `kui.app.Ui.photos`
+/// - `kui.audio.Recorder`
+///
+/// ## Topics
+/// Media
+public class Camera {
+    /// What it is doing.
+    public var status : CameraStatus
+    /// The width of the picture in pixels as you hold the device, or 0 before the first one.
+    public var width : Int
+    /// The height of the picture in pixels as you hold the device, or 0 before the first one.
+    public var height : Int
+    /// Whether it looks at the person in front of the screen. The live picture is then a mirror, and a photo is not.
+    public var front : Bool
+    private final key : String
+    private final codes : Bool
+    private var id : Int
+    private var code : Option[String]
+
+    /// Creates a camera that is still off.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | `"camera"` | Names the nodes. |
+    /// | `front` | `Bool` | `false` | Whether to start with the camera on the side of the screen. A computer has only that one. |
+    /// | `codes` | `Bool` | `false` | Whether to look for QR codes. `scanned` then gives their text. |
+    new(key : String = "camera", front : Bool = false, codes : Bool = false) {
+        this.status = CameraStatus.Closed
+        this.width = 0
+        this.height = 0
+        this.front = front
+        this.key = key
+        this.codes = codes
+        this.id = 0
+        this.code = None
+    }
+
+    /// Turns the camera on. The system asks the person the first time.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The open window. |
+    public mut function open(app : host.AppRef) : void with Effects {
+        this.id = host.cameraOpen(app, this.front, this.codes, NEWS)
+        this.code = None
+        this.read()
+    }
+
+    /// Turns the camera off, with its light.
+    public mut function close() : void with Effects {
+        host.cameraClose(this.id)
+        this.id = 0
+        this.status = CameraStatus.Closed
+        this.width = 0
+        this.height = 0
+        this.code = None
+    }
+
+    /// Whether the device has another camera for `flip`.
+    ///
+    /// ## Return value
+    /// `false` while the camera is off, and on a computer with one camera.
+    public function flips() : Bool with Effects = host.cameraFlips(this.id)
+
+    /// Changes between the front and the back of a phone, or to the next camera of a computer.
+    public mut function flip() : void with Effects { host.cameraFlip(this.id); this.read() }
+
+    /// Saves what the camera sees now.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `path` | `String` | Required | The file to write. The name ends in `.jpg` or `.png`. |
+    ///
+    /// ## Errors
+    /// Says why there is no photo, such as before the first picture or in a folder that the app may not write.
+    public function photo(path : String) : void or Error with Effects = host.cameraPhoto(this.id, path)
+
+    /// The text of the QR code that the event before brought.
+    ///
+    /// ## Discussion
+    /// A code comes once. It comes again after it left the picture for a moment. When several are in the picture,
+    /// the one nearest to the middle counts. Anybody can print a code, so check the text before you open or
+    /// trust it.
+    ///
+    /// ## Return value
+    /// `None` when that event brought no code.
+    public function scanned() : Option[String] = this.code
+
+    /// Takes an event that belongs to the camera.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `app` | `host.AppRef` | Required | The window whose event it is. |
+    ///
+    /// ## Return value
+    /// `true` when the event was for the camera, so the app has nothing more to do with it.
+    public mut function handle(app : host.AppRef) : Bool with Effects {
+        this.code = None
+        if this.id == 0 || !host.eventIs(app, host.EventKind.Worker) || host.eventMsg(app) != NEWS { return false }
+        if host.eventHttp(app) != this.id { return false }
+        this.read()
+        let seen := host.cameraText(this.id, CODE)
+        if seen != "" { this.code = Some(seen); host.cameraCodeDone(this.id) }
+        true
+    }
+
+    /// The live picture alone, for a look of your own.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | Required | Logical points. |
+    /// | `height` | `double` | Required | Logical points. |
+    /// | `fit` | `Int` | `1` | As for an image: 0 shows the whole picture, and 1 fills the box and cuts what is over. |
+    /// | `radius` | `double` | `0.0` | Corner radius in logical points. |
+    /// | `label` | `String` | `"Camera"` | What a screen reader says. |
+    ///
+    /// ## Return value
+    /// An image node, or an empty box before the first picture.
+    public function picture(width : double, height : double, fit : Int = 1, radius : double = 0.0, label : String = "Camera") : Node =
+        if this.width == 0 then box(key = f"{this.key}-picture", width = width, height = height, radius = radius)
+        else image(f"{this.key}-picture", f"camera:{this.id}", width = width, height = height, fit = fit, radius = radius,
+            label = label, role = "img")
+
+    /// The live picture, or a sentence that says why there is none.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `width` | `double` | Required | Logical points. |
+    /// | `height` | `double` | Required | Logical points. |
+    /// | `radius` | `double` | `0.0` | Corner radius in logical points. |
+    /// | `label` | `String` | `"Camera"` | What a screen reader says about the picture. |
+    ///
+    /// ## Return value
+    /// A box with the picture, black where there is none.
+    public function view(width : double, height : double, radius : double = 0.0, label : String = "Camera") : Node {
+        let note := match this.status {
+            Failed(why) => why,
+            Refused => "This app may not use the camera. Allow it in the privacy settings.",
+            Opening => "Waiting for the camera",
+            _ => "",
+        }
+        box(key = this.key, position = 3, width = width, height = height, radius = radius, clip = true, fillColor = 0x000000FF, children = [
+            this.picture(width, height, label = label),
+            if note != "" {
+                box(key = f"{this.key}-note", position = 1, left = 0.0, top = 0.0, width = width, height = height, padding = 24.0,
+                    align = 2, justify = 2, children = [text(note, key = f"{this.key}-note-text", size = 14.0, textColor = 0xFFFFFFFF, textAlign = 1)])
+            },
+        ])
+    }
+
+    private mut function read() : void with Effects {
+        this.status = match host.cameraState(this.id) {
+            0 => CameraStatus.Opening,
+            1 => CameraStatus.Open,
+            2 => CameraStatus.Refused,
+            _ => CameraStatus.Failed(host.cameraText(this.id, PROBLEM)),
+        }
+        let (width, height) := host.cameraSize(this.id)
+        this.width = width
+        this.height = height
+        this.front = host.cameraFront(this.id)
+    }
+}

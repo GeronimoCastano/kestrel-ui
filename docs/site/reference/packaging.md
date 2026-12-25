@@ -119,13 +119,14 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `APP_ID` | macOS, Windows, Linux | Identifier in `app.json`. `app.sh` sets it from its fourth argument |
 | `APP_NAME` | `copy_assets.sh` | Program name in `app.json`; without it no `app.json` is written. `app.sh` sets it |
 | `APP_MICROPHONE` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may record; an app that uses `Recorder` needs it |
+| `APP_CAMERA` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may use the camera; the scripts set one for an app that opens a `Camera` |
 | `APP_PLAYS_ON` | iOS, Android | `1` lets the app play sound behind other apps; the scripts set it for an app that calls `Player.nowPlaying` |
 | `APP_UNLOCK` | iOS, Android | The sentence iOS shows the first time an app asks for Face ID; the scripts set one for an app that calls `ui.unlock` |
 | `APP_LOCATION` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may know where the device is; an app that uses `ui.location` needs it |
 | `APP_SCHEMES` | all platforms | Links the app opens, such as `counter` for `counter://`, separated by spaces |
 | `APP_FILE_TYPES` | macOS, Windows, Linux | Extensions of the files the app opens, separated by spaces |
 | `APP_SINGLE_INSTANCE` | Windows, Linux | `1` lets one copy run at a time. An app with links or file types does so anyway |
-| `APP_PLIST` | macOS, iOS | Property list whose keys go into `Info.plist`, for example a camera message |
+| `APP_PLIST` | macOS, iOS | Property list whose keys go into `Info.plist`, for example a Bluetooth message |
 | `MACOS_ENTITLEMENTS` | `macos_sign.sh` | Property list of entitlements for the signature |
 | `MACOS_NOTARY_PROFILE` | `macos_sign.sh` | Login that `xcrun notarytool store-credentials` saved |
 | `MACOS_NOTARY_KEY`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` | `macos_sign.sh` | App Store Connect API key for a build server: the `.p8` file, its ID and its issuer |

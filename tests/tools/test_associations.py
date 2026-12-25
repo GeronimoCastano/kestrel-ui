@@ -87,6 +87,16 @@ class Associations(unittest.TestCase):
         # A store must not hide the app from a device without GPS.
         self.assertEqual({f.get(space + "required") for f in asked.iter("uses-feature")}, {"false"})
 
+    def test_the_camera_gives_its_reason(self):
+        for kind in ("plist", "ios-plist"):
+            self.assertEqual(self.plist(kind, APP_CAMERA="Scans tickets")["NSCameraUsageDescription"], "Scans tickets")
+            self.assertNotIn("NSCameraUsageDescription", self.plist(kind))
+        space = "{http://schemas.android.com/apk/res/android}"
+        asked = ElementTree.fromstring(self.run_tool("android", APP_CAMERA="Scans tickets").stdout)
+        self.assertEqual([p.get(space + "name") for p in asked.iter("uses-permission")], ["android.permission.CAMERA"])
+        # A store must not hide the app from a device without a camera on the back.
+        self.assertEqual({f.get(space + "required") for f in asked.iter("uses-feature")}, {"false"})
+
     def test_unlocking_gives_its_reason(self):
         self.assertEqual(self.plist("ios-plist", APP_UNLOCK="Opens your diary")["NSFaceIDUsageDescription"], "Opens your diary")
         self.assertIn("android.permission.USE_BIOMETRIC", self.run_tool("android", APP_UNLOCK="Opens your diary").stdout)

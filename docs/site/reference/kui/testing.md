@@ -82,6 +82,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function press(key : Key, shift : Bool = false, primary : Bool = false, alt : Bool = false) : void or Error with Effects
     public mut function scroll(name : String, down : double) : void or Error with Effects
     public function answer(text : String) : void with Effects
+    public function camera(picture : String) : void with Effects
     public function shared() : String or Error with Effects
     public mut function open(what : String) : void or Error with Effects
     public mut function run(name : String) : void or Error with Effects
@@ -309,6 +310,26 @@ answer is closed, as if the person pressed Cancel.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos`, `"52.52 13.405 100"` for `ui.location` and `"yes"` for `ui.unlock`. Text that starts with `error:` makes the last three fail with the rest of it. At most 511 bytes. |
+
+### `camera`
+
+```kestrel
+public function camera(picture : String) : void with Effects
+```
+
+Puts a picture in front of the camera. It stays there until the next call.
+
+## Discussion
+A test has no camera. Without this call a `Camera` sees a grey wall of 1280 by 720 pixels. It reads a QR
+code in the picture as it would on a device.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `picture` | `String` | Required | A picture file. `"refused"` stands for a person who does not allow the camera, and text that starts with `error:` for a camera that fails for that reason. At most 511 bytes. |
+
+## See also
+- `kui.camera.Camera`
 
 ### `shared`
 

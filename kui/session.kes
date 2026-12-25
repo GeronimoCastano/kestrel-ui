@@ -2318,49 +2318,44 @@ public function localUtcOffset() : Int with Effects = intFromNative(kk_local_utc
 public function biometryRequest(app : AppRef, reason : String) : Bool with Effects =
      kk_biometry_request(app.toDouble(), reason) 
 
-/// Opens a camera for still capture and requests the preferred frame size.
-///
-/// ## Discussion
-/// Picks a camera whose name contains `FaceTime` when present, otherwise the first camera. Calling
-/// again while a camera is open returns `true` without reopening. Captured frames are written by
-/// `cameraUpdate` as BMP files.
+/// Turns the camera on, for pictures in files. `kui.camera.Camera` is the easier way and shows them live.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
-/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-/// | `width` | `Int` | Required | Preferred capture width in pixels; `0` or a negative value asks for `640`. |
-/// | `height` | `Int` | Required | Preferred capture height in pixels; `0` or a negative value asks for `480`. |
+/// | `app` | `AppRef` | Required | The open window. |
+/// | `width` | `Int` | Required | Kept for older apps. The engine picks a size up to full HD. |
+/// | `height` | `Int` | Required | Kept for older apps, as `width`. |
 ///
 /// ## Return value
-/// `true` when a camera is open or already active; `false` when no camera is available or the open
-/// failed.
+/// `false` when no camera could open.
 ///
 /// ## Errors
 /// `RuntimeError.Arithmetic` when `width` or `height` is outside the signed 32-bit Int range.
 ///
 /// ## Availability
-/// Desktop platforms with SDL camera support; headless sessions always return `false`.
+/// macOS, Windows, Linux, iOS and Android.
 ///
 /// ## See also
+/// - `kui.camera.Camera`
 /// - `cameraUpdate`
 /// - `cameraStop`
 public function cameraStart(app : AppRef, width : Int, height : Int) : Bool or Error with Effects =
      kk_camera_start(app.toDouble(), nativeInt(width)?, nativeInt(height)?) 
-/// Captures the latest camera frame and saves it to a file as a BMP image.
+/// Saves the newest picture of the camera as a BMP file.
 ///
 /// ## Discussion
-/// Silently does nothing if no camera is active, permission is denied, no frame is ready or writing
-/// fails. Call after `cameraStart`.
+/// Does nothing before the first picture, without permission or when the file cannot be written.
+/// `Camera.photo` of `kui.camera` saves a JPEG or PNG and says what went wrong.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
-/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-/// | `path` | `String` | Required | Destination filesystem path for the BMP image; an empty or unwritable path fails silently. |
+/// | `app` | `AppRef` | Required | The open window. |
+/// | `path` | `String` | Required | The file to write. |
 ///
 /// ## Availability
-/// Desktop platforms with SDL camera support; a no-op when no camera is active.
+/// macOS, Windows, Linux, iOS and Android.
 ///
 /// ## See also
 /// - `cameraStart`
@@ -2368,18 +2363,15 @@ public function cameraStart(app : AppRef, width : Int, height : Int) : Bool or E
 public function cameraUpdate(app : AppRef, path : String) : void with Effects {
     let _updated :=  kk_camera_update(app.toDouble(), path) 
 }
-/// Closes the active camera and releases its device.
-///
-/// ## Discussion
-/// Safe to call when no camera is open.
+/// Turns the camera off.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
-/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `app` | `AppRef` | Required | The open window. |
 ///
 /// ## Availability
-/// Desktop platforms with SDL camera support.
+/// macOS, Windows, Linux, iOS and Android.
 ///
 /// ## See also
 /// - `cameraStart`
@@ -7421,6 +7413,31 @@ package function playerSize(id : Int) : (Int, Int) with Effects =
     (intFromNative(kk_player_width(id.toDouble())), intFromNative(kk_player_height(id.toDouble())))
 package function playerProblem(id : Int) : String with Effects {
     let bytes := [intFromNative(kk_player_problem_byte(id.toDouble(), i.toDouble())) for i in range(intFromNative(kk_player_problem_length(id.toDouble())))]
+    match Bytes(bytes) {
+        Error(_) => "",
+        data => data.decodeUtf8() ?? "",
+    }
+}
+
+package function cameraOpen(app : AppRef, front : Bool, codes : Bool, msg : Int) : Int with Effects = match nativeInt(msg) {
+    Error(_) => 0,
+    word => intFromNative(kk_camera_open(app.toDouble(), front, codes, word)),
+}
+package function cameraClose(id : Int) : void with Effects { kk_camera_close(id.toDouble()) }
+package function cameraState(id : Int) : Int with Effects = intFromNative(kk_camera_state(id.toDouble()))
+package function cameraFront(id : Int) : Bool with Effects = kk_camera_front(id.toDouble())
+package function cameraFlips(id : Int) : Bool with Effects = kk_camera_flips(id.toDouble())
+package function cameraFlip(id : Int) : void with Effects { kk_camera_flip(id.toDouble()) }
+package function cameraSize(id : Int) : (Int, Int) with Effects =
+    (intFromNative(kk_camera_width(id.toDouble())), intFromNative(kk_camera_height(id.toDouble())))
+package function cameraCodeDone(id : Int) : void with Effects { kk_camera_code_done(id.toDouble()) }
+package function cameraPhoto(id : Int, path : String) : void or Error with Effects {
+    if kk_camera_photo(id.toDouble(), path) { return }
+    Error(cameraText(id, 2))
+}
+package function cameraText(id : Int, field : Int) : String with Effects {
+    let at := (id.toDouble(), field.toDouble())
+    let bytes := [intFromNative(kk_camera_text_byte(at[0], at[1], i.toDouble())) for i in range(intFromNative(kk_camera_text_length(at[0], at[1])))]
     match Bytes(bytes) {
         Error(_) => "",
         data => data.decodeUtf8() ?? "",

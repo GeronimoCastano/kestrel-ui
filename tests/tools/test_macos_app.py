@@ -97,7 +97,7 @@ class NativeMacOSApp(unittest.TestCase):
     def test_icon_is_copied_and_configured(self):
         icon = self.temp / "Test.icns"
         icon.write_bytes(b"fake icon")
-        result = self.package("--icon", str(icon), "--microphone", "Records <notes>")
+        result = self.package("--icon", str(icon), "--microphone", "Records <notes>", "--camera", "Scans tickets")
         self.assertEqual(result.returncode, 0, result.stdout)
         app = self.out / "Test App.app"
         self.assertEqual((app / "Contents/Resources/Test.icns").read_bytes(), b"fake icon")
@@ -105,6 +105,7 @@ class NativeMacOSApp(unittest.TestCase):
             info = plistlib.load(handle)
         self.assertEqual(info["CFBundleIconFile"], "Test")
         self.assertEqual(info["NSMicrophoneUsageDescription"], "Records <notes>")
+        self.assertEqual(info["NSCameraUsageDescription"], "Scans tickets")
 
     def test_resource_paths_cannot_escape_the_root(self):
         result = self.package("--extra-resource", "../outside.txt")

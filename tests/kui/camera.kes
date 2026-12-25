@@ -1,0 +1,96 @@
+// The camera without a camera: a test shows it pictures.
+import kui.camera.{Camera, CameraStatus}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{box, column}
+import kui.widgets.{qrCode}
+import std.fs
+import std.path
+import std.test.{assertEq, assertTrue}
+
+class Gate {
+    public var camera : Camera
+    public var codes : List[String] = []
+    public var shown : String = ""
+    new(front : Bool = false) { this.camera = Camera(front = front, codes = true) }
+}
+
+function gate(front : Bool = false) : TestApp[Gate, Int] or Error with Effects = testApp(Gate(front), (s, mut ui) =>
+    column(width = 400.0, height = 400.0, fillColor = 0xE8E0D0FF, padding = 40.0, children = [
+        if s.shown != "" { qrCode(s.shown, size = 280.0, key = "code")? } else { s.camera.view(200.0, 100.0) },
+    ]), onStart = (mut s, app) => { s.camera.open(app) }, onEvent = (mut s, app) => {
+        let mine := s.camera.handle(app)
+        if let Some(code) := s.camera.scanned() { s.codes = s.codes + [code] }
+        mine
+    })
+
+@test
+function aCodeOnTheScreenIsReadOnce() : void or Error with Effects {
+    let file := path.join(fs.tempDir()?, "kui-code.png")
+    let window := gate()?
+    for (words in ["https://kestrel-lang.org/a?b=1", "HELLO 42", "0123456789", "Grüße, 雪 und 🎄", "x" * 500]) {
+        window.state.shown = words
+        window.wait(32.0)?
+        window.snapshot(file)?
+        window.state.codes = []
+        window.camera(file)
+        window.wait(200.0)?
+        assertEq(window.state.codes, [words])
+        window.camera("")
+        window.wait(32.0)?
+    }
+    fs.remove(file)?
+}
+
+@test
+function aPhotoIsWhatTheCameraSees() : void or Error with Effects {
+    let folder := fs.tempDir()?
+    let window := gate()?
+    window.wait(32.0)?
+    assertEq((window.state.camera.status, window.state.camera.width, window.state.camera.height), (CameraStatus.Open, 1280, 720))
+    for (name in ["kui-photo.jpg", "kui-photo.png"]) {
+        let file := path.join(folder, name)
+        window.state.camera.photo(file)?
+        assertTrue(fs.readBytes(file)?.length() > 500)
+        // It can look at its own photo.
+        window.camera(file)
+        window.wait(32.0)?
+        assertEq((window.state.camera.status, window.state.camera.width), (CameraStatus.Open, 1280))
+        fs.remove(file)?
+    }
+    let problem := match window.state.camera.photo("photo.gif") { Error(e) => e.message(), _ => "" }
+    assertEq(problem, "The photo's name must end in .jpg or .png")
+    window.state.camera.close()
+    let off := match window.state.camera.photo("photo.jpg") { Error(e) => e.message(), _ => "" }
+    assertEq((off, window.state.camera.status), ("The camera is off", CameraStatus.Closed))
+}
+
+@test
+function itSaysWhyThereIsNoPicture() : void or Error with Effects {
+    let window := gate()?
+    window.camera("refused")
+    window.wait(32.0)?
+    assertEq(window.state.camera.status, CameraStatus.Refused)
+    assertTrue(window.shows("This app may not use the camera. Allow it in the privacy settings."))
+    let other := gate()?
+    other.camera("error:The cable is out")
+    other.wait(32.0)?
+    assertEq(other.state.camera.status, CameraStatus.Failed("The cable is out"))
+    assertTrue(other.shows("The cable is out"))
+}
+
+@test
+function aFlipChangesTheSide() : void or Error with Effects {
+    let window := gate(front = true)?
+    window.wait(32.0)?
+    assertTrue(window.state.camera.front && window.state.camera.flips())
+    window.state.camera.flip()
+    assertTrue(!window.state.camera.front)
+}
+
+@test
+function aCodeNeedsATextThatFits() : void {
+    assertTrue(match qrCode("") { Error(_) => true, _ => false })
+    assertTrue(match qrCode("x" * 501) { Error(_) => true, _ => false })
+    assertTrue(match qrCode("ü" * 251) { Error(_) => true, _ => false })
+    assertTrue(match qrCode("x" * 500) { Error(_) => false, _ => true })
+}

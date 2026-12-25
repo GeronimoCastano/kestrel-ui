@@ -1,0 +1,39 @@
+// Reads QR codes, takes photos, and shows a code for another device to read.
+import kui.app.{run, Ui}
+import kui.camera.{Camera, CameraStatus}
+import kui.ui.{Node, column, row, text}
+import kui.widgets.{W_DARK, button, qrCode}
+import std.fs
+import std.path
+
+class Scanner {
+    public var camera : Camera = Camera(codes = true)
+    public var note : String = "Hold a QR code in front of the camera."
+}
+
+function view(s : Scanner, mut ui : Ui[Scanner]) : Node or Error {
+    let width := ui.width - 48.0
+    let third := ((width - 24.0) / 3.0).min(150.0)
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 16.0, fillColor = W_DARK.canvas, children = [
+        s.camera.view(width, (ui.height - 260.0).max(120.0), radius = 16.0),
+        row(gap = 12.0, children = if s.camera.status == CameraStatus.Closed then [
+            button("Turn on", ui.on((mut page, app) => { page.camera.open(app) })?),
+        ] else [
+            button("Photo", ui.on((mut page) => {
+                let file := path.join(fs.tempDir()?, "scanner.jpg")
+                page.camera.photo(file)?
+                page.note = f"Saved {file}"
+            })?, width = third),
+            button("Flip", ui.on((mut page) => { page.camera.flip() })?, width = third),
+            button("Turn off", ui.on((mut page) => { page.camera.close() })?, width = third),
+        ]),
+        text(s.note, textColor = W_DARK.text),
+        qrCode("https://kestrel-lang.org", size = 96.0, label = "A link to Kestrel's website", radius = 8.0)?,
+    ])
+}
+
+run("Scanner", 460, 720, Scanner(), view, onEvent = (mut s, app) => {
+    let mine := s.camera.handle(app)
+    if let Some(found) := s.camera.scanned() { s.note = found }
+    mine
+})?

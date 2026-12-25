@@ -84,6 +84,57 @@ sound pauses yours, and so do headphones that come out.
 | Windows | The volume panel, media keys |
 | Linux | The media controls of GNOME, KDE and other desktops that read MPRIS, media keys |
 
+## Show the camera
+
+`Camera` in `kui.camera` shows what the camera sees, saves photos and reads QR codes. Keep
+one in the app's state and open it when the person asks for it.
+
+```kestrel
+import kui.app.{run}
+import kui.camera.{Camera}
+import kui.ui.{column, text}
+import kui.widgets.{button}
+
+class Door {
+    public var camera : Camera = Camera(codes = true)
+    public var ticket : String = ""
+}
+
+run("Door", 400, 480, Door(), (door, mut ui) => column(gap = 12.0, padding = 24.0, children = [
+    door.camera.view(352.0, 264.0, radius = 12.0),
+    button("Scan a ticket", ui.on((mut d, app) => { d.camera.open(app) })?),
+    text(door.ticket),
+]), onEvent = (mut d, app) => {
+    let mine := d.camera.handle(app)
+    if let Some(code) := d.camera.scanned() {
+        d.ticket = code
+        d.camera.close()
+    }
+    mine
+})?
+```
+
+The first `open` makes the system ask the person. `view` shows a sentence while there is no
+picture, such as when they said no; `status` tells the same to your code, and `picture` is
+the live picture alone. `photo("face.jpg")` saves what it sees. `flip` changes between the front and
+the back of a phone. The camera of a phone rests while another app is in front.
+
+A code can hold anything, and anybody can print one. Check its text before you open a link
+or trust it.
+
+`qrCode` in `kui.widgets` draws a code for another device to read:
+
+```kestrel
+qrCode("https://kestrel-lang.org", size = 160.0, label = "Kestrel's website")?
+```
+
+The packaging scripts see that an app uses the camera and ask for what the systems need.
+`APP_CAMERA="Scans your ticket"` replaces the sentence in the system's question; for
+`macos_app.kes`, pass `--camera "Scans your ticket"`.
+
+A test has no camera. `testApp(..)?.camera("ticket.png")` puts a picture in front of it, and
+`camera("refused")` plays a person who says no.
+
 ## Record the microphone
 
 `Recorder` in `kui.audio` writes what the microphone hears into a WAV file. The

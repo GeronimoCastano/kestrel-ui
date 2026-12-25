@@ -310,6 +310,9 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
         adopt_asset_directory();
 #if defined(__ANDROID__)
         kui_android_forward_stdio();
+        /* SDL marks its queue on every look, and here each mark wakes the wait it belongs to: an idle app kept
+         * a whole core busy. */
+        SDL_SetHint(SDL_HINT_POLL_SENTINEL, "0");
 #endif
 #if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
         /* Touch is handled as fingers; SDL's mouse emulation would interleave

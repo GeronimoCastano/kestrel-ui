@@ -87,9 +87,9 @@ class MacSign(unittest.TestCase):
             self.assertEqual("com.apple.security.device.audio-input" in shown.stdout, allowed)
 
     def test_each_reason_gives_only_its_own_right(self):
-        rights = {"APP_MICROPHONE": "com.apple.security.device.audio-input",
+        rights = {"APP_MICROPHONE": "com.apple.security.device.audio-input", "APP_CAMERA": "com.apple.security.device.camera",
                   "APP_LOCATION": "com.apple.security.personal-information.location"}
-        for given in ((), ("APP_LOCATION",), ("APP_MICROPHONE", "APP_LOCATION")):
+        for given in ((), ("APP_LOCATION",), ("APP_CAMERA",), ("APP_MICROPHONE", "APP_LOCATION")):
             result = self.sign(stand_in=False, **{name: "A reason" for name in given})
             self.assertEqual(result.returncode, 0, result.stderr)
             shown = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(self.app)], capture_output=True, text=True)

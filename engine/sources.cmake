@@ -21,6 +21,8 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/js_net.c
     ${CMAKE_CURRENT_LIST_DIR}/src/layout.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/decode.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/media/camera.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/qr.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/player.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/now.c
     ${CMAKE_CURRENT_LIST_DIR}/src/menu.c
@@ -70,6 +72,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_child.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_platform_sdl3.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_pdf.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_media_camera.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_media_now.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_media_player.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
@@ -83,16 +86,25 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/store/store.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/monocypher/monocypher.c
     ${CMAKE_CURRENT_LIST_DIR}/../third_party/monocypher/monocypher-ed25519.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/qrcodegen/qrcodegen.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/quirc/decode.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/quirc/identify.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/quirc/quirc.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/quirc/version_db.c
 )
 
-# Phones have no shell, language servers, source tools or SDL camera.
+# Taken as they are, so their authors' warnings stay theirs.
+if(NOT MSVC)
+    set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/../third_party/quirc/identify.c
+        PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-sign-compare")
+endif()
+
+# Phones have no shell, language servers or source tools.
 set(KUI_DESKTOP_SOURCES
-    ${CMAKE_CURRENT_LIST_DIR}/src/camera.c
     ${CMAKE_CURRENT_LIST_DIR}/src/git.c
     ${CMAKE_CURRENT_LIST_DIR}/src/lsp.c
     ${CMAKE_CURRENT_LIST_DIR}/src/pty.c
     ${CMAKE_CURRENT_LIST_DIR}/src/ts_highlight.c
-    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_camera.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_git.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_lsp.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_pty.c

@@ -1099,7 +1099,7 @@ typedef struct KuiSoftImage {
     unsigned char *rgba;
 } KuiSoftImage;
 
-/* A picture that changes every frame: image.c writes it, and the lookup tables and media/player.c use it. */
+/* A picture that changes every frame: image.c writes it, and the lookup tables and media/ use it. */
 typedef struct KuiLiveTexture {
     int width, height;
     bool bgra;
@@ -1295,6 +1295,7 @@ typedef struct KuiAppRec {
     void *native_switches;
     void *reader; /* accessibility_kit.c: this window's link to a screen reader */
     void *ios_accessibility; /* Retained UIKit overlay, released by accessibility_shutdown. */
+    char camera_sees[512]; /* what a headless camera looks at: a picture, "refused" or "error:why" */
     int biometry_state, biometry_question;
     char biometry_error[160];
     int draw_calls;
@@ -2269,6 +2270,22 @@ double kui_player_away_ms(double timeout_ms);
 bool kui_player_image_size(const char *name, int *width, int *height);
 SDL_GPUTexture *kui_player_image(KuiAppRec *app, const char *name, int target_width, int target_height,
                                  int *width, int *height);
+/* qr.c: RGBA pixels of a QR code, for free(), or NULL for a text that is empty or too long */
+#define KUI_QR_LONGEST 508 /* what a node's image name holds after "qr:" */
+unsigned char *kui_qr_pixels(const char *text, int target_width, int target_height, int *width, int *height);
+/* media/camera.c */
+void kui_camera_abandon(KuiApp app);
+void kui_camera_forget_textures(KuiAppRec *app);
+void kui_camera_step(KuiAppRec *app);
+bool kui_camera_due(KuiAppRec *app);
+double kui_camera_wait_ms(KuiAppRec *app);
+bool kui_camera_image_size(const char *name, int *width, int *height);
+SDL_GPUTexture *kui_camera_image(KuiAppRec *app, const char *name, int target_width, int target_height,
+                                 int *width, int *height);
+/* Whether the package says why it uses the camera; Apple's systems end an app that does not. */
+bool kui_camera_declared(char *why, size_t size);
+/* Three bytes a pixel. SDL_GetError says why it failed. */
+bool kui_write_jpeg(const char *path, const unsigned char *rgb, int width, int height);
 /* web/web.c */
 int kui_node_index(KuiAppRec *app, const char *key); /* this frame's node with the key, or -1 */
 void kui_web_abandon(KuiApp app);

@@ -4,7 +4,7 @@ import std.json
 import std.path
 import std.process
 
-function usage() : String = "usage: kestrel run tools/package/macos_app.kes -- SOURCE --name NAME --bundle-id ID [--executable NAME] [--version V] [--build-version N] [--minimum-os V] [--out DIR] [--root DIR] [--ui-root DIR] [--kestrel BIN] [--icon FILE.icns] [--extra-resource PATH] [--microphone REASON] [--location REASON]"
+function usage() : String = "usage: kestrel run tools/package/macos_app.kes -- SOURCE --name NAME --bundle-id ID [--executable NAME] [--version V] [--build-version N] [--minimum-os V] [--out DIR] [--root DIR] [--ui-root DIR] [--kestrel BIN] [--icon FILE.icns] [--extra-resource PATH] [--microphone REASON] [--camera REASON] [--location REASON]"
 
 function xml(value : String) : String =
     value.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split("\"").join("&quot;")
@@ -110,6 +110,10 @@ function plist(args : Map[String,String], executable : String, icon : String) : 
     if microphone != "" {
         lines = lines + ["<key>NSMicrophoneUsageDescription</key><string>" + xml(microphone) + "</string>"]
     }
+    let camera := args.get("camera") ?? ""
+    if camera != "" {
+        lines = lines + ["<key>NSCameraUsageDescription</key><string>" + xml(camera) + "</string>"]
+    }
     let location := args.get("location") ?? ""
     if location != "" {
         lines = lines + ["<key>NSLocationUsageDescription</key><string>" + xml(location) + "</string>"]
@@ -121,7 +125,7 @@ function plist(args : Map[String,String], executable : String, icon : String) : 
 function main() : void or Error with Effects {
     let parsed := args.parse(process.args,valued = [
         "name","bundle-id","executable","version","build-version","minimum-os",
-        "out","root","ui-root","kestrel","icon","extra-resource","microphone","location",
+        "out","root","ui-root","kestrel","icon","extra-resource","microphone","camera","location",
     ])
     let positional := parsed.positional()
     if positional.isEmpty() { fail(usage()) }
@@ -188,6 +192,7 @@ function main() : void or Error with Effects {
         "build-version" => parsed.optionOr("build-version","1"),
         "minimum-os" => parsed.optionOr("minimum-os","13.0"),
         "microphone" => parsed.optionOr("microphone",""),
+        "camera" => parsed.optionOr("camera",""),
         "location" => parsed.optionOr("location","")),executable,iconName))?
 
     // kui.updates and an About page read the app's name and version here.

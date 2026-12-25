@@ -1250,3 +1250,42 @@ All supported platforms.
 ## See also
 - `kui.widgets.avatar`
 - `kui.widgets.tooltip`
+
+## `qrCode`
+
+```kestrel
+public function qrCode(content : String, size : double = 200.0, key : String = "", label : String = "QR code", radius : double = 0.0) : Node or Error
+```
+
+`qrCode` draws a QR code that a camera can read.
+
+## Discussion
+The code is black on white in every theme, with the white edge that readers need, and stays sharp at any
+size. A link needs about 120 points, and a longer text more. It repairs itself
+when up to 15 % of it is covered. `kui.camera.Camera` reads codes.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `content` | `String` | required | A link or any other text, from 1 to 500 bytes. A phone has trouble with more. |
+| `size` | `double` | `200.0` | Width and height in logical points, with the white edge. |
+| `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
+| `label` | `String` | `"QR code"` | What a screen reader says. Say what the code is for, such as `"Ticket"`. |
+| `radius` | `double` | `0.0` | Corner radius in logical points. |
+
+## Return value
+A `Node` for the code.
+
+## Errors
+Refuses an empty text and one of more than 500 bytes.
+
+## Availability
+All supported platforms.
+
+## Example
+```kestrel
+qrCode("https://kestrel-lang.org", size = 160.0, label = "Kestrel's website")?
+```
+
+## See also
+- `kui.camera.Camera`
