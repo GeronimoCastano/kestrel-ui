@@ -79,7 +79,11 @@ typedef struct {
 struct FileStatics { const FileStaticsVtbl *lpVtbl; };
 
 typedef __x_ABI_CWindows_CSecurity_CCredentials_CUI_CIUserConsentVerifierStatics Hello;
+#ifdef __MINGW32__
 typedef __FIAsyncOperation_1_UserConsentVerificationResult Asked;
+#else
+typedef __FIAsyncOperation_1_Windows__CSecurity__CCredentials__CUI__CUserConsentVerificationResult Asked;
+#endif
 typedef struct HelloWindow HelloWindow;
 typedef struct {
     HRESULT(STDMETHODCALLTYPE *QueryInterface)(HelloWindow *, REFIID, void **);
