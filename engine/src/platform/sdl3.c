@@ -1155,6 +1155,12 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         app->event_y = app->height;
         return true;
 #endif
+    case SDL_EVENT_SYSTEM_THEME_CHANGED:
+        /* The person changed between light and dark, so the app draws its colors again. */
+        set_event_base(app, KUI_EVENT_RESIZE);
+        app->event_x = app->width;
+        app->event_y = app->height;
+        return true;
     case SDL_EVENT_LOCALE_CHANGED:
         /* The person changed the system's language or region, so the app draws its texts again. */
         if (!app->languages_given) app->languages_known = false;

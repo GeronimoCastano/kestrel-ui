@@ -92,6 +92,7 @@ public class TestApp[S, M : Equals + Copy] {
     public function isVisible() : Bool with Effects
     public function notifications() : List[Notification] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
+    public mut function useDark(dark : Bool) : void or Error with Effects
     public function isOpen() : Bool with Effects
     public function snapshot(path : String) : void or Error with Effects
 }
@@ -439,6 +440,19 @@ Lets the app run for this long: timers fire, animations move and background task
 | --- | --- | --- | --- |
 | `milliseconds` | `double` | Required | Time on the app's clock, rounded up to whole 16 ms frames. |
 
+### `useDark`
+
+```kestrel
+public mut function useDark(dark : Bool) : void or Error with Effects
+```
+
+Changes the system's setting to dark or light, as the person would while the app runs.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `dark` | `Bool` | Required | What `ui.dark` gives from the next frame on, in every window. |
+
 ### `isOpen`
 
 ```kestrel
@@ -463,7 +477,7 @@ Writes the last frame as a PNG file.
 ## `testApp`
 
 ```kestrel
-public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, Int] or Error with Effects
+public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, Int] or Error with Effects
 ```
 
 Opens an app for a test, without a window.
@@ -493,6 +507,8 @@ of its own, so one test never sees what another left behind.
 | `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | The view that `run` takes. |
 | `width` | `Int` | `800` | Width in logical points. |
 | `height` | `Int` | `600` | Height in logical points. |
+| `languages` | `List[String]` | `["en-US"]` | What `ui.languages` gives, such as `["de-CH", "en"]`. |
+| `dark` | `Bool` | `true` | What `ui.dark` gives. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | does nothing | As in `run`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
@@ -504,7 +520,7 @@ The app with its first frame drawn, or an Error from `onStart` or `view`.
 ## `testMessages`
 
 ```kestrel
-public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, M] or Error with Effects
+public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, M] or Error with Effects
 ```
 
 Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -518,6 +534,7 @@ Opens an app that uses `runMessages` for a test. The arguments are the ones `run
 | `width` | `Int` | `800` | Window width in logical points. |
 | `height` | `Int` | `600` | Window height in logical points. |
 | `languages` | `List[String]` | `["en-US"]` | What `ui.languages` gives, such as `["de-CH", "en"]`. |
+| `dark` | `Bool` | `true` | What `ui.dark` gives. |
 | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |

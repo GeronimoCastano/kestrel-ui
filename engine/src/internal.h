@@ -1264,6 +1264,7 @@ typedef struct KuiAppRec {
     char native_error[192];
     char languages[256]; /* the person's languages, read when first asked for */
     bool languages_known, languages_given;
+    int theme_given; /* 1 light or 2 dark, set by a test in place of the system; 0 asks the system */
     /* A window that another one opened. `owner` polls for both, and `event_window` says which of its windows the
      * event that it got belongs to. The fonts that an app loads reach all its windows. */
     KuiApp owner, event_window;

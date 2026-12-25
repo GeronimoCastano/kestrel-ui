@@ -2327,6 +2327,8 @@ int kui_app_system_theme(KuiApp app_handle) {
     KuiAppRec *app = app_from(app_handle);
     if (app == NULL) return 0;
     if (app->pdf != NULL) return 1; /* paper is white */
+    if (app->owner != 0) return kui_app_system_theme(app->owner);
+    if (app->theme_given != 0) return app->theme_given;
     /* KUI_SYSTEM_THEME=light|dark stands in for the system setting, for tests and headless runs. */
     const char *forced = getenv("KUI_SYSTEM_THEME");
     if (forced != NULL && strcmp(forced, "light") == 0) return 1;
@@ -2334,6 +2336,11 @@ int kui_app_system_theme(KuiApp app_handle) {
     if (app->headless) return 2;
     SDL_SystemTheme theme = SDL_GetSystemTheme();
     return theme == SDL_SYSTEM_THEME_LIGHT ? 1 : theme == SDL_SYSTEM_THEME_DARK ? 2 : 0;
+}
+
+void kui_app_system_theme_set(KuiApp app_handle, int theme) {
+    KuiAppRec *app = app_from(app_handle);
+    if (app != NULL) app->theme_given = theme == 1 || theme == 2 ? theme : 0;
 }
 
 static const char *languages(KuiAppRec *app) {

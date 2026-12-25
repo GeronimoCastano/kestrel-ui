@@ -7,7 +7,7 @@ import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
-import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setLanguages, windowVisible}
+import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setDark, setLanguages, windowVisible}
 import kui.ui.{Node}
 import std.json
 
@@ -424,6 +424,17 @@ public class TestApp[S, M : Equals + Copy] {
         }
     }
 
+    /// Changes the system's setting to dark or light, as the person would while the app runs.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `dark` | `Bool` | Required | What `ui.dark` gives from the next frame on, in every window. |
+    public mut function useDark(dark : Bool) : void or Error with Effects {
+        setDark(this.app, dark)
+        this.step()?
+    }
+
     /// Whether the app still runs. It stops when it closes its window.
     public function isOpen() : Bool with Effects = running(this.app)
 
@@ -464,6 +475,8 @@ public class TestApp[S, M : Equals + Copy] {
 /// | `view` | `(state : S, mut ui : Ui[S]) -> Node or Error` | Required | The view that `run` takes. |
 /// | `width` | `Int` | `800` | Width in logical points. |
 /// | `height` | `Int` | `600` | Height in logical points. |
+/// | `languages` | `List[String]` | `["en-US"]` | What `ui.languages` gives, such as `["de-CH", "en"]`. |
+/// | `dark` | `Bool` | `true` | What `ui.dark` gives. |
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | does nothing | As in `run`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
@@ -477,6 +490,7 @@ public function testApp[S](
     width : Int = 800,
     height : Int = 600,
     languages : List[String] = ["en-US"],
+    dark : Bool = true,
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
         (mut s : S, a : AppRef) => false,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
@@ -493,6 +507,7 @@ public function testApp[S](
         width,
         height,
         languages,
+        dark,
         onEvent,
         onStart,
         onFrame,
@@ -510,6 +525,7 @@ public function testApp[S](
 /// | `width` | `Int` | `800` | Window width in logical points. |
 /// | `height` | `Int` | `600` | Window height in logical points. |
 /// | `languages` | `List[String]` | `["en-US"]` | What `ui.languages` gives, such as `["de-CH", "en"]`. |
+/// | `dark` | `Bool` | `true` | What `ui.dark` gives. |
 /// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | Does nothing | Sees each event first, as for `runMessages`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
@@ -521,6 +537,7 @@ public function testMessages[S, M : Equals + Copy](
     width : Int = 800,
     height : Int = 600,
     languages : List[String] = ["en-US"],
+    dark : Bool = true,
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects =
         (mut s : S, a : AppRef) => false,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects =
@@ -537,6 +554,7 @@ public function testMessages[S, M : Equals + Copy](
         width,
         height,
         languages,
+        dark,
         onEvent,
         onStart,
         onFrame,
@@ -550,6 +568,7 @@ function open[S, M : Equals + Copy](
     width : Int,
     height : Int,
     languages : List[String],
+    dark : Bool,
     move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
     move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
@@ -560,6 +579,7 @@ function open[S, M : Equals + Copy](
     let mut ui := Ui[S]()
     let app := testSession("Test", width, height, opened, ui, onStart)?
     setLanguages(app, languages)
+    setDark(app, dark)
     let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame, onOpen)
     test.step()?
     test

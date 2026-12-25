@@ -19,7 +19,7 @@ import kui.keyboard.{Key, physical, scan}
 import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
-    EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, systemTheme, fillNode,
+    EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance}
 import kui.layers.{Placed, Spot, beside, PAGE_BAR, hint, inkOn, label, layer, page, panel, shade, sheet, stage, tray}
 import kui.look.{look}
@@ -519,6 +519,10 @@ public class Ui[S] {
     /// The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
     /// the best of the ones that the app has. The app draws again when the system's setting changes.
     public var languages : List[String] = []
+    /// Whether the person's system shows dark windows. Pass `theme = if ui.dark then W_DARK else W_LIGHT` to the
+    /// controls and choose the app's own colours the same way. The app draws again when the setting changes, and paper
+    /// is never dark. A system that has no such setting counts as dark.
+    public var dark : Bool = true
 
     /// Creates an empty scene builder with zeroed time and size fields.
     new() {
@@ -1597,7 +1601,7 @@ public class Ui[S] {
             let key := this.layers[i].key
             let above := emitNode(app, layer(key, this.width, this.height, i), root)?
             if this.layers[i].page {
-                let fill := if this.contents[i].fillColor % 256 != 0 then this.contents[i].fillColor else if systemTheme(app) == 1 then 0xFFFFFFFF else 0x1B1C1FFF
+                let fill := if this.contents[i].fillColor % 256 != 0 then this.contents[i].fillColor else if this.dark then 0x1B1C1FFF else 0xFFFFFFFF
                 let space := emitNode(app, page(key, this.layers[i].title, this.width, this.height, this.safeTop, this.safeBottom, this.layers[i].dismiss, fill), above)?
                 fillNode(app, emitNode(app, this.contents[i], space)?)
                 continue
@@ -1838,6 +1842,7 @@ public class Ui[S] {
         this.safeTop = safeTop(app)
         this.safeBottom = safeBottom(app)
         this.languages = languages(app)
+        this.dark = darkSystem(app)
     }
 
     package function moving() : Bool = this.inFlight

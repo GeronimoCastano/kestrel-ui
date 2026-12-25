@@ -226,6 +226,12 @@ double kk_app_system_theme(double app) {
     return (double)kui_app_system_theme(c_app);
 }
 
+void kk_app_system_theme_set(double app, double theme) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_theme = kkimpl_int_in(theme);
+    kui_app_system_theme_set(c_app, c_theme);
+}
+
 double kk_app_target_hz(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_app_target_hz(c_app);

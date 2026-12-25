@@ -1,0 +1,27 @@
+// The system's light or dark setting reaches the view, and the view draws again when it changes.
+import std.test.{assertTrue}
+import kui.app.{Ui}
+import kui.testing.{testApp}
+import kui.ui.{Node, column, text}
+
+class Page { public var visits : Int = 0 }
+
+function view(s : Page, mut ui : Ui[Page]) : Node or Error {
+    ui.window("notes", "Notes", 200, 100, (t, mut inner) => text(if inner.dark then "dark notes" else "light notes"), t => {})?
+    column(width = 300.0, height = 200.0, children = [text(if ui.dark then "dark page" else "light page")])
+}
+
+@test
+function aTestChoosesTheSetting() : void or Error with Effects {
+    assertTrue(testApp(Page(), view)?.shows("dark page"))
+    assertTrue(testApp(Page(), view, dark = false)?.shows("light page"))
+}
+
+@test
+function aChangeReachesEveryWindow() : void or Error with Effects {
+    let mut app := testApp(Page(), view)?
+    app.useDark(false)?
+    assertTrue(app.shows("light page"))
+    app.useWindow("notes")?
+    assertTrue(app.shows("light notes"))
+}

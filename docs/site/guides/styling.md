@@ -32,6 +32,24 @@ slider(0.4, "Volume", 1, key = "volume", theme = brand)
 
 A new `accent` needs its own `accentHover`, `accentPress` and `glow`.
 
+## Light and dark
+
+`ui.dark` says whether the person's system shows dark windows. Choose your colours and the
+controls' theme from it, and the app draws again when the person changes the setting:
+
+```kestrel ignore
+let look := if ui.dark then NIGHT else DAY
+let theme := if ui.dark then W_DARK else W_LIGHT
+```
+
+`NIGHT` and `DAY` are records of your own colours. The example
+[`theme/settings.kes`](../examples/ui/theme/settings.kes) holds a whole page. An app with one look
+ignores `ui.dark` and passes the same theme everywhere.
+
+A page printed or saved as a PDF gets `ui.dark = false`, because paper is white. In a test,
+`testApp(Page(), view, dark = false)` shows the light side, and `KUI_SYSTEM_THEME=light` does the
+same for a run of the app.
+
 ## Transitions and states
 
 Transitions use milliseconds and cubic Bezier control points:

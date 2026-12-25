@@ -1188,8 +1188,10 @@ void kui_child_word(KuiApp app, const char *word);
 int kui_child_run(KuiApp app);
 void kui_child_stop(KuiApp app);
 void kui_app_set_app_icon(KuiApp app, const char *path);
-/* The system's appearance setting: 0 unknown, 1 light, 2 dark. It can change while the app runs. */
+/* The system's appearance setting: 0 unknown, 1 light, 2 dark. A change arrives as a resize event.
+ * kui_app_system_theme_set stands in for the system's setting; 0 ends that. */
 int kui_app_system_theme(KuiApp app);
+void kui_app_system_theme_set(KuiApp app, int theme);
 /* The person's languages as tags with commas between them, such as "de-CH,en", with the favourite first.
  * A change arrives as a resize event. kui_languages_set stands in for the system's list; "" ends that. */
 int kui_languages_length(KuiApp app);

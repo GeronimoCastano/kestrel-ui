@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 558 functions in the public headers, with the comments from the source.
+The 559 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -384,7 +384,15 @@ Declared in `kui.h`.
 int kui_app_system_theme(KuiApp app);
 ```
 
-The system's appearance setting: 0 unknown, 1 light, 2 dark. It can change while the app runs.
+The system's appearance setting: 0 unknown, 1 light, 2 dark. A change arrives as a resize event. kui\_app\_system\_theme\_set stands in for the system's setting; 0 ends that.
+
+Declared in `kui.h`.
+
+### `kui_app_system_theme_set`
+
+```c
+void kui_app_system_theme_set(KuiApp app, int theme);
+```
 
 Declared in `kui.h`.
 

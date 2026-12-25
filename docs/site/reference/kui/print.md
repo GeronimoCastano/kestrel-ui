@@ -179,7 +179,8 @@ button("Print", ui.on(move (s, app) => { printView(app, s, invoice)? })?)
 
 ## Discussion
 The pages are those of `savePdf`. The person picks the printer and the number of copies, or saves a PDF, and
-the function returns while the dialog is open. Nothing says whether the pages were printed.
+the function returns while the dialog is open. Nothing says whether the pages were printed. When the system
+has no way to print, a dialog tells the person why.
 
 macOS, iOS, Android and Linux show their own dialog. Windows opens the pages in the person's PDF program, which
 has the button to print, and so does a Linux desktop without a desktop portal.
@@ -193,7 +194,7 @@ has the button to print, and so does a Linux desktop without a desktop portal.
 | `page` | `Page` | `Page()` | Paper, margins, header and footer. The dialog may offer another paper, and the pages then shrink to fit. |
 
 ## Errors
-The margins, the header and the footer leave no room, the view failed, or the system has no way to print.
+The margins, the header and the footer leave no room, or the view failed.
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
