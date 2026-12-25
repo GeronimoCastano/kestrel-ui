@@ -1,9 +1,10 @@
 /* Release signatures against RFC 8032's vectors, and the parts of an update that need no package. */
-#include "ed25519.h"
 #include "kui/kui.h"
+#include "monocypher/monocypher-ed25519.h"
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static int failures;
 #define CHECK(condition) \
@@ -24,7 +25,7 @@ static bool verify(const char *key, const char *message, const char *signature) 
     from_hex(key, k);
     from_hex(signature, s);
     size_t length = from_hex(message, m);
-    return ed25519_verify(s, k, m, length);
+    return crypto_ed25519_check(s, k, m, length) == 0;
 }
 
 static void test_signatures(void) {
@@ -50,13 +51,15 @@ static void test_signatures(void) {
     unsigned char s[64], k[32], m[1] = {0x72};
     from_hex(vectors[1][2], s);
     from_hex(vectors[1][0], k);
+    static const unsigned char order[32] = {0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7,
+                                            0xa2, 0xde, 0xf9, 0xde, 0x14, [31] = 0x10};
     int carry = 0;
     for (int i = 0; i < 32; i++) {
-        int sum = s[32 + i] + ORDER_25519[i] + carry;
+        int sum = s[32 + i] + order[i] + carry;
         s[32 + i] = (unsigned char)sum;
         carry = sum >> 8;
     }
-    CHECK(!ed25519_verify(s, k, m, 1));
+    CHECK(crypto_ed25519_check(s, k, m, 1) != 0);
 }
 
 static void test_text(void) {

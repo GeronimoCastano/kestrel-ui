@@ -6,77 +6,58 @@
     release.py github FOLDER OWNER/NAME     sign, then publish a GitHub release with gh
 
 Put the packages of one version in FOLDER, from every platform. Upload the folder's files to one
-place, or let the github command do it. Standard library only, so it runs on any build machine.
+place, or let the github command do it. Signing uses Monocypher and needs Clang, as Kestrel does.
 """
 import argparse
+import atexit
 import datetime
+import functools
 import hashlib
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
 DEFAULT_KEY = Path.home() / ".config/kestrel-ui/update-key"
 
-# ---- Ed25519 signing (RFC 8032, section 6) ----
+# ---- signing ----
 
-P = 2**255 - 19
-ORDER = 2**252 + 27742317777372353535851937790883648493
-D = -121665 * pow(121666, -1, P) % P
+@functools.cache
+def _signer():
+    """The program that signs, built from sign.c and Monocypher with the compiler Kestrel uses."""
+    folder = tempfile.mkdtemp(prefix="kui-sign-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    program = Path(folder) / ("sign.exe" if os.name == "nt" else "sign")
+    compiler = os.environ.get("CC") or shutil.which("clang") or shutil.which("cc")
+    if not compiler:
+        sys.exit("Signing needs Clang, which Kestrel uses too. Install it and try again.")
+    monocypher = Path(__file__).resolve().parents[2] / "third_party/monocypher"
+    subprocess.run([compiler, "-O2", f"-I{monocypher}", "-o", str(program), str(Path(__file__).with_name("sign.c")),
+                    str(monocypher / "monocypher.c"), str(monocypher / "monocypher-ed25519.c")], check=True)
+    return program
 
 
-def _add(a, b):
-    m = (a[1] - a[0]) * (b[1] - b[0]) % P
-    n = (a[1] + a[0]) * (b[1] + b[0]) % P
-    c = 2 * a[3] * b[3] * D % P
-    z = 2 * a[2] * b[2] % P
-    e, f, g, h = n - m, z - c, z + c, n + m
-    return e * f % P, g * h % P, f * g % P, e * h % P
-
-
-def _multiply(scalar, point):
-    out = (0, 1, 1, 0)
-    while scalar:
-        if scalar & 1:
-            out = _add(out, point)
-        point = _add(point, point)
-        scalar >>= 1
+def _sign(seed, message):
+    # The key goes through a pipe: other programs can read a command line.
+    out = subprocess.run([str(_signer())], input=seed + message, stdout=subprocess.PIPE, check=True).stdout
+    if len(out) != 96:
+        sys.exit("The signing program gave no signature.")
     return out
 
 
-def _pack(point):
-    inverse = pow(point[2], -1, P)
-    x, y = point[0] * inverse % P, point[1] * inverse % P
-    return (y | (x & 1) << 255).to_bytes(32, "little")
-
-
-_Y = 4 * pow(5, -1, P) % P
-_X = 15112221349535400772501151409588531511454012693041857206046113283949847762202
-BASE = (_X, _Y, 1, _X * _Y % P)
-
-
-def _expand(seed):
-    digest = hashlib.sha512(seed).digest()
-    scalar = int.from_bytes(digest[:32], "little") & ((1 << 254) - 8) | 1 << 254
-    return scalar, digest[32:]
-
-
 def public_key(seed):
-    return _pack(_multiply(_expand(seed)[0], BASE))
+    return _sign(seed, b"")[:32]
 
 
 def sign(seed, message):
-    scalar, prefix = _expand(seed)
-    key = public_key(seed)
-    r = int.from_bytes(hashlib.sha512(prefix + message).digest(), "little") % ORDER
-    commitment = _pack(_multiply(r, BASE))
-    k = int.from_bytes(hashlib.sha512(commitment + key + message).digest(), "little") % ORDER
-    return commitment + ((r + k * scalar) % ORDER).to_bytes(32, "little")
+    return _sign(seed, message)[32:]
 
 
 # ---- the signing key ----

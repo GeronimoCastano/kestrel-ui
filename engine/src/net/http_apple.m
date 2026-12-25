@@ -12,6 +12,23 @@ static NSData *response_header_block(NSURLResponse *response) {
     return [block dataUsingEncoding:NSUTF8StringEncoding];
 }
 
+/* A redirect from https to http would send the request, and any token in it, where everyone on the
+ * network can read it. The app gets the redirect itself as the answer. */
+@interface KuiRedirects : NSObject <NSURLSessionTaskDelegate>
+@end
+
+@implementation KuiRedirects
+- (void)URLSession:(NSURLSession *)session
+                          task:(NSURLSessionTask *)task
+    willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+                    newRequest:(NSURLRequest *)request
+             completionHandler:(void (^)(NSURLRequest *))completionHandler {
+    (void)session, (void)task;
+    bool secure = [response.URL.scheme caseInsensitiveCompare:@"https"] == NSOrderedSame;
+    completionHandler(!secure || [request.URL.scheme caseInsensitiveCompare:@"https"] == NSOrderedSame ? request : nil);
+}
+@end
+
 static NSURLSession *shared_session(void) {
     static NSURLSession *session;
     static dispatch_once_t once;
@@ -20,7 +37,7 @@ static NSURLSession *shared_session(void) {
         config.HTTPMaximumConnectionsPerHost = 6;
         config.timeoutIntervalForRequest = 60;
         config.URLCache = nil;  /* apps keep their own caches; responses carry tokens */
-        session = [NSURLSession sessionWithConfiguration:config];
+        session = [NSURLSession sessionWithConfiguration:config delegate:[KuiRedirects new] delegateQueue:nil];
     });
     return session;
 }

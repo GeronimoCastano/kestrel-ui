@@ -7,6 +7,7 @@ import std.process
 import std.time.{now}
 import kui.session.{AppRef, httpRequest, httpStatus, httpText, httpHeader, httpFree, imageAccentColor}
 import kui.db.{Database, validDatabase, putTextDatabase, getTextDatabase, execDatabase}
+import kui.secrets as secrets
 import apps.kmusic.spotify.{API, ACCOUNTS, Item, Track, Device, KIND_ALBUM, KIND_PLAYLIST, KIND_ARTIST, KIND_LIKED, emptyTrack, copyItem,
     field, at, str, num, int, flag, items, isNull, firstOf, imageUrl, artistNames, parseTrack, parseItem, parseDevice,
     parseJson, authHeaders, jsonHeaders, refreshBody, tokenBody, validClientId}
@@ -56,20 +57,38 @@ const RELEASE_ARTISTS : Int = 16
 
 // ---- tokens ----
 
+// The login goes to the system's secure store. The access token lasts an hour and stays in memory:
+// every launch asks Spotify for a new one.
+const LOGIN : String = "spotify-login"
+
 public function storeTokens(db : Database, state : MusicState) : void with Effects {
+    // Without a secure store the login lasts until the app closes.
+    let kept := if state.refreshToken == "" then secrets.remove(LOGIN) else secrets.write(LOGIN, state.refreshToken)
     if !validDatabase(db) { return }
-    let _a := putTextDatabase(db, "refresh_token", state.refreshToken)
-    let _b := putTextDatabase(db, "access_token", state.accessToken)
-    let _c := putTextDatabase(db, "expires_at", f"{state.expiresAt}")
-    let _d := putTextDatabase(db, "client_id", state.clientId)
-    let _e := putTextDatabase(db, "demo", if state.demo then "1" else "")
+    // Earlier versions kept the tokens in the database.
+    match kept { Error(_) => {}, _ => forgetOldTokens(db) }
+    let _c := putTextDatabase(db, "client_id", state.clientId)
+    let _d := putTextDatabase(db, "demo", if state.demo then "1" else "")
+}
+
+function forgetOldTokens(db : Database) : void with Effects {
+    let _done := execDatabase(db, "DELETE FROM kv WHERE key IN ('refresh_token', 'access_token', 'expires_at')")
+}
+
+function storedLogin(db : Database) : String with Effects {
+    if let Some(login) := secrets.read(LOGIN) ?? None { return login }
+    let old := getTextDatabase(db, "refresh_token") ?? ""
+    if old != "" {
+        match secrets.write(LOGIN, old) { Error(_) => {}, _ => forgetOldTokens(db) }
+    }
+    old
 }
 
 public function loadTokens(db : Database, mut state : MusicState) : void with Effects {
     if !validDatabase(db) { return }
     let _table := execDatabase(db, "CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value)")
-    state.refreshToken = match getTextDatabase(db, "refresh_token") { Error(_) => "", value => value }
-    state.clientId = match getTextDatabase(db, "client_id") { Error(_) => "", value => value }
+    state.refreshToken = storedLogin(db)
+    state.clientId = getTextDatabase(db, "client_id") ?? ""
     // KMUSIC_CLIENT_ID names the Spotify app for this launch, for a login made before the Client ID
     // was stored beside it.
     match process.env("KMUSIC_CLIENT_ID") {
@@ -78,10 +97,7 @@ public function loadTokens(db : Database, mut state : MusicState) : void with Ef
     }
     state.demo = match getTextDatabase(db, "demo") { Error(_) => false, value => value == "1" }
     // A token can only be refreshed by the app that issued it.
-    if state.clientId == "" { state.refreshToken = ""; return }
-    state.accessToken = match getTextDatabase(db, "access_token") { Error(_) => "", value => value }
-    let expires := match getTextDatabase(db, "expires_at") { Error(_) => "0", value => value }
-    state.expiresAt = match parseDouble(expires) { Error(_) => 0.0, value => value }
+    if state.clientId == "" { state.refreshToken = "" }
 }
 
 public function signOut(db : Database, mut state : MusicState) : void with Effects {
@@ -155,7 +171,7 @@ function command(app : AppRef, mut state : MusicState, method : String, path : S
 // Kestrel's own player keeps its Connect device id in its data directory; knowing it lets the
 // first command after launch reach it before Spotify's device list includes it.
 public function readOwnDevice(mut state : MusicState) : void with Effects {
-    let home := match process.env("HOME") { Some(value) => value, _ => "" }
+    let home := process.env("HOME") ?? ""
     if home == "" { return }
     let path := home + "/Library/Application Support/KestrelUI/kmusic/playback/soloist/.device_id"
     if !exists(path) { return }
@@ -222,9 +238,9 @@ function requestReleases(app : AppRef, mut state : MusicState) : void or Error w
 
 // "2024-05-17", "2024-05" or "2024" as 20240517, 20240500 or 20240000.
 function dateKey(date : String) : Int {
-    let year := match parseInt(date.byteSlice(0, 4.min(date.byteLength()))) { Error(_) => 0, n => n }
-    let month := if date.byteLength() >= 7 then (match parseInt(date.byteSlice(5, 7)) { Error(_) => 0, n => n }) else 0
-    let day := if date.byteLength() >= 10 then (match parseInt(date.byteSlice(8, 10)) { Error(_) => 0, n => n }) else 0
+    let year := parseInt(date.byteSlice(0, 4.min(date.byteLength()))) ?? 0
+    let month := if date.byteLength() >= 7 then (parseInt(date.byteSlice(5, 7)) ?? 0) else 0
+    let day := if date.byteLength() >= 10 then (parseInt(date.byteSlice(8, 10)) ?? 0) else 0
     year * 10000 + month * 100 + day
 }
 
@@ -295,7 +311,7 @@ public function loadQueue(app : AppRef, mut state : MusicState) : void or Error 
 // Spotify's queue answer is one ordered list; this remembers which of its entries were ours.
 public function loadQueueUris(db : Database, mut state : MusicState) : void with Effects {
     if !validDatabase(db) { return }
-    let stored := match getTextDatabase(db, "queue_uris") { Error(_) => "", value => value }
+    let stored := getTextDatabase(db, "queue_uris") ?? ""
     if stored == "" { return }
     let out : Array[String] = Array.empty()
     for (u in stored.split("\n")) { if u != "" { out.append(copyOf(u)) } }
@@ -887,7 +903,7 @@ public function onResponse(app : AppRef, db : Database, mut state : MusicState, 
         }
         return true
     }
-    let body := match httpText(app, id) { Error(_) => "", text => text }
+    let body := httpText(app, id) ?? ""
     let retryAfter := if status == 429 then retryAfterSeconds(app, id) else 0
     httpFree(app, id)?
     let purpose := pending.purpose

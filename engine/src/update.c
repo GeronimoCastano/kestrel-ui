@@ -9,7 +9,7 @@
  * files from its package. Windows locks a running program, so there the release's installer waits
  * for the app to exit. */
 #include "internal.h"
-#include "ed25519.h"
+#include "monocypher/monocypher-ed25519.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,7 +52,7 @@ static bool hex_bytes(const char *text, unsigned char *out, size_t length) {
 bool kui_update_verify(const char *text, const char *signature, const char *key) {
     unsigned char s[64], k[32];
     return text != NULL && hex_bytes(signature, s, sizeof(s)) && hex_bytes(key, k, sizeof(k)) &&
-           ed25519_verify(s, k, (const unsigned char *)text, strlen(text));
+           crypto_ed25519_check(s, k, (const unsigned char *)text, strlen(text)) == 0;
 }
 
 static bool file_matches(const char *path, const char *sha512) {
@@ -60,13 +60,13 @@ static bool file_matches(const char *path, const char *sha512) {
     if (!hex_bytes(sha512, wanted, sizeof(wanted))) return false;
     SDL_IOStream *file = SDL_IOFromFile(path, "rb");
     if (file == NULL) return false;
-    Sha512 hash;
-    sha512_init(&hash);
+    crypto_sha512_ctx hash;
+    crypto_sha512_init(&hash);
     size_t got;
-    while ((got = SDL_ReadIO(file, buffer, sizeof(buffer))) > 0) sha512_add(&hash, buffer, got);
+    while ((got = SDL_ReadIO(file, buffer, sizeof(buffer))) > 0) crypto_sha512_update(&hash, buffer, got);
     bool whole = SDL_GetIOStatus(file) == SDL_IO_STATUS_EOF;
     SDL_CloseIO(file);
-    sha512_finish(&hash, found);
+    crypto_sha512_final(&hash, found);
     return whole && memcmp(wanted, found, sizeof(found)) == 0;
 }
 

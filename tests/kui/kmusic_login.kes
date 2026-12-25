@@ -1,0 +1,41 @@
+// The Spotify login belongs in the system's secure store. A login that an earlier version kept in the
+// database moves there at the next launch, and signing out leaves none behind.
+import std.test.{assertEq}
+import kui.db.{openDatabaseOrNone, execDatabase, getTextDatabase, putTextDatabase}
+import kui.secrets as secrets
+import apps.kmusic.api.{loadTokens, storeTokens, signOut}
+import apps.kmusic.state.{MusicState}
+
+let db := openDatabaseOrNone("kmusic", "KMUSIC_DB")
+assertEq(execDatabase(db, "CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value)"), true)
+assertEq(putTextDatabase(db, "refresh_token", "old login"), true)
+assertEq(putTextDatabase(db, "access_token", "old access"), true)
+assertEq(putTextDatabase(db, "client_id", "0123456789abcdef0123456789abcdef"), true)
+
+function inDatabase(key : String) : Bool with Effects = match getTextDatabase(db, key) { Error(_) => false, _ => true }
+
+let mut state := MusicState()
+loadTokens(db, state)
+assertEq(state.refreshToken, "old login")
+assertEq(inDatabase("refresh_token"), false)
+assertEq(inDatabase("access_token"), false)
+
+let mut second := MusicState()
+loadTokens(db, second)
+assertEq(second.refreshToken, "old login")
+
+second.refreshToken = "new login"
+second.accessToken = "new access"
+storeTokens(db, second)
+assertEq(inDatabase("refresh_token"), false)
+assertEq(inDatabase("access_token"), false)
+let mut third := MusicState()
+loadTokens(db, third)
+assertEq(third.refreshToken, "new login")
+
+signOut(db, third)
+let mut fourth := MusicState()
+loadTokens(db, fourth)
+assertEq(fourth.refreshToken, "")
+assertEq(secrets.read("spotify-login")?.isNone(), true)
+print("kmusic login ok")

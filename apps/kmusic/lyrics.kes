@@ -37,12 +37,12 @@ function nth(parts : List[String], index : Int) : String {
 function tagMillis(tag : String) : Int {
     let parts := tag.split(":")
     if parts.length() != 2 { return -1 }
-    let minutes := match parseInt(nth(parts, 0)) { Error(_) => -1, n => n }
+    let minutes := parseInt(nth(parts, 0)) ?? -1
     if minutes < 0 { return -1 }
     let rest := nth(parts, 1)
     let dot := rest.find(".")
     let whole := if dot < 0 then rest else rest.byteSlice(0, dot)
-    let seconds := match parseInt(whole) { Error(_) => -1, n => n }
+    let seconds := parseInt(whole) ?? -1
     if seconds < 0 { return -1 }
     let mut fraction := 0
     if dot >= 0 {
@@ -50,7 +50,7 @@ function tagMillis(tag : String) : Int {
         let mut scale := 100
         let mut i := 0
         while i < digits.byteLength() && i < 3 {
-            let digit := match parseInt(digits.byteSlice(i, i + 1)) { Error(_) => 0, n => n }
+            let digit := parseInt(digits.byteSlice(i, i + 1)) ?? 0
             fraction = fraction + digit * scale
             scale = scale / 10
             i += 1

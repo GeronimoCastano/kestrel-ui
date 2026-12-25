@@ -13,7 +13,8 @@ python3 tools/package/release.py key
 ```
 
 The command saves the private key in `~/.config/kestrel-ui/update-key` and prints
-the public key. Back up the private key and keep it out of your repository.
+the public key. Signing uses [Monocypher](https://monocypher.org) and needs Clang, as
+Kestrel does. Back up the private key and keep it out of your repository.
 Installed copies accept updates signed with that key alone, so losing it means
 your users have to download the next version by hand.
 

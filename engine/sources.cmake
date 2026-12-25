@@ -72,6 +72,8 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_system.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_update.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/monocypher/monocypher.c
+    ${CMAKE_CURRENT_LIST_DIR}/../third_party/monocypher/monocypher-ed25519.c
 )
 
 # Phones have no shell, language servers, source tools or SDL camera.

@@ -144,7 +144,7 @@ function listIndex(state : MusicState, id : String) : Int {
     -1
 }
 
-function number(id : String) : Int = match parseInt(id) { Error(_) => 0, n => n }
+function number(id : String) : Int = parseInt(id) ?? 0
 
 function fresh(state : MusicState, t : Track) : Track {
     let out := copyTrack(t)
