@@ -1,0 +1,25 @@
+// A list beside the text of a letter. Drag the edge between them.
+import kui.app.{run, Ui}
+import kui.controls.{split}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+
+const LETTERS : List[(String, String)] = [
+    ("Ada", "The machine arrived. It is larger than the door."),
+    ("Grace", "I found the bug. It had wings."),
+    ("Alan", "Can you come to tea on Thursday?"),
+]
+
+class Mail { public var open : Int = 0 }
+
+function view(s : Mail, mut ui : Ui[Mail]) : Node or Error {
+    let names := column(padding = 12.0, gap = 8.0, children = [
+        button(LETTERS.at(i)[0], ui.on(move m => { m.open = i })?, key = LETTERS.at(i)[0]) for i in range(LETTERS.length())])
+    let words := column(padding = 20.0, children = [
+        text(LETTERS.at(s.open)[1], size = 16.0, lineHeight = 1.5, textColor = W_DARK.text)])
+    column(width = ui.width, height = ui.height, fillColor = W_DARK.canvas, children = [
+        split(ui, "mail", names, words, size = 200.0),
+    ])
+}
+
+run("Letters", 640, 360, Mail(), view)?

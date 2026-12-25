@@ -93,6 +93,7 @@ static NSString *role_for(const KuiNodeRec *node) {
     if (strcmp(node->role, "tree") == 0) return NSAccessibilityOutlineRole;
     if (strcmp(node->role, "treeitem") == 0) return NSAccessibilityRowRole;
     if (strcmp(node->role, "slider") == 0) return NSAccessibilitySliderRole;
+    if (strcmp(node->role, "separator") == 0) return NSAccessibilitySplitterRole;
     if (strcmp(node->role, "progressbar") == 0) return NSAccessibilityProgressIndicatorRole;
     if (strcmp(node->role, "menu") == 0) return NSAccessibilityMenuRole;
     if (strcmp(node->role, "menuitem") == 0) return NSAccessibilityMenuItemRole;

@@ -715,6 +715,104 @@ function title[S](mut ui : Ui[S], key : String, at : Int, column : Column, width
         ])
 }
 
+/// Creates two panes with an edge between them that people drag, such as a list beside a letter.
+///
+/// ## Example
+/// [Letters beside their text](../../examples/ui/split/letters.kes)
+///
+/// ## Discussion
+/// The framework remembers the width while the panes stay in the view. A double click on the edge goes
+/// back to `size`. The edge takes the focus too: Left and Right move it, Home and End go to the limits.
+/// Both panes keep at least `least` points when the window gets narrower.
+///
+/// `onResize` runs when someone lets go of the edge. Save the width there and pass it as `size` at the
+/// next launch to keep it.
+///
+/// On a phone two panes have no room. Show one of them there, and go to the other with a `Router`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the control, one for each. |
+/// | `left` | `Node` | required | What the left pane shows. |
+/// | `right` | `Node` | required | What the right pane shows. |
+/// | `size` | `double` | `240.0` | Width of the left pane at first, in points. |
+/// | `least` | `double` | `160.0` | The least width of either pane in points. |
+/// | `most` | `double` | `480.0` | The largest width of the pane that `size` belongs to, in points. |
+/// | `sizesRight` | `Bool` | `false` | Whether `size` belongs to the right pane, as beside an inspector. The other pane takes the rest. |
+/// | `onResize` | `(mut state : S, size : double) -> void or Error with Effects` | does nothing | Runs with the new width after a change. |
+/// | `label` | `String` | `"Edge between the panes"` | Name of the edge for screen readers. |
+/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the edge. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.router.Router`
+public function split[S](mut ui : Ui[S], key : String, move left : Node, move right : Node, size : double = 240.0,
+                         least : double = 160.0, most : double = 480.0, sizesRight : Bool = false,
+                         move onResize : (mut state : S, size : double) -> void or Error with Effects = (mut _s : S, _size) => {},
+                         label : String = "Edge between the panes", theme : WidgetTheme = W_DARK) : Node {
+    let (edge, saved, drag) := (f"{key}-edge", f"{key}/size", f"{key}/drag")
+    let _ := ui.components.state(drag, "")
+    let width := points(ui.components.state(saved, f"{size}")).min(most).max(least)
+    let sign := if sizesRight then -1.0 else 1.0
+    let pane := if sizesRight then f"{key}-right" else f"{key}-left"
+    let focus := ui.events.action(edge, (mut _s, _e) => {})
+    // Where the drag began and how wide the pane was, so the edge stays under the pointer.
+    ui.events.on(edge, Kind.PointerDown, move (_s, e) => {
+        e.capturePointer()
+        e.stopPropagation()
+        if host.eventClicks(e.app) == 2 { e.setState(saved, f"{size}") }
+        else { e.setState(drag, f"{e.x} {host.nodeWidth(e.app, host.nodeFind(e.app, pane))}") }
+    })
+    ui.events.on(edge, Kind.PointerMove, move (_s, e) => {
+        let from := e.state(drag).split(" ")
+        if from.length() == 2 {
+            let room := host.nodeWidth(e.app, host.nodeFind(e.app, key)) - least - 1.0
+            let wanted := points(from.at(1)) + sign * (e.x - points(from.at(0)))
+            e.setState(saved, f"{wanted.min(most).min(room).max(least)}")
+        }
+    })
+    ui.events.on(edge, Kind.PointerUp, move (s, e) => {
+        e.releasePointer()
+        e.setState(drag, "")
+        onResize(s, points(e.state(saved)))?
+    })
+    ui.events.on(edge, Kind.KeyDown, move (s, e) => {
+        let next := match e.code {
+            Key.Left => width - sign * EDGE_STEP,
+            Key.Right => width + sign * EDGE_STEP,
+            Key.Home => least,
+            Key.End => most,
+            _ => return,
+        }
+        e.preventDefault()
+        let room := host.nodeWidth(e.app, host.nodeFind(e.app, key)) - least - 1.0
+        let fits := next.min(most).min(room).max(least)
+        e.setState(saved, f"{fits}")
+        onResize(s, fits)?
+    })
+    row(key = key, grow = 1.0, shrink = 1.0, minWidth = 0.0, minHeight = 0.0, children = [
+        paneOf(f"{key}-left", if sizesRight then 0.0 else width, least, left),
+        box(key = edge, msg = focus, width = 1.0, shrink = 0.0, position = RELATIVE, zIndex = 1, fillColor = theme.border,
+            focusVisibleFillColor = theme.accent, noFocusRing = true, cursor = RESIZE, role = "separator", label = label,
+            valueText = f"{width.round()}", children = [
+                // More room for the pointer and a finger than the line shows.
+                box(position = ABSOLUTE, left = -5.0, top = 0.0, bottom = 0.0, width = 11.0, cursor = RESIZE),
+            ]),
+        paneOf(f"{key}-right", if sizesRight then width else 0.0, least, right),
+    ])
+}
+
+const EDGE_STEP : double = 16.0
+
+// A pane with a width, or one that takes the rest of the room when it is zero.
+function paneOf(key : String, width : double, least : double, move content : Node) : Node =
+    column(key = key, width = width, minWidth = least, minHeight = 0.0, clip = true, shrink = 1.0,
+           grow = if width > 0.0 then 0.0 else 1.0, flexBasis = if width > 0.0 then -1.0 else 0.0, children = [content])
+
 // A visible row of a `tree`.
 record Branch(id : String, depth : Int, parent : Bool, open : Bool, above : String)
 

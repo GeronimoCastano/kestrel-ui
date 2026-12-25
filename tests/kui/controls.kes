@@ -1,6 +1,6 @@
 // The controls that open and close by themselves, used with the pointer and with the keyboard.
 import kui.app.{Ui}
-import kui.controls.{commandPalette, contextMenu, matching, menuButton, select, textInput}
+import kui.controls.{commandPalette, contextMenu, matching, menuButton, select, split, textInput}
 import kui.keyboard.{Key}
 import kui.testing.{Item, TestApp, testApp}
 import kui.textedit.buffer.{TextBuffer}
@@ -289,4 +289,59 @@ function aSearchedRowTakesAClick() : void or Error with Effects {
     app.type("new")?
     app.click("New Germany")?
     assertEq(app.state.chosen, 7)
+}
+
+class Panes { public var size : double = 0.0 }
+
+function panes(s : Panes, mut ui : Ui[Panes]) : Node or Error =
+    column(width = 700.0, height = 400.0, children = [
+        split(ui, "mail", box(key = "names", grow = 1.0), box(key = "words", grow = 1.0), size = 200.0,
+              onResize = move (p, size) => { p.size = size }),
+    ])
+
+function wide(app : TestApp[Panes, Int], key : String) : double or Error with Effects =
+    match app.find(key)? { Some(item) => item.width, None => -1.0 }
+
+@test
+function anEdgeIsDragged() : void or Error with Effects {
+    let mut app := testApp(Panes(), panes, width = 700, height = 400)?
+    assertEq(wide(app, "names")?, 200.0)
+    app.drag("mail-edge", right = 60.0)?
+    assertEq(wide(app, "names")?, 260.0)
+    assertEq(wide(app, "words")?, 439.0)
+    assertEq(app.state.size, 260.0)
+    // It stops at the least width of either pane and at the largest of its own.
+    app.drag("mail-edge", right = -400.0)?
+    assertEq(wide(app, "names")?, 160.0)
+    app.drag("mail-edge", right = 500.0)?
+    assertEq(wide(app, "names")?, 480.0)
+    app.click("mail-edge", clicks = 2)?
+    assertEq(wide(app, "names")?, 200.0)
+}
+
+@test
+function anEdgeMovesWithTheKeyboard() : void or Error with Effects {
+    let mut app := testApp(Panes(), panes, width = 700, height = 400)?
+    app.press(Key.Tab)?
+    app.press(Key.Right)?
+    assertEq(wide(app, "names")?, 216.0)
+    app.press(Key.Home)?
+    assertEq(app.state.size, 160.0)
+    app.press(Key.End)?
+    assertEq(app.state.size, 480.0)
+}
+
+function inspector(_s : Panes, mut ui : Ui[Panes]) : Node or Error =
+    column(width = 500.0, height = 400.0, children = [
+        split(ui, "page", box(key = "names", grow = 1.0), box(key = "words", grow = 1.0), size = 200.0, sizesRight = true),
+    ])
+
+@test
+function theRightPaneCanHaveTheSize() : void or Error with Effects {
+    let mut app := testApp(Panes(), inspector, width = 500, height = 400)?
+    assertEq(wide(app, "words")?, 200.0)
+    app.drag("page-edge", right = -50.0)?
+    assertEq(wide(app, "words")?, 250.0)
+    app.drag("page-edge", right = -300.0)?
+    assertEq(wide(app, "names")?, 160.0)
 }

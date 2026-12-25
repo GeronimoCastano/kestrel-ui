@@ -76,6 +76,18 @@ the folders that are open.
 --8<-- "examples/ui/tree/folder.kes"
 ```
 
+## Two panes
+
+`split` puts two panes beside each other, and people drag the edge between them. `sizesRight` gives
+the size to the right pane, for an inspector. `onResize` tells you the new width, so that you can
+save it for the next launch.
+
+```kestrel title="letters.kes"
+--8<-- "examples/ui/split/letters.kes"
+```
+
+A phone has no room for two panes. Show one page there and [navigate](navigation.md) to the other.
+
 ## Menus
 
 `menuButton` opens its menu below the button. `contextMenu` opens one where someone right-clicks

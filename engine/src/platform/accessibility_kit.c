@@ -116,7 +116,7 @@ static accesskit_role role_for(const KuiNodeRec *node, bool named) {
         {"navigation", ACCESSKIT_ROLE_NAVIGATION}, {"option", ACCESSKIT_ROLE_LIST_BOX_OPTION},
         {"progressbar", ACCESSKIT_ROLE_PROGRESS_INDICATOR}, {"radio", ACCESSKIT_ROLE_RADIO_BUTTON},
         {"region", ACCESSKIT_ROLE_REGION}, {"row", ACCESSKIT_ROLE_ROW}, {"rowgroup", ACCESSKIT_ROLE_ROW_GROUP},
-        {"slider", ACCESSKIT_ROLE_SLIDER}, {"status", ACCESSKIT_ROLE_STATUS}, {"switch", ACCESSKIT_ROLE_SWITCH},
+        {"separator", ACCESSKIT_ROLE_SPLITTER}, {"slider", ACCESSKIT_ROLE_SLIDER}, {"status", ACCESSKIT_ROLE_STATUS}, {"switch", ACCESSKIT_ROLE_SWITCH},
         {"tab", ACCESSKIT_ROLE_TAB}, {"table", ACCESSKIT_ROLE_TABLE}, {"tablist", ACCESSKIT_ROLE_TAB_LIST},
         {"text", ACCESSKIT_ROLE_LABEL}, {"toolbar", ACCESSKIT_ROLE_TOOLBAR}, {"tooltip", ACCESSKIT_ROLE_TOOLTIP},
         {"tree", ACCESSKIT_ROLE_TREE}, {"treeitem", ACCESSKIT_ROLE_TREE_ITEM},

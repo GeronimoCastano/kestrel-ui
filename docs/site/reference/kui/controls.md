@@ -326,6 +326,48 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.app.Ui.list`
 
+## `split`
+
+```kestrel
+public function split[S](mut ui : Ui[S], key : String, move left : Node, move right : Node, size : double = 240.0, least : double = 160.0, most : double = 480.0, sizesRight : Bool = false, move onResize : (mut state : S, size : double) -> void or Error with Effects = (mut _s : S, _size) => {}, label : String = "Edge between the panes", theme : WidgetTheme = W_DARK) : Node
+```
+
+Creates two panes with an edge between them that people drag, such as a list beside a letter.
+
+## Example
+[Letters beside their text](../../examples/ui/split/letters.kes)
+
+## Discussion
+The framework remembers the width while the panes stay in the view. A double click on the edge goes
+back to `size`. The edge takes the focus too: Left and Right move it, Home and End go to the limits.
+Both panes keep at least `least` points when the window gets narrower.
+
+`onResize` runs when someone lets go of the edge. Save the width there and pass it as `size` at the
+next launch to keep it.
+
+On a phone two panes have no room. Show one of them there, and go to the other with a `Router`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Name of the control, one for each. |
+| `left` | `Node` | required | What the left pane shows. |
+| `right` | `Node` | required | What the right pane shows. |
+| `size` | `double` | `240.0` | Width of the left pane at first, in points. |
+| `least` | `double` | `160.0` | The least width of either pane in points. |
+| `most` | `double` | `480.0` | The largest width of the pane that `size` belongs to, in points. |
+| `sizesRight` | `Bool` | `false` | Whether `size` belongs to the right pane, as beside an inspector. The other pane takes the rest. |
+| `onResize` | `(mut state : S, size : double) -> void or Error with Effects` | does nothing | Runs with the new width after a change. |
+| `label` | `String` | `"Edge between the panes"` | Name of the edge for screen readers. |
+| `theme` | `WidgetTheme` | `W_DARK` | Colours of the edge. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.router.Router`
+
 ## `tree`
 
 ```kestrel

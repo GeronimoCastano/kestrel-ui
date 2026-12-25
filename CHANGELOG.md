@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `split` in `kui.controls` puts two panes beside each other with an edge that people drag, or move with the
+  arrow keys.
 - `search` on `select` in `kui.controls` opens the list with a field that searches it, for lists of countries,
   time zones or contacts. The command palette starts at the best match again after each letter.
 - `kind` on `ui.input` and `textInput` says what a field takes, so a phone shows the right keyboard and offers
