@@ -229,6 +229,35 @@ public class TestApp[S, M : Equals + Copy] {
         this.send(screen.event("pointer_up", [("x", x + right), ("y", y + down), ("clicks", 1.0)]))?
     }
 
+    /// Puts a finger on the middle of the thing with this name, slides it and lets go, as on a phone.
+    ///
+    /// ## Discussion
+    /// A list scrolls with the finger after the first eight points, and a slider under the finger moves
+    /// instead. The finger rests before it leaves, so nothing glides on; with `flick` it leaves while it
+    /// moves, and `wait` lets the glide run.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    /// | `right` | `double` | `0.0` | Logical points; a negative value moves left. |
+    /// | `down` | `double` | `0.0` | Logical points; a negative value moves up, which shows what is further down. |
+    /// | `flick` | `Bool` | `false` | Leave while the finger still moves. |
+    ///
+    /// ## Errors
+    /// An Error when the thing is not there or cannot be reached.
+    public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false) : void or Error with Effects {
+        let item := this.need(name)?
+        if !item.uncovered { return Error(f"The finger cannot reach \"{name}\"") }
+        let (x, y) := (item.x + item.width / 2.0, item.y + item.height / 2.0)
+        this.send(screen.event("pointer_down", [("x", x), ("y", y), ("finger", 1.0)]))?
+        for (part in [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]) {
+            this.send(screen.event("pointer_move", [("x", x + right * part), ("y", y + down * part), ("finger", 1.0)]))?
+        }
+        if !flick { this.wait(100)? }
+        this.send(screen.event("pointer_up", [("x", x + right), ("y", y + down), ("finger", 1.0)]))?
+    }
+
     /// Types text into the field that has the focus, one character at a time.
     ///
     /// ## Parameters

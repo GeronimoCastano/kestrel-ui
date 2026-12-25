@@ -253,6 +253,13 @@ bool kui_native_platform_scroll_offset(KuiAppRec *app, const char *key, double *
     return true;
 }
 
+/* A Mac has no fingers on the glass. */
+bool kui_native_platform_scroll_has(KuiAppRec *app, int index) {
+    (void)app;
+    (void)index;
+    return false;
+}
+
 void kui_native_platform_scroll_prelayout(KuiAppRec *app) {
     if (scroll_trace()) fprintf(stderr, "%.4f frame\n", [NSProcessInfo processInfo].systemUptime);
     for (KuiScrollRegion *region in scroll_table(app, NO).allValues) {

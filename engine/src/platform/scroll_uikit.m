@@ -188,6 +188,11 @@ bool kui_native_platform_scroll_offset(KuiAppRec *app, const char *key, double *
     return true;
 }
 
+bool kui_native_platform_scroll_has(KuiAppRec *app, int index) {
+    KuiTouchScrollRegion *region = touch_table(app, NO)[[NSString stringWithUTF8String:app->nodes[index].key]];
+    return region != nil && region.nodeIndex == index;
+}
+
 void kui_native_platform_scroll_prelayout(KuiAppRec *app) {
     for (KuiTouchScrollRegion *region in touch_table(app, NO).allValues) {
         region.wakePending = NO;

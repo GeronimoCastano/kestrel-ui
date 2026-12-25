@@ -78,6 +78,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function rightClick(name : String) : void or Error with Effects
     public mut function hover(name : String) : void or Error with Effects
     public mut function drag(name : String, right : double = 0.0, down : double = 0.0) : void or Error with Effects
+    public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false) : void or Error with Effects
     public mut function type(text : String) : void or Error with Effects
     public mut function press(key : Key, shift : Bool = false, primary : Bool = false, alt : Bool = false) : void or Error with Effects
     public mut function scroll(name : String, down : double) : void or Error with Effects
@@ -246,6 +247,30 @@ Presses the middle of the thing with this name, moves the pointer and lets go.
 | `name` | `String` | Required | A node's key, or else a label or text on screen. |
 | `right` | `double` | `0.0` | Logical points; a negative value moves left. |
 | `down` | `double` | `0.0` | Logical points; a negative value moves up. |
+
+## Errors
+An Error when the thing is not there or cannot be reached.
+
+### `swipe`
+
+```kestrel
+public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false) : void or Error with Effects
+```
+
+Puts a finger on the middle of the thing with this name, slides it and lets go, as on a phone.
+
+## Discussion
+A list scrolls with the finger after the first eight points, and a slider under the finger moves
+instead. The finger rests before it leaves, so nothing glides on; with `flick` it leaves while it
+moves, and `wait` lets the glide run.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | Required | A node's key, or else a label or text on screen. |
+| `right` | `double` | `0.0` | Logical points; a negative value moves left. |
+| `down` | `double` | `0.0` | Logical points; a negative value moves up, which shows what is further down. |
+| `flick` | `Bool` | `false` | Leave while the finger still moves. |
 
 ## Errors
 An Error when the thing is not there or cannot be reached.

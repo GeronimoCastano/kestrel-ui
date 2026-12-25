@@ -1,8 +1,8 @@
 # Lists and scrolling
 
 `scroll(children = ..., height = ..., key = ...)` makes a clipped viewport
-whose scroll offset the engine owns. Pointer wheels, touch drags and native
-scroll views update it. `KUI_SCRIPT` can send `scroll` events in headless runs.
+whose scroll offset the engine owns. The wheel, a trackpad and a finger move it.
+`KUI_SCRIPT` can send `scroll` events in headless runs.
 
 A list of rows with the same height needs only `ui.list`. It builds the rows on
 screen, keeps the scroll position and draws a scrollbar:
@@ -75,6 +75,21 @@ node once without taking it over.
 
 `kui.list.virtualList` does the same for rows that are one line of text.
 
+## Scroll with a finger
+
+On a phone, and on a computer with a touch screen, a list follows the finger, glides on after a flick and
+stops at the next touch. On iOS it stretches at its edge and springs back; elsewhere it stops there. You
+write nothing for this.
+
+The first eight points of a drag decide who gets it, and that stays so until the finger leaves:
+
+- A control that keeps its drags, such as a slider for a sideways one.
+- Otherwise the innermost list that can move that way. The button under the finger lets go, so a drag never
+  presses it.
+- Otherwise the app, as `Pan` and `Swipe` events.
+
+A control of your own keeps the finger with `capturePointer`, as [Gestures and input](gestures.md) shows.
+
 ## Move a scroller yourself
 
 Use `scrollTo`, `scrollBy`, `scrollStep` and `scrollAnimateTo` from
@@ -82,9 +97,8 @@ Use `scrollTo`, `scrollBy`, `scrollStep` and `scrollAnimateTo` from
 position, bounds and thumb geometry. `thumbTop` and `thumbHeight` draw an
 overlay scrollbar.
 
-Native scroll and bounce are controlled by `scrollNative` and
-`setNativeScroll`. On iOS and Android the system's scroll and bounce are used;
-the same Kestrel view code works on the desktop software path.
+`scrollNative` and `setNativeScroll` hand a `Scroller` to the system's own scroll view on macOS and iOS. On
+the other systems the same code gets a finger's drag and glide as `Scroll` events, which `scrollBy` takes.
 
 A wheel notch eases to its new offset over 100 to 200 ms, the way Chromium
 moves a page. Trackpad and touch input moves the content with your fingers, in

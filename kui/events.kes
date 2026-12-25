@@ -44,7 +44,8 @@ function name(kind : Kind) : String = match kind {
 }
 
 function eventType(raw : Int) : Kind = match raw {
-    1 => Kind.PointerMove, 2 => Kind.PointerDown, 3 => Kind.PointerUp,
+    // 17 is a finger that drags, and 16 one that leaves after a long way.
+    1 | 17 => Kind.PointerMove, 2 => Kind.PointerDown, 3 | 16 => Kind.PointerUp,
     4 => Kind.KeyDown, 5 => Kind.KeyUp, 6 => Kind.Text, 7 => Kind.Wheel,
     9 => Kind.Focus, 10 => Kind.Blur, 22 => Kind.ContextMenu,
     23 => Kind.PointerCancel, _ => Kind.Other
@@ -168,7 +169,8 @@ public class Event {
     public mut function stopPropagation() : void { this.stopped=true }
     /// Stop this dispatch immediately, including remaining listeners on this node.
     public mut function stopImmediatePropagation() : void { this.stopped=true; this.immediate=true }
-    /// Keep subsequent events for this pointer on the current keyed element until release.
+    /// Keep subsequent events for this pointer on the current keyed element until release. A list around
+    /// the element does not scroll with a finger that is captured as it lands.
     public mut function capturePointer() : void { this.capture=this.currentTarget; this.changeCapture=true }
     /// Resume hit testing for this pointer.
     public mut function releasePointer() : void { this.capture=""; this.changeCapture=true }
@@ -368,6 +370,7 @@ public class Router[S] {
             }
         }
         if pressing && e.changeCapture { this.captured.put(pointer,e.capture) }
+        if kind==Kind.PointerDown && e.changeCapture && e.capture!="" { let _ := host.holdTouch(app) }
         if kind==Kind.PointerUp || kind==Kind.PointerCancel {
             this.captured.put(pointer,"")
             let _ := this.presses.remove(pointer)

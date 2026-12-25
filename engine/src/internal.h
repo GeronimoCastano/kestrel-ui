@@ -764,6 +764,34 @@ typedef struct KuiGlide {
     double y1; /* the curve's first control point, which carries over the speed it took up */
 } KuiGlide;
 
+/* The motion of one axis after a finger let go of it, and how far it shows past its edge (input/finger.c). */
+enum { KUI_FLING_NONE, KUI_FLING_GLIDE, KUI_FLING_SPRING };
+typedef struct KuiFling {
+    int phase;
+    bool pending; /* set but not drawn yet; the first frame starts its clock */
+    double from, speed, start;
+    double pull; /* how far a finger pulled past the edge */
+    double over; /* how much of that shows; negative before the start */
+} KuiFling;
+
+/* What the finger on the glass does. It waits until it has moved enough to say. */
+enum { KUI_FINGER_AWAY, KUI_FINGER_WAITS, KUI_FINGER_LEAVES /* the drag to the app */, KUI_FINGER_SCROLLS };
+typedef enum KuiFingerMove { KUI_FINGER_APPS, KUI_FINGER_TAKEN, KUI_FINGER_MOVES } KuiFingerMove;
+typedef struct KuiFinger {
+    int state;
+    bool holds_x, holds_y; /* the app keeps drags along these axes */
+    bool across, moving;
+    uint64_t view;
+    double x, y, down;
+    double speed, carried;
+    int samples;
+    double when[16], to_x[16], to_y[16];
+    /* The glide of a list that the app moves itself. */
+    bool coasting, coast_pending;
+    double start, covered;
+    unsigned long long frame;
+} KuiFinger;
+
 /* Offsets of containers that are gone are kept up to this many, so a page shown again returns to
  * where it was. Containers on screen always have an entry: the store grows for them. */
 #define KUI_SCROLL_STORE_KEEP 64
@@ -780,6 +808,8 @@ typedef struct KuiScrollEntry {
     unsigned long long seen; /* the last frame that laid the container out */
     KuiGlide glide_x;
     KuiGlide glide_y;
+    KuiFling fling_x;
+    KuiFling fling_y;
     /* A text field scrolls its own text: how far it can, and the caret and text length it last showed. */
     double range_x;
     double range_y;
@@ -809,6 +839,7 @@ typedef struct KuiScriptEvent {
     int phase;
     int momentum;
     int pointer; /* scripted pointer identity: 0 is the mouse, positive values are independent fingers */
+    int finger;  /* a finger on the glass by its number, which taps, scrolls and pinches as a real one */
     bool precise;
     char text[KUI_EVENT_TEXT_CAP];
 } KuiScriptEvent;
@@ -822,6 +853,7 @@ typedef struct KuiWheel {
     bool precise;
     /* The platform gave px and py itself. Otherwise they are estimated from the wheel's ticks. */
     bool pixels;
+    bool finger; /* a finger on the glass, which holds on to the list where it began */
     int phase;
     int momentum;
     /* Where the pointer was, in window points, when the platform knows it better than SDL:
@@ -1606,6 +1638,8 @@ typedef struct KuiAppRec {
     int event_step;
     struct { int key; int mods; int msg; } shortcuts[32];
     int shortcut_count;
+    KuiFinger finger;
+    bool finger_bounces; /* content pulled past its edge follows and springs back, as on iOS */
     Uint64 finger_primary;
     Uint64 finger_secondary;
     double primary_x;
@@ -1975,6 +2009,8 @@ void kui_native_platform_sync_buttons(KuiAppRec *app);
  * layout and notes offsets the app set itself; sync runs after it and places the scroll views. */
 bool kui_native_platform_scroll(KuiAppRec *app, const char *key, int flags);
 bool kui_native_platform_scroll_offset(KuiAppRec *app, const char *key, double *y);
+/* Whether the system scrolls this node with a finger. */
+bool kui_native_platform_scroll_has(KuiAppRec *app, int index);
 void kui_native_platform_scroll_prelayout(KuiAppRec *app);
 void kui_platform_update_refresh_rate(KuiAppRec *app);
 void kui_native_scroll_moved(KuiApp app);
@@ -2349,6 +2385,19 @@ double kui_wheel_pixels(double ticks);
 double kui_glide_at(const KuiGlide *glide, double now);
 void kui_glide_to(KuiGlide *glide, double here, double goal, double now);
 void kui_glide_step(KuiGlide *glide, double now, double *value);
+
+/* input/finger.c */
+void kui_fling_step(KuiFling *fling, double now, double *at);
+double kui_fling_at(const KuiFling *fling, double now, double at);
+void kui_fling_bound(const KuiAppRec *app, KuiFling *fling, double *at, double range);
+bool kui_finger_down(KuiAppRec *app, double x, double y, double ms);
+KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms);
+bool kui_finger_up(KuiAppRec *app, double ms, bool canceled);
+void kui_finger_scroll(KuiAppRec *app);
+bool kui_finger_coasts(KuiAppRec *app);
+KuiScrollEntry *kui_scroll_find(KuiAppRec *app, uint64_t identity);
+KuiScrollEntry *kui_scroll_entry(KuiAppRec *app, uint64_t identity, double x, double y);
+void kui_scroll_ranges(const KuiAppRec *app, int index, double *range_x, double *range_y);
 bool kui_text_selectable(const KuiAppRec *app, int index);
 void kui_text_word_at(const char *text, int at, int *start, int *end);
 void kui_text_selection_clear(KuiAppRec *app);

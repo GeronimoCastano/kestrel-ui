@@ -11,7 +11,7 @@
 // ancestors, not by reading the message: a pointer press carries no message, so
 // keying off eventMsg would never start a drag.
 
-import kui.session.{AppRef, eventIs, eventKey, eventPrimary, eventStep, eventMsg, eventX, eventY, eventNode,
+import kui.session.{AppRef, eventIs, eventKey, eventPrimary, eventStep, eventMsg, holdTouch, eventX, eventY, eventNode,
     focused, focusKey, nodeFind, nodeX, nodeTop, nodeWidth, nodeHeight, nodeIsNull, inside}
 
 // Clamps to [0, 1] and, with notches, rounds to the nearest notch. The last notch
@@ -96,6 +96,7 @@ public class Slider {
     private var started : Bool
     private var finished : Bool
     private var stepped : Bool
+    private var before : double
 
     /// `new` creates a slider model with an initial `value` snapped to `notches` and no active drag.
     ///
@@ -142,6 +143,7 @@ public class Slider {
         this.started = false
         this.finished = false
         this.stepped = false
+        this.before = this.fraction
     }
 
     /// `value` returns the current slider fraction, always within 0 to 1 after clamping and snapping.
@@ -388,6 +390,8 @@ public class Slider {
         if eventIs(app, 2) && inside(app, eventNode(app), nodeFind(app, this.key)) {
             this.active = true
             this.started = true
+            this.before = this.fraction
+            let _ := holdTouch(app, sideways = !this.vertical, upDown = this.vertical)
             let _ := focusKey(app, this.key)
             if this.onThumb(app, eventX(app), eventY(app)) { return false }
             return this.setValue(this.fractionAt(app, eventX(app)))
@@ -401,7 +405,12 @@ public class Slider {
                 }
                 return changed
             }
-            if eventIs(app, 10) || eventIs(app, 23) { this.active = false }
+            if eventIs(app, 10) { this.active = false }
+            if eventIs(app, 23) {
+                // The finger went on to scroll the page, so its press changes nothing.
+                this.active = false
+                return this.setValue(this.before)
+            }
         }
         false
     }

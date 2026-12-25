@@ -349,6 +349,7 @@ public class MapView {
         }
         if host.eventIs(app, host.EventKind.PointerDown) {
             if !here || this.taken(app, map) { return false }
+            let _ := host.holdTouch(app)
             this.dragging = true
             this.goesOn = false
             this.moved = false
@@ -365,11 +366,11 @@ public class MapView {
             this.remember(px, py, host.eventTimeMs(app))
             return true
         }
-        if this.dragging && !this.pinching && (host.eventIs(app, host.EventKind.PointerMove) || host.eventIs(app, host.EventKind.Pan)) {
+        if this.dragging && !this.pinching && host.eventIs(app, host.EventKind.PointerMove) {
             this.drag(px, py, host.eventTimeMs(app))
             return true
         }
-        if this.dragging && (host.eventIs(app, host.EventKind.PointerUp) || host.eventIs(app, host.EventKind.Swipe)) {
+        if this.dragging && host.eventIs(app, host.EventKind.PointerUp) {
             this.dragging = false
             if this.moved { this.glide(host.eventTimeMs(app)) }
             else if host.eventClicks(app) == 2 { this.zoomAt(1.0, px, py, 220.0) }

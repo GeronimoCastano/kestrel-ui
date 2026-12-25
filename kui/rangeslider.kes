@@ -1,6 +1,6 @@
 // Two ordered handles on a discrete horizontal scale. A drag retains the
 // pointer's offset from the grip, even after hitting either end of the rail.
-import kui.session.{AppRef, EventKind, pressFocus, nodeKind, focus, clearFocus, nodeIsNull, eventIs, eventStep, eventMsg, eventKey, eventShift,
+import kui.session.{AppRef, EventKind, holdTouch, pressFocus, nodeKind, focus, clearFocus, nodeIsNull, eventIs, eventStep, eventMsg, eventKey, eventShift,
     eventPointX, eventPointY, eventNode, focusKey, focused, nodeFind, nodeX,
     nodeViewportY, nodeWidth, nodeHeight, inside}
 
@@ -374,8 +374,8 @@ public class RangeSlider {
             if focused(app, first) { return this.adjust(0, this.low + step) }
             return this.adjust(1, this.high + step)
         }
-        let release := eventIs(app, EventKind.PointerUp) || eventIs(app, EventKind.Swipe)
-        let motion := eventIs(app, EventKind.PointerMove) || eventIs(app, EventKind.Pan)
+        let release := eventIs(app, EventKind.PointerUp)
+        let motion := eventIs(app, EventKind.PointerMove)
         if !eventIs(app, EventKind.PointerDown) && !motion && !release { return false }
         let bar := nodeFind(app, rail)
         if nodeIsNull(bar) { return false }
@@ -383,6 +383,7 @@ public class RangeSlider {
         if unit <= 0.0 { return false }
         let p := (eventPointX(app) - nodeX(app, bar)) / unit
         if this.active < 0 && eventIs(app, 2) && inside(app, eventNode(app), bar) {
+            let _ := holdTouch(app, upDown = false)
             let y := eventPointY(app) - nodeViewportY(app, bar) - nodeHeight(app, bar) * 0.5
             let changed := this.press(p, y, unit, eventShift(app))
             if this.active == 2 {

@@ -933,8 +933,8 @@ Each case maps to a stable engine event code through `eventCode`:
 - `DropFiles`: one or more files were dropped or chosen.
 - `Close`: someone closed the window or quit the app. The app still runs only after `guardClose`.
 - `LongPress`: a touch was held for about 500 ms.
-- `Swipe`: a primary touch was released after a large movement.
-- `Pan`: a primary finger is dragging across the surface.
+- `Swipe`: a primary touch was released after a large movement. It is a `PointerUp` too.
+- `Pan`: a primary finger is dragging across the surface, and no list scrolls with it. It is a `PointerMove` too.
 - `Pinch`: two fingers changed their separation, on a touch screen or a trackpad; `eventScale` tells how much.
 - `PinchEnd`: a two-finger pinch ended.
 - `Worker`: background or posted work signalled the app.
@@ -1035,6 +1035,35 @@ Always `true`.
 - `eventPointerId`
 - `pointerX`
 - `pointerY`
+
+## `holdTouch`
+
+```kestrel
+public function holdTouch(app : AppRef, sideways : Bool = true, upDown : Bool = true) : Bool with Effects
+```
+
+Keeps the drag of the finger that just landed, so the list around a control does not scroll with it.
+
+## Discussion
+Call it while handling the `PointerDown` that starts a drag, or the `LongPress` that picks up a row. A finger that moves sideways over a
+slider then moves the slider, and one that moves up or down still scrolls the page. Without a
+call, the innermost list that can move takes the drag, and the control gets `PointerCancel`. The
+call ends with the touch and does nothing for a mouse. `Event.capturePointer` calls it for both
+directions, and the sliders and the map of KUI call it themselves.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `sideways` | `Bool` | `true` | Keep a drag that starts to the left or right. |
+| `upDown` | `Bool` | `true` | Keep a drag that starts up or down. |
+
+## Return value
+Always `true`.
+
+## See also
+- `multiPointer`
+- `kui.events.Event.capturePointer`
 
 ## `eventPointerId`
 

@@ -16,6 +16,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/image_loader.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/focus.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/glide.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/input/finger.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/selection.c
     ${CMAKE_CURRENT_LIST_DIR}/src/instance.c
     ${CMAKE_CURRENT_LIST_DIR}/src/js.c
@@ -52,6 +53,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_agent.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_app.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_input_finger.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_audio.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_biometry.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_clipboard.c

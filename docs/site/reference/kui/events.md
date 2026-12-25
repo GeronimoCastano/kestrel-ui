@@ -372,7 +372,8 @@ Stop this dispatch immediately, including remaining listeners on this node.
 public mut function capturePointer() : void
 ```
 
-Keep subsequent events for this pointer on the current keyed element until release.
+Keep subsequent events for this pointer on the current keyed element until release. A list around
+the element does not scroll with a finger that is captured as it lands.
 
 ### `releasePointer`
 

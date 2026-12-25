@@ -583,6 +583,9 @@ static KuiApp create(const char *title, int width, int height, int flags, const 
     }
     app->running = true;
     app->headless = (flags & KUI_APP_HEADLESS) != 0 || (owner != NULL && owner->headless);
+#if defined(SDL_PLATFORM_IOS)
+    app->finger_bounces = true;
+#endif
     app->agent = (flags & KUI_APP_AGENT) != 0;
     const char *light = getenv("KUI_LIGHT");
     app->light_theme = light != NULL && strcmp(light, "0") != 0;
@@ -2164,7 +2167,7 @@ bool kui_app_animating(KuiApp handle) {
         if (kui_node_box_active(app, i)) return true;
         if (kui_node_state(app, i)->shadow_color_active) return true;
     }
-    if (side_transitions_running(app) || app->scroll_gliding || kui_player_due(app) || kui_camera_due(app) || kui_web_due(app)) return true;
+    if (side_transitions_running(app) || app->scroll_gliding || app->finger.coasting || kui_player_due(app) || kui_camera_due(app) || kui_web_due(app)) return true;
     return kui_caret_blink_due(app);
 }
 
@@ -4672,7 +4675,7 @@ static void far_content_edges(const KuiAppRec *app, int index, double pinned, do
 
 /* How far a container's content can move: the offset at which the far padding meets the
  * far edge of the padding box. The padding box lies inside the border. */
-static void scroll_ranges(const KuiAppRec *app, int index, double *range_x, double *range_y) {
+void kui_scroll_ranges(const KuiAppRec *app, int index, double *range_x, double *range_y) {
     const KuiNodeRec *node = &app->nodes[index];
     double left = kui_mirror_layout_x(node) + node->ancestor_scroll_x;
     double top = node->y + node->ancestor_scroll_y;
@@ -4695,7 +4698,7 @@ double kui_node_max_scroll_x(KuiApp handle, KuiNode node_handle) {
     int index = index_of(app, node_handle);
     if (index < 0 || app->nodes[index].kind != KUI_SCROLL || app->nodes[index].hidden) return 0.0;
     double range_x = 0.0, range_y = 0.0;
-    scroll_ranges(app, index, &range_x, &range_y);
+    kui_scroll_ranges(app, index, &range_x, &range_y);
     return range_x;
 }
 
@@ -4706,14 +4709,14 @@ double kui_node_max_scroll_y(KuiApp handle, KuiNode node_handle) {
     int index = index_of(app, node_handle);
     if (index < 0 || app->nodes[index].kind != KUI_SCROLL || app->nodes[index].hidden) return 0.0;
     double range_x = 0.0, range_y = 0.0;
-    scroll_ranges(app, index, &range_x, &range_y);
+    kui_scroll_ranges(app, index, &range_x, &range_y);
     return range_y;
 }
 
 /* Pixels that one wheel tick scrolls, as Chromium scrolls a mouse wheel on macOS. */
 #define KUI_WHEEL_PX_PER_TICK 40.0
 
-static KuiScrollEntry *scroll_find(KuiAppRec *app, uint64_t identity) {
+KuiScrollEntry *kui_scroll_find(KuiAppRec *app, uint64_t identity) {
     for (int i = 0; i < app->scroll_store_capacity; i++) {
         if (app->scroll_store[i].used && app->scroll_store[i].identity == identity) return &app->scroll_store[i];
     }
@@ -4723,8 +4726,8 @@ static KuiScrollEntry *scroll_find(KuiAppRec *app, uint64_t identity) {
 /* The entry for a container the engine has not seen starts at the offset the app set. A full store
  * gives up the entry that was seen least recently, and grows when every container in it is on
  * screen. The entry stays valid until the next call. */
-static KuiScrollEntry *scroll_entry(KuiAppRec *app, uint64_t identity, double x, double y) {
-    KuiScrollEntry *entry = scroll_find(app, identity);
+KuiScrollEntry *kui_scroll_entry(KuiAppRec *app, uint64_t identity, double x, double y) {
+    KuiScrollEntry *entry = kui_scroll_find(app, identity);
     if (entry != NULL) return entry;
     KuiScrollEntry *slot = NULL;
     int capacity = app->scroll_store_capacity;
@@ -4758,6 +4761,17 @@ static KuiScrollEntry *scroll_entry(KuiAppRec *app, uint64_t identity, double x,
     return slot;
 }
 
+/* Stops what moves a container along one axis by itself. */
+static void rest_x(KuiScrollEntry *entry) {
+    entry->glide_x.active = false;
+    entry->fling_x = (KuiFling){0};
+}
+
+static void rest_y(KuiScrollEntry *entry) {
+    entry->glide_y.active = false;
+    entry->fling_y = (KuiFling){0};
+}
+
 static double clamp_scroll(double value, double range) {
     return value < 0.0 ? 0.0 : (value > range ? range : value);
 }
@@ -4785,9 +4799,9 @@ bool kui_scrollbar_metrics(KuiAppRec *app, int index, double track[4], double th
     double right = left + node->w - node->style.border[kui_mirror_side(node, 2)];
     double view = node->h - node->style.border[1] - node->style.border[3];
     double range_x = 0.0, range_y = 0.0;
-    scroll_ranges(app, index, &range_x, &range_y);
+    kui_scroll_ranges(app, index, &range_x, &range_y);
     if (range_y <= 0.0 || view <= 0.0) return false;
-    KuiScrollEntry *entry = scroll_find(app, identity);
+    KuiScrollEntry *entry = kui_scroll_find(app, identity);
     double at = clamp_scroll(entry != NULL ? entry->y : node->style.scroll_y, range_y);
     double usable = view - 2.0 * KUI_SCROLLBAR_INSET;
     double length = fmax(usable * view / (view + range_y), KUI_SCROLLBAR_MIN_THUMB);
@@ -4842,7 +4856,7 @@ bool kui_scrollbar_press(KuiAppRec *app, double x, double y) {
         if (!kui_scrollbar_metrics(app, index, track, thumb, &range, &offset, &travel)) continue;
         if (x < track[0] || x >= track[0] + track[2] || y < track[1] || y >= track[1] + track[3]) continue;
         uint64_t identity = kui_node_identity(app, index);
-        KuiScrollEntry *entry = scroll_find(app, identity);
+        KuiScrollEntry *entry = kui_scroll_find(app, identity);
         if (entry == NULL || entry->app_y != 0.0) return false;
         if (y >= thumb[1] && y < thumb[1] + thumb[3]) {
             app->scroll_drag = identity;
@@ -4854,7 +4868,7 @@ bool kui_scrollbar_press(KuiAppRec *app, double x, double y) {
             double target = y < thumb[1] ? offset - track[3] : offset + track[3];
             entry->y = clamp_scroll(target, range);
         }
-        entry->glide_y.active = false;
+        rest_y(entry);
         return true;
     }
     return false;
@@ -4863,7 +4877,7 @@ bool kui_scrollbar_press(KuiAppRec *app, double x, double y) {
 /* While a thumb is dragged, the pointer's travel maps onto the scroll range. True while the drag runs. */
 bool kui_scrollbar_drag(KuiAppRec *app, double y) {
     if (app->scroll_drag == 0) return false;
-    KuiScrollEntry *entry = scroll_find(app, app->scroll_drag);
+    KuiScrollEntry *entry = kui_scroll_find(app, app->scroll_drag);
     if (entry == NULL) {
         app->scroll_drag = 0;
         return false;
@@ -4884,9 +4898,15 @@ double kui_node_scroll_y(KuiApp handle, KuiNode node_handle) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
     if (index < 0 || app->nodes[index].kind != KUI_SCROLL) return 0.0;
-    const KuiScrollEntry *entry = scroll_find(app, kui_node_identity(app, index));
+    const KuiScrollEntry *entry = kui_scroll_find(app, kui_node_identity(app, index));
     if (entry == NULL) return app->nodes[index].style.scroll_y;
-    return entry->glide_y.active ? kui_glide_at(&entry->glide_y, app->time_ms) : entry->y;
+    if (entry->glide_y.active) return kui_glide_at(&entry->glide_y, app->time_ms);
+    return fmax(0.0, kui_fling_at(&entry->fling_y, app->time_ms, entry->y));
+}
+
+static bool scroll_moves(const KuiScrollEntry *entry) {
+    return entry->glide_x.active || entry->glide_y.active || entry->fling_x.phase != KUI_FLING_NONE ||
+           entry->fling_y.phase != KUI_FLING_NONE;
 }
 
 /* Before layout, each scroll container takes the offset the engine holds for it. An offset the
@@ -4897,24 +4917,27 @@ static void scroll_apply(KuiAppRec *app) {
         KuiNodeRec *node = &app->nodes[index];
         uint64_t identity = node->kind == KUI_SCROLL ? kui_node_identity(app, index) : 0;
         if (identity == 0) continue;
-        KuiScrollEntry *entry = scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
+        KuiScrollEntry *entry = kui_scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
         if (node->style.scroll_x != entry->app_x || node->style.scroll_y != entry->app_y) {
             entry->x = node->style.scroll_x;
             entry->y = node->style.scroll_y;
             entry->app_x = entry->x;
             entry->app_y = entry->y;
-            entry->glide_x.active = entry->glide_y.active = false;
+            rest_x(entry);
+            rest_y(entry);
         }
         if (node->style.scroll_to_set) {
             entry->y = node->style.scroll_to_y;
-            entry->glide_y.active = false;
+            rest_y(entry);
         }
         kui_glide_step(&entry->glide_x, app->time_ms, &entry->x);
         kui_glide_step(&entry->glide_y, app->time_ms, &entry->y);
-        if (entry->glide_x.active || entry->glide_y.active) app->scroll_gliding = true;
+        kui_fling_step(&entry->fling_x, app->time_ms, &entry->x);
+        kui_fling_step(&entry->fling_y, app->time_ms, &entry->y);
+        if (scroll_moves(entry)) app->scroll_gliding = true;
         entry->seen = app->frame;
-        node->style.scroll_x = entry->x;
-        node->style.scroll_y = entry->y;
+        node->style.scroll_x = entry->x + entry->fling_x.over;
+        node->style.scroll_y = entry->y + entry->fling_y.over;
     }
 }
 
@@ -4925,16 +4948,17 @@ static bool scroll_clamp(KuiAppRec *app) {
     for (int index = 0; index < app->node_count; index++) {
         KuiNodeRec *node = &app->nodes[index];
         uint64_t identity = node->kind == KUI_SCROLL ? kui_node_identity(app, index) : 0;
-        KuiScrollEntry *entry = identity != 0 ? scroll_find(app, identity) : NULL;
+        KuiScrollEntry *entry = identity != 0 ? kui_scroll_find(app, identity) : NULL;
         if (entry == NULL) continue;
         double range_x = 0.0, range_y = 0.0;
-        scroll_ranges(app, index, &range_x, &range_y);
+        kui_scroll_ranges(app, index, &range_x, &range_y);
         /* An axis the app sets keeps its value, as the app clamps it. */
-        if (entry->app_x == 0.0) entry->x = clamp_scroll(entry->x, range_x);
-        if (entry->app_y == 0.0) entry->y = clamp_scroll(entry->y, range_y);
-        if (node->style.scroll_x != entry->x || node->style.scroll_y != entry->y) moved = true;
-        node->style.scroll_x = entry->x;
-        node->style.scroll_y = entry->y;
+        if (entry->app_x == 0.0) kui_fling_bound(app, &entry->fling_x, &entry->x, range_x);
+        if (entry->app_y == 0.0) kui_fling_bound(app, &entry->fling_y, &entry->y, range_y);
+        double x = entry->x + entry->fling_x.over, y = entry->y + entry->fling_y.over;
+        if (node->style.scroll_x != x || node->style.scroll_y != y) moved = true;
+        node->style.scroll_x = x;
+        node->style.scroll_y = y;
     }
     return moved;
 }
@@ -4951,30 +4975,33 @@ static void scroll_fields(KuiAppRec *app) {
         kui_text_field_view(app, node, &view);
         node->text_scroll_held = true;
         node->text_scroll_x = node->text_scroll_y = 0.0;
-        KuiScrollEntry *entry = scroll_find(app, identity);
+        KuiScrollEntry *entry = kui_scroll_find(app, identity);
         if (view.range_x <= 0.0 && view.range_y <= 0.0) {
             if (entry != NULL) entry->x = entry->y = entry->range_x = entry->range_y = 0.0;
             continue;
         }
         size_t length = strlen(node->text);
         bool fresh = entry == NULL;
-        if (fresh) entry = scroll_entry(app, identity, 0.0, 0.0);
+        if (fresh) entry = kui_scroll_entry(app, identity, 0.0, 0.0);
         kui_glide_step(&entry->glide_x, app->time_ms, &entry->x);
         kui_glide_step(&entry->glide_y, app->time_ms, &entry->y);
+        kui_fling_step(&entry->fling_x, app->time_ms, &entry->x);
+        kui_fling_step(&entry->fling_y, app->time_ms, &entry->y);
         if (fresh || entry->field_caret != node->caret_index || entry->field_length != length || node->preedit[0] != '\0') {
             if (view.caret_y + view.caret_h > entry->y + view.view_h) entry->y = view.caret_y + view.caret_h - view.view_h;
             if (view.caret_y < entry->y) entry->y = view.caret_y;
             if (view.caret_x + 1.5 > entry->x + view.view_w) entry->x = view.caret_x + 1.5 - view.view_w;
             if (view.caret_x < entry->x) entry->x = view.caret_x;
-            entry->glide_x.active = entry->glide_y.active = false;
+            rest_x(entry);
+            rest_y(entry);
         }
         /* A one-line field that loses the keyboard shows its start again. */
         if (!node->multiline && !node->caret_visible) entry->x = 0.0;
-        if (entry->glide_x.active || entry->glide_y.active) app->scroll_gliding = true;
+        if (scroll_moves(entry)) app->scroll_gliding = true;
         entry->range_x = view.range_x;
         entry->range_y = view.range_y;
-        entry->x = clamp_scroll(entry->x, view.range_x);
-        entry->y = clamp_scroll(entry->y, view.range_y);
+        kui_fling_bound(app, &entry->fling_x, &entry->x, view.range_x);
+        kui_fling_bound(app, &entry->fling_y, &entry->y, view.range_y);
         entry->field_caret = node->caret_index;
         entry->field_length = length;
         entry->seen = app->frame;
@@ -4984,10 +5011,13 @@ static void scroll_fields(KuiAppRec *app) {
 }
 
 /* Moves one axis by a delta. Notches add up: a second one aims past where the first one ends. */
-static bool scroll_axis(KuiAppRec *app, double *at, KuiGlide *glide, double delta, double range, bool smooth) {
+static bool scroll_axis(KuiAppRec *app, KuiScrollEntry *entry, bool across, double delta, double range, bool smooth) {
+    double *at = across ? &entry->x : &entry->y;
+    KuiGlide *glide = across ? &entry->glide_x : &entry->glide_y;
     double base = smooth && glide->active ? glide->to : *at;
     double goal = clamp_scroll(base + delta, range);
     if (goal == base) return false;
+    *(across ? &entry->fling_x : &entry->fling_y) = (KuiFling){0};
     if (smooth) {
         kui_glide_to(glide, *at, goal, app->time_ms);
     } else {
@@ -5006,23 +5036,23 @@ static void scroll_chain(KuiAppRec *app, int hit, double dx, double dy, bool smo
         KuiNodeRec *node = &app->nodes[index];
         if (node->kind == KUI_INPUT && !node->hidden) {
             /* Only a field whose text does not fit has an entry with a range. */
-            KuiScrollEntry *field = scroll_find(app, kui_node_identity(app, index));
+            KuiScrollEntry *field = kui_scroll_find(app, kui_node_identity(app, index));
             if (field == NULL) continue;
-            bool across = scroll_axis(app, &field->x, &field->glide_x, dx, field->range_x, smooth);
-            bool down = scroll_axis(app, &field->y, &field->glide_y, dy, field->range_y, smooth);
+            bool across = scroll_axis(app, field, true, dx, field->range_x, smooth);
+            bool down = scroll_axis(app, field, false, dy, field->range_y, smooth);
             if (across || down) return;
             continue;
         }
         uint64_t identity = node->kind == KUI_SCROLL && !node->hidden ? kui_node_identity(app, index) : 0;
         if (identity == 0) continue;
-        KuiScrollEntry *entry = scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
+        KuiScrollEntry *entry = kui_scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
         bool own_x = entry->app_x == 0.0, own_y = entry->app_y == 0.0;
         double along = kui_mirror_side(node, 0) == 0 ? dx : -dx;
         if (!own_x && !own_y) return;
         double range_x = 0.0, range_y = 0.0;
-        scroll_ranges(app, index, &range_x, &range_y);
-        bool moved_x = own_x && scroll_axis(app, &entry->x, &entry->glide_x, along, range_x, smooth);
-        bool moved_y = own_y && scroll_axis(app, &entry->y, &entry->glide_y, dy, range_y, smooth);
+        kui_scroll_ranges(app, index, &range_x, &range_y);
+        bool moved_x = own_x && scroll_axis(app, entry, true, along, range_x, smooth);
+        bool moved_y = own_y && scroll_axis(app, entry, false, dy, range_y, smooth);
         if (moved_x || moved_y) return;
     }
 }
@@ -5039,6 +5069,10 @@ double kui_wheel_pixels(double ticks) {
  * the scroll offset falls. */
 static void scroll_event(KuiAppRec *app) {
     const KuiWheel *wheel = &app->event_wheel;
+    if (wheel->finger) {
+        kui_finger_scroll(app);
+        return;
+    }
     /* A trackpad's own pixels move the content exactly as far as the fingers. Its deltas in ticks
      * do not say that: ten points arrive as 1.0, which reads as a wheel notch. */
     if (wheel->precise && wheel->pixels) {
@@ -5061,14 +5095,14 @@ void kui_scroll_into_view(KuiApp handle, KuiNode node_handle) {
     for (int ancestor = app->nodes[index].parent; ancestor >= 0; ancestor = app->nodes[ancestor].parent) {
         const KuiNodeRec *container = &app->nodes[ancestor];
         if (container->kind != KUI_SCROLL || container->hidden) continue;
-        KuiScrollEntry *entry = scroll_entry(app, kui_node_identity(app, ancestor),
+        KuiScrollEntry *entry = kui_scroll_entry(app, kui_node_identity(app, ancestor),
                                              container->style.scroll_x, container->style.scroll_y);
         if (entry->app_y != 0.0) continue;
         /* The visible area, in layout coordinates that do not move with the container's offset. */
         double top = container->y + container->ancestor_scroll_y + container->style.border[1];
         double bottom = container->y + container->ancestor_scroll_y + container->h - container->style.border[3];
         entry->y = (node_bottom - top) - (bottom - top);
-        entry->glide_y.active = false;
+        rest_y(entry);
     }
 }
 
@@ -5089,20 +5123,20 @@ void kui_focus_reveal(KuiAppRec *app, int index) {
     for (int ancestor = node->parent; ancestor >= 0; ancestor = app->nodes[ancestor].parent) {
         const KuiNodeRec *view = &app->nodes[ancestor];
         if (view->kind != KUI_SCROLL || view->hidden) continue;
-        KuiScrollEntry *entry = scroll_entry(app, kui_node_identity(app, ancestor), view->style.scroll_x, view->style.scroll_y);
+        KuiScrollEntry *entry = kui_scroll_entry(app, kui_node_identity(app, ancestor), view->style.scroll_x, view->style.scroll_y);
         const double *border = view->style.border;
         if (entry->app_x == 0.0) {
             double by = reveal_by(frame[0], frame[0] + frame[2], kui_mirror_layout_x(view) + border[0],
                                   kui_mirror_layout_x(view) + view->w - border[2]);
             by = fmax(by, -entry->x);
-            if (by != 0.0) entry->glide_x.active = false;
+            if (by != 0.0) rest_x(entry);
             entry->x += by;
             frame[0] -= by;
         }
         if (entry->app_y == 0.0) {
             double by = reveal_by(frame[1], frame[1] + frame[3], view->y + border[1], view->y + view->h - border[3]);
             by = fmax(by, -entry->y);
-            if (by != 0.0) entry->glide_y.active = false;
+            if (by != 0.0) rest_y(entry);
             entry->y += by;
             frame[1] -= by;
         }
@@ -7805,6 +7839,10 @@ static bool event_due(KuiAppRec *app) {
         input_delivered(app);
         return true;
     }
+    if (kui_finger_coasts(app)) {
+        kui_mirror_event(app);
+        return true;
+    }
     if (timer_due(app)) return true;
 #if KUI_ACCESSKIT
     if (kui_accessibility_due(app)) {
@@ -8182,7 +8220,11 @@ double kui_profile_clock(void) { return (double)SDL_GetTicksNS() / 1000000.0; }
 
 bool kui_event_is(KuiApp handle, int kind) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL && app->event_kind == kind;
+    if (app == NULL) return false;
+    /* A finger that drags is a pointer that moves, and one that leaves after a swipe lets go. */
+    if (kind == KUI_EVENT_POINTER_MOVE && app->event_kind == KUI_EVENT_PAN) return true;
+    if (kind == KUI_EVENT_POINTER_UP && app->event_kind == KUI_EVENT_SWIPE) return true;
+    return app->event_kind == kind;
 }
 
 bool kui_event_msg_is(KuiApp handle, int msg_id) {
@@ -8833,6 +8875,7 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         event->mods = script_mods(app, (int)json_number(p, "\"mods\""));
         event->key = (int)json_number(p, "\"clicks\"");
         event->pointer = (int)json_number(p, "\"pointer\"");
+        event->finger = (int)json_number(p, "\"finger\"");
         json_string_value(p, "\"target\"", event->text, sizeof(event->text));
     } else if (strcmp(type, "pointer_cancel") == 0 || strcmp(type, "pointer_leave") == 0 ||
                strcmp(type, "blur") == 0) {

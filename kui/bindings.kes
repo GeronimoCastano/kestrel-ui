@@ -1,6 +1,6 @@
 // A durable two-way text binding. Its existing TextBuffer owns selection, undo
 // and IME state instead of recreating a plain string on each render.
-import kui.session.{AppRef, NodeRef, focused, focusKey, nodeFind, editInput, eventActivated, eventMsg, eventNode, eventIs, EventKind, eventX, eventKey, nodeIsNull, nodeParent, nodeKeyIs, nodeWidth, nodeLeft}
+import kui.session.{AppRef, NodeRef, focused, focusKey, nodeFind, editInput, eventActivated, eventMsg, eventNode, eventIs, holdTouch, EventKind, eventX, eventKey, nodeIsNull, nodeParent, nodeKeyIs, nodeWidth, nodeLeft}
 import kui.textedit.buffer.{TextBuffer}
 import kui.textedit.input.{textEditor}
 import kui.ui.{InputKind, Node, KIND_BUTTON, column, row, text, button}
@@ -301,6 +301,7 @@ public class SliderBinding {
     public final inset : double
     private var fraction : double
     private var dragging : Bool
+    private var before : double
 
     /// Creates a slider binding at a fraction, snapped to its notches.
     ///
@@ -326,6 +327,7 @@ public class SliderBinding {
         this.inset = inset
         this.fraction = snapFraction(value, notches)
         this.dragging = false
+        this.before = this.fraction
     }
 
     /// Returns the current slider fraction.
@@ -410,13 +412,22 @@ public class SliderBinding {
             if key == 1073741902 { return this.setValue(this.fraction - 0.1) }
         }
         if eventIs(app, EventKind.Blur) { this.dragging = false }
+        if this.dragging && eventIs(app, EventKind.PointerCancel) {
+            // The finger went on to scroll the page, so its press changes nothing.
+            this.dragging = false
+            return this.setValue(this.before)
+        }
         let down := eventIs(app, EventKind.PointerDown)
         let up := eventIs(app, EventKind.PointerUp)
         if down {
             // The hit node is the slider itself: its parts draw no press, so a press on the rail
             // hits the slider. A press anywhere in the slider starts a drag.
             this.dragging = eventWithin(app, this.key)
-            if this.dragging { let _ := focusKey(app, this.key) }
+            if this.dragging {
+                this.before = this.fraction
+                let _ := holdTouch(app, upDown = false)
+                let _ := focusKey(app, this.key)
+            }
         }
         if this.dragging && (down || up || eventIs(app, EventKind.PointerMove)) {
             if up { this.dragging = false }

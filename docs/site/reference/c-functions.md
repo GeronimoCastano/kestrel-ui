@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 610 functions in the public headers, with the comments from the source.
+The 611 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4909,6 +4909,16 @@ int kui_tooltip_len(KuiApp app);
 ```
 
 The tooltip of the element under the pointer, or of the nearest one around it. An app draws it on systems that have no tooltip of their own.
+
+Declared in `kui.h`.
+
+### `kui_touch_hold`
+
+```c
+void kui_touch_hold(KuiApp app, bool sideways, bool up_down);
+```
+
+Keeps the drag of the finger that is down for the app, along one axis or both, so the list around it does not scroll with it. Call it while the app handles the pointer-down event.
 
 Declared in `kui.h`.
 

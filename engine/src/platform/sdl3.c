@@ -1163,6 +1163,230 @@ void kui_window_raise(KuiApp handle) {
     SDL_RaiseWindow(app->window);
 }
 
+/* A finger on the glass, in window points. `ms` is when it was there. */
+static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx, double fy, double ms) {
+    if (app->raw_fingers) {
+        uint32_t pid = (uint32_t)id + 1u;
+        if (pid == 0u) pid = 1u;
+        int index = -1;
+        for (int i = 0; i < app->raw_count; i++) if (app->raw_ids[i] == id) index = i;
+        if (type == SDL_EVENT_FINGER_DOWN) {
+            if (index >= 0 || app->raw_count >= 10) return true;
+            index = app->raw_count++;
+            app->raw_ids[index] = id;
+            app->raw_sx[index] = fx; app->raw_sy[index] = fy;
+            app->raw_moved[index] = false;
+            set_event_base(app, KUI_EVENT_POINTER_DOWN);
+            app->focus_from_pointer = true;
+            app->event_pointer_id = pid;
+            app->event_x = fx; app->event_y = fy;
+            int hit = kui_hit_test(app, fx, fy);
+            app->raw_down[index] = hit;
+            app->press_node = hit; app->press_x = fx; app->press_y = fy;
+            app->event_node = hit; app->event_msg = 0;
+            kui_press_focus(app, hit);
+            return true;
+        }
+        if (index < 0) return true;
+        if (type == SDL_EVENT_FINGER_MOTION) {
+            double dx = fx - app->raw_sx[index], dy = fy - app->raw_sy[index];
+            if (dx * dx + dy * dy > 64.0) app->raw_moved[index] = true;
+            set_event_base(app, KUI_EVENT_POINTER_MOVE);
+            app->event_pointer_id = pid;
+            app->event_x = fx; app->event_y = fy;
+            int captured = app->raw_down[index];
+            app->event_node = captured >= 0 ? captured : kui_hit_test(app, fx, fy);
+            return true;
+        }
+        int down = app->raw_down[index];
+        bool moved = app->raw_moved[index];
+        app->raw_count--;
+        if (index != app->raw_count) {
+            app->raw_ids[index] = app->raw_ids[app->raw_count];
+            app->raw_sx[index] = app->raw_sx[app->raw_count];
+            app->raw_sy[index] = app->raw_sy[app->raw_count];
+            app->raw_down[index] = app->raw_down[app->raw_count];
+            app->raw_moved[index] = app->raw_moved[app->raw_count];
+        }
+        bool canceled = type == SDL_EVENT_FINGER_CANCELED;
+        set_event_base(app, canceled ? KUI_EVENT_POINTER_CANCEL : KUI_EVENT_POINTER_UP);
+        app->event_pointer_id = pid;
+        app->event_x = fx; app->event_y = fy;
+        int hit = kui_hit_test(app, fx, fy);
+        app->event_node = down;
+        if (!canceled && !moved && down >= 0 && hit == down && down < app->node_count && kui_pointer_allowed(app, down)) {
+            kui_click_focus(app, down);
+            app->event_activated = true;
+            app->event_msg = kui_click_message(app, down, fx, fy);
+        }
+        if (app->press_node == down) app->press_node = -1;
+        return true;
+    }
+    if (type == SDL_EVENT_FINGER_DOWN) {
+        app->focus_from_pointer = true;
+        if (app->finger_primary == 0) {
+            app->finger_primary = id;
+            app->primary_x = fx;
+            app->primary_y = fy;
+            if (kui_finger_down(app, fx, fy, ms)) {
+                /* It stops a list that was gliding, and presses nothing. */
+                app->tap_count = 0;
+                set_event_base(app, KUI_EVENT_NONE);
+                return true;
+            }
+            app->touch_active = true;
+            app->touch_long_sent = false;
+            app->touch_start_x = fx;
+            app->touch_start_y = fy;
+            app->touch_start_ms = SDL_GetTicks();
+            set_event_base(app, KUI_EVENT_POINTER_DOWN);
+            app->event_x = fx;
+            app->event_y = fy;
+            int hit = kui_hit_test(app, fx, fy);
+            app->press_node = hit;
+            app->press_x = fx;
+            app->press_y = fy;
+            app->event_node = hit;
+            app->event_msg = 0;
+            bool again = app->tap_count > 0 && app->touch_start_ms - app->tap_ms <= 300 &&
+                         hypot(fx - app->tap_x, fy - app->tap_y) <= 32.0;
+            app->tap_count = again ? app->tap_count + 1 : 1;
+            app->event_clicks = app->tap_count;
+            app->event_pointer_id = 1;
+        } else if (app->finger_secondary == 0 && app->finger.state != KUI_FINGER_SCROLLS) {
+            app->finger_secondary = id;
+            app->touch2_active = true;
+            app->touch2_x = fx;
+            app->touch2_y = fy;
+            double dx = fx - app->primary_x;
+            double dy = fy - app->primary_y;
+            app->pinch_start_distance = sqrt(dx * dx + dy * dy);
+            if (app->pinch_start_distance < 1.0) {
+                app->pinch_start_distance = 1.0;
+            }
+            app->pinch_active = true;
+            app->finger.state = KUI_FINGER_LEAVES;
+            app->tap_count = 0;
+            app->touch_long_sent = true; /* Two fingers never make a long press. */
+            /* The app learns where the pinch starts, before a finger has moved. */
+            set_event_base(app, KUI_EVENT_PINCH);
+            app->event_scale = 1.0;
+            app->event_x = fx;
+            app->event_y = fy;
+            app->event_dx = dx;
+            app->event_dy = dy;
+        } else {
+            return false;
+        }
+        return true;
+    }
+    if (type == SDL_EVENT_FINGER_MOTION) {
+        if (id != app->finger_primary && id != app->finger_secondary) return false;
+        if (id == app->finger_primary) {
+            app->primary_x = fx;
+            app->primary_y = fy;
+        } else {
+            app->touch2_x = fx;
+            app->touch2_y = fy;
+        }
+        if (!app->pinch_active) {
+            if (id != app->finger_primary) return false;
+            set_event_base(app, KUI_EVENT_PAN);
+            switch (kui_finger_move(app, fx, fy, ms)) {
+            case KUI_FINGER_TAKEN:
+                /* A list takes the drag, so what was pressed lets go. */
+                app->touch_active = false;
+                app->press_node = -1;
+                app->press_text_identity = 0;
+                app->tap_count = 0;
+                set_event_base(app, KUI_EVENT_POINTER_CANCEL);
+                app->event_pointer_id = 1;
+                app->event_x = fx;
+                app->event_y = fy;
+                return true;
+            case KUI_FINGER_MOVES:
+                return true;
+            case KUI_FINGER_APPS:
+                break;
+            }
+            app->event_node = kui_hit_test(app, fx, fy);
+            app->event_pointer_id = 1;
+            app->event_x = fx;
+            app->event_y = fy;
+            app->event_dx = fx - app->touch_start_x;
+            app->event_dy = fy - app->touch_start_y;
+            return true;
+        }
+        /* Either finger may be the one that moves. */
+        double dx = app->touch2_x - app->primary_x;
+        double dy = app->touch2_y - app->primary_y;
+        app->event_scale = sqrt(dx * dx + dy * dy) / app->pinch_start_distance;
+        app->event_kind = KUI_EVENT_PINCH;
+        app->event_x = app->touch2_x;
+        app->event_y = app->touch2_y;
+        app->event_dx = dx;
+        app->event_dy = dy;
+        return true;
+    }
+    if (id == app->finger_secondary) {
+        app->finger_secondary = 0;
+        app->touch2_active = false;
+        app->pinch_active = false;
+        app->event_kind = KUI_EVENT_PINCH_END;
+        return true;
+    }
+    if (id == app->finger_primary && app->pinch_active) {
+        /* The other finger is still down and goes on as a touch of its own. */
+        app->finger_primary = app->finger_secondary;
+        app->primary_x = app->touch_start_x = app->touch2_x;
+        app->primary_y = app->touch_start_y = app->touch2_y;
+        app->finger_secondary = 0;
+        app->touch2_active = false;
+        app->pinch_active = false;
+        app->event_kind = KUI_EVENT_PINCH_END;
+        return true;
+    }
+    if (id == app->finger_primary) {
+        double dx = fx - app->touch_start_x;
+        double dy = fy - app->touch_start_y;
+        bool canceled = type == SDL_EVENT_FINGER_CANCELED;
+        bool swipe = dx * dx + dy * dy >= 48.0 * 48.0;
+        app->finger_primary = 0;
+        app->touch_active = false;
+        if (app->finger.state == KUI_FINGER_SCROLLS) {
+            set_event_base(app, KUI_EVENT_SCROLL);
+            return kui_finger_up(app, ms, canceled);
+        }
+        kui_finger_up(app, ms, canceled);
+        set_event_base(app, canceled ? KUI_EVENT_POINTER_CANCEL :
+                       swipe ? KUI_EVENT_SWIPE : KUI_EVENT_POINTER_UP);
+        app->event_pointer_id = 1;
+        app->event_x = fx;
+        app->event_y = fy;
+        app->event_dx = dx;
+        app->event_dy = dy;
+        if (canceled || swipe || app->touch_long_sent) app->tap_count = 0;
+        app->event_clicks = app->tap_count;
+        app->tap_ms = SDL_GetTicks();
+        app->tap_x = fx;
+        app->tap_y = fy;
+        int hit = kui_hit_test(app, fx, fy);
+        /* A long press already consumed this touch, so its release does not activate the node. */
+        if (!canceled && !swipe && !app->touch_long_sent && hit == app->press_node) {
+            kui_press_focus(app, hit);
+            kui_click_focus(app, hit);
+        }
+        if (!canceled && !swipe && !app->touch_long_sent && hit >= 0 && hit == app->press_node) {
+            app->event_node = hit;
+            app->event_msg = kui_click_message(app, hit, fx, fy);
+            app->event_activated = true;
+        }
+        app->press_node = -1;
+        return true;
+    }
+    return false;
+}
+
 static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     app->event_ticks_ns = event->common.timestamp;
     /* The window or its display changed, so what it still shows is not certain. */
@@ -1284,198 +1508,9 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     case SDL_EVENT_FINGER_DOWN:
     case SDL_EVENT_FINGER_MOTION:
     case SDL_EVENT_FINGER_UP:
-    case SDL_EVENT_FINGER_CANCELED: {
-        double fx = (double)event->tfinger.x * (double)app->width;
-        double fy = (double)event->tfinger.y * (double)app->height;
-        SDL_FingerID id = event->tfinger.fingerID;
-        if (app->raw_fingers) {
-            uint32_t pid = (uint32_t)id + 1u;
-            if (pid == 0u) pid = 1u;
-            int index = -1;
-            for (int i = 0; i < app->raw_count; i++) if (app->raw_ids[i] == id) index = i;
-            if (event->type == SDL_EVENT_FINGER_DOWN) {
-                if (index >= 0 || app->raw_count >= 10) return true;
-                index = app->raw_count++;
-                app->raw_ids[index] = id;
-                app->raw_sx[index] = fx; app->raw_sy[index] = fy;
-                app->raw_moved[index] = false;
-                set_event_base(app, KUI_EVENT_POINTER_DOWN);
-                app->focus_from_pointer = true;
-                app->event_pointer_id = pid;
-                app->event_x = fx; app->event_y = fy;
-                int hit = kui_hit_test(app, fx, fy);
-                app->raw_down[index] = hit;
-                app->press_node = hit; app->press_x = fx; app->press_y = fy;
-                app->event_node = hit; app->event_msg = 0;
-                kui_press_focus(app, hit);
-                return true;
-            }
-            if (index < 0) return true;
-            if (event->type == SDL_EVENT_FINGER_MOTION) {
-                double dx = fx - app->raw_sx[index], dy = fy - app->raw_sy[index];
-                if (dx * dx + dy * dy > 64.0) app->raw_moved[index] = true;
-                set_event_base(app, KUI_EVENT_POINTER_MOVE);
-                app->event_pointer_id = pid;
-                app->event_x = fx; app->event_y = fy;
-                int captured = app->raw_down[index];
-                app->event_node = captured >= 0 ? captured : kui_hit_test(app, fx, fy);
-                return true;
-            }
-            int down = app->raw_down[index];
-            bool moved = app->raw_moved[index];
-            app->raw_count--;
-            if (index != app->raw_count) {
-                app->raw_ids[index] = app->raw_ids[app->raw_count];
-                app->raw_sx[index] = app->raw_sx[app->raw_count];
-                app->raw_sy[index] = app->raw_sy[app->raw_count];
-                app->raw_down[index] = app->raw_down[app->raw_count];
-                app->raw_moved[index] = app->raw_moved[app->raw_count];
-            }
-            bool canceled = event->type == SDL_EVENT_FINGER_CANCELED;
-            set_event_base(app, canceled ? KUI_EVENT_POINTER_CANCEL : KUI_EVENT_POINTER_UP);
-            app->event_pointer_id = pid;
-            app->event_x = fx; app->event_y = fy;
-            int hit = kui_hit_test(app, fx, fy);
-            app->event_node = down;
-            if (!canceled && !moved && down >= 0 && hit == down && down < app->node_count && kui_pointer_allowed(app, down)) {
-                kui_click_focus(app, down);
-                app->event_activated = true;
-                app->event_msg = kui_click_message(app, down, fx, fy);
-            }
-            if (app->press_node == down) app->press_node = -1;
-            return true;
-        }
-        if (event->type == SDL_EVENT_FINGER_DOWN) {
-            app->focus_from_pointer = true;
-            if (app->finger_primary == 0) {
-                app->finger_primary = id;
-                app->primary_x = fx;
-                app->primary_y = fy;
-                app->touch_active = true;
-                app->touch_long_sent = false;
-                app->touch_start_x = fx;
-                app->touch_start_y = fy;
-                app->touch_start_ms = SDL_GetTicks();
-                set_event_base(app, KUI_EVENT_POINTER_DOWN);
-                app->event_x = fx;
-                app->event_y = fy;
-                int hit = kui_hit_test(app, fx, fy);
-                app->press_node = hit;
-                app->press_x = fx;
-                app->press_y = fy;
-                app->event_node = hit;
-                app->event_msg = 0;
-                bool again = app->tap_count > 0 && app->touch_start_ms - app->tap_ms <= 300 &&
-                             hypot(fx - app->tap_x, fy - app->tap_y) <= 32.0;
-                app->tap_count = again ? app->tap_count + 1 : 1;
-                app->event_clicks = app->tap_count;
-            } else if (app->finger_secondary == 0) {
-                app->finger_secondary = id;
-                app->touch2_active = true;
-                app->touch2_x = fx;
-                app->touch2_y = fy;
-                double dx = fx - app->primary_x;
-                double dy = fy - app->primary_y;
-                app->pinch_start_distance = sqrt(dx * dx + dy * dy);
-                if (app->pinch_start_distance < 1.0) {
-                    app->pinch_start_distance = 1.0;
-                }
-                app->pinch_active = true;
-                app->tap_count = 0;
-                app->touch_long_sent = true; /* Two fingers never make a long press. */
-                /* The app learns where the pinch starts, before a finger has moved. */
-                set_event_base(app, KUI_EVENT_PINCH);
-                app->event_scale = 1.0;
-                app->event_x = fx;
-                app->event_y = fy;
-                app->event_dx = dx;
-                app->event_dy = dy;
-            } else {
-                return false;
-            }
-            return true;
-        }
-        if (event->type == SDL_EVENT_FINGER_MOTION) {
-            if (id != app->finger_primary && id != app->finger_secondary) return false;
-            if (id == app->finger_primary) {
-                app->primary_x = fx;
-                app->primary_y = fy;
-            } else {
-                app->touch2_x = fx;
-                app->touch2_y = fy;
-            }
-            if (!app->pinch_active) {
-                if (id != app->finger_primary) return false;
-                app->event_kind = KUI_EVENT_PAN;
-                app->event_x = fx;
-                app->event_y = fy;
-                app->event_dx = fx - app->touch_start_x;
-                app->event_dy = fy - app->touch_start_y;
-                return true;
-            }
-            /* Either finger may be the one that moves. */
-            double dx = app->touch2_x - app->primary_x;
-            double dy = app->touch2_y - app->primary_y;
-            app->event_scale = sqrt(dx * dx + dy * dy) / app->pinch_start_distance;
-            app->event_kind = KUI_EVENT_PINCH;
-            app->event_x = app->touch2_x;
-            app->event_y = app->touch2_y;
-            app->event_dx = dx;
-            app->event_dy = dy;
-            return true;
-        }
-        if (id == app->finger_secondary) {
-            app->finger_secondary = 0;
-            app->touch2_active = false;
-            app->pinch_active = false;
-            app->event_kind = KUI_EVENT_PINCH_END;
-            return true;
-        }
-        if (id == app->finger_primary && app->pinch_active) {
-            /* The other finger is still down and goes on as a touch of its own. */
-            app->finger_primary = app->finger_secondary;
-            app->primary_x = app->touch_start_x = app->touch2_x;
-            app->primary_y = app->touch_start_y = app->touch2_y;
-            app->finger_secondary = 0;
-            app->touch2_active = false;
-            app->pinch_active = false;
-            app->event_kind = KUI_EVENT_PINCH_END;
-            return true;
-        }
-        if (id == app->finger_primary) {
-            double dx = fx - app->touch_start_x;
-            double dy = fy - app->touch_start_y;
-            bool canceled = event->type == SDL_EVENT_FINGER_CANCELED;
-            bool swipe = dx * dx + dy * dy >= 48.0 * 48.0;
-            app->finger_primary = 0;
-            app->touch_active = false;
-            set_event_base(app, canceled ? KUI_EVENT_POINTER_CANCEL :
-                           swipe ? KUI_EVENT_SWIPE : KUI_EVENT_POINTER_UP);
-            app->event_x = fx;
-            app->event_y = fy;
-            app->event_dx = dx;
-            app->event_dy = dy;
-            if (canceled || swipe || app->touch_long_sent) app->tap_count = 0;
-            app->event_clicks = app->tap_count;
-            app->tap_ms = SDL_GetTicks();
-            app->tap_x = fx;
-            app->tap_y = fy;
-            int hit = kui_hit_test(app, fx, fy);
-            /* A long press already consumed this touch, so its release does not activate the node. */
-            if (!canceled && !swipe && !app->touch_long_sent && hit == app->press_node) {
-                kui_press_focus(app, hit);
-                kui_click_focus(app, hit);
-            }
-            if (!canceled && !swipe && !app->touch_long_sent && hit >= 0 && hit == app->press_node) {
-                app->event_node = hit;
-                app->event_msg = kui_click_message(app, hit, fx, fy);
-                app->event_activated = true;
-            }
-            app->press_node = -1;
-            return true;
-        }
-        return false;
-    }
+    case SDL_EVENT_FINGER_CANCELED:
+        return finger_event(app, event->type, event->tfinger.fingerID, (double)event->tfinger.x * (double)app->width,
+                            (double)event->tfinger.y * (double)app->height, (double)event->tfinger.timestamp / 1e6);
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (app->touch_active) return false;
         if (event->button.button == SDL_BUTTON_RIGHT
@@ -1675,6 +1710,11 @@ bool kui_platform_script(KuiAppRec *app) {
         KuiNodeRec *node = &app->nodes[found];
         x = node->x + node->w * 0.5; y = node->y + node->h * 0.5;
         kui_transform_point(node->transform, &x, &y);
+    }
+    if (scripted->finger) {
+        Uint32 type = scripted->kind == KUI_EVENT_POINTER_DOWN ? SDL_EVENT_FINGER_DOWN
+                    : scripted->kind == KUI_EVENT_POINTER_MOVE ? SDL_EVENT_FINGER_MOTION : SDL_EVENT_FINGER_UP;
+        return finger_event(app, type, (SDL_FingerID)scripted->finger, x, y, app->time_ms);
     }
     set_event_base(app, scripted->kind);
     switch (scripted->kind) {

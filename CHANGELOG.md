@@ -12,6 +12,13 @@
 - Large photos load in the background, so a page of them scrolls without a pause: opening 24 phone photos held the
   window for 160 ms and now takes 2 ms. The page shows through until a photo is ready. When its size changes, the
   photo stays in place until the sharp one arrives.
+- Lists scroll with a finger on phones and touch screens: they follow it, glide on after a flick, stop at the next
+  touch, and on iOS stretch at the edge. Before, only the wheel, a trackpad and apps with a scroll view of their
+  own moved them. A drag over a button no longer presses it.
+- Sliders, the edge of `split` and the columns of `table` follow a finger. A control of your own keeps its drags
+  inside a list with `capturePointer`, or with `holdTouch` of `kui.session`. A finger that drags is now a
+  `PointerMove` as well as a `Pan`, and its release a `PointerUp` as well as a `Swipe`.
+- `app.swipe("list", down = -200.0)` of `kui.testing` slides a finger over a control.
 - `ui.mirror(l.rightToLeft())` turns a window around for Arabic, Hebrew, Persian and Urdu: rows, sides, menus,
   sliders, sideways scrolling and the arrow keys. You write one layout, and handlers read the positions that you
   wrote. `mirror = MIRROR.never` keeps a box as it is and `MIRROR.flip` reflects an arrow. `KUI_MIRROR=1` shows

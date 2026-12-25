@@ -1034,6 +1034,9 @@ int kui_text_file_byte(KuiApp app, int index);
 bool kui_clipboard_set(const char *text);
 const char *kui_clipboard_get(void);
 void kui_app_multi_pointer(KuiApp app, bool enabled);
+/* Keeps the drag of the finger that is down for the app, along one axis or both, so the list around it does
+ * not scroll with it. Call it while the app handles the pointer-down event. */
+void kui_touch_hold(KuiApp app, bool sideways, bool up_down);
 uint32_t kui_app_event_pointer_id(KuiApp app);
 void kui_app_touch_down(KuiApp app, double x, double y);
 void kui_app_touch_move(KuiApp app, double x, double y);

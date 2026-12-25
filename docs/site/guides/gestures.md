@@ -10,15 +10,23 @@ IME preedit and commit, long press, swipe, pan and pinch. The desktop mouse and
 trackpad feed the same pointer path as touch where possible. `eventPointX` and
 `eventPointY` return local coordinates; `eventX/Y` are global.
 
-For a drag use pointer-down and pointer-move, and keep the active pointer id
-while several fingers can be present. `gesture.atan2Degrees` and
+For a drag use pointer-down, pointer-move and pointer-up. They come from a mouse and from a finger alike.
+Inside a list, say as the finger lands that the drag is yours, or the list scrolls with it and you get a
+pointer-cancel:
+
+```kestrel ignore
+ui.events.on("knob", Kind.PointerDown, (_s, e) => { e.capturePointer() })
+ui.events.on("knob", Kind.PointerMove, (s, e) => { s.turnTo(e.x, e.y) })
+```
+
+A control with its own `onEvent` calls `holdTouch(app, upDown = false)` from `kui.session` instead. This one
+keeps sideways drags, and a drag up or down still scrolls the page.
+
+Keep the active pointer id while several fingers can be present. `gesture.atan2Degrees` and
 `unwrapAngleDelta` help a dial keep a continuous angle across the seam.
 During a pinch `eventScale` tells how far the fingers are apart, compared with the
 start: `2.0` is twice as far. `eventPointX(app) - eventDx(app) / 2.0` is the middle
 between them, on a touch screen and on a trackpad.
-
-`kui.scroll` owns nested scroll state so children can consume a drag
-before a parent does.
 
 Keyboard shortcuts use `shortcut(app, key, mods, msg)` and the `MOD_*` bits.
 

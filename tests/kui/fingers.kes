@@ -1,0 +1,126 @@
+// A page used with a finger, as on a phone: lists scroll, buttons let go, and controls that are dragged keep
+// the finger.
+import kui.app.{Ui}
+import kui.bindings.{SliderBinding}
+import kui.controls.{split}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, button, column, row, scroll, text}
+import std.locale.{chooseLocale}
+import std.test.{assertEq, assertTrue}
+
+class Page {
+    public var pressed : Int = -1
+    public var level : SliderBinding = SliderBinding("level", "Volume", 0.5)
+    public var width : double = 0.0
+}
+
+function view(s : Page, mut ui : Ui[Page]) : Node or Error {
+    let mut rows : List[Node] := [s.level.input(900)]
+    for (i in range(40)) {
+        rows = rows + [button(f"Row {i}", ui.on(move p => { p.pressed = i })?, key = f"row-{i}", height = 50.0, shrink = 0.0)]
+    }
+    column(width = ui.width, height = ui.height, children = [
+        scroll(key = "page", width = 300.0, height = 400.0, children = rows),
+        split(ui, "panes", box(key = "folders"), box(key = "mail"), size = 100.0, least = 50.0, most = 200.0,
+              onResize = (p, size) => { p.width = size }),
+    ])
+}
+
+function phone() : TestApp[Page, Int] or Error with Effects =
+    testApp(Page(), view, width = 300, height = 600, onEvent = (mut p, app) => p.level.applyEvent(app, 900)?)
+
+function top(app : TestApp[Page, Int], key : String) : double or Error with Effects = match app.find(key)? {
+    Some(item) => item.y,
+    None => Error(f"{key} is not there"),
+}
+
+@test
+function aListFollowsTheFinger() : void or Error with Effects {
+    let mut app := phone()?
+    let before := top(app, "row-3")?
+    app.swipe("row-3", down = -80.0)?
+    // The first eight points decide who gets the drag.
+    assertEq(top(app, "row-3")?, before - 72.0)
+    assertEq(app.state.pressed, -1)
+    app.wait(1000.0)?
+    assertEq(top(app, "row-3")?, before - 72.0)
+    app.swipe("row-5", down = 300.0)?
+    assertEq(top(app, "row-3")?, before)
+}
+
+@test
+function aFlickGlidesOn() : void or Error with Effects {
+    let mut app := phone()?
+    let before := top(app, "row-5")?
+    app.swipe("row-5", down = -160.0, flick = true)?
+    app.wait(2000.0)?
+    assertTrue(top(app, "row-5")? < before - 300.0)
+    assertEq(app.state.pressed, -1)
+}
+
+@test
+function aTapStillPresses() : void or Error with Effects {
+    let mut app := phone()?
+    app.swipe("row-2", down = 4.0)?
+    assertEq(app.state.pressed, 2)
+}
+
+@test
+function aSliderKeepsASidewaysDrag() : void or Error with Effects {
+    let mut app := phone()?
+    let before := top(app, "row-0")?
+    app.swipe("level", right = 80.0)?
+    assertTrue(app.state.level.value() > 0.7)
+    assertEq(top(app, "row-0")?, before)
+}
+
+@test
+function aDragUpOverASliderScrollsThePage() : void or Error with Effects {
+    let mut app := phone()?
+    let before := top(app, "row-0")?
+    let value := app.state.level.value()
+    app.swipe("level", down = -80.0)?
+    assertEq(top(app, "row-0")?, before - 72.0)
+    assertEq(app.state.level.value(), value)
+}
+
+@test
+function theEdgeBetweenPanesFollowsTheFinger() : void or Error with Effects {
+    let mut app := phone()?
+    app.swipe("panes-edge", right = 60.0)?
+    assertEq(app.state.width, 160.0)
+}
+
+function shelf(s : Page, mut ui : Ui[Page]) : Node or Error {
+    ui.mirror(chooseLocale(ui.languages, among = ["en", "he"]).rightToLeft())
+    let cover := (i : Int) => box(key = f"cover-{i}", width = 100.0, height = 80.0, shrink = 0.0)
+    column(width = ui.width, height = ui.height, children = [
+        scroll(key = "shelf", width = 300.0, height = 80.0, children = [row(key = "covers", width = 2000.0, shrink = 0.0, children = [box(key = "level-box", width = 90.0, shrink = 0.0, children = [s.level.input(900)])] + [cover(i) for i in range(20)])]),
+    ])
+}
+
+function left(app : TestApp[Page, Int], key : String) : double or Error with Effects = match app.find(key)? {
+    Some(item) => item.x,
+    None => Error(f"{key} is not there"),
+}
+
+@test
+function aShelfFollowsTheFingerInBothDirectionsOfReading() : void or Error with Effects {
+    let mut english := testApp(Page(), shelf, width = 300, height = 300)?
+    let before := left(english, "cover-1")?
+    english.swipe("cover-1", right = -80.0)?
+    assertEq(left(english, "cover-1")?, before - 72.0)
+    let mut hebrew := testApp(Page(), shelf, width = 300, height = 300, languages = ["he"])?
+    let start := left(hebrew, "cover-1")?
+    hebrew.swipe("cover-1", right = 80.0)?
+    assertEq(left(hebrew, "cover-1")?, start + 72.0)
+}
+
+@test
+function aSliderOnAShelfKeepsItsDrag() : void or Error with Effects {
+    let mut app := testApp(Page(), shelf, width = 300, height = 300, onEvent = (mut p, app) => p.level.applyEvent(app, 900)?)?
+    let before := left(app, "cover-1")?
+    app.swipe("level", right = -40.0)?
+    assertTrue(app.state.level.value() < 0.4)
+    assertEq(left(app, "cover-1")?, before)
+}
