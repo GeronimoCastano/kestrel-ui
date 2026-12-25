@@ -706,7 +706,7 @@ public class MapView {
         ])
         // The scroll view around it keeps the wheel from the page. Its own offset never changes.
         scroll([
-            box(key = this.key, width = width, height = height, position = 3, clip = true, msg = PRESS, role = "region", label = label, cursor = 8, fillColor = theme.raised,
+            box(key = this.key, width = width, height = height, position = 3, clip = true, mirror = 1, msg = PRESS, role = "region", label = label, cursor = 8, fillColor = theme.raised,
                 children = [
                     ..tiles,
                     if tiles.isEmpty() && this.problem != "" {

@@ -59,6 +59,7 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_TARGET_HZ` | frames per second | Override the frame rate target |
 | `KUI_SYSTEM_THEME` | `light` or `dark` | Report this system theme to the app |
 | `KUI_LANGUAGES` | tags such as `de-CH,en` | Give the app these languages instead of the system's |
+| `KUI_MIRROR` | `1` | Show the app from right to left, as a person who reads Arabic or Hebrew sees it, to try it before you have a translation |
 | `KUI_LIGHT` | `1` | Start in the light theme |
 | `KUI_ACCENT` | `RRGGBB` | Use this accent colour instead of the system's |
 | `KUI_REDUCED_MOTION` | `1` or `0` | Turn reduced motion on or off, whatever the system setting says |

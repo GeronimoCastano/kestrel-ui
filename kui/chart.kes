@@ -1271,7 +1271,8 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     let summary := chartSummary(kind, categories, series, n, style)
     // Relative positioning makes this box the containing block for the labels, legend and hit strips, which
     // use offsets in chart coordinates. The box still takes its place in the parent's flow.
-    box(key = key, position = 3, width = w, height = h, role = "image", label = summary, msg = focusToken, clip = true, children = kids)
+    // Its lines are drawn at places of their own, so it keeps its direction.
+    box(key = key, position = 3, width = w, height = h, mirror = 1, role = "image", label = summary, msg = focusToken, clip = true, children = kids)
 }
 
 /// Draws a bar chart of categories: one bar per series in each category, or one stacked column per category.

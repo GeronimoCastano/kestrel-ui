@@ -1552,7 +1552,31 @@ int kui_native_popup_menu(KuiApp handle, const char *items, int x, int y) {
         SDL_strlcpy(app->last_popup, items, sizeof(app->last_popup));
         return scripted_answer(app, items, '\n', "native popup menu is unavailable in headless mode");
     }
+    x = (int)SDL_lround(kui_mirror_to_window(app, NULL, x));
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
+    /* A phone's list has no lines between its items: they are left out here and counted in the answer. */
+    char *kept = SDL_malloc(strlen(items) + 1);
+    if (kept == NULL) return -1;
+    int place[256], shown = 0, line = 0;
+    size_t used = 0;
+    for (const char *at = items; at != NULL && shown < 256; line++) {
+        const char *end = strchr(at, '\n');
+        size_t length = end != NULL ? (size_t)(end - at) : strlen(at);
+        if (length > 0 && !(length == 1 && *at == '-')) {
+            if (used > 0) kept[used++] = '\n';
+            memcpy(kept + used, at, length);
+            used += length;
+            place[shown++] = line;
+        }
+        at = end != NULL ? end + 1 : NULL;
+    }
+    kept[used] = '\0';
+    int result = shown > 0 ? kui_native_platform_popup(app, kept, x, y) : -1;
+    SDL_free(kept);
+    if (result >= 0) result = result < shown ? place[result] : -1;
+#else
     int result = kui_native_platform_popup(app, items, x, y);
+#endif
     if (result < 0 && app->native_error[0] == '\0') {
         native_error(app, "native popup menu is unavailable on this platform");
     }
@@ -2771,6 +2795,7 @@ void kui_link_place(KuiAppRec *app, int index) {
     link->transform = text->transform;
     link->ancestor_scroll_x = text->ancestor_scroll_x;
     link->ancestor_scroll_y = text->ancestor_scroll_y;
+    kui_mirror_link(app, text, link);
 }
 
 void kui_links_place(KuiAppRec *app) {
@@ -3912,6 +3937,9 @@ void kui_node_f32(KuiApp handle, KuiNode node_handle, int prop, double value) {
         s->scroll_to_y = value;
         s->scroll_to_set = true;
         break;
+    case KUI_PROP_MIRROR:
+        s->mirror = (int)value;
+        break;
     default:
         break;
     }
@@ -4447,14 +4475,14 @@ void kui_node_msg(KuiApp handle, KuiNode node_handle, int msg_id) {
 KuiNode kui_node_at(KuiApp handle, double x, double y) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return 0;
-    int index = kui_hit_test(app, x, y);
+    int index = kui_hit_test(app, kui_mirror_to_window(app, NULL, x), y);
     return index >= 0 ? ((KuiNode)app->nodes[index].generation << 32) | (KuiNode)(index + 1) : 0;
 }
 
 KuiNode kui_node_under(KuiApp handle, double x, double y) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL) return 0;
-    int index = kui_hover_test(app, x, y);
+    int index = kui_hover_test(app, kui_mirror_to_window(app, NULL, x), y);
     return index >= 0 ? ((KuiNode)app->nodes[index].generation << 32) | (KuiNode)(index + 1) : 0;
 }
 
@@ -4472,6 +4500,7 @@ bool kui_node_contains(KuiApp handle, KuiNode node_handle, double x, double y) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
     if (index < 0) return false;
+    x = kui_mirror_to_window(app, &app->nodes[index], x);
     for (int i = index; i >= 0; i = app->nodes[i].parent) {
         const KuiNodeRec *node = &app->nodes[i];
         if (node->hidden || node->inert) return false;
@@ -4593,7 +4622,7 @@ void kui_node_flag(KuiApp handle, KuiNode node_handle, int flag, bool on) {
 double kui_node_x(KuiApp handle, KuiNode node_handle) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
-    return index >= 0 ? app->nodes[index].x + app->nodes[index].ancestor_scroll_x : 0.0;
+    return index >= 0 ? kui_mirror_layout_x(&app->nodes[index]) + app->nodes[index].ancestor_scroll_x : 0.0;
 }
 
 double kui_node_y(KuiApp handle, KuiNode node_handle) {
@@ -4632,7 +4661,7 @@ static void far_content_edges(const KuiAppRec *app, int index, double pinned, do
         const KuiNodeRec *node = &app->nodes[child];
         if (node->hidden || node->style.position == 4) continue;
         double shift = pinned + node->sticky_dy;
-        *far_x = fmax(*far_x, node->x + node->ancestor_scroll_x + node->w);
+        *far_x = fmax(*far_x, kui_mirror_layout_x(node) + node->ancestor_scroll_x + node->w);
         *far_y = fmax(*far_y, node->y + node->ancestor_scroll_y - shift + node->h);
         /* Overflow clipping hides the children of a box. A clip-path circle sets `clip` too,
          * but it paints over its children without moving their boxes, so they still count. */
@@ -4645,15 +4674,17 @@ static void far_content_edges(const KuiAppRec *app, int index, double pinned, do
  * far edge of the padding box. The padding box lies inside the border. */
 static void scroll_ranges(const KuiAppRec *app, int index, double *range_x, double *range_y) {
     const KuiNodeRec *node = &app->nodes[index];
-    double left = node->x + node->ancestor_scroll_x;
+    double left = kui_mirror_layout_x(node) + node->ancestor_scroll_x;
     double top = node->y + node->ancestor_scroll_y;
-    double box_left = left + node->style.border[0];
+    /* Drawing asks too, for the scrollbar, and it holds swapped styles. */
+    int near = kui_mirror_written_side(node, 0), far = kui_mirror_written_side(node, 2);
+    double box_left = left + node->style.border[near];
     double box_top = top + node->style.border[1];
-    double box_right = left + node->w - node->style.border[2];
+    double box_right = left + node->w - node->style.border[far];
     double box_bottom = top + node->h - node->style.border[3];
     double far_x = box_left, far_y = box_top;
     far_content_edges(app, index, 0.0, &far_x, &far_y);
-    *range_x = fmax(0.0, far_x + node->style.padding[2] - box_right);
+    *range_x = fmax(0.0, far_x + node->style.padding[far] - box_right);
     *range_y = fmax(0.0, far_y + node->style.padding[3] - box_bottom);
 }
 
@@ -4750,7 +4781,8 @@ bool kui_scrollbar_metrics(KuiAppRec *app, int index, double track[4], double th
     double left = node->x;
     double top = node->y;
     double pad_top = top + node->style.border[1];
-    double right = left + node->w - node->style.border[2];
+    bool turned = kui_mirror_side(node, 0) != 0 || kui_mirror_written_side(node, 0) != 0;
+    double right = left + node->w - node->style.border[kui_mirror_side(node, 2)];
     double view = node->h - node->style.border[1] - node->style.border[3];
     double range_x = 0.0, range_y = 0.0;
     scroll_ranges(app, index, &range_x, &range_y);
@@ -4761,11 +4793,11 @@ bool kui_scrollbar_metrics(KuiAppRec *app, int index, double track[4], double th
     double length = fmax(usable * view / (view + range_y), KUI_SCROLLBAR_MIN_THUMB);
     if (length > usable) length = usable;
     double slack = usable - length;
-    track[0] = right - KUI_SCROLLBAR_TRACK;
+    track[0] = turned ? left + node->style.border[kui_mirror_side(node, 0)] : right - KUI_SCROLLBAR_TRACK;
     track[1] = pad_top;
     track[2] = KUI_SCROLLBAR_TRACK;
     track[3] = view;
-    thumb[0] = track[0] + KUI_SCROLLBAR_INSET;
+    thumb[0] = turned ? track[0] + KUI_SCROLLBAR_TRACK - KUI_SCROLLBAR_INSET - KUI_SCROLLBAR_THUMB : track[0] + KUI_SCROLLBAR_INSET;
     thumb[1] = pad_top + KUI_SCROLLBAR_INSET + slack * (at / range_y);
     thumb[2] = KUI_SCROLLBAR_THUMB;
     thumb[3] = length;
@@ -4985,10 +5017,11 @@ static void scroll_chain(KuiAppRec *app, int hit, double dx, double dy, bool smo
         if (identity == 0) continue;
         KuiScrollEntry *entry = scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
         bool own_x = entry->app_x == 0.0, own_y = entry->app_y == 0.0;
+        double along = kui_mirror_side(node, 0) == 0 ? dx : -dx;
         if (!own_x && !own_y) return;
         double range_x = 0.0, range_y = 0.0;
         scroll_ranges(app, index, &range_x, &range_y);
-        bool moved_x = own_x && scroll_axis(app, &entry->x, &entry->glide_x, dx, range_x, smooth);
+        bool moved_x = own_x && scroll_axis(app, &entry->x, &entry->glide_x, along, range_x, smooth);
         bool moved_y = own_y && scroll_axis(app, &entry->y, &entry->glide_y, dy, range_y, smooth);
         if (moved_x || moved_y) return;
     }
@@ -5052,14 +5085,15 @@ void kui_focus_reveal(KuiAppRec *app, int index) {
     if (index < 0 || index >= app->node_count) return;
     if (kui_is_link(&app->nodes[index])) kui_link_place(app, index);
     const KuiNodeRec *node = &app->nodes[index];
-    double frame[4] = {node->x, node->y, node->w, node->h};
+    double frame[4] = {kui_mirror_layout_x(node), node->y, node->w, node->h};
     for (int ancestor = node->parent; ancestor >= 0; ancestor = app->nodes[ancestor].parent) {
         const KuiNodeRec *view = &app->nodes[ancestor];
         if (view->kind != KUI_SCROLL || view->hidden) continue;
         KuiScrollEntry *entry = scroll_entry(app, kui_node_identity(app, ancestor), view->style.scroll_x, view->style.scroll_y);
         const double *border = view->style.border;
         if (entry->app_x == 0.0) {
-            double by = reveal_by(frame[0], frame[0] + frame[2], view->x + border[0], view->x + view->w - border[2]);
+            double by = reveal_by(frame[0], frame[0] + frame[2], kui_mirror_layout_x(view) + border[0],
+                                  kui_mirror_layout_x(view) + view->w - border[2]);
             by = fmax(by, -entry->x);
             if (by != 0.0) entry->glide_x.active = false;
             entry->x += by;
@@ -5159,7 +5193,7 @@ double kui_app_safe_top(KuiApp handle) {
 
 double kui_app_safe_right(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->inset_right : 0.0;
+    return app != NULL ? kui_trail_inset(app) : 0.0;
 }
 
 double kui_app_safe_bottom(KuiApp handle) {
@@ -5169,7 +5203,7 @@ double kui_app_safe_bottom(KuiApp handle) {
 
 double kui_app_safe_left(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->inset_left : 0.0;
+    return app != NULL ? kui_lead_inset(app) : 0.0;
 }
 
 void kui_node_selection(KuiApp handle, KuiNode node_handle, int start, int end) {
@@ -7858,6 +7892,7 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
      * fills the current event. Deliver that event before dequeuing the post. */
     if (kui_platform_poll(app, timeout_ms)) {
         KuiAppRec *at = app_from(app->event_window);
+        kui_mirror_event(at);
         if (at->event_kind == KUI_EVENT_SCROLL) {
             if (at->route_events) at->pending_default = KUI_EVENT_SCROLL;
             else scroll_event(at);
@@ -7998,12 +8033,12 @@ void kui_app_touch_up(KuiApp app_handle, double x, double y) {
 
 double kui_event_dx(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->event_dx : 0.0;
+    return app != NULL ? kui_mirror_delta(app, app->event_dx) : 0.0;
 }
 
 double kui_pointer_x(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app ? app->pointer_x : 0.0;
+    return app ? kui_mirror_to_app(app, app->pointer_x) : 0.0;
 }
 
 double kui_pointer_y(KuiApp handle) {
@@ -8013,7 +8048,7 @@ double kui_pointer_y(KuiApp handle) {
 
 double kui_event_scroll_px(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->event_wheel.px : 0.0;
+    return app != NULL ? kui_mirror_delta(app, app->event_wheel.px) : 0.0;
 }
 
 double kui_event_scroll_py(KuiApp handle) {
@@ -8100,7 +8135,8 @@ void kui_custom_text_input(KuiApp handle, bool enabled, double x, double y, doub
     KuiAppRec *app = app_from(handle);
     if (!app) return;
     app->custom_text_input = enabled;
-    app->custom_caret[0] = x;
+    bool held = app->focused >= 0 && app->focused < app->node_count;
+    app->custom_caret[0] = kui_mirror_to_window(app, held ? &app->nodes[app->focused] : NULL, x);
     app->custom_caret[1] = y;
     app->custom_caret[2] = 2.0;
     app->custom_caret[3] = height > 0 ? height : 1.0;
@@ -8181,7 +8217,9 @@ int kui_event_msg(KuiApp handle) {
 
 double kui_event_x(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->event_x : 0.0;
+    if (app == NULL || app->event_kind == KUI_EVENT_RESIZE) return app != NULL ? app->event_x : 0.0;
+    /* A scroll event carries its delta here. */
+    return app->event_kind == KUI_EVENT_SCROLL ? kui_mirror_delta(app, app->event_x) : kui_mirror_to_app(app, app->event_x);
 }
 
 double kui_event_y(KuiApp handle) {
@@ -8191,7 +8229,11 @@ double kui_event_y(KuiApp handle) {
 
 int kui_event_scancode(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->event_scancode : 0;
+    if (app == NULL) return 0;
+    int code = app->event_scancode;
+    if ((code == SDL_SCANCODE_LEFT || code == SDL_SCANCODE_RIGHT) && kui_mirror_arrows(app))
+        return code == SDL_SCANCODE_LEFT ? SDL_SCANCODE_RIGHT : SDL_SCANCODE_LEFT;
+    return code;
 }
 
 bool kui_event_repeat(KuiApp handle) {
@@ -8206,7 +8248,11 @@ void kui_prevent_activation(KuiApp handle) {
 
 int kui_event_key(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->event_key : 0;
+    if (app == NULL) return 0;
+    int key = app->event_key;
+    if ((key == (int)SDLK_LEFT || key == (int)SDLK_RIGHT) && kui_mirror_arrows(app))
+        return key == (int)SDLK_LEFT ? (int)SDLK_RIGHT : (int)SDLK_LEFT;
+    return key;
 }
 
 /* 1 for a single click, 2 for a double click, 3 for a triple click. */
@@ -8276,6 +8322,7 @@ int kui_text_index_at(KuiApp handle, KuiNode node_handle, double x, double y) {
     int index = index_of(app, node_handle);
     if (index < 0) return 0;
     KuiNodeRec *node = &app->nodes[index];
+    x = kui_mirror_to_window(app, node, x);
     return kui_transform_inverse(node->transform, &x, &y)
         ? kui_text_node_index(app, node, x, y) : 0;
 }
@@ -8305,7 +8352,7 @@ double kui_text_caret_x(KuiApp handle, KuiNode node_handle, int index) {
     double x, y, height;
     kui_text_node_caret(app, &app->nodes[node_index], index, &x, &y, &height);
     kui_transform_point(app->nodes[node_index].transform, &x, &y);
-    return x;
+    return kui_mirror_from_window(app, &app->nodes[node_index], x, 0.0);
 }
 
 double kui_text_caret_y(KuiApp handle, KuiNode node_handle, int index) {
@@ -8323,7 +8370,12 @@ int kui_text_range_rect_count(KuiApp handle, KuiNode node_handle, int start, int
     if (app == NULL) return 0;
     app->range_rect_count = 0;
     int index = index_of(app, node_handle);
-    return index >= 0 ? kui_text_node_ranges(app, &app->nodes[index], start, end) : 0;
+    int count = index >= 0 ? kui_text_node_ranges(app, &app->nodes[index], start, end) : 0;
+    for (int i = 0; i < count; i++) {
+        float *rect = app->range_rects[i];
+        rect[0] = (float)kui_mirror_from_window(app, &app->nodes[index], rect[0], rect[2]);
+    }
+    return count;
 }
 
 double kui_text_range_rect_x(KuiApp handle, int index) {

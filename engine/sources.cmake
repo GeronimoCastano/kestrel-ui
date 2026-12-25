@@ -20,6 +20,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/js.c
     ${CMAKE_CURRENT_LIST_DIR}/src/js_net.c
     ${CMAKE_CURRENT_LIST_DIR}/src/layout.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/mirror.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/decode.c
     ${CMAKE_CURRENT_LIST_DIR}/src/media/camera.c
     ${CMAKE_CURRENT_LIST_DIR}/src/qr.c
@@ -66,6 +67,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_open.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_kui_midi_silence.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_menu.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_mirror.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_mock.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_net_http.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_net_socket.c

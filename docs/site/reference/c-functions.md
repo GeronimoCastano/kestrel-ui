@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 609 functions in the public headers, with the comments from the source.
+The 610 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -125,6 +125,16 @@ Declared in `kui.h`.
 ```c
 bool kui_app_key(KuiApp app, int key, int mods);
 ```
+
+Declared in `kui.h`.
+
+### `kui_app_mirror`
+
+```c
+void kui_app_mirror(KuiApp app, bool on);
+```
+
+Turns the window around for a language that is written from right to left. The app builds the same tree. Every box moves to the other side, and the coordinates and arrow keys that the app reads stay as if it had not.
 
 Declared in `kui.h`.
 

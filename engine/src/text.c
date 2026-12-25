@@ -3635,7 +3635,7 @@ static double field_top(const KuiNodeRec *node) {
 static void layout_follow_caret(const KuiNodeRec *node, NodeTextLayout *layout, int caret) {
     if (node->kind != KUI_INPUT) return;
     if (!node->multiline) {
-        layout->x = node->x + kui_input_inset(&node->style, 0) - node->text_scroll_x;
+        layout->x = node->x + kui_input_inset(node, 0) - node->text_scroll_x;
         return;
     }
     double top = field_top(node);
@@ -3690,15 +3690,15 @@ static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLay
         layout->text = node->text;
         layout->length = (int)room - 1;
     }
-    layout->x = node->x + node->style.padding[0];
+    layout->x = node->x + node->style.padding[kui_mirror_side(node, 0)];
     layout->y = node->y + node->style.padding[1];
     layout->width = fmax(0.0, node->w - node->style.padding[0] - node->style.padding[2]);
     if (node->kind == KUI_INPUT) {
         /* The field's own padding, not a fixed inset: a design that asks for 16 px gets its text — and
          * its caret — at 16 px, which is where the browser puts them. Ten points is the floor for a
          * field that sets no padding at all. */
-        double pad_left = kui_input_inset(&node->style, 0);
-        double pad_right = kui_input_inset(&node->style, 2);
+        double pad_left = kui_input_inset(node, 0);
+        double pad_right = kui_input_inset(node, 2);
         layout->x = node->x + pad_left;
         layout->y = node->multiline ? node->y + 10.0 : node->y + (node->h - layout->height) * 0.5;
         layout->width = fmax(0.0, node->w - pad_left - pad_right);
@@ -3717,7 +3717,9 @@ static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLay
 }
 
 /* CSS puts a field's text inside its border and padding. A field that sets no padding gets ten points. */
-double kui_input_inset(const KuiStyle *style, int side) {
+double kui_input_inset(const KuiNodeRec *node, int side) {
+    const KuiStyle *style = &node->style;
+    side = kui_mirror_side(node, side);
     bool set = side == 0 ? style->explicit_left : style->explicit_right;
     if (!set && style->padding[side] <= 0.0) return 10.0;
     return style->padding[side] + style->border[side];
@@ -3727,10 +3729,11 @@ static double node_line_x(const KuiNodeRec *node, const NodeTextLayout *layout, 
     double left = 0.0;
     double right = 0.0;
     line_wrap(&node->style.wrap, layout->width, (double)line * layout->height, &left, &right);
+    int align = kui_mirror_text_align(node);
     double available = fmax(0.0, layout->width - left - right);
     double extra = fmax(0.0, available - layout->lines.widths[line]);
-    if (node->style.text_align == 1) return layout->x + left + extra * 0.5;
-    if (node->style.text_align == 2) return layout->x + left + extra;
+    if (align == 1) return layout->x + left + extra * 0.5;
+    if (align == 2) return layout->x + left + extra;
     return layout->x + left;
 }
 static double node_line_indent_x(const KuiAppRec *app, const KuiNodeRec *node,
@@ -4076,7 +4079,7 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
                     (int)(node->style.letter_spacing * 100.0), node->style.tabular_nums,
                     (int)(node->style.word_spacing * 100.0), (int)(node->style.text_indent * 100.0),
                     node->style.italic ? 1 : 0,
-                    node->style.font_weight, node->style.font_family, node->style.white_space, node->style.text_align,
+                    node->style.font_weight, node->style.font_family, node->style.white_space, kui_mirror_text_align(node),
                     node->style.text_overflow,
                     (int)(node->w * 16.0), (int)color, app->text_blur_q,
                     node->selection_start, node->selection_end, node->caret_index,
@@ -4108,7 +4111,7 @@ static bool text_emit_matches(const KuiTextEmitCache *entry, const KuiNodeRec *n
            entry->line_height == (int)(node->style.line_height * 100.0) &&
            entry->font_weight == node->style.font_weight &&
            entry->white_space == node->style.white_space &&
-           entry->text_align == node->style.text_align &&
+           entry->text_align == kui_mirror_text_align(node) &&
            entry->width == node->w && entry->color == color &&
            strcmp(entry->key, node->key) == 0;
 }
@@ -4196,7 +4199,7 @@ static void text_emit_store(KuiAppRec *app, const KuiNodeRec *node, uint32_t col
     entry->line_height = (int)(node->style.line_height * 100.0);
     entry->font_weight = node->style.font_weight;
     entry->white_space = node->style.white_space;
-    entry->text_align = node->style.text_align;
+    entry->text_align = kui_mirror_text_align(node);
     entry->width = node->w;
     entry->color = color;
     entry->origin_x = node->x;

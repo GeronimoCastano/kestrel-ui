@@ -143,10 +143,10 @@ int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y) {
     if (window == NULL) return -1;
     HMENU menu = CreatePopupMenu();
     if (menu == NULL) return -1;
-    int index = 0;
+    /* The answer is the line of the item, and a separator is a line too. */
     const char *cursor = items;
-    while (*cursor != '\0' && index < 64) {
-        const char *end = strchr(cursor, '|');
+    for (int line = 0; *cursor != '\0'; line++) {
+        const char *end = strchr(cursor, '\n');
         size_t length = end != NULL ? (size_t)(end - cursor) : strlen(cursor);
         if (length == 0 || (length == 1 && cursor[0] == '-')) {
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -154,15 +154,15 @@ int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y) {
             wchar_t label[256];
             int written = MultiByteToWideChar(CP_UTF8, 0, cursor, (int)length, label, 255);
             label[written > 0 ? written : 0] = L'\0';
-            AppendMenuW(menu, MF_STRING, (UINT_PTR)(index + 1), label);
-            index++;
+            AppendMenuW(menu, MF_STRING, (UINT_PTR)(line + 1), label);
         }
         if (end == NULL) break;
         cursor = end + 1;
     }
-    POINT point = {x, y};
+    POINT point = {(LONG)SDL_lround(x * app->scale), (LONG)SDL_lround(y * app->scale)};
     ClientToScreen(window, &point);
-    int selected = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY,
+    int selected = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY |
+                                       (app->mirrored ? TPM_LAYOUTRTL | TPM_RIGHTALIGN : 0),
                                        point.x, point.y, 0, window, NULL);
     DestroyMenu(menu);
     return selected > 0 ? selected - 1 : -1;

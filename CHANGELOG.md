@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `ui.mirror(l.rightToLeft())` turns a window around for Arabic, Hebrew, Persian and Urdu: rows, sides, menus,
+  sliders, sideways scrolling and the arrow keys. You write one layout, and handlers read the positions that you
+  wrote. `mirror = MIRROR.never` keeps a box as it is and `MIRROR.flip` reflects an arrow. `KUI_MIRROR=1` shows
+  any app that way. The guide Languages shows a calendar in Hebrew.
+- A native pop-up menu on Windows shows one line for each item, opens at the pointer on a scaled screen and
+  answers with the same number as on macOS. On phones its separators no longer show as items.
 - An app brings its own C, Objective-C, Swift and Java files, for Bluetooth, NFC or a company's SDK. They sit beside
   a C header, and every packaging script builds them. The guide Your own native code shows one for the battery.
 - `split` in `kui.controls` puts two panes beside each other with an edge that people drag, or move with the

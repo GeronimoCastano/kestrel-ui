@@ -361,6 +361,7 @@ static unsigned long long layout_hash(KuiAppRec *app) {
     hash = kui_hash_bytes(hash, &app->root, sizeof(app->root));
     hash = kui_hash_bytes(hash, &app->width, sizeof(app->width));
     hash = kui_hash_bytes(hash, &app->height, sizeof(app->height));
+    hash = kui_hash_bytes(hash, &app->mirrored, sizeof(app->mirrored));
     hash = kui_hash_bytes(hash, &app->inset_left, sizeof(app->inset_left));
     hash = kui_hash_bytes(hash, &app->inset_right, sizeof(app->inset_right));
     hash = kui_hash_bytes(hash, &app->inset_top, sizeof(app->inset_top));
@@ -710,7 +711,7 @@ static void fix_absolute_containing_blocks(KuiAppRec *app) {
             width = box->w - box->style.border[0] - box->style.border[2];
             height = box->h - box->style.border[1] - box->style.border[3];
         } else {
-            left = app->inset_left;
+            left = kui_lead_inset(app);
             top = app->inset_top;
             width = (double)app->width - app->inset_left - app->inset_right;
             height = (double)app->height - app->inset_top - app->inset_bottom;
@@ -800,6 +801,12 @@ static KuiTransform style_matrix(const KuiStyle *s) {
 }
 
 /* A node's own transform about (cx, cy) outside a 3D context, and whether it collapses the node. */
+static double transform_origin_x(const KuiNodeRec *node) {
+    double from_left = !isnan(node->style.transform_origin_x_px) ? node->style.transform_origin_x_px
+                                                                : node->w * node->style.transform_origin_x;
+    return kui_mirror_side(node, 0) == 0 ? node->x + from_left : node->x + node->w - from_left;
+}
+
 static KuiTransform flat_local(KuiAppRec *app, int index, double cx, double cy) {
     KuiNodeRec *node = &app->nodes[index];
     node->transform_collapsed = false;
@@ -816,7 +823,7 @@ static KuiTransform flat_local(KuiAppRec *app, int index, double cx, double cy) 
     /* An explicit scale(0) covers nothing. The all-zero matrix is
      * reserved for an absent transform in scene and GPU records. */
     node->transform_collapsed = sx == 0.0 && sy == 0.0;
-    double angle = node->style.rotate;
+    double angle = kui_mirror_reflects(node) ? -node->style.rotate : node->style.rotate;
     double shear = node->style.skew_x != 0.0 ? tan(node->style.skew_x) : 0.0;
     /* R * S: a horizontal squash of sx with a vertical squash of sy, then the rotation. A
      * negative sx mirrors the node, which is how a rotateY past ninety degrees reads. */
@@ -825,6 +832,8 @@ static KuiTransform flat_local(KuiAppRec *app, int index, double cx, double cy) 
     KuiTransform local = {a, b, c, d, cx - a * cx - c * cy, cy - b * cx - d * cy, 0.0, 0.0, 0.0};
     if (node->style.rotate_y_projected && node->style.rotate_y_now != 0.0)
         local = kui_transform_compose(perspective_rotate_y(app, index, cx, cy), local);
+    if (kui_mirror_reflects(node))
+        local = kui_transform_compose(local, (KuiTransform){-1.0, 0.0, 0.0, 1.0, 2.0 * node->x + node->w, 0.0, 0.0, 0.0, 0.0});
     return local;
 }
 
@@ -873,8 +882,7 @@ static void project_3d(KuiAppRec *app) {
     for (int i = app->root; i >= 0; i = next_in_tree(app, i)) {
         KuiNodeRec *node = &app->nodes[i];
         struct KuiSpace3D *space = &app->space3d[i];
-        double cx = !isnan(node->style.transform_origin_x_px) ? node->x + node->style.transform_origin_x_px
-                                                             : node->x + node->w * node->style.transform_origin_x;
+        double cx = transform_origin_x(node);
         double cy = !isnan(node->style.transform_origin_y_px) ? node->y + node->style.transform_origin_y_px
                                                              : node->y + node->h * node->style.transform_origin_y;
         bool in_3d = node_in_3d(app, node);
@@ -921,12 +929,11 @@ static void project_layout(KuiAppRec *app) {
     apply_translate(app);
     for (int i = app->root; i >= 0; i = next_in_tree(app, i)) {
         KuiNodeRec *node = &app->nodes[i];
+        kui_mirror_place(app, i);
         KuiTransform parent = node->parent >= 0 ? app->nodes[node->parent].transform
                                                 : (KuiTransform){1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
         node->transform = parent;
-        double cx = !isnan(node->style.transform_origin_x_px)
-            ? node->x + node->style.transform_origin_x_px
-            : node->x + node->w * node->style.transform_origin_x;
+        double cx = transform_origin_x(node);
         double cy = !isnan(node->style.transform_origin_y_px)
             ? node->y + node->style.transform_origin_y_px
             : node->y + node->h * node->style.transform_origin_y;
@@ -1049,10 +1056,10 @@ void kui_layout(KuiAppRec *app) {
             child = app->nodes[child].next_sibling;
         }
     }
-    copy_layout(app, root, app->inset_left, app->inset_top);
+    copy_layout(app, root, kui_lead_inset(app), app->inset_top);
     /* Root dimensions are the safe area, not Yoga's window-relative values. */
     KuiNodeRec *root_node = &app->nodes[app->root];
-    root_node->x = app->inset_left;
+    root_node->x = kui_lead_inset(app);
     root_node->y = app->inset_top;
     root_node->w = root_w;
     root_node->h = root_h;

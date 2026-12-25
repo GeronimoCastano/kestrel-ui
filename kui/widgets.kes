@@ -233,15 +233,15 @@ function twoPlaces(value : double) : String {
 }
 
 // Strokes through points on a 24-point grid, so a mark stays sharp at any size.
-package function mark(points : List[double], key : String, size : double, color : Int) : Node =
-    Node(12, key = key, width = size, height = size, fillColor = color,
+package function mark(points : List[double], key : String, size : double, color : Int, mirror : Int = 0) : Node =
+    Node(12, key = key, width = size, height = size, fillColor = color, mirror = mirror,
          path = points.map(value => value * size / 24.0).toList(), strokeWidth = 2.0 * size / 24.0)
 
 package function chevronDown(key : String, theme : WidgetTheme) : Node =
     mark([6.0, 9.0, 12.0, 15.0, 12.0, 15.0, 18.0, 9.0], key, 16.0, theme.muted)
 
 package function chevronRight(key : String, theme : WidgetTheme) : Node =
-    mark([9.0, 6.0, 15.0, 12.0, 15.0, 12.0, 9.0, 18.0], key, 16.0, theme.muted)
+    mark([9.0, 6.0, 15.0, 12.0, 15.0, 12.0, 9.0, 18.0], key, 16.0, theme.muted, mirror = 2)
 
 /// `button` builds a filled button that posts `msg` when activated.
 ///

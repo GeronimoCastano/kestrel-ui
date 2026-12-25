@@ -230,6 +230,9 @@ int kui_native_platform_popup(KuiAppRec *app, const char *items, int x, int y) {
             [menu addItem:entry];
         }
         if (menu.numberOfItems == 0) return -1;
+        if (app->mirrored) {
+            menu.userInterfaceLayoutDirection = NSUserInterfaceLayoutDirectionRightToLeft;
+        }
         NSPoint point = NSMakePoint((CGFloat)x, view.isFlipped ? (CGFloat)y : view.bounds.size.height - (CGFloat)y);
         [menu popUpMenuPositioningItem:nil atLocation:point inView:view];
         return target.selected;

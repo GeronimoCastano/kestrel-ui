@@ -23,14 +23,22 @@ let GERMAN := Texts(
     nights = (l, n) => l.plural(n, one = "1 Nacht", other = f"{l.number(n)} Nächte"),
 )
 
+let HEBREW := Texts(
+    title = "הטיול שלך",
+    leave = "יציאה",
+    choose = "בחירת יום",
+    nights = (l, n) => l.plural(n, one = "לילה אחד", two = "שני לילות", other = f"{l.number(n)} לילות"),
+)
+
 class Trip {
     public var day : Option[DateTime] = Some(DateTime(2026, 7, 4, 0, 0, 0))
     public var nights : Int = 3
 }
 
 public function view(s : Trip, mut ui : Ui[Trip]) : Node or Error {
-    let l := chooseLocale(ui.languages, among = ["en", "de"])
-    let t := match l.language { "de" => GERMAN, _ => ENGLISH }
+    let l := chooseLocale(ui.languages, among = ["en", "de", "he"])
+    let t := match l.language { "de" => GERMAN, "he" => HEBREW, _ => ENGLISH }
+    ui.mirror(l.rightToLeft())
     column(width = ui.width, height = ui.height, padding = 24.0, gap = 14.0, fillColor = W_DARK.canvas, children = [
         text(t.title, size = 24.0, fontWeight = 700.0, textColor = W_DARK.text),
         datePicker(ui, "day", s.day, move (trip, day) => { trip.day = Some(day) }, label = t.leave, placeholder = t.choose, locale = l),

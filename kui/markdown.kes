@@ -112,8 +112,9 @@ class Page {
         let shown := if code.endsWith("\n") then code[:code.length() - 1] else code
         // A finger cannot hover, so a phone always shows the button.
         let rest := if look().hover then 0.0 else 1.0
+        // Code reads from left to right in every language.
         column(key = name, marginTop = above, radius = 8.0, position = RELATIVE, fillColor = this.theme.surface, borderWidth = 1.0,
-               borderColor = this.theme.border, clip = true, children = [
+               borderColor = this.theme.border, clip = true, mirror = 1, children = [
             scroll(key = f"{name}-scroll", padding = 14.0, label = language, children = [
                 text(shown, key = f"{name}-code", size = this.size * 0.88, fontFamily = MONO, textColor = this.theme.text, lineHeight = 1.5,
                      whiteSpace = KEEP_SPACES, selectable = true),

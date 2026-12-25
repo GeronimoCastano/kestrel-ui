@@ -489,6 +489,7 @@ typedef struct KuiStyle {
     /* Moves the held vertical offset once and leaves the wheel in charge of it. */
     double scroll_to_y;
     bool scroll_to_set;
+    int mirror; /* KUI_MIRROR_* */
     /* clip-path: inset() edges in CSS pixels. has_clip_inset distinguishes an
      * explicit inset(0) from a node that never set the property. */
     double clip_inset[4];
@@ -602,6 +603,10 @@ typedef struct KuiNodeRec {
     /* The vertical shift that apply_sticky pinned this box by. The scroll range takes it
      * back, since a pinned box does not change where the content ends. */
     double sticky_dy;
+    /* mirror.c: how this box takes part in a right-to-left window, and how far that moved it. */
+    int mirror_zone;
+    double mirror_dx;
+    bool mirror_swapped; /* the sides of the style are swapped, while the frame is drawn */
     KuiStyle style;
     /* How far a text field scrolled its text, once the frame has decided it. */
     double text_scroll_x;
@@ -1319,6 +1324,9 @@ typedef struct KuiAppRec {
     char *text_file;
     int text_file_length;
     bool custom_text_input;
+    /* A right-to-left window; the styles are swapped for drawing; and the way the coordinates of this event run. */
+    bool mirrored, mirror_drawing, mirror_event_kept, mirror_held;
+    double mirror_event_dx;
     bool text_input_custom_active;
     double custom_caret[4];
     bool text_input_multiline;
@@ -1949,6 +1957,8 @@ bool kui_native_platform_glass_styled(KuiAppRec *app, const char *title, const c
 bool kui_native_platform_glass_cluster(KuiAppRec *app, const char *first, const char *second,
                                        int style, uint32_t tint, double corner_radius, double spacing);
 bool kui_native_platform_window_material(KuiAppRec *app, int material);
+/* The system's own controls run the way of the window. */
+void kui_uikit_mirror(bool on);
 bool kui_native_platform_tabbar_show(KuiAppRec *app, const char *items, int selected);
 void kui_native_platform_tabbar_hide(KuiAppRec *app);
 int kui_native_platform_tabbar_height(KuiAppRec *app);
@@ -1991,7 +2001,23 @@ bool kui_platform_wheel_take(KuiAppRec *app, double sdl_x, double sdl_y, KuiWhee
 bool kui_platform_reduced_motion(void);
 void kui_reduced_motion_refresh(KuiAppRec *app);
 /* The space between a text field's edge and its text on the left or right (side 0 or 2). */
-double kui_input_inset(const KuiStyle *style, int side);
+double kui_input_inset(const KuiNodeRec *node, int side);
+double kui_lead_inset(const KuiAppRec *app);
+double kui_trail_inset(const KuiAppRec *app);
+void kui_mirror_place(KuiAppRec *app, int index);
+void kui_mirror_link(const KuiAppRec *app, const KuiNodeRec *text, KuiNodeRec *link);
+bool kui_mirror_reflects(const KuiNodeRec *node);
+int kui_mirror_side(const KuiNodeRec *node, int side);
+int kui_mirror_written_side(const KuiNodeRec *node, int side);
+int kui_mirror_text_align(const KuiNodeRec *node);
+double kui_mirror_layout_x(const KuiNodeRec *node);
+void kui_mirror_draw(KuiAppRec *app, bool begin);
+void kui_mirror_event(KuiAppRec *app);
+double kui_mirror_to_app(const KuiAppRec *app, double x);
+double kui_mirror_delta(const KuiAppRec *app, double dx);
+double kui_mirror_to_window(const KuiAppRec *app, const KuiNodeRec *node, double x);
+double kui_mirror_from_window(const KuiAppRec *app, const KuiNodeRec *node, double x, double width);
+bool kui_mirror_arrows(const KuiAppRec *app);
 void kui_platform_present(KuiAppRec *app);
 void kui_platform_wake(KuiAppRec *app);
 

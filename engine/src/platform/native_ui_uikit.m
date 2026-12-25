@@ -8,6 +8,11 @@
 #endif
 #include "../internal.h"
 
+void kui_uikit_mirror(bool on) {
+    UIView.appearance.semanticContentAttribute = on ? UISemanticContentAttributeForceRightToLeft
+                                                    : UISemanticContentAttributeUnspecified;
+}
+
 /* SDL types into a hidden text field below the root view. */
 void kui_uikit_keyboard(SDL_Window *window, int kind) {
     UIWindow *shown = (__bridge UIWindow *)SDL_GetPointerProperty(

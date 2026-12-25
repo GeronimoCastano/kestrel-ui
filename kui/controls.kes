@@ -1023,7 +1023,7 @@ function monthButton[S](mut ui : Ui[S], key : String, day : String, target : Str
     let msg := ui.events.action(f"{key}-{name}", move (_s, e) => { e.setState(day, target) })
     box(key = f"{key}-{name}", msg = msg, width = 32.0, height = 32.0, radius = 8.0, align = CENTER, justify = CENTER, cursor = POINTER,
         fillColor = clear(theme), hoverFillColor = theme.hover, activeFillColor = theme.press, role = "button", label = label,
-        children = [mark(path, f"{key}-{name}-mark", 16.0, theme.text)])
+        children = [mark(path, f"{key}-{name}-mark", 16.0, theme.text, mirror = 2)])
 }
 
 // The month of the marked day. The days hold the focus together, and the arrows move the mark.

@@ -176,6 +176,50 @@ macOS, Windows, Linux, iOS and Android.
 - `kui.app.JustifyCodes`
 - `kui.app.ALIGN`
 
+## `MirrorCodes`
+
+```kestrel
+public record MirrorCodes(never : Int, flip : Int)
+```
+
+The codes of `mirror`, for the boxes that `Ui.mirror` should not turn around with the rest.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.MIRROR`
+
+### `never`
+
+```kestrel
+never : Int
+```
+
+Keeps a box and all in it as you wrote them: code, a map, a chart with its own axis.
+
+### `flip`
+
+```kestrel
+flip : Int
+```
+
+Reflects a box like a picture in a mirror: an arrow that points to the next page.
+
+## `MIRROR`
+
+```kestrel
+public const MIRROR : MirrorCodes := MirrorCodes(1, 2)
+```
+
+The table of codes for `mirror`: `box(mirror = MIRROR.never, ..)` stays as it is in a right-to-left window.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.mirror`
+
 ## `STATIC`
 
 ```kestrel
@@ -361,6 +405,7 @@ public class Ui[S] {
     public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
     public mut function keepRunning() : void
     public mut function trayIcon(file : String) : void
+    public mut function mirror(on : Bool) : void
     public function refusedShortcuts() : List[String]
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
@@ -1118,6 +1163,40 @@ colour of the menu bar, as the icons of the system do.
 
 ## Availability
 macOS, Windows and Linux.
+
+### `mirror`
+
+```kestrel
+public mut function mirror(on : Bool) : void
+```
+
+Turns the window around for a language that is written from right to left.
+
+## Example
+```kestrel
+ui.mirror(l.rightToLeft())
+```
+
+## Discussion
+Call it while building the view, with the `Locale` that `chooseLocale` gave you. Rows start at the
+right, `left` and `paddingLeft` mean the right side, and slides, sliders, menus and the arrow keys
+follow. The positions and pointer events that your code reads stay as you wrote them, so a drag or a
+chart needs no change. The windows that this one opens turn with it.
+
+Give `mirror = MIRROR.never` to a box that has to stay, such as code or a map, and `MIRROR.flip` to an
+arrow. Texts and pictures keep their look.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `on` | `Bool` | Required | Whether the window runs from right to left. A scene that does not call this runs from left to right. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `languages`
+- `kui.app.MIRROR`
 
 ### `refusedShortcuts`
 

@@ -568,6 +568,12 @@ typedef int64_t KuiDb;
 /* Moves a scroll container to a vertical offset for this frame (a number). KUI_PROP_SCROLL_Y makes the app the
  * owner of the offset; this one leaves the wheel, the keyboard and the scrollbar in charge of it. Layout clamps it. */
 #define KUI_PROP_SCROLL_TO_Y 639
+/* What a right-to-left window does with a box: turns it around with the rest, leaves it and its parts as they
+ * are written, or reflects it like a picture in a mirror, for an arrow. See kui_app_mirror. */
+#define KUI_PROP_MIRROR 640
+#define KUI_MIRROR_AUTO 0
+#define KUI_MIRROR_NEVER 1
+#define KUI_MIRROR_REFLECT 2
 #define KUI_PROP_PLACEHOLDER_COLOR 146
 #define KUI_PROP_TRANSITION_FILL 147
 #define KUI_PROP_TRANSITION_OPACITY 148
@@ -1380,6 +1386,10 @@ void kui_node_keyframes_color(KuiApp app, KuiNode node, int prop, const double *
 /* The offset slots a timing array reserves. A keyframe track may hold any number of stops; one
  * with more stops than this reserves one offset slot per stop, and its segments follow them. */
 #define KUI_TIMING_OFFSET_SLOTS 16
+
+/* Turns the window around for a language that is written from right to left. The app builds the same tree. Every
+ * box moves to the other side, and the coordinates and arrow keys that the app reads stay as if it had not. */
+void kui_app_mirror(KuiApp app, bool on);
 
 /* CSS-timed keyframes. `timing` is read by index; a missing entry takes the value in brackets:
  *   KUI_TIMING_DELAY              delay in ms, negative starts part-way through [0]

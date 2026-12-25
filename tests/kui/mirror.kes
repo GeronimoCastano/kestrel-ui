@@ -1,0 +1,168 @@
+// A window that runs from right to left, used the way a person who reads Hebrew would. Tests see the real
+// screen, so `right = -60.0` moves the pointer to the left.
+import kui.app.{MIRROR, Ui}
+import kui.controls.{contextMenu, datePicker, select, split, tree}
+import kui.keyboard.{Key}
+import kui.session.{eventX, nodeFind, nodeLeft}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, column, row}
+import std.datetime
+import std.locale.{chooseLocale}
+import std.test.{assertEq, assertTrue}
+
+class Page {
+    public var size : double = 0.0
+    public var chosen : Int = -1
+    public var picked : String = ""
+    public var folder : String = ""
+    public var at : double = -1.0
+    public var left : double = -1.0
+    public var name : String = "Ana"
+    public var small : Bool = false
+    public var day : Option[DateTime] = Some(DateTime(2026, 7, 14, 0, 0, 0))
+}
+
+function inside(id : String) : List[String] = if id == "src" then ["src/app.kes"] else []
+
+function view(s : Page, mut ui : Ui[Page]) : Node or Error {
+    ui.mirror(chooseLocale(ui.languages, among = ["en", "he"]).rightToLeft())
+    contextMenu(ui, "file", ["Rename", "Delete"], move (p, i) => { p.picked = f"file {i}" })
+    if s.small { ui.window("small", "Small", 200, 100, (_p, mut _ui) => row(children = [box(key = "inner", width = 50.0, height = 20.0)]), move p => { p.small = false })? }
+    column(width = 700.0, height = 600.0, children = [
+        row(gap = 10.0, height = 40.0, paddingLeft = 20.0, children = [
+            box(key = "one", width = 100.0, height = 40.0, label = "One", msg = ui.on(move (p, app) => {
+                p.at = eventX(app).toDouble()
+                p.left = nodeLeft(app, nodeFind(app, "one"))
+            })?),
+            box(key = "two", width = 50.0, height = 40.0, label = "Two", msg = ui.on(move p => { p.small = true })?),
+            row(key = "kept", mirror = MIRROR.never, children = [
+                box(key = "a", width = 30.0, height = 40.0, label = "A", msg = ui.on(move (p, app) => { p.at = eventX(app).toDouble(); p.left = nodeLeft(app, nodeFind(app, "a")) })?),
+                box(key = "b", width = 40.0, height = 40.0),
+            ]),
+        ]),
+        select(ui, "city", ["Haifa", "Jaffa"], s.chosen, move (p, i) => { p.chosen = i }, label = "City"),
+        box(key = "file", width = 200.0, height = 60.0, label = "File"),
+        split(ui, "mail", box(key = "names", grow = 1.0), box(key = "words", grow = 1.0), size = 200.0,
+              onResize = move (p, size) => { p.size = size }),
+        tree(ui, "tree", ["src", "README.md"], id => inside(id), id => id.split("/").last() ?? id, chosen = s.folder,
+             onChoose = move (p, id) => { p.folder = id })?,
+        datePicker(ui, "day", s.day, move (p, day) => { p.day = Some(day) }, label = "Day"),
+        ui.input("name", s.name, move (p, value) => { p.name = value }, label = "Name"),
+    ])
+}
+
+function hebrew() : TestApp[Page, Int] or Error with Effects = testApp(Page(), view, width = 700, height = 600, languages = ["he"])
+
+function place(app : TestApp[Page, Int], name : String) : (double, double) or Error with Effects =
+    match app.find(name)? { Some(item) => (item.x, item.width), None => Error(f"No {name}") }
+
+@test
+function aRowStartsAtTheRight() : void or Error with Effects {
+    let app := hebrew()?
+    assertEq(place(app, "one")?, (580.0, 100.0))
+    assertEq(place(app, "two")?, (520.0, 50.0))
+    // The kept row has its place in the mirrored one, and its own order.
+    assertEq(place(app, "a")?, (440.0, 30.0))
+    assertEq(place(app, "b")?, (470.0, 40.0))
+    let english := testApp(Page(), view, width = 700, height = 600)?
+    assertEq(place(english, "one")?, (20.0, 100.0))
+}
+
+// What a handler reads is what the view wrote, whichever way the window runs.
+@test
+function aHandlerReadsThePlacesOfTheView() : void or Error with Effects {
+    let mut app := hebrew()?
+    app.click("one")?
+    assertEq((app.state.left, app.state.at), (20.0, 70.0))
+    app.click("a")?
+    assertEq((app.state.left, app.state.at), (190.0, 205.0))
+    let mut english := testApp(Page(), view, width = 700, height = 600)?
+    english.click("one")?
+    assertEq((english.state.left, english.state.at), (20.0, 70.0))
+    english.click("a")?
+    assertEq((english.state.left, english.state.at), (190.0, 205.0))
+}
+
+@test
+function aListOpensUnderItsControl() : void or Error with Effects {
+    let mut english := testApp(Page(), view, width = 700, height = 600)?
+    english.click("city")?
+    let (x, wide) := place(english, "Jaffa")?
+    let mut app := hebrew()?
+    app.click("city")?
+    assertEq(place(app, "Jaffa")?, (700.0 - x - wide, wide))
+    app.click("Jaffa")?
+    assertEq(app.state.chosen, 1)
+}
+
+@test
+function aMenuOpensBesideThePointer() : void or Error with Effects {
+    let mut app := hebrew()?
+    app.rightClick("file")?
+    let (x, width) := place(app, "file")?
+    let (item, wide) := place(app, "Rename")?
+    assertTrue(item + wide <= x + width / 2.0)
+    app.click("Delete")?
+    assertEq(app.state.picked, "file 1")
+}
+
+@test
+function anEdgeFollowsThePointerAndTheArrows() : void or Error with Effects {
+    let mut app := hebrew()?
+    app.drag("mail-edge", right = -60.0)?
+    assertEq(place(app, "names")?, (440.0, 260.0))
+    assertEq(app.state.size, 260.0)
+    app.click("mail-edge", clicks = 2)?
+    app.press(Key.Left)?
+    assertEq(place(app, "names")?, (484.0, 216.0))
+    app.press(Key.Right)?
+    assertEq(place(app, "names")?, (500.0, 200.0))
+}
+
+@test
+function theLeftArrowOpensAFolder() : void or Error with Effects {
+    let mut app := hebrew()?
+    app.click("src")?
+    app.press(Key.Left)?
+    assertTrue(app.shows("app.kes"))
+    app.press(Key.Left)?
+    assertEq(app.state.folder, "src/app.kes")
+    app.press(Key.Right)?
+    app.press(Key.Right)?
+    assertEq(app.shows("app.kes"), false)
+}
+
+// The arrows move the caret of a field the way they point.
+@test
+function aFieldKeepsItsArrows() : void or Error with Effects {
+    let mut app := hebrew()?
+    app.click("name")?
+    app.press(Key.End)?
+    app.press(Key.Left)?
+    app.type("-")?
+    assertEq(app.state.name, "An-a")
+    app.press(Key.Right)?
+    app.type("!")?
+    assertEq(app.state.name, "An-a!")
+}
+
+@test
+function aSecondWindowTurnsWithTheFirst() : void or Error with Effects {
+    let mut app := hebrew()?
+    app.click("two")?
+    app.useWindow("small")?
+    assertEq(place(app, "inner")?, (150.0, 50.0))
+}
+
+// The next day is on the left, so the left arrow goes there.
+@test
+function theLeftArrowGoesToTheNextDay() : void or Error with Effects {
+    let mut app := hebrew()?
+    app.click("day")?
+    let (monday, _) := place(app, "day-2026-07-13")?
+    let (tuesday, _) := place(app, "day-2026-07-14")?
+    assertTrue(tuesday < monday)
+    app.press(Key.Left)?
+    app.press(Key.Enter)?
+    assertEq(app.state.day, Some(DateTime(2026, 7, 15, 0, 0, 0)))
+}

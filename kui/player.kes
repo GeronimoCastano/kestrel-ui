@@ -308,7 +308,7 @@ public class Player {
     ///
     /// ## Return value
     /// A row, 44 points high.
-    public function controls(width : double) : Node = box(key = this.key, width = width, children = [this.buttons(width)])
+    public function controls(width : double) : Node = box(key = this.key, width = width, mirror = 1, children = [this.buttons(width)])
 
     /// The video on black with its controls over the lower edge.
     ///
@@ -334,7 +334,8 @@ public class Player {
             _ => "",
         }
         let play := this.status == PlayerStatus.Playing
-        box(key = this.key, position = 3, width = width, height = height, radius = radius, clip = true, fillColor = 0x000000FF, children = [
+        // Films run from left to right in every language, and so do their controls.
+        box(key = this.key, position = 3, width = width, height = height, radius = radius, clip = true, fillColor = 0x000000FF, mirror = 1, children = [
             box(key = f"{this.key}-touch", width = width, height = height, msg = TOGGLE, children = [this.picture(width, height, label = label)]),
             if note != "" {
                 box(key = f"{this.key}-note", position = 1, left = 0.0, top = height / 2.0 - 12.0, width = width, height = 24.0, align = 2, children = [

@@ -14,10 +14,32 @@
 Each language is one value of a record. The compiler names the text that a new language still needs, so a
 half-translated window cannot ship. A text with a name or a count in it is a function.
 
-`l.plural` picks the form that goes with a count. English has two forms, Polish has four and Arabic has
+`l.plural` picks the form that goes with a count. English has two forms, Hebrew has three and Arabic has
 six; a form that you leave out gives `other`.
 
 To add a language, write one more value, add its tag to `among` and give it a line in the `match`.
+
+## Arabic and Hebrew
+
+Arabic, Hebrew, Persian and Urdu run from right to left, and so does a window made for them. One line turns
+it around:
+
+```kestrel
+ui.mirror(l.rightToLeft())
+```
+
+![The window in Hebrew, with its calendar open](../assets/shots/right-to-left.png){ width="840" }
+
+Rows start at the right, `paddingLeft` and `left` mean the right side, and lists, menus, sliders and the
+arrow keys follow. You write one layout, and the positions that your code reads stay as you wrote them.
+
+A map, a chart and a block of code look the same in every language, and Kestrel UI keeps them as they are.
+Two values of `mirror` do that for your own boxes:
+
+```kestrel
+row(mirror = MIRROR.never, children = keys)     // stays: a keyboard, a clock, the squares of a game
+box(mirror = MIRROR.flip, children = [arrow])   // turns like a picture in a mirror: an arrow to the next page
+```
 
 ## The country counts too
 
@@ -32,7 +54,7 @@ with. [The page of `std.locale`](https://geronimocastano.github.io/kestrel/std/l
 Keep the choice in your state and put it before the system's languages:
 
 ```kestrel
-let l := chooseLocale([s.language] + ui.languages, among = ["en", "de"])
+let l := chooseLocale([s.language] + ui.languages, among = ["en", "de", "he"])
 ```
 
 An empty text in `s.language` matches nothing, so the system decides until the person chooses.
@@ -46,7 +68,4 @@ window in another language, start the app with `KUI_LANGUAGES`:
 KUI_LANGUAGES=de kestrel run --root . trips.kes
 ```
 
-## What is missing
-
-Text in Arabic and Hebrew runs from right to left inside its own line. Rows and columns are not mirrored, so
-`l.rightToLeft()` tells you when to turn them around yourself.
+To see how your own app looks from right to left before you have a translation, start it with `KUI_MIRROR=1`.

@@ -16,7 +16,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
+import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -118,6 +118,27 @@ public record JustifyCodes(
 /// - `kui.app.JustifyCodes`
 /// - `kui.app.ALIGN`
 public const JUSTIFY : JustifyCodes = JustifyCodes(1, 2, 3, 4, 5, 6)
+/// The codes of `mirror`, for the boxes that `Ui.mirror` should not turn around with the rest.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.MIRROR`
+public record MirrorCodes(
+    /// Keeps a box and all in it as you wrote them: code, a map, a chart with its own axis.
+    never : Int,
+    /// Reflects a box like a picture in a mirror: an arrow that points to the next page.
+    flip : Int
+)
+/// The table of codes for `mirror`: `box(mirror = MIRROR.never, ..)` stays as it is in a right-to-left window.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.mirror`
+public const MIRROR : MirrorCodes = MirrorCodes(1, 2)
 /// The default normal-flow positioning code `0`.
 ///
 /// ## Discussion
@@ -475,6 +496,8 @@ public class Ui[S] {
     // What this scene wants of the desktop, and what the last one asked for.
     package var keeps : Bool = false
     var trayPicture : String = ""
+    // Whether this scene, and the one around its window, runs from right to left.
+    package var mirrored : Bool = false
     var hotkeys : String = ""
     var refused : List[String] = []
     var trayAsked : String = ""
@@ -1346,6 +1369,35 @@ public class Ui[S] {
     /// macOS, Windows and Linux.
     public mut function trayIcon(file : String) : void { this.trayPicture = file }
 
+    /// Turns the window around for a language that is written from right to left.
+    ///
+    /// ## Example
+    /// ```kestrel ignore
+    /// ui.mirror(l.rightToLeft())
+    /// ```
+    ///
+    /// ## Discussion
+    /// Call it while building the view, with the `Locale` that `chooseLocale` gave you. Rows start at the
+    /// right, `left` and `paddingLeft` mean the right side, and slides, sliders, menus and the arrow keys
+    /// follow. The positions and pointer events that your code reads stay as you wrote them, so a drag or a
+    /// chart needs no change. The windows that this one opens turn with it.
+    ///
+    /// Give `mirror = MIRROR.never` to a box that has to stay, such as code or a map, and `MIRROR.flip` to an
+    /// arrow. Texts and pictures keep their look.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `on` | `Bool` | Required | Whether the window runs from right to left. A scene that does not call this runs from left to right. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `languages`
+    /// - `kui.app.MIRROR`
+    public mut function mirror(on : Bool) : void { this.mirrored = on }
+
     /// The commands whose `everywhere` shortcut the system did not give, by name.
     ///
     /// ## Discussion
@@ -1611,6 +1663,7 @@ public class Ui[S] {
             this.windows[i].last = time(app)
             if !moving && !headless(app) && !this.windows[i].redraw { continue }
             this.windows[i].ui.beginScene(app)
+            this.windows[i].ui.mirrored = this.mirrored
             this.windows[i].draw(state)?
         }
     }
@@ -1870,6 +1923,7 @@ public class Ui[S] {
         this.commands = []
         this.keeps = false
         this.trayPicture = ""
+        this.mirrored = false
         this.contents = Array.empty()
         this.floats = Array.empty()
         this.floatKeys = []
@@ -2401,6 +2455,7 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
 function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error with Effects {
     let places := ui.placeLayers(app)
     beginFrame(app)
+    mirrorWindow(app, ui.mirrored)
     let drawn := drawScene(app, scene, ui, places)
     endFrame(app)
     let moved := ui.focusLayers(app)

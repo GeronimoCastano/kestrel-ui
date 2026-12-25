@@ -551,6 +551,11 @@ static void add_paint(KuiAppRec *app, KuiNodeRec *node, double opacity, const fl
         quad->u1 = 1.0f;
         quad->v1 = 1.0f;
     }
+    if (node->mirror_swapped) {
+        float left = quad->u0;
+        quad->u0 = quad->u1;
+        quad->u1 = left;
+    }
     quad->texture = texture;
     set_exact_color(quad->color, 0xFFFFFFFFu, opacity);
     double saved_radius[4] = {node->style.radius[0], node->style.radius[1],
@@ -3089,8 +3094,8 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         float text_clip[4];
         memcpy(text_clip, clip, sizeof(text_clip));
         if (node->kind == KUI_INPUT) {
-            double pad_left = kui_input_inset(style, 0);
-            double pad_right = kui_input_inset(style, 2);
+            double pad_left = kui_input_inset(node, 0);
+            double pad_right = kui_input_inset(node, 2);
             if (node->multiline && style->gutter_width > 0.0) pad_left = 0.0; /* the gutter is inside the clip */
             intersect_clip(text_clip, node->transform,
                            (double[4]){node->x + pad_left, node->y,
@@ -3176,12 +3181,15 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
                 placeholder_color = style->focus_placeholder_color;
             int saved_face = app->text_face;
             app->text_face = kui_family_face_for(app, style->font_family, style->italic);
-            double pad_left = kui_input_inset(style, 0);
+            double pad_left = kui_input_inset(node, 0);
             double label_width = 0.0, label_height = 0.0;
             kui_text_measure(app, node->label, (int)node->style.font_size, &label_width, &label_height);
             const char *hint = node->hint[0] != '\0' ? node->hint : node->label;
             kui_text_measure(app, hint, (int)node->style.font_size, &label_width, &label_height);
-            add_text(app, hint, (int)node->style.font_size, node->x + pad_left,
+            /* A hint that fits stands where the text will. */
+            double spare = fmax(0.0, node->w - pad_left - kui_input_inset(node, 2) - label_width);
+            double aside = style->text_align == 2 ? spare : style->text_align == 1 ? spare * 0.5 : 0.0;
+            add_text(app, hint, (int)node->style.font_size, node->x + pad_left + aside,
                      node->multiline ? node->y + fmin(10.0, fmax((node->h - label_height) * 0.5, 0.0))
                                      : node->y + fmax((node->h - label_height) * 0.5, 0.0),
                      0, placeholder_color, opacity, text_clip);
@@ -3347,7 +3355,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             quad->h = (float)node->h;
             set_color(quad->color, node->style.fill, opacity);
             quad->kind = node->kind == KUI_VECTOR ? 7 : 8;
-            double layout_x = node->x + node->ancestor_scroll_x;
+            double layout_x = kui_mirror_layout_x(node) + node->ancestor_scroll_x;
             double layout_y = node->y + node->ancestor_scroll_y;
             int vertices = node->kind == KUI_VECTOR ? 2 : 3;
             for (int v = 0; v < vertices; v++) {
@@ -3529,11 +3537,13 @@ int kui_render_collect(KuiAppRec *app) {
     // Growing the atlas invalidates every UV. Recollect before presenting:
     // an idle screen may never receive a second frame to fill missing glyphs.
     kui_text_frame_begin(app);
+    kui_mirror_draw(app, true);
     int count = collect_once(app);
     while (app->atlas_grow) {
         if (!kui_text_frame_begin(app)) break;
         count = collect_once(app);
     }
+    kui_mirror_draw(app, false);
     return count;
 }
 
