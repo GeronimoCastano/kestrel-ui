@@ -566,7 +566,8 @@ typedef struct KuiNodeRec {
     int first_child;
     int next_sibling;
     int last_child;
-    int sibling_ordinal;
+    int sibling_ordinal; /* the place among the siblings of its own kind; a link counts among links */
+    int kind_counts[KUI_PATH + 1]; /* children of each kind so far; 0 holds the unknown kinds */
     uint64_t identity_hash;
     int msg;
     int class_id;
@@ -648,6 +649,11 @@ typedef struct KuiNodeRec {
     int link_start;
     int link_end;
 } KuiNodeRec;
+
+/* The place of the next child of this kind, which the caller adds. */
+static inline int kui_next_ordinal(KuiNodeRec *parent, int kind) {
+    return parent->kind_counts[kind > 0 && kind <= KUI_PATH ? kind : 0]++;
+}
 
 typedef struct KuiParagraph KuiParagraph;
 typedef struct KuiScratchBlock KuiScratchBlock;
@@ -800,6 +806,7 @@ typedef struct KuiFinger {
 typedef struct KuiScrollEntry {
     bool used;
     uint64_t identity;
+    uint64_t name; /* hash of the kind and the key, 0 without a key */
     double x;
     double y;
     /* The offset the app set on the last frame. A different value from the app replaces x and y. */
@@ -1571,6 +1578,7 @@ typedef struct KuiAppRec {
     uint64_t focus_identity;
     uint64_t blur_identity;           /* what held focus when the window lost it, for its return */
     char frame_focus_key[KUI_KEY_CAP]; /* the focused node's key while a frame rebuilds the tree */
+    uint64_t focus_name, press_name; /* kui_node_name of the focused and the pressed node */
     uint64_t tab_origin;
     uint64_t press_identity;
     /* Identity of the node under the press point, found with the hover test when the press starts,
@@ -2457,6 +2465,8 @@ double kui_corner_scale(const double radius[4], double w, double h);
 bool kui_focus_within_scope(KuiAppRec *app, int index);
 bool kui_pointer_on(const KuiAppRec *app, int index);
 uint64_t kui_node_identity(KuiAppRec *app, int index);
+uint64_t kui_node_name(const KuiAppRec *app, int index);
+int kui_node_find_name(KuiAppRec *app, uint64_t name);
 /* Quiet scrollbars (app.c). The metrics are CSS-pixel rectangles {x, y, w, h} of the track and the thumb,
  * with the scroll range, the offset and the thumb's travel. False when the container draws no thumb. */
 bool kui_scrollbar_metrics(KuiAppRec *app, int index, double track[4], double thumb[4], double *range,

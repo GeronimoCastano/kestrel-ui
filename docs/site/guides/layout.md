@@ -28,7 +28,16 @@ root inside the title bar, status bar, home indicator and display cutout.
 
 ## Scroll and lists
 
-`scroll(children = ..., height = ...)` clips one viewport. For long lists use
-`ui.list` so only visible rows are built.
+`scroll(children = ..., height = ...)` clips one viewport. With `grow = 1.0` in place of a height it takes the
+space that is left, so a bar below it stays in the window:
+
+```kestrel
+column(height = ui.safeHeight, children = [
+    scroll([text(line) for line in s.lines], grow = 1.0),
+    ui.input("draft", s.draft, move (chat, words) => { chat.draft = words }),
+])
+```
+
+For long lists use `ui.list` so only visible rows are built.
 
 Try the [live row and column example](../examples/components.md#row-and-column).

@@ -1,5 +1,5 @@
 // A page of Wikipedia inside the app. Links to other sites open in the person's browser.
-import kui.app.{run, Ui}
+import kui.app.{ALIGN, run, Ui}
 import kui.ui.{Node, button, column, row, text}
 import kui.web.{WebPage}
 
@@ -11,7 +11,7 @@ function view(screen : Screen, mut ui : Ui[Screen]) : Node or Error {
     // The Back key of Android and the swipe on iOS go back in the page as well.
     if screen.page.canGoBack { ui.onBack((mut r) => { r.page.back() })? }
     column(padding = 16.0, gap = 12.0, children = [
-        row(height = 32.0, align = 2, gap = 12.0, children = [
+        row(height = 32.0, align = ALIGN.center, gap = 12.0, children = [
             button("Back", ui.on((mut r) => { r.page.back() })?, disabled = !screen.page.canGoBack),
             text(screen.page.title),
         ]),

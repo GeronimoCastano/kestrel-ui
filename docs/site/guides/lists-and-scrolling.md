@@ -90,6 +90,12 @@ The first eight points of a drag decide who gets it, and that stays so until the
 
 A control of your own keeps the finger with `capturePointer`, as [Gestures and input](gestures.md) shows.
 
+## Rows that move
+
+The engine knows a node again by its key, or by its place among nodes of its kind. So a field keeps the focus and
+a list its offset when something appears above them. Give each field and each list a `key` of its own: it finds
+them even when the box around them moves.
+
 ## Move a scroller yourself
 
 Use `scrollTo`, `scrollBy`, `scrollStep` and `scrollAnimateTo` from

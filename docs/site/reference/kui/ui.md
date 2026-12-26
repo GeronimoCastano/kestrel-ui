@@ -2717,7 +2717,7 @@ The gap between columns in points; `0.0` applies none beyond `gap`.
 public final alignSelf : Int
 ```
 
-The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+`align` for this item alone, such as `ALIGN.end` from `kui.app`. `0` follows the container.
 
 ### `alignContent`
 
@@ -4194,7 +4194,7 @@ The message the node posts when activated; `0` posts nothing.
 public final align : Int
 ```
 
-The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions.
+Where the children go across the main axis: `ALIGN.start`, `ALIGN.center`, `ALIGN.end`, `ALIGN.stretch` or `ALIGN.baseline` from `kui.app`. `0` leaves the default.
 
 ### `fillColor`
 
@@ -4346,7 +4346,7 @@ The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monosp
 public final justify : Int
 ```
 
-The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default.
+Where the children go along the main axis: `JUSTIFY.start`, `JUSTIFY.center`, `JUSTIFY.end`, `JUSTIFY.spaceBetween`, `JUSTIFY.spaceAround` or `JUSTIFY.spaceEvenly` from `kui.app`. `0` leaves the default.
 
 ### `lineHeight`
 
@@ -4701,8 +4701,8 @@ explicit `transitionBezier*` fields whenever its `x1` is nonnegative.
 | `columnGap` | `double` | `0.0` | The gap between columns in points; `0.0` applies none beyond `gap`. |
 | `fill` | `String` | `""` | A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set. |
 | `msg` | `Int` | `0` | The message the node posts when activated; `0` posts nothing. |
-| `align` | `Int` | `0` | The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
-| `alignSelf` | `Int` | `0` | The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
+| `align` | `Int` | `0` | Where the children go across the main axis: `ALIGN.start`, `ALIGN.center`, `ALIGN.end`, `ALIGN.stretch` or `ALIGN.baseline` from `kui.app`. `0` leaves the default. |
+| `alignSelf` | `Int` | `0` | `align` for this item alone, such as `ALIGN.end` from `kui.app`. `0` follows the container. |
 | `alignContent` | `Int` | `0` | The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
 | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
 | `flexWrap` | `Int` | `0` | The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse. |
@@ -4854,7 +4854,7 @@ explicit `transitionBezier*` fields whenever its `x1` is nonnegative.
 | `flexDirection` | `Int` | `0` | The flex-direction code: 1 row, 2 column, 3 row-reverse, 4 column-reverse; `0` uses the direction of the node kind. |
 | `fontFamily` | `Int` | `0` | The font family index: 1 mono, 2 serif, 3 sans, 4 platform UI, 5 platform monospace, 6 rounded platform UI, 7 display (the bundled Lexend Deca); `0` uses the default face and `100` plus a face slot selects a loaded font. |
 | `textSpans` | `List[TextSpan]` | `[]` | The inline styling spans applied to the node's text, in UTF-8 byte ranges. |
-| `justify` | `Int` | `0` | The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default. |
+| `justify` | `Int` | `0` | Where the children go along the main axis: `JUSTIFY.start`, `JUSTIFY.center`, `JUSTIFY.end`, `JUSTIFY.spaceBetween`, `JUSTIFY.spaceAround` or `JUSTIFY.spaceEvenly` from `kui.app`. `0` leaves the default. |
 | `lineHeight` | `double` | `0.0` | The line height as a multiple of the font size, like a unitless CSS `line-height`; `0.0` uses the font's natural line height. |
 | `letterSpacing` | `double` | `0.0` | The extra letter spacing in points; `0.0` uses the font's natural spacing. |
 | `tabularNums` | `Bool` | `false` | Whether digits use tabular fixed-width figures; false uses proportional digits. |
@@ -5156,8 +5156,8 @@ column(gap = 12.0, padding = 16.0, children = [
 | `outlineColor` | `Int` | `0` | The outline colour as `0xRRGGBBAA`; `0` means no outline colour. |
 | `outlineOffset` | `double` | `0.0` | The outline offset in points from the border edge. |
 | `outlineStyle` | `Int` | `0` | The outline style code: 0 solid, 1 dotted, 2 dashed, 3 double. |
-| `align` | `Int` | `0` | The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
-| `alignSelf` | `Int` | `0` | The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
+| `align` | `Int` | `0` | Where the children go across the main axis: `ALIGN.start`, `ALIGN.center`, `ALIGN.end`, `ALIGN.stretch` or `ALIGN.baseline` from `kui.app`. `0` leaves the default. |
+| `alignSelf` | `Int` | `0` | `align` for this item alone, such as `ALIGN.end` from `kui.app`. `0` follows the container. |
 | `alignContent` | `Int` | `0` | The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
 | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
 | `flexWrap` | `Int` | `0` | The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse. |
@@ -5268,7 +5268,7 @@ column(gap = 12.0, padding = 16.0, children = [
 | `hoverShadowSpread` | `double` | `0.0` | The box-shadow spread in points while hovered; `0.0` leaves the resting spread. |
 | `activeShadowSpread` | `double` | `0.0` | The box-shadow spread in points while pressed; `0.0` leaves the resting spread. |
 | `fontWeight` | `double` | `0.0` | The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight. |
-| `justify` | `Int` | `0` | The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default. |
+| `justify` | `Int` | `0` | Where the children go along the main axis: `JUSTIFY.start`, `JUSTIFY.center`, `JUSTIFY.end`, `JUSTIFY.spaceBetween`, `JUSTIFY.spaceAround` or `JUSTIFY.spaceEvenly` from `kui.app`. `0` leaves the default. |
 | `position` | `Int` | `0` | The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed. |
 | `left` | `double` | `INSET_UNSET` | The left offset in points for a positioned node; `INSET_UNSET` leaves it unset. |
 | `top` | `double` | `INSET_UNSET` | The top offset in points for a positioned node; `INSET_UNSET` leaves it unset. |
@@ -5442,8 +5442,8 @@ row(gap = 8.0, children = [
 | `paddingBottom` | `double` | `-1.0` | Padding below the content in points; a negative value uses `padding` instead. |
 | `paddingLeft` | `double` | `-1.0` | Padding to the left of the content in points; a negative value uses `padding` instead. |
 | `fill` | `String` | `""` | A named fill token such as `accent` or `surface`; an unknown or empty name leaves the fill transparent unless `fillColor` is set. |
-| `align` | `Int` | `0` | The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
-| `alignSelf` | `Int` | `0` | The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
+| `align` | `Int` | `0` | Where the children go across the main axis: `ALIGN.start`, `ALIGN.center`, `ALIGN.end`, `ALIGN.stretch` or `ALIGN.baseline` from `kui.app`. `0` leaves the default. |
+| `alignSelf` | `Int` | `0` | `align` for this item alone, such as `ALIGN.end` from `kui.app`. `0` follows the container. |
 | `alignContent` | `Int` | `0` | The alignment code for packed lines: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
 | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
 | `flexWrap` | `Int` | `0` | The flex-wrap code: 0 no-wrap, 1 wrap, 2 wrap-reverse. |
@@ -5568,7 +5568,7 @@ row(gap = 8.0, children = [
 | `hoverShadowSpread` | `double` | `0.0` | The box-shadow spread in points while hovered; `0.0` leaves the resting spread. |
 | `activeShadowSpread` | `double` | `0.0` | The box-shadow spread in points while pressed; `0.0` leaves the resting spread. |
 | `fontWeight` | `double` | `0.0` | The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight. |
-| `justify` | `Int` | `0` | The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default. |
+| `justify` | `Int` | `0` | Where the children go along the main axis: `JUSTIFY.start`, `JUSTIFY.center`, `JUSTIFY.end`, `JUSTIFY.spaceBetween`, `JUSTIFY.spaceAround` or `JUSTIFY.spaceEvenly` from `kui.app`. `0` leaves the default. |
 | `position` | `Int` | `0` | The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed. |
 | `left` | `double` | `INSET_UNSET` | The left offset in points for a positioned node; `INSET_UNSET` leaves it unset. |
 | `top` | `double` | `INSET_UNSET` | The top offset in points for a positioned node; `INSET_UNSET` leaves it unset. |
@@ -5765,8 +5765,8 @@ typed arguments.
 | `outlineStyle` | `Int` | `0` | The outline style code: 0 solid, 1 dotted, 2 dashed, 3 double. |
 | `textColor` | `Int` | `0` | The text colour as `0xRRGGBBAA`; `0` leaves the engine default ink. |
 | `fontSize` | `double` | `0.0` | The font size in points; `0.0` uses the engine default of 16 points. |
-| `align` | `Int` | `0` | The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
-| `alignSelf` | `Int` | `0` | The cross-axis alignment code for this item: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
+| `align` | `Int` | `0` | Where the children go across the main axis: `ALIGN.start`, `ALIGN.center`, `ALIGN.end`, `ALIGN.stretch` or `ALIGN.baseline` from `kui.app`. `0` leaves the default. |
+| `alignSelf` | `Int` | `0` | `align` for this item alone, such as `ALIGN.end` from `kui.app`. `0` follows the container. |
 | `boxSizing` | `Int` | `0` | The box-sizing code: `0` is border-box and `1` is content-box. |
 | `role` | `String` | `""` | The accessibility role, such as `button` or `text field`; empty lets the engine infer one for text, button and input nodes. |
 | `label` | `String` | `""` | The accessible name; empty falls back to the node text for text, button and input nodes. |
@@ -5877,7 +5877,7 @@ typed arguments.
 | `activeShadowSpread` | `double` | `0.0` | The box-shadow spread in points while pressed; `0.0` leaves the resting spread. |
 | `fontWeight` | `double` | `0.0` | The numeric CSS font weight (for example 400 or 700); `0.0` uses the regular weight. |
 | `flexBasis` | `double` | `-1.0` | The flex basis in points; `-1.0` leaves it auto. |
-| `justify` | `Int` | `0` | The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default. |
+| `justify` | `Int` | `0` | Where the children go along the main axis: `JUSTIFY.start`, `JUSTIFY.center`, `JUSTIFY.end`, `JUSTIFY.spaceBetween`, `JUSTIFY.spaceAround` or `JUSTIFY.spaceEvenly` from `kui.app`. `0` leaves the default. |
 | `position` | `Int` | `0` | The CSS position code: 0 static, 1 absolute, 2 sticky, 3 relative, 4 fixed. |
 | `left` | `double` | `INSET_UNSET` | The left offset in points for a positioned node; `INSET_UNSET` leaves it unset. |
 | `top` | `double` | `INSET_UNSET` | The top offset in points for a positioned node; `INSET_UNSET` leaves it unset. |
@@ -6499,9 +6499,9 @@ A screen reader reads `label`.
 | `cursorImage` | `String` | `""` | The path to a custom cursor image; empty uses the built-in cursor code. |
 | `cursorHotspotX` | `double` | `0.0` | The custom cursor's hotspot x coordinate in points. |
 | `cursorHotspotY` | `double` | `0.0` | The custom cursor's hotspot y coordinate in points. |
-| `align` | `Int` | `0` | The cross-axis alignment code from `stylevalues.alignmentCode`: 0 auto, 1 start, 2 centre, 3 end, 4 stretch, 5 baseline, 6 to 8 the space-* distributions. |
+| `align` | `Int` | `0` | Where the children go across the main axis: `ALIGN.start`, `ALIGN.center`, `ALIGN.end`, `ALIGN.stretch` or `ALIGN.baseline` from `kui.app`. `0` leaves the default. |
 | `textAlign` | `Int` | `0` | The text alignment code: 0 start, 1 centre, 2 end. |
-| `justify` | `Int` | `0` | The main-axis justification code: 1 start, 2 centre, 3 end, 4 space-between, 5 space-around, 6 space-evenly; `0` leaves the default. |
+| `justify` | `Int` | `0` | Where the children go along the main axis: `JUSTIFY.start`, `JUSTIFY.center`, `JUSTIFY.end`, `JUSTIFY.spaceBetween`, `JUSTIFY.spaceAround` or `JUSTIFY.spaceEvenly` from `kui.app`. `0` leaves the default. |
 | `borderSideLeft` | `double` | `0.0` | The left border width in points when per-side widths are used. |
 | `borderSideTop` | `double` | `0.0` | The top border width in points when per-side widths are used. |
 | `borderSideRight` | `double` | `0.0` | The right border width in points when per-side widths are used. |
@@ -6731,7 +6731,7 @@ without any code. Set `scrollX` or `scrollY` only to control the position yourse
 | `gap` | `double` | `0.0` | The gap between children in points on both axes; `rowGap` and `columnGap` can override the axes. |
 | `fillColor` | `Int` | `0` | The background fill colour as `0xRRGGBBAA`; `0` keeps the token fill. |
 | `radius` | `double` | `0.0` | The corner radius in points; `0.0` leaves square corners. |
-| `shrink` | `double` | `0.0` | The flex shrink factor; `0.0` does not shrink. |
+| `shrink` | `double` | `0.0` | The flex shrink factor. A list with `grow` shrinks too, so it takes the space that is left and scrolls. |
 | `minHeight` | `double` | `0.0` | The minimum height in points; `0.0` leaves it unset and `-1.0` selects the content-based automatic minimum. |
 | `cursor` | `Int` | `0` | The pointer cursor code: 0 auto, 1 pointer, 2 text, 3 crosshair, 4 move, 5 ns-resize, 6 ew-resize, 7 not-allowed, 8 grab, 9 default. |
 | `tooltip` | `String` | `""` | The tooltip text shown on hover; empty shows none. |

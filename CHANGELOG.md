@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `scroll` with `grow` takes the space that is left and scrolls. Before, it became as tall as its content and pushed
+  what stood below it out of the window.
+- A field keeps the focus, and a list its place, when a line or a banner appears above it. Before, someone who was
+  typing lost the field as soon as a message such as "Not connected" came or went above its row.
 - A photo from a phone stands upright. On macOS and iOS a portrait photo was stretched, and on Windows, Linux and
   Android it lay on its side. A WebP or HEIC picture now has a natural size, so `width` alone is enough.
 - Pictures are safer to open: Wuffs reads PNG, JPEG, GIF and BMP in place of stb_image, so a damaged file cannot

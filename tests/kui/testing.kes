@@ -1,8 +1,8 @@
 import kui.app.{Ui}
 import kui.bindings.{TextBinding}
 import kui.session.{AppRef, EventKind, eventIs, every}
-import kui.testing.{testApp}
-import kui.ui.{Node, box, button, column, scroll, text}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, button, column, row, scroll, text}
 import std.test.{assertEq, assertTrue}
 
 class Tasks {
@@ -163,4 +163,73 @@ function framesMoveOnlyWhileTheAppAsks() : void or Error with Effects {
     app.wait(160.0)?
     assertEq(app.state.position, 64.0)
     assertTrue(app.shows("At 64"))
+}
+
+class Lines {
+    public var warned : Bool = false
+    public var banner : Bool = false
+    public var draft : String = ""
+}
+
+function lines() : List[Node] = [text(f"Line {i}", height = 30.0) for i in 0..60]
+
+// The list has no key, and it takes the space that the field and the button leave.
+function chat(s : Lines, mut ui : Ui[Lines]) : Node or Error =
+    column(height = ui.height, children = [
+        if s.warned { text("Not connected") },
+        scroll(lines(), grow = 1.0),
+        row(children = [ui.input("draft", s.draft, move (l, words) => { l.draft = words })]),
+        text("End", height = 20.0),
+    ])
+
+// Everything stands in rows without a key, so a banner moves all of it.
+function panes(s : Lines, mut ui : Ui[Lines]) : Node or Error =
+    column(height = ui.height, children = [
+        if s.banner { row(children = [text("Banner")]) },
+        row(height = 300.0, children = [scroll(lines(), key = "lines", height = 300.0)]),
+        row(children = [ui.input("draft", s.draft, move (l, words) => { l.draft = words })]),
+    ])
+
+function topOf(app : TestApp[Lines, Int], name : String) : double or Error with Effects =
+    (app.find(name)? ?? return Error(f"{name} is not there")).y
+
+@test
+function aGrowingListTakesTheSpaceThatIsLeft() : void or Error with Effects {
+    let mut app := testApp(Lines(), chat, width = 300, height = 400)?
+    assertEq(topOf(app, "End")?, 380.0)
+    app.scroll("Line 3", down = 300.0)?
+    app.wait(300.0)?
+    assertEq(topOf(app, "Line 3")?, -210.0)
+    assertEq(topOf(app, "End")?, 380.0)
+}
+
+@test
+function whatAppearsAboveMovesNothingElse() : void or Error with Effects {
+    let mut app := testApp(Lines(), chat, width = 300, height = 400)?
+    app.scroll("Line 3", down = 300.0)?
+    app.wait(300.0)?
+    app.click("draft")?
+    app.type("Mi")?
+    app.state.warned = true
+    app.wait(50.0)?
+    app.type("lk")?
+    assertEq(app.state.draft, "Milk")
+    assertTrue(topOf(app, "Line 3")? < 0.0)
+}
+
+@test
+function aKeyIsFoundInAnotherRow() : void or Error with Effects {
+    let mut app := testApp(Lines(), panes, width = 300, height = 400)?
+    app.scroll("Line 3", down = 300.0)?
+    app.wait(300.0)?
+    app.click("draft")?
+    app.type("Mi")?
+    app.state.banner = true
+    app.wait(50.0)?
+    app.type("lk")?
+    app.state.banner = false
+    app.wait(50.0)?
+    app.type("!")?
+    assertEq(app.state.draft, "Milk!")
+    assertEq(topOf(app, "Line 3")?, -210.0)
 }

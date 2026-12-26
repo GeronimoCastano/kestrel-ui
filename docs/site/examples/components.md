@@ -40,16 +40,14 @@ The rendered button example.
 ## Text input
 
 ```kestrel
-class Notes {
-    public var query : TextBinding
-    new() { this.query = TextBinding("note-input", "Write a note") }
-}
+class Notes { public var note : String = "" }
 
 // in the view
-s.query.input(width = 360.0, height = 54.0, paddingX = 14.0, fillColor = 0x1B1D24FF,
-              textColor = 0xFFFFFFFF, fontSize = 18.0,
-              borderColor = 0x4A4E58FF, borderWidth = 1.0, radius = 12.0,
-              placeholderText = "Try typing here", placeholderColor = 0xAEB4C0FF)
+ui.input("note", s.note, move (n, words) => { n.note = words }, label = "Write a note",
+         width = 360.0, height = 54.0, paddingX = 14.0, fillColor = 0x1B1D24FF,
+         textColor = 0xFFFFFFFF, fontSize = 18.0,
+         borderColor = 0x4A4E58FF, borderWidth = 1.0, radius = 12.0,
+         placeholder = "Try typing here", placeholderColor = 0xAEB4C0FF)
 ```
 
 A focused field takes an accent border and a soft glow. `focusColor` sets the

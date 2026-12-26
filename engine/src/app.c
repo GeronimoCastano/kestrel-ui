@@ -2723,12 +2723,14 @@ static KuiNode add_node(KuiAppRec *app, int kind, KuiNode parent, const char *ke
             if (last_link < 0) parent_node->first_link = index;
             else app->nodes[last_link].next_sibling = index;
         } else if (parent_node->last_child >= 0) {
-            node->sibling_ordinal = app->nodes[parent_node->last_child].sibling_ordinal + 1;
             app->nodes[parent_node->last_child].next_sibling = index;
         } else {
             parent_node->first_child = index;
         }
-        if (last_link == -2) parent_node->last_child = index;
+        if (last_link == -2) {
+            node->sibling_ordinal = kui_next_ordinal(parent_node, kind);
+            parent_node->last_child = index;
+        }
     }
     app->node_count++;
     kui_focus_node_built(app, index);
@@ -2899,8 +2901,7 @@ bool kui_node_reparent(KuiApp handle, KuiNode child_handle, KuiNode parent_handl
     KuiNodeRec *parent = &app->nodes[new_parent];
     node->parent = new_parent;
     node->next_sibling = -1;
-    node->sibling_ordinal = parent->last_child >= 0
-        ? app->nodes[parent->last_child].sibling_ordinal + 1 : 0;
+    node->sibling_ordinal = kui_next_ordinal(parent, node->kind);
     if (parent->last_child >= 0) app->nodes[parent->last_child].next_sibling = child;
     else parent->first_child = child;
     parent->last_child = child;
@@ -4724,6 +4725,22 @@ KuiScrollEntry *kui_scroll_find(KuiAppRec *app, uint64_t identity) {
     return NULL;
 }
 
+/* A container with a key keeps its offset when a box around it moved, as long as one entry has that name
+ * and its old place is gone. */
+static void scroll_follow(KuiAppRec *app, int index, uint64_t identity) {
+    uint64_t name = kui_node_name(app, index);
+    KuiScrollEntry *moved = NULL;
+    if (name == 0 || kui_scroll_find(app, identity) != NULL) return;
+    for (int i = 0; i < app->scroll_store_capacity; i++) {
+        KuiScrollEntry *entry = &app->scroll_store[i];
+        if (!entry->used || entry->name != name || entry->seen + 1 < app->frame) continue;
+        if (moved != NULL) return;
+        moved = entry;
+    }
+    if (moved != NULL && kui_node_find_identity(app, moved->identity) < 0 && kui_node_find_name(app, name) == index)
+        moved->identity = identity;
+}
+
 /* The entry for a container the engine has not seen starts at the offset the app set. A full store
  * gives up the entry that was seen least recently, and grows when every container in it is on
  * screen. The entry stays valid until the next call. */
@@ -4918,7 +4935,9 @@ static void scroll_apply(KuiAppRec *app) {
         KuiNodeRec *node = &app->nodes[index];
         uint64_t identity = node->kind == KUI_SCROLL ? kui_node_identity(app, index) : 0;
         if (identity == 0) continue;
+        scroll_follow(app, index, identity);
         KuiScrollEntry *entry = kui_scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
+        entry->name = kui_node_name(app, index);
         if (node->style.scroll_x != entry->app_x || node->style.scroll_y != entry->app_y) {
             entry->x = node->style.scroll_x;
             entry->y = node->style.scroll_y;
@@ -4976,6 +4995,7 @@ static void scroll_fields(KuiAppRec *app) {
         kui_text_field_view(app, node, &view);
         node->text_scroll_held = true;
         node->text_scroll_x = node->text_scroll_y = 0.0;
+        scroll_follow(app, index, identity);
         KuiScrollEntry *entry = kui_scroll_find(app, identity);
         if (view.range_x <= 0.0 && view.range_y <= 0.0) {
             if (entry != NULL) entry->x = entry->y = entry->range_x = entry->range_y = 0.0;
@@ -4984,6 +5004,7 @@ static void scroll_fields(KuiAppRec *app) {
         size_t length = strlen(node->text);
         bool fresh = entry == NULL;
         if (fresh) entry = kui_scroll_entry(app, identity, 0.0, 0.0);
+        entry->name = kui_node_name(app, index);
         kui_glide_step(&entry->glide_x, app->time_ms, &entry->x);
         kui_glide_step(&entry->glide_y, app->time_ms, &entry->y);
         kui_fling_step(&entry->fling_x, app->time_ms, &entry->x);
@@ -5559,12 +5580,14 @@ static bool sync_dom_order(KuiAppRec *app, KuiDom *dom, int parent) {
 
     record->first_child = children[0];
     record->last_child = children[length - 1];
+    memset(record->kind_counts, 0, sizeof(record->kind_counts));
     for (int i = 0; i < length; i++) {
         KuiNodeRec *child = &app->nodes[children[i]];
         child->next_sibling = i + 1 < length ? children[i + 1] : -1;
-        if (child->key[0] == '\0' && child->sibling_ordinal != i)
+        int ordinal = kui_next_ordinal(record, child->kind);
+        if (child->key[0] == '\0' && child->sibling_ordinal != ordinal)
             kui_node_invalidate_identity(app, children[i]);
-        child->sibling_ordinal = i;
+        child->sibling_ordinal = ordinal;
     }
     return true;
 }

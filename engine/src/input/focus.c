@@ -24,7 +24,8 @@ static uint64_t mix(uint64_t hash, uint64_t value) {
     return hash;
 }
 
-/* Keys are scoped by ancestor keys. Keyless siblings use their position. */
+/* Keys are scoped by ancestor keys. Keyless siblings use their position among siblings of their kind, so a
+ * text that comes and goes does not make another list or row of the ones below it. */
 uint64_t kui_node_identity(KuiAppRec *app, int index) {
     if (!live(app, index)) return 0;
     if (app->nodes[index].identity_hash != 0) return app->nodes[index].identity_hash;
@@ -76,6 +77,8 @@ void kui_node_invalidate_identity(KuiAppRec *app, int index) {
 void kui_node_change_kind(KuiAppRec *app, int index, int kind) {
     if (app->nodes[index].kind == kind) return;
     app->nodes[index].kind = kind;
+    int parent = app->nodes[index].parent;
+    if (parent >= 0) app->nodes[index].sibling_ordinal = kui_next_ordinal(&app->nodes[parent], kind);
     kui_node_invalidate_identity(app, index);
 }
 
@@ -88,6 +91,34 @@ static int find_identity(KuiAppRec *app, uint64_t id) {
 
 int kui_node_find_identity(KuiAppRec *app, uint64_t id) {
     return find_identity(app, id);
+}
+
+/* The kind and the key of a node, wherever it is in the tree; 0 without a key. */
+uint64_t kui_node_name(const KuiAppRec *app, int index) {
+    if (index < 0 || index >= app->node_count || app->nodes[index].key[0] == '\0') return 0;
+    uint64_t hash = mix(UINT64_C(1469598103934665603), (uint64_t)app->nodes[index].kind);
+    for (const unsigned char *key = (const unsigned char *)app->nodes[index].key; *key; key++)
+        hash = (hash ^ *key) * UINT64_C(1099511628211);
+    return hash != 0 ? hash : 1;
+}
+
+/* The one node with this name, or -1 when there is none or several. */
+int kui_node_find_name(KuiAppRec *app, uint64_t name) {
+    int found = -1;
+    if (name == 0) return -1;
+    for (int i = 0; i < app->node_count; i++) {
+        if (!live(app, i) || kui_node_name(app, i) != name) continue;
+        if (found >= 0) return -1;
+        found = i;
+    }
+    return found;
+}
+
+/* A node again after the tree was built anew. A box that appears above can move it to another place, and
+ * then its key finds it. */
+static int find_again(KuiAppRec *app, uint64_t id, uint64_t name) {
+    int index = find_identity(app, id);
+    return index >= 0 || id == 0 ? index : kui_node_find_name(app, name);
 }
 
 bool kui_focus_within_scope(KuiAppRec *app, int index) {
@@ -265,7 +296,9 @@ void kui_focus_frame_begin(KuiAppRec *app) {
     if (kui_focus_allowed(app, app->focused))
         SDL_strlcpy(app->frame_focus_key, app->nodes[app->focused].key, sizeof(app->frame_focus_key));
     app->focus_identity = kui_node_identity(app, app->focused);
+    app->focus_name = kui_node_name(app, app->focused);
     app->press_identity = kui_node_identity(app, app->press_node);
+    app->press_name = kui_node_name(app, app->press_node);
     app->focused = -1;
 }
 
@@ -283,7 +316,7 @@ void kui_focus_frame_end(KuiAppRec *app) {
         kui_focus_scope_pop_rec(app);
     }
     if (app->focused < 0 && app->focus_identity != 0)
-        app->focused = find_identity(app, app->focus_identity);
+        app->focused = find_again(app, app->focus_identity, app->focus_name);
     if (!kui_focus_allowed(app, app->focused)) {
         app->focused = -1;
         app->focus_identity = 0;
@@ -291,7 +324,7 @@ void kui_focus_frame_end(KuiAppRec *app) {
     } else {
         app->focus_identity = kui_node_identity(app, app->focused);
     }
-    if (app->press_identity != 0) app->press_node = find_identity(app, app->press_identity);
+    if (app->press_identity != 0) app->press_node = find_again(app, app->press_identity, app->press_name);
 }
 
 int kui_focus_group_step(KuiAppRec *app, int direction) {
