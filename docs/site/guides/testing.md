@@ -20,8 +20,18 @@ function savesATask() : void or Error with Effects {
 }
 ```
 
-Keep `view` and `onEvent` in a module that does not call `run`, so a test can import
-them. An app that uses `runMessages` opens with `testMessages`, which also takes its
+The app needs four files:
+
+| File | What it holds |
+| --- | --- |
+| `tasks.kes` | `Tasks`, `view` and `onEvent`, so a test can import them. |
+| `main.kes` | The call of `run`. |
+| `kestrel.project` | The line `package tasks`. |
+| `tests/tasks.kes` | This test. |
+
+`kestrel test` runs every test in the folder, and `kestrel test tests/tasks.kes` those of one file.
+
+An app that uses `runMessages` opens with `testMessages`, which also takes its
 `update`.
 
 | Call | What it does |
@@ -39,7 +49,8 @@ them. An app that uses `runMessages` opens with `testMessages`, which also takes
 | `find(name)`, `all()`, `shows(text)` | Read what is on screen. |
 | `snapshot(path)` | Writes the last frame as a PNG. |
 
-A name matches a node's `key`, or else the label or text a person sees. A click behaves
+A name matches a node's `key`, or else the label or text a person sees. The label above a field means
+the field. When a name fits several things, the error lists their keys. A click behaves
 as a person's would: on a control that is disabled, covered or scrolled out of view it
 gives an Error, and a name nobody can find lists what is on screen.
 

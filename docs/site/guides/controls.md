@@ -31,6 +31,9 @@ reason below, and a screen reader says it. An empty reason means that all is wel
 --8<-- "examples/ui/form/account.kes"
 ```
 
+`select` and `datePicker` take the same `label` and `problem`, so the controls of a form line up. Without
+a `label` they show none, and a screen reader says `Select` or `Date`.
+
 The form waits for the first try before it complains. Nobody wants to read that an address is
 wrong while they still type it.
 

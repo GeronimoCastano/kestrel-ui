@@ -105,11 +105,14 @@ package function itemNamed(items : List[Shown], name : String) : Option[Shown] o
     let mut found := matching(items, item => item.key == name)
     if found.isEmpty() {
         found = matching(items, item => item.label == name || item.text == name)
+        // The label above a field has the name of the field. A person means the field.
+        let controls := found.filter(item => !["", "text", "group"].contains(item.role)).toList()
+        if found.length() > 1 && controls.length() == 1 { return Some(controls[0]) }
     }
     if found.length() > 1 {
-        return Error(
-            f"{found.length()} things on screen are called \"{name}\". Give one a key and use the key",
-        )
+        let keys := [item.key for item in found if item.key != "" && item.key != name]
+        let choice := if keys.isEmpty() then "Give one a key and use the key" else "Use a key: " + keys.join(", ")
+        return Error(f"{found.length()} things on screen are called \"{name}\". {choice}")
     }
     found.get(0)
 }

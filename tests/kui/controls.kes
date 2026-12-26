@@ -1,6 +1,6 @@
 // The controls that open and close by themselves, used with the pointer and with the keyboard.
 import kui.app.{Ui}
-import kui.controls.{commandPalette, contextMenu, matching, menuButton, select, split, textInput}
+import kui.controls.{commandPalette, contextMenu, datePicker, matching, menuButton, select, split, textInput}
 import kui.keyboard.{Key}
 import kui.testing.{Item, TestApp, testApp}
 import kui.textedit.buffer.{TextBuffer}
@@ -344,4 +344,51 @@ function theRightPaneCanHaveTheSize() : void or Error with Effects {
     assertEq(wide(app, "words")?, 250.0)
     app.drag("page-edge", right = -300.0)?
     assertEq(wide(app, "names")?, 160.0)
+}
+
+class Booking {
+    public var guest : String = ""
+    public var room : Int = -1
+    public var tried : Bool = false
+}
+
+function booking(s : Booking, mut ui : Ui[Booking]) : Node or Error =
+    column(width = 500.0, height = 600.0, gap = 10.0, children = [
+        textInput(ui, "guest", s.guest, move (b, words) => { b.guest = words }, label = "Guest"),
+        select(ui, "room", ["Garden", "Sea"], s.room, move (b, i) => { b.room = i }, label = "Room",
+               problem = if s.tried && s.room < 0 then "Choose a room" else ""),
+        datePicker(ui, "night", None, (_b, _day) => {}, label = "Night", problem = if s.tried then "Choose a night" else ""),
+        select(ui, "bare", ["One", "Two"], 0, (_b, _i) => {}),
+        button("Book", ui.on(move b => { b.tried = true })?, key = "book"),
+    ])
+
+function labelOf(app : TestApp[Booking, Int], key : String) : String or Error with Effects =
+    match app.find(key)? { Some(item) => item.label, None => "" }
+
+@test
+function aFormControlShowsItsLabelAndItsProblem() : void or Error with Effects {
+    let mut app := testApp(Booking(), booking, width = 500, height = 600)?
+    assertTrue(app.find("room-label")?.isSome())
+    assertTrue(app.find("night-label")?.isSome())
+    assertEq(app.find("bare-label")?.isSome(), false)
+    assertEq((labelOf(app, "room")?, labelOf(app, "bare")?), ("Room", "Select"))
+    assertEq(app.shows("Choose a room"), false)
+    app.click("book")?
+    assertTrue(app.shows("Choose a room"))
+    assertTrue(app.shows("Choose a night"))
+    assertEq((labelOf(app, "room")?, labelOf(app, "night")?), ("Room, Choose a room", "Night, Choose a night"))
+    app.click("room")?
+    app.click("Sea")?
+    assertEq((app.state.room, app.shows("Choose a room")), (1, false))
+}
+
+@test
+function aLabelNamesItsField() : void or Error with Effects {
+    let mut app := testApp(Booking(), booking, width = 500, height = 600)?
+    app.click("Guest")?
+    app.type("Ada")?
+    assertEq(app.state.guest, "Ada")
+    app.click("Room")?
+    app.click("Garden")?
+    assertEq(app.state.room, 0)
 }

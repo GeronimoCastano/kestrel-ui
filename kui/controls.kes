@@ -93,6 +93,22 @@ function rows[S](mut ui : Ui[S], key : String, opened : String, items : List[Str
 function tick(key : String, theme : WidgetTheme) : Node =
     mark([5.0, 12.5, 10.0, 17.5, 10.0, 17.5, 19.0, 7.0], key, 16.0, theme.accent)
 
+// What a screen reader calls a form control: its label, or else `fallback`, and what is wrong with it.
+function spoken(label : String, fallback : String, problem : String) : String {
+    let name := if label != "" then label else fallback
+    if problem != "" then f"{name}, {problem}" else name
+}
+
+// A form control with its label above and what is wrong with it below.
+function labelled(key : String, label : String, problem : String, width : double, theme : WidgetTheme, move control : Node) : Node {
+    if label == "" && problem == "" { return control }
+    column(width = width, gap = 6.0, children = [
+        if label != "" { text(label, key = f"{key}-label", size = 13.0, fontWeight = 500.0, textColor = theme.text) },
+        control,
+        if problem != "" { text(problem, key = f"{key}-problem", size = 12.0, lineHeight = 1.4, textColor = theme.danger, role = "alert") },
+    ])
+}
+
 /// Creates a drop-down that opens its list, takes a choice with the pointer or the keyboard, and closes.
 ///
 /// ## Example
@@ -114,13 +130,14 @@ function tick(key : String, theme : WidgetTheme) : Node =
 /// | `options` | `List[String]` | required | The names to choose from. |
 /// | `chosen` | `Int` | required | Index of the choice. An index outside the list shows `placeholder`. |
 /// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the new choice. |
-/// | `label` | `String` | `"Select"` | What the choice is about, for screen readers. |
+/// | `label` | `String` | `""` | Shown above the control. Without one, a screen reader says `"Select"`. |
 /// | `placeholder` | `String` | `"Choose"` | Shown while there is no choice. |
 /// | `width` | `double` | `240.0` | Width in points. |
 /// | `state` | `Int` | `W_DEFAULT` | One of the `W_*` states. |
 /// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
 /// | `search` | `String` | `""` | Placeholder of a field that searches the options. An empty one shows no field. |
 /// | `noMatch` | `String` | `"No match"` | Shown when no option fits the search. |
+/// | `problem` | `String` | `""` | Why the choice cannot be used, or nothing. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -129,30 +146,36 @@ function tick(key : String, theme : WidgetTheme) : Node =
 /// - `kui.controls.menuButton`
 public function select[S](mut ui : Ui[S], key : String, options : List[String], chosen : Int,
                           move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
-                          label : String = "Select", placeholder : String = "Choose", width : double = 240.0,
+                          label : String = "", placeholder : String = "Choose", width : double = 240.0,
                           state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK,
-                          search : String = "", noMatch : String = "No match") : Node {
+                          search : String = "", noMatch : String = "No match", problem : String = "") : Node {
+    let name := if label != "" then label else ui.say("Select")
     let opened := f"{key}/open"
     let isOpen := ui.components.state(opened, "") != ""
     let picked := chosen >= 0 && chosen < options.length()
     let toggle := opener(ui, key, opened, state, if picked then chosen else 0)
     if isOpen && search != "" {
-        let content := finder(ui, key, opened, options, chosen, ui.say(label), search, ui.say(noMatch), width, theme, onChoose)
+        let content := finder(ui, key, opened, options, chosen, name, search, ui.say(noMatch), width, theme, onChoose)
         ui.ownPopover(key, content, opened, key, first = f"{key}-text", width = width, height = listHeight(options.length()) + SEARCH_HEIGHT)
     } else if isOpen && options.length() > 0 {
-        ui.ownPopover(key, rows(ui, key, opened, options, chosen, "option", ui.say(label), theme, onChoose), opened, key,
+        ui.ownPopover(key, rows(ui, key, opened, options, chosen, "option", name, theme, onChoose), opened, key,
                       first = f"{key}-row-{if picked then chosen else 0}", width = width, height = listHeight(options.length()))
     }
     let value := if picked then options.at(chosen) else ui.say(placeholder)
+    labelled(key, label, problem, width, theme, opens(key, value, picked, isOpen, spoken(label, name, problem), problem, width, state, theme, toggle))
+}
+
+// The closed form of a control that opens something: its value and an arrow.
+function opens(key : String, value : String, picked : Bool, isOpen : Bool, label : String, problem : String, width : double,
+               state : Int, theme : WidgetTheme, toggle : Int) : Node =
     row(key = key, width = width, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
         align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
-        borderWidth = 1.0, borderColor = if isOpen then theme.accent else edge(state, theme), transitionMs = 150.0, ease = EASE,
-        cursor = hand(state), opacity = dim(state), role = "combobox", label = ui.say(label), valueText = value,
+        borderWidth = 1.0, borderColor = if problem != "" then theme.danger else if isOpen then theme.accent else edge(state, theme),
+        transitionMs = 150.0, ease = EASE, cursor = hand(state), opacity = dim(state), role = "combobox", label = label, valueText = value,
         disabled = state == W_DISABLED, msg = toggle, children = [
         text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked then ink(state, theme) else theme.muted),
         chevronDown(f"{key}-arrow", theme),
     ])
-}
 
 // What someone typed in an open list, and the row that the keyboard is on. The row is kept with the text it belongs
 // to, so another text starts at the best match again.
@@ -363,16 +386,11 @@ public function textInput[S](mut ui : Ui[S], key : String, value : String,
                              secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK,
                              kind : InputKind = InputKind.Text) : Node {
     let bad := problem != ""
-    let name := if label != "" then label else placeholder
-    let field := ui.input(key, value, onChange, label = if bad then f"{name}, {problem}" else name, placeholder = placeholder,
+    let field := ui.input(key, value, onChange, label = spoken(label, placeholder, problem), placeholder = placeholder,
         onSubmit = onSubmit, secure = secure, width = width, height = 40.0, fillColor = theme.raised, textColor = theme.text,
         placeholderColor = theme.muted, fontSize = 14.0, borderWidth = 1.0, borderColor = if bad then theme.danger else theme.border,
         focusColor = if bad then theme.danger else theme.accent, paddingX = 12.0, kind = kind)
-    column(width = width, gap = 6.0, children = [
-        if label != "" { text(label, key = f"{key}-label", size = 13.0, fontWeight = 500.0, textColor = theme.text) },
-        field,
-        if bad { text(problem, key = f"{key}-problem", size = 12.0, lineHeight = 1.4, textColor = theme.danger, role = "alert") },
-    ])
+    labelled(key, label, problem, width, theme, field)
 }
 
 // How well a name fits what someone typed, or -1. The start of a name beats the start of a word,
@@ -960,21 +978,23 @@ package function monthsAway(date : DateTime, step : Int) : DateTime {
 /// | `key` | `String` | required | Name of the control, one for each. |
 /// | `date` | `Option[DateTime]` | required | The day now, or `None`. |
 /// | `onChoose` | `(mut state : S, date : DateTime) -> void or Error with Effects` | required | Runs with the picked day. |
-/// | `label` | `String` | `"Date"` | Name for screen readers. |
+/// | `label` | `String` | `""` | Shown above the control. Without one, a screen reader says `"Date"`. |
 /// | `placeholder` | `String` | `"Choose a day"` | Shown while there is no day. |
 /// | `earliest` | `Option[DateTime]` | `None` | First day that can be picked. |
 /// | `latest` | `Option[DateTime]` | `None` | Last day that can be picked. |
 /// | `width` | `double` | `240.0` | Width in points. |
 /// | `state` | `Int` | `W_DEFAULT` | One of the `W_` states. |
 /// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+/// | `problem` | `String` | `""` | Why the day cannot be used, or nothing. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
 public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTime],
                               move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects,
-                              label : String = "Date", placeholder : String = "Choose a day",
+                              label : String = "", placeholder : String = "Choose a day",
                               earliest : Option[DateTime] = None, latest : Option[DateTime] = None,
-                              width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
+                              width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK,
+                              problem : String = "") : Node {
     let locale := ui.locale ?? chooseLocale(["en-GB"])
     let (opened, day, today) := (f"{key}/open", f"{key}/day", f"{key}/today")
     let picked := match date { Some(value) => dayText(value), None => "" }
@@ -997,14 +1017,8 @@ public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTi
                       first = f"{key}-days", width = 7.0 * DAY + 26.0, height = 7.0 * DAY + 80.0)
     }
     let value := match date { Some(at) => locale.date(at), None => ui.say(placeholder) }
-    row(key = key, width = width, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
-        align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
-        borderWidth = 1.0, borderColor = if isOpen then theme.accent else edge(state, theme), transitionMs = 150.0, ease = EASE,
-        cursor = hand(state), opacity = dim(state), role = "combobox", label = ui.say(label), valueText = value,
-        disabled = state == W_DISABLED, msg = toggle, children = [
-        text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked != "" then ink(state, theme) else theme.muted),
-        chevronDown(f"{key}-arrow", theme),
-    ])
+    let name := spoken(label, ui.say("Date"), problem)
+    labelled(key, label, problem, width, theme, opens(key, value, picked != "", isOpen, name, problem, width, state, theme, toggle))
 }
 
 // Opens the calendar on the picked day, or on today.

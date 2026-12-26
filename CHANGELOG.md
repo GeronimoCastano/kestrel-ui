@@ -62,6 +62,10 @@
   a C header, and every packaging script builds them. The guide Your own native code shows one for the battery.
 - `split` in `kui.controls` puts two panes beside each other with an edge that people drag, or move with the
   arrow keys.
+- `select` and `datePicker` show their `label` above the control and take a `problem`, as `textInput` does, so the
+  controls of a form line up.
+- In `kui.testing`, `app.click("Email")` finds the field below the label "Email". When a name fits several things, the
+  error lists their keys.
 - `search` on `select` in `kui.controls` opens the list with a field that searches it, for lists of countries,
   time zones or contacts. The command palette starts at the best match again after each letter.
 - `kind` on `ui.input` and `textInput` says what a field takes, so a phone shows the right keyboard and offers
