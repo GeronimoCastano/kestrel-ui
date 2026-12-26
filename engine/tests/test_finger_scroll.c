@@ -67,6 +67,21 @@ static void settle(void) {
     }
 }
 
+/* Slides from `x` sideways by `way`, rests for some frames and lets go. Whether that went back. */
+static bool edge_swipe(double x, int side, double way, int rests) {
+    touch("pointer_down", x, 350);
+    for (int i = 1; i <= 8; i++) {
+        bool told = touch("pointer_move", x + side * way * i / 8.0, 350);
+        CHECK(!told || !kui_event_is(app, KUI_EVENT_BACK));
+        frame();
+    }
+    for (int i = 0; i < rests; i++) frame();
+    bool goes = touch("pointer_up", x + side * way, 350) && kui_event_is(app, KUI_EVENT_BACK);
+    while (kui_event_poll(app, 0.0)) {}
+    frame();
+    return goes;
+}
+
 int main(void) {
     app = kui_app_create_with_font("finger scroll", 300, 400, KUI_APP_HEADLESS, "assets/fonts/InterVariable.ttf");
     if (app == 0) return 77;
@@ -307,6 +322,48 @@ int main(void) {
         }
     }
     CHECK(glided > 200.0 && last == 3);
+
+    /* A swipe from the edge goes back when the app has a page to go back to, and only then. */
+    app_offset = 0;
+    settle();
+    state->finger_edge_back = true;
+    CHECK(!edge_swipe(5, 1, 200, 0));
+    kui_back_ready(app, true);
+    CHECK(edge_swipe(5, 1, 200, 0));
+    CHECK(state->press_node < 0);
+    /* A short flick is enough. A short drag that rests is not, nor one that starts further in or goes down. */
+    CHECK(edge_swipe(5, 1, 60, 0));
+    CHECK(!edge_swipe(5, 1, 60, 10));
+    CHECK(!edge_swipe(60, 1, 200, 0));
+    y = 350;
+    touch("pointer_down", 5, y);
+    slide(5, &y, -90, 6);
+    CHECK(at(list) > 60.0);
+    touch("pointer_up", 5, y);
+    settle();
+    /* A window from right to left has its edge at the right. */
+    state->mirrored = true;
+    CHECK(!edge_swipe(5, 1, 200, 0));
+    state->mirrored = true;
+    CHECK(edge_swipe(295, -1, 200, 0));
+    state->mirrored = false;
+    settle();
+
+    /* A frame that found no surface is drawn again: soon, then less often, and after a while no more. */
+    kui_frame_missed(state);
+    CHECK(kui_missed_wait_ms(state) > 0.0 && kui_missed_wait_ms(state) <= 8.0);
+    SDL_Delay(10);
+    CHECK(kui_event_poll(app, 0.0) && kui_event_is(app, KUI_EVENT_NONE));
+    CHECK(!kui_event_poll(app, 0.0) && kui_missed_wait_ms(state) < 0.0);
+    for (int i = 0; i < 20; i++) kui_frame_missed(state);
+    CHECK(kui_missed_wait_ms(state) > 500.0 && kui_missed_wait_ms(state) <= 1000.0);
+    state->missed_due_ns = 0;
+    kui_frame_missed(state);
+    CHECK(kui_missed_wait_ms(state) < 0.0);
+    kui_frame_reached(state);
+    kui_frame_missed(state);
+    CHECK(kui_missed_wait_ms(state) >= 0.0);
+    kui_frame_reached(state);
 
     kui_app_destroy(app);
     if (failures == 0) printf("finger scroll ok\n");

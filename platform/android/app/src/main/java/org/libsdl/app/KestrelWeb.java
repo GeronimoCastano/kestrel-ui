@@ -109,8 +109,11 @@ final class KestrelWeb {
                 outline.setAlpha(0f);
             }
         });
-        frame.addView(view, new FrameLayout.LayoutParams(1, 1));
-        ((ViewGroup) activity.findViewById(android.R.id.content)).addView(frame, new FrameLayout.LayoutParams(1, 1));
+        /* The page loads before the app has placed it. In a view of one pixel it would lay itself out for that and
+         * stay several times too large, so it starts with the size of the window. */
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        frame.addView(view, new FrameLayout.LayoutParams(Math.max(content.getWidth(), 1), Math.max(content.getHeight(), 1)));
+        content.addView(frame, new FrameLayout.LayoutParams(1, 1));
     }
 
     /**

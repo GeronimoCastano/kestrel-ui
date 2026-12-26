@@ -80,6 +80,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function drag(name : String, right : double = 0.0, down : double = 0.0) : void or Error with Effects
     public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false) : void or Error with Effects
     public mut function longPress(name : String) : void or Error with Effects
+    public mut function back() : void or Error with Effects
     public mut function type(text : String) : void or Error with Effects
     public mut function press(key : Key, shift : Bool = false, primary : Bool = false, alt : Bool = false) : void or Error with Effects
     public mut function scroll(name : String, down : double) : void or Error with Effects
@@ -299,6 +300,23 @@ An Error when the thing is not there or cannot be reached.
 ## See also
 - `rightClick`
 - `swipe`
+
+### `back`
+
+```kestrel
+public mut function back() : void or Error with Effects
+```
+
+Goes back, as the Back key of Android does.
+
+## Discussion
+It closes the menu or the dialog on top, or else runs the handler of `ui.onBack`.
+
+## Errors
+An Error when the app has closed.
+
+## See also
+- `kui.app.Ui.onBack`
 
 ### `type`
 

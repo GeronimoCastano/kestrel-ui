@@ -1332,6 +1332,8 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
                 return true;
             case KUI_FINGER_MOVES:
                 return true;
+            case KUI_FINGER_SILENT:
+                return false;
             case KUI_FINGER_APPS:
                 break;
             }
@@ -1379,6 +1381,12 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
         bool swipe = dx * dx + dy * dy >= 48.0 * 48.0;
         app->finger_primary = 0;
         app->touch_active = false;
+        if (app->finger.state == KUI_FINGER_BACK) {
+            bool goes = !canceled && kui_finger_back(app, ms);
+            kui_finger_up(app, ms, canceled);
+            set_event_base(app, KUI_EVENT_BACK);
+            return goes;
+        }
         if (app->finger.state == KUI_FINGER_SCROLLS) {
             set_event_base(app, KUI_EVENT_SCROLL);
             return kui_finger_up(app, ms, canceled);
@@ -1550,6 +1558,10 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
             context_menu(app, event->button.x, event->button.y, (int)SDL_GetModState());
             return true;
         }
+        if (event->button.button == SDL_BUTTON_X1) {
+            set_event_base(app, KUI_EVENT_BACK);
+            return true;
+        }
         if (event->button.button != SDL_BUTTON_LEFT) return false;
         /* A touch that is down owns the press. A tap can also arrive as a pointer press, and
          * that press's release would otherwise clear the touch's target before the touch lifts. */
@@ -1608,6 +1620,10 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
         return true;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
+        if (event->key.key == SDLK_AC_BACK) {
+            set_event_base(app, KUI_EVENT_BACK);
+            return event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat;
+        }
         if (event->type == SDL_EVENT_KEY_DOWN && !app->route_events &&
             key_command(app, event->key.key, event->key.mod)) return true;
         set_event_base(app, event->type == SDL_EVENT_KEY_DOWN ? KUI_EVENT_KEY_DOWN

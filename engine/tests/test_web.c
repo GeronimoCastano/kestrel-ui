@@ -111,6 +111,8 @@ int main(void) {
         printf("no web view here: %s\n", text(KUI_WEB_PROBLEM));
         return strstr(text(KUI_WEB_PROBLEM), "Install") != NULL ? SKIPPED : 1;
     }
+    SDL_Event back = {.key = {.type = SDL_EVENT_KEY_DOWN, .key = SDLK_AC_BACK}};
+    CHECK(!kui_web_takes(kui_internal_app(g_app), &back));
     kui_web_show(g_page, "<html><body style='background:#208040'><script>document.title = 'Sum ' + (40 + 2)</script></body></html>");
     CHECK((g_title = "Sum 42", until(titled)));
     CHECK(kui_web_state(g_page) == KUI_WEB_READY && text(KUI_WEB_ADDRESS)[0] == '\0');

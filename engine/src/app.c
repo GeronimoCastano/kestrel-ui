@@ -585,6 +585,7 @@ static KuiApp create(const char *title, int width, int height, int flags, const 
     app->headless = (flags & KUI_APP_HEADLESS) != 0 || (owner != NULL && owner->headless);
 #if defined(SDL_PLATFORM_IOS)
     app->finger_bounces = true;
+    app->finger_edge_back = true;
 #endif
     app->agent = (flags & KUI_APP_AGENT) != 0;
     const char *light = getenv("KUI_LIGHT");
@@ -7840,8 +7841,38 @@ static void input_delivered(KuiAppRec *app) {
     app->input_pending = true;
 }
 
+/* The window had nothing to draw into. Android takes the surface away while the app is in the background, and the
+ * first frame after that only finds out. An app that waits for input would leave the window black, so it wakes to
+ * draw again: soon at first, then less often, and in the end not at all. */
+void kui_frame_missed(KuiAppRec *app) {
+    app->shown_frame = 0;
+    if (app->missed_frames >= 12) return;
+    Uint64 pause = SDL_min((Uint64)8 << app->missed_frames, 1000);
+    app->missed_due_ns = SDL_GetTicksNS() + pause * SDL_NS_PER_MS;
+    app->missed_frames++;
+}
+
+void kui_frame_reached(KuiAppRec *app) {
+    app->missed_due_ns = 0;
+    app->missed_frames = 0;
+}
+
+double kui_missed_wait_ms(const KuiAppRec *app) {
+    if (app->missed_due_ns == 0) return -1.0;
+    Uint64 now = SDL_GetTicksNS();
+    return app->missed_due_ns > now ? (double)(app->missed_due_ns - now) / 1e6 : 0.0;
+}
+
 /* A message, a timer or a held touch, which need no wait. */
 static bool event_due(KuiAppRec *app) {
+    if (kui_missed_wait_ms(app) == 0.0) {
+        app->missed_due_ns = 0;
+        app->event_kind = KUI_EVENT_NONE;
+        app->event_node = -1;
+        app->event_msg = 0;
+        app->event_activated = false;
+        return true;
+    }
     if (post_due(app)) {
         input_delivered(app);
         return true;
@@ -7910,6 +7941,8 @@ static double event_wait_ms(KuiAppRec *app, double timeout_ms) {
     if (camera_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > camera_ms)) timeout_ms = camera_ms;
     double web_ms = kui_web_wait_ms(app);
     if (web_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > web_ms)) timeout_ms = web_ms;
+    double missed_ms = kui_missed_wait_ms(app);
+    if (missed_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > missed_ms)) timeout_ms = missed_ms;
     double stale_ms = accessibility_wait_ms(app);
     if (stale_ms >= 0.0 && (timeout_ms < 0.0 || timeout_ms > stale_ms)) timeout_ms = stale_ms;
     return timeout_ms;
@@ -8950,6 +8983,8 @@ bool kui_script_line(KuiAppRec *app, char *line) {
         json_string_value(p, "\"what\"", app->camera_sees, sizeof(app->camera_sees));
     } else if (strcmp(type, "close") == 0) {
         app->script[app->script_count++].kind = KUI_EVENT_CLOSE;
+    } else if (strcmp(type, "back") == 0) {
+        app->script[app->script_count++].kind = KUI_EVENT_BACK;
     } else if (strcmp(type, "open") == 0) {
         KuiScriptEvent *event = &app->script[app->script_count++];
         event->kind = KUI_EVENT_OPEN;

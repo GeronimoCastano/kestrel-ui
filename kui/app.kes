@@ -16,7 +16,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
+import kui.session.{TRAY_FIRST, backReady, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -486,6 +486,7 @@ public class Ui[S] {
     private var lists : Array[ListPlace]
     // The handler that opens the settings, or 0.
     private var settingsHandler : Int
+    private var backHandler : Int = 0
     // The app that this scene is for.
     private var app : AppRef
     // Buttons of this scene that ask the system, and the questions that wait for an answer.
@@ -737,6 +738,38 @@ public class Ui[S] {
     /// - `kui.session.settingsCommand`
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error {
         this.settingsHandler = this.on(handler)?
+    }
+
+    /// Says how to go back from what the scene shows, such as from a mail to the list of mails.
+    ///
+    /// ## Example
+    /// [Two pages](../../examples/ui/navigation/mails.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view, only when there is somewhere to go back to. The last call of a scene
+    /// counts, so an inner page can have its own. The handler runs after the Back key or gesture of Android, a
+    /// swipe from the edge on iOS, the side button of a mouse, Command and `[` on a Mac, and Alt and the left
+    /// arrow elsewhere.
+    ///
+    /// Back closes an open menu, a dialog or another window of a phone first, without your help. When nothing is
+    /// left to go back from, Android puts the app in the background.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `handler` | `(mut state : S) -> void or Error with Effects` | Required | Changes the state to show the page before. |
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.router.back`
+    /// - `kui.testing.TestApp.back`
+    public mut function onBack(move handler : (mut state : S) -> void or Error with Effects) : void or Error {
+        this.backHandler = this.on(handler)?
     }
 
     /// Asks "Save changes?" before the app closes, for a scene whose state holds unsaved work.
@@ -1216,6 +1249,7 @@ public class Ui[S] {
         if this.windows[i].ui.events.active() && this.windows[i].ui.routeEvent(app, state)? { return }
         if this.windows[i].ui.escape(app, state)? || this.windows[i].ui.shortcut(app, state)? { return }
         if this.windows[i].ui.layers.length() == 0 && this.shortcut(app, state)? { return }
+        if this.windows[i].ui.goBack(app, state)? { return }
         let _ := this.windows[i].ui.editText(app, state)?
         this.windows[i].ui.editing.offer(app)
         if eventActivated(app) { let _ := this.windows[i].ui.dispatch(eventMsg(app), state)? }
@@ -1893,9 +1927,25 @@ public class Ui[S] {
         false
     }
 
-    // Escape closes the layer on top. Returns whether there was one.
+    // Whether a swipe from the edge goes back: from a page, but not from a menu or a dialog over it.
+    package function hasBack() : Bool {
+        let top := this.layers.length() - 1
+        if top < 0 then this.backHandler != 0 else this.layers[top].page
+    }
+
+    // Goes back to the page before, or out of the app on Android. Returns whether the event was for that.
+    package mut function goBack(app : AppRef, mut state : S) : Bool or Error with Effects {
+        let asked := eventIs(app, EventKind.Back)
+        if !asked && !backKey(app) { return false }
+        if this.backHandler != 0 { return this.dispatch(this.backHandler, state) }
+        if asked { leaveApp(app) }
+        asked
+    }
+
+    // Escape and Back close the layer on top. Returns whether there was one.
     package mut function escape(app : AppRef, mut state : S) : Bool or Error with Effects {
-        if this.layers.length() == 0 || !eventIs(app, EventKind.KeyDown) || eventKey(app) != ESCAPE { return false }
+        if this.layers.length() == 0 { return false }
+        if !eventIs(app, EventKind.Back) && (!eventIs(app, EventKind.KeyDown) || eventKey(app) != ESCAPE) { return false }
         let top := this.layers.length() - 1
         if this.layers[top].opened != "" { this.components.update(this.layers[top].opened, "") }
         else { let _ := this.dispatch(this.layers[top].dismiss, state)? }
@@ -1936,6 +1986,7 @@ public class Ui[S] {
         this.textBindings = Array.empty()
         this.inFlight = false
         this.settingsHandler = 0
+        this.backHandler = 0
         this.wishes = Array.empty()
         this.savers = Array.empty()
         this.wanted = Array.empty()
@@ -2418,6 +2469,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         if routed && ui.routeEvent(app, state)? { continue }
         if ui.escape(app, state)? { continue }
         if ui.shortcut(app, state)? { continue }
+        if ui.goBack(app, state)? { continue }
         let _edited := ui.editText(app, state)?
         ui.editing.offer(app)
         let _handled := onEvent(state, app)?
@@ -2483,10 +2535,20 @@ function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error w
     endFrame(app)
     let moved := ui.focusLayers(app)
     let offered := ui.editing.settle(app)
+    backReady(app, ui.hasBack())
     let left := (ui.simulated || drawsTooltips()) && ui.watchTooltip(app, jobTime(app, ui.simulated))
     ui.components.dispose(false)
     drawn?
     moved || left || offered || ui.unsettled
+}
+
+// Command and [ on a Mac, Alt and the left arrow elsewhere, as in a browser.
+function backKey(app : AppRef) : Bool with Effects {
+    if !eventIs(app, EventKind.KeyDown) { return false }
+    let e := Event(app, Kind.KeyDown, "", Map())
+    if e.repeat || e.shift { return false }
+    if hasDock() { return e.primary && !e.alt && typedKey(e) == Key.LeftBracket }
+    e.alt && !e.primary && e.code == Key.Left
 }
 
 // A phone shows one window, and so does the preview in an editor. KUI_ONE_WINDOW tries it on a computer.

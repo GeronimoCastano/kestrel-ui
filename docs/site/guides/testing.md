@@ -31,6 +31,7 @@ them. An app that uses `runMessages` opens with `testMessages`, which also takes
 | `press(key)` | Presses a key. `primary = true` holds Command on a Mac and Control elsewhere. |
 | `hover(name)`, `rightClick(name)` | Moves the pointer there, or presses the right button. |
 | `drag(name, right, down)` | Presses, moves by that many points and lets go. |
+| `back()` | Goes back, as the Back key of Android does. |
 | `longPress(name)` | Rests a finger there until it counts as a long press, and lets go. |
 | `swipe(name, right, down)` | Slides a finger that far, as on a phone. `flick = true` lets a list glide on. |
 | `scroll(name, down)` | Turns the wheel over a list, in points. |

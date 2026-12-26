@@ -12,6 +12,10 @@
 #define KUI_FINGER_RECENT_MS 100.0
 #define KUI_FINGER_REST_MS 60.0
 #define KUI_FINGER_FLICK_MS 300.0
+/* A swipe that goes back starts this near the edge, and ends past this part of the window or this fast. */
+#define KUI_BACK_EDGE 20.0
+#define KUI_BACK_PART (1.0 / 3.0)
+#define KUI_BACK_SPEED 0.3
 /* Points a millisecond: slower is a stop, and faster gets lost. */
 #define KUI_FLING_LEAST 0.05
 #define KUI_FLING_MOST 8.0
@@ -258,6 +262,35 @@ static void scrolled(KuiAppRec *app, double moved, int phase, int momentum) {
     app->event_y = app->event_dy = dy / 10.0;
 }
 
+/* A swipe back starts at the edge where a line of text starts. */
+static double inward(const KuiAppRec *app, double dx) { return app->mirrored ? -dx : dx; }
+
+static bool at_edge(const KuiAppRec *app, double x) {
+    return app->finger_edge_back && app->back_ready && (app->mirrored ? app->width - x : x) <= KUI_BACK_EDGE;
+}
+
+/* The finger of a swipe from the edge leaves. True when it went far or fast enough to go back. */
+bool kui_finger_back(KuiAppRec *app, double ms) {
+    KuiFinger *finger = &app->finger;
+    double way = inward(app, finger->to_x[finger->samples - 1] - finger->x);
+    double speed = inward(app, finger_speed(finger, ms));
+    return way > 0.0 && speed > -KUI_BACK_SPEED && (way > app->width * KUI_BACK_PART || speed > KUI_BACK_SPEED);
+}
+
+void kui_back_leave(KuiApp handle) {
+#if defined(SDL_PLATFORM_ANDROID)
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app != NULL && !app->headless) kui_android_leave();
+#else
+    (void)handle;
+#endif
+}
+
+void kui_back_ready(KuiApp handle, bool ready) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app != NULL) app->back_ready = ready;
+}
+
 KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
     KuiFinger *finger = &app->finger;
     sample(finger, x, y, ms);
@@ -265,6 +298,11 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
     if (finger->state == KUI_FINGER_WAITS) {
         if (hypot(dx, dy) <= KUI_FINGER_SLOP) return KUI_FINGER_APPS;
         bool across = fabs(dx) > fabs(dy);
+        if (across && !finger->holds_x && inward(app, dx) > 0.0 && at_edge(app, finger->x)) {
+            finger->state = KUI_FINGER_BACK;
+            finger->across = true;
+            return KUI_FINGER_TAKEN;
+        }
         int view = (across ? finger->holds_x : finger->holds_y) ? -1 : choose(app, across, across ? dx : dy);
         finger->state = view >= 0 ? KUI_FINGER_SCROLLS : KUI_FINGER_LEAVES;
         if (view < 0) return KUI_FINGER_APPS;
@@ -276,6 +314,7 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
         finger->y += dy * part;
         return KUI_FINGER_TAKEN;
     }
+    if (finger->state == KUI_FINGER_BACK) return KUI_FINGER_SILENT;
     if (finger->state != KUI_FINGER_SCROLLS) return KUI_FINGER_APPS;
     finger->x = x;
     finger->y = y;

@@ -1,0 +1,20 @@
+// A list of mails and the page of one. Back returns to the list on every system.
+import kui.app.{run, Ui}
+import kui.ui.{Node, button, column, text}
+
+class Mails {
+    public var open : Int = -1
+}
+
+const SUBJECTS : List[String] = ["Lunch on Friday?", "Your tickets", "Photos from the lake"]
+
+function view(s : Mails, mut ui : Ui[Mails]) : Node or Error {
+    if s.open < 0 {
+        return column(padding = 24.0, gap = 12.0, children =
+            [button(subject, ui.on(move m => { m.open = i })?) for (i, subject) in SUBJECTS.enumerate()])
+    }
+    ui.onBack(m => { m.open = -1 })?
+    column(padding = 24.0, gap = 12.0, children = [text(SUBJECTS.at(s.open), size = 24.0), text("See you there.")])
+}
+
+run("Mails", 390, 720, Mails(), view)?

@@ -46,6 +46,17 @@ void kui_android_keyboard(SDL_Window *window, int type) {
     (*env)->PopLocalFrame(env, NULL);
 }
 
+void kui_android_leave(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    if (env == NULL || (*env)->PushLocalFrame(env, 8) != 0) return;
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    jclass type = activity != NULL ? (*env)->GetObjectClass(env, activity) : NULL;
+    jmethodID leave = type != NULL ? (*env)->GetMethodID(env, type, "moveTaskToBack", "(Z)Z") : NULL;
+    if (leave != NULL) (*env)->CallBooleanMethod(env, activity, leave, JNI_TRUE);
+    clean(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jclass type = system_class(env);

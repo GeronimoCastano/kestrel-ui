@@ -410,6 +410,10 @@ bool kui_web_types(KuiAppRec *app) {
 
 /* Keys belong to a page that has the keyboard, and a press beside it gives them back to the app. */
 bool kui_web_takes(KuiAppRec *app, const SDL_Event *event) {
+    /* Back is for the app, also while the person types in a page: the app knows what lies behind the page. */
+    if ((event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) && event->key.key == SDLK_AC_BACK) return false;
+    if ((event->type == SDL_EVENT_MOUSE_BUTTON_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_UP) &&
+        event->button.button == SDL_BUTTON_X1) return false;
     bool keys = event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP || event->type == SDL_EVENT_TEXT_INPUT ||
                 event->type == SDL_EVENT_TEXT_EDITING;
     /* A finger on a page goes to the page, so one that comes here is beside it. */

@@ -1,0 +1,72 @@
+// Back: what it closes, where it leads, and the keys that mean it.
+import kui.app.{Ui}
+import kui.controls.{contextMenu}
+import kui.keyboard.{Key}
+import kui.session.{appleKeys}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column, text}
+import std.test.{assertEq, assertTrue}
+
+class Shop {
+    public var pages : List[String] = ["shelf"]
+    public var asks : Bool = false
+}
+
+function view(s : Shop, mut ui : Ui[Shop]) : Node or Error {
+    if s.pages.length() > 1 { ui.onBack(shop => { shop.pages = shop.pages[:shop.pages.length() - 1] })? }
+    if s.asks { ui.dialog("sure", text("Remove it?", key = "question", width = 200.0), shop => { shop.asks = false })? }
+    contextMenu(ui, "page", ["Share"], (_shop, _i) => {})
+    column(width = ui.width, height = ui.height, children = [
+        text(s.pages.last() ?? "", key = "page", size = 20.0),
+        button("Next", ui.on(shop => { shop.pages = shop.pages + [f"item {shop.pages.length()}"] })?, key = "next"),
+        button("Remove", ui.on(shop => { shop.asks = true })?, key = "remove"),
+    ])
+}
+
+function open() : TestApp[Shop, Int] or Error with Effects {
+    let mut app := testApp(Shop(), view, width = 360, height = 640)?
+    app.click("next")?
+    app.click("next")?
+    app
+}
+
+@test
+function backGoesToThePageBefore() : void or Error with Effects {
+    let mut app := open()?
+    assertEq(app.state.pages, ["shelf", "item 1", "item 2"])
+    app.back()?
+    assertEq(app.state.pages, ["shelf", "item 1"])
+    app.back()?
+    assertEq(app.state.pages, ["shelf"])
+    // On the first page nobody takes it, and the app goes on.
+    app.back()?
+    assertEq(app.state.pages, ["shelf"])
+    assertTrue(app.isOpen())
+}
+
+@test
+function backClosesWhatIsOnTopFirst() : void or Error with Effects {
+    let mut app := open()?
+    app.click("remove")?
+    assertTrue(app.find("question")?.isSome())
+    app.back()?
+    assertEq(app.find("question")?.isSome(), false)
+    assertEq(app.state.pages.length(), 3)
+    app.rightClick("page")?
+    assertTrue(app.find("Share")?.isSome())
+    app.back()?
+    assertEq(app.find("Share")?.isSome(), false)
+    assertEq(app.state.pages.length(), 3)
+    app.back()?
+    assertEq(app.state.pages.length(), 2)
+}
+
+@test
+function theKeysOfABrowserGoBack() : void or Error with Effects {
+    let mut app := open()?
+    if appleKeys() { app.press(Key.LeftBracket, primary = true)? } else { app.press(Key.Left, alt = true)? }
+    assertEq(app.state.pages.length(), 2)
+    app.press(Key.Left)?
+    app.press(Key.LeftBracket)?
+    assertEq(app.state.pages.length(), 2)
+}

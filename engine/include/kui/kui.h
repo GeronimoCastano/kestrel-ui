@@ -690,6 +690,8 @@ typedef int64_t KuiDb;
 /* The system asks the app to open a link or a file, or someone started the app again.
  * kui_opened_next returns what to open. */
 #define KUI_EVENT_OPEN 25
+/* Someone goes back: the Back key or gesture of Android, a swipe from the edge on iOS, the side button of a mouse. */
+#define KUI_EVENT_BACK 26
 /* An agent sent a request. kui_agent_next returns it. */
 #define KUI_EVENT_AGENT 26
 /* The system answered a question of the app. kui_answer_next returns whose. */
@@ -1037,6 +1039,10 @@ void kui_app_multi_pointer(KuiApp app, bool enabled);
 /* Keeps the drag of the finger that is down for the app, along one axis or both, so the list around it does
  * not scroll with it. Call it while the app handles the pointer-down event. */
 void kui_touch_hold(KuiApp app, bool sideways, bool up_down);
+/* Whether the app has a page to go back to. A swipe from the edge on iOS then makes KUI_EVENT_BACK. */
+void kui_back_ready(KuiApp app, bool ready);
+/* Puts the app in the background, as Back does on the first page of an Android app. Elsewhere it does nothing. */
+void kui_back_leave(KuiApp app);
 
 /* What a menu offers for the text under a pointer. */
 #define KUI_EDIT_CUT 1

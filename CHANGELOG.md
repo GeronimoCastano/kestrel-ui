@@ -25,6 +25,16 @@
   Before, a phone could not paste into a field or copy from a text.
 - `contextMenu` opens after a long press on phones and touch screens, as its page said. In `kui.events` a long
   press is now a `ContextMenu`.
+- `ui.onBack(handler)` goes back to the page before: with the Back key or gesture of Android, a swipe from the
+  edge on iOS, the side button of a mouse, Command and `[` on a Mac, and Alt and the left arrow elsewhere. Back
+  closes an open menu, dialog or page first, and on the first page it puts an Android app in the background.
+  Before, the Back key did nothing in an app.
+- An Android app that someone left and opened again shows its page at once. The window stayed black until the
+  first touch.
+- A web page on Android has its right size. A page that loaded before the app had placed it was drawn several
+  times too large.
+- `app.back()` of `kui.testing` goes back. An app with an event loop of its own reads `EventKind.Back` and calls
+  `leaveApp`.
 - A slow drag no longer counts as a long press once the finger has moved eight points.
 - An app under test has a clipboard of its own for text, as it had for pictures. Tests of Copy no longer replace
   what you copied.

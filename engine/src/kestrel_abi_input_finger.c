@@ -3,6 +3,16 @@
 #include "kestrel_abi_internal.h"
 #include "kui/kui_kestrel.h"
 
+void kk_back_leave(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_back_leave(c_app);
+}
+
+void kk_back_ready(double app, bool ready) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_back_ready(c_app, ready);
+}
+
 void kk_touch_hold(double app, bool sideways, bool up_down) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_touch_hold(c_app, sideways, up_down);

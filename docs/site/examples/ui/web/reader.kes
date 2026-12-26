@@ -7,13 +7,17 @@ class Screen {
     public var page : WebPage = WebPage(sites = ["wikipedia.org"])
 }
 
-function view(screen : Screen, mut ui : Ui[Screen]) : Node or Error = column(padding = 16.0, gap = 12.0, children = [
-    row(height = 32.0, align = 2, gap = 12.0, children = [
-        button("Back", ui.on((mut r) => { r.page.back() })?, disabled = !screen.page.canGoBack),
-        text(screen.page.title),
-    ]),
-    screen.page.view(ui.safeWidth - 32.0, ui.safeHeight - 76.0, radius = 12.0),
-])
+function view(screen : Screen, mut ui : Ui[Screen]) : Node or Error {
+    // The Back key of Android and the swipe on iOS go back in the page as well.
+    if screen.page.canGoBack { ui.onBack((mut r) => { r.page.back() })? }
+    column(padding = 16.0, gap = 12.0, children = [
+        row(height = 32.0, align = 2, gap = 12.0, children = [
+            button("Back", ui.on((mut r) => { r.page.back() })?, disabled = !screen.page.canGoBack),
+            text(screen.page.title),
+        ]),
+        screen.page.view(ui.safeWidth - 32.0, ui.safeHeight - 76.0, radius = 12.0),
+    ])
+}
 
 run("Reader", 900, 640, Screen(), view,
     onStart = (mut screen, app) => { screen.page.open(app, "https://en.wikipedia.org/wiki/Common_kestrel") },

@@ -392,6 +392,7 @@ public class Ui[S] {
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
     public mut function on(move handler : (mut state : S, app : AppRef) -> void or Error with Effects) : Int or Error
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
+    public mut function onBack(move handler : (mut state : S) -> void or Error with Effects) : void or Error
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
@@ -670,6 +671,41 @@ macOS, Windows, Linux, iOS and Android. Phones need a hardware keyboard.
 
 ## See also
 - `kui.session.settingsCommand`
+
+### `onBack`
+
+```kestrel
+public mut function onBack(move handler : (mut state : S) -> void or Error with Effects) : void or Error
+```
+
+Says how to go back from what the scene shows, such as from a mail to the list of mails.
+
+## Example
+[Two pages](../../examples/ui/navigation/mails.kes)
+
+## Discussion
+Call it while building the view, only when there is somewhere to go back to. The last call of a scene
+counts, so an inner page can have its own. The handler runs after the Back key or gesture of Android, a
+swipe from the edge on iOS, the side button of a mouse, Command and `[` on a Mac, and Alt and the left
+arrow elsewhere.
+
+Back closes an open menu, a dialog or another window of a phone first, without your help. When nothing is
+left to go back from, Android puts the app in the background.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `handler` | `(mut state : S) -> void or Error with Effects` | Required | Changes the state to show the page before. |
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.router.back`
+- `kui.testing.TestApp.back`
 
 ### `unsaved`
 

@@ -105,6 +105,10 @@ package class EditMenu {
     // Whether the event was for the open menu, and ends there.
     package mut function takes(app : AppRef) : Bool with Effects {
         if this.stage != 2 { return false }
+        if eventIs(app, EventKind.Back) {
+            this.close()
+            return true
+        }
         if eventIs(app, EventKind.PointerDown) {
             let row := this.rowUnder(app)
             if row < 0 {

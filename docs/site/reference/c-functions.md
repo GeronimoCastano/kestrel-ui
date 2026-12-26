@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 615 functions in the public headers, with the comments from the source.
+The 617 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3211,6 +3211,26 @@ Declared in `kui.h`.
 ```c
 int kui_answer_state(void);
 ```
+
+Declared in `kui.h`.
+
+### `kui_back_leave`
+
+```c
+void kui_back_leave(KuiApp app);
+```
+
+Puts the app in the background, as Back does on the first page of an Android app. Elsewhere it does nothing.
+
+Declared in `kui.h`.
+
+### `kui_back_ready`
+
+```c
+void kui_back_ready(KuiApp app, bool ready);
+```
+
+Whether the app has a page to go back to. A swipe from the edge on iOS then makes KUI\_EVENT\_BACK.
 
 Declared in `kui.h`.
 

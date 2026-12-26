@@ -287,6 +287,18 @@ public class TestApp[S, M : Equals + Copy] {
         this.send(screen.event("pointer_up", at))?
     }
 
+    /// Goes back, as the Back key of Android does.
+    ///
+    /// ## Discussion
+    /// It closes the menu or the dialog on top, or else runs the handler of `ui.onBack`.
+    ///
+    /// ## Errors
+    /// An Error when the app has closed.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.onBack`
+    public mut function back() : void or Error with Effects = this.send(screen.event("back", []))
+
     /// Types text into the field that has the focus, one character at a time.
     ///
     /// ## Parameters

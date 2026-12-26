@@ -2946,8 +2946,10 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         app->acquire_ms = (double)(SDL_GetTicksNS() - acquire_start) / 1e6;
         if (!acquired || target == NULL) {
             SDL_SubmitGPUCommandBuffer(command);
+            kui_frame_missed(app);
             return;
         }
+        kui_frame_reached(app);
 #if defined(SDL_PLATFORM_IOS)
         kui_uikit_frame_presented(app);
 #endif

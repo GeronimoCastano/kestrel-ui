@@ -745,9 +745,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             return;
         }
 
-        // Default system back button behavior.
+        // Kestrel UI: the app decides. It closes a menu, goes to the page before, or leaves to the background.
         if (!isFinishing()) {
-            super.onBackPressed();
+            onNativeKeyDown(KeyEvent.KEYCODE_BACK);
+            onNativeKeyUp(KeyEvent.KEYCODE_BACK);
         }
     }
 

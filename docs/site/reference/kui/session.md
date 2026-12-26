@@ -910,6 +910,7 @@ public enum EventKind {
     Shortcut,
     Timer,
     Open,
+    Back,
 }
 ```
 
@@ -941,6 +942,7 @@ Each case maps to a stable engine event code through `eventCode`:
 - `Shortcut`: a registered keyboard shortcut matched.
 - `Timer`: a repeating timer registered with `every` became due.
 - `Open`: the system asks the app to open a link or a file; `openedNext` returns it.
+- `Back`: someone goes back, with the Back key or gesture of Android, a swipe from the edge on iOS, or the side button of a mouse.
 
 ## See also
 - `eventIs:EventKind`
@@ -957,7 +959,7 @@ Returns the stable numeric engine code for an event kind.
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `kind` | `EventKind` | Required | Event kind case; the mapping is exhaustive and uses the engine codes 1 through 25 with gaps for context-menu and other internal events. |
+| `kind` | `EventKind` | Required | Event kind case; the mapping is exhaustive and uses the engine codes 1 through 26 with gaps for context-menu and other internal events. |
 
 ## Return value
 Positive engine event code for `kind`; 0 would only be possible for an invalid enum value.
@@ -1064,6 +1066,29 @@ Always `true`.
 ## See also
 - `multiPointer`
 - `kui.events.Event.capturePointer`
+
+## `leaveApp`
+
+```kestrel
+public function leaveApp(app : AppRef) : void with Effects
+```
+
+Puts the app in the background, as the Back key does on the first page of an Android app.
+
+## Discussion
+`run` calls it when nothing in the app takes `EventKind.Back`. An app with an event loop of its own calls it
+there.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Availability
+Android. On other systems it does nothing.
+
+## See also
+- `kui.app.Ui.onBack`
 
 ## `eventPointerId`
 

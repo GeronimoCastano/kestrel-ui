@@ -775,8 +775,8 @@ typedef struct KuiFling {
 } KuiFling;
 
 /* What the finger on the glass does. It waits until it has moved enough to say. */
-enum { KUI_FINGER_AWAY, KUI_FINGER_WAITS, KUI_FINGER_LEAVES /* the drag to the app */, KUI_FINGER_SCROLLS };
-typedef enum KuiFingerMove { KUI_FINGER_APPS, KUI_FINGER_TAKEN, KUI_FINGER_MOVES } KuiFingerMove;
+enum { KUI_FINGER_AWAY, KUI_FINGER_WAITS, KUI_FINGER_LEAVES /* the drag to the app */, KUI_FINGER_SCROLLS, KUI_FINGER_BACK };
+typedef enum KuiFingerMove { KUI_FINGER_APPS, KUI_FINGER_TAKEN, KUI_FINGER_MOVES, KUI_FINGER_SILENT } KuiFingerMove;
 typedef struct KuiFinger {
     int state;
     bool holds_x, holds_y; /* the app keeps drags along these axes */
@@ -1217,6 +1217,8 @@ typedef struct KuiAppRec {
     int atlas_uploads;   /* glyph atlas uploads since the last frame log line */
     uint64_t shown_frame;   /* signature of the frame on screen; 0 when it must be drawn again */
     uint64_t drawing_frame; /* signature of the frame being drawn */
+    Uint64 missed_due_ns;   /* when to draw a frame again that did not reach the screen; 0 for none */
+    int missed_frames;      /* how many in a row did not */
     unsigned long long drawn_frame; /* the number of the last frame that was drawn */
     uint32_t texture_epoch; /* counts changes to the pixels of any image or of the glyph atlas */
     bool frame_kept;        /* the last frame matched the one on screen and was not drawn */
@@ -1639,6 +1641,8 @@ typedef struct KuiAppRec {
     struct { int key; int mods; int msg; } shortcuts[32];
     int shortcut_count;
     KuiFinger finger;
+    bool finger_edge_back; /* a swipe from the edge goes back, as on iOS */
+    bool back_ready;       /* the app has a page to go back to */
     bool finger_bounces; /* content pulled past its edge follows and springs back, as on iOS */
     Uint64 finger_primary;
     Uint64 finger_secondary;
@@ -1941,6 +1945,7 @@ int kui_platform_modifiers(KuiAppRec *app);
 bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event);
 void kui_platform_sync_text_input(KuiAppRec *app);
 void kui_android_keyboard(SDL_Window *window, int type);
+void kui_android_leave(void);
 /* The platform text input type for an engine input kind; secure hides the characters. */
 int kui_text_input_type(int kind, bool secure);
 /* iOS: the keyboards that SDL has no kind for, on the field that SDL has just started. */
@@ -2398,6 +2403,7 @@ void kui_fling_bound(const KuiAppRec *app, KuiFling *fling, double *at, double r
 bool kui_finger_down(KuiAppRec *app, double x, double y, double ms);
 KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms);
 bool kui_finger_up(KuiAppRec *app, double ms, bool canceled);
+bool kui_finger_back(KuiAppRec *app, double ms);
 void kui_finger_scroll(KuiAppRec *app);
 bool kui_finger_coasts(KuiAppRec *app);
 KuiScrollEntry *kui_scroll_find(KuiAppRec *app, uint64_t identity);
@@ -2415,6 +2421,9 @@ bool kui_text_selection_key(KuiAppRec *app, int key, bool primary);
 bool kui_clipboard_put(const KuiAppRec *app, const char *text);
 char *kui_clipboard_take(const KuiAppRec *app);
 bool kui_clipboard_holds_text(const KuiAppRec *app);
+void kui_frame_missed(KuiAppRec *app);
+void kui_frame_reached(KuiAppRec *app);
+double kui_missed_wait_ms(const KuiAppRec *app);
 extern bool kui_clipboard_apart; /* this process runs headless and leaves the system's clipboard alone */
 void kui_edit_draw(KuiAppRec *app);
 bool kui_edit_grab(KuiAppRec *app, double *x, double *y);
