@@ -507,6 +507,8 @@ public class Ui[S] {
     // The framework's words in the language of this scene, and a name for that language and the app's own words.
     package var words : Map[String, String] = Map()
     package var tongue : String = ""
+    // The language of the dates that a control writes.
+    package var locale : Option[Locale] = None
     // The last table that `language` built, which a scene in the same language takes again.
     private var spoken : String = ""
     private var ownWords : Map[String, String] = Map()
@@ -1462,8 +1464,9 @@ public class Ui[S] {
     /// ## Discussion
     /// Kestrel UI writes a few words itself: Copy and Paste in the menu of a field, the question about unsaved
     /// work, the buttons of system dialogs, the labels that screen readers say and the menus of a Mac app. Call
-    /// this in the view with the locale that the app uses for its own texts, and they follow it. The call also does
-    /// the work of `mirror`, so an app that has both languages needs no second line.
+    /// this in the view with the locale that the app uses for its own texts, and they follow it, and so does
+    /// the calendar of `datePicker`. The call also does the work of `mirror`, so an app that has both languages needs
+    /// no second line.
     ///
     /// The words come in German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Japanese, Korean,
     /// Chinese in simplified characters, Hebrew and Arabic. In any other language they stay in English until `words`
@@ -1487,6 +1490,7 @@ public class Ui[S] {
     /// - `kui.words.frameworkWords`
     public mut function language(l : Locale, words : Map[String, String] = Map()) : void {
         this.mirrored = l.rightToLeft()
+        this.locale = Some(l)
         if this.spoken != l.language || this.ownWords != words {
             let mut table := wordsOf(l.language)
             for ((english, said) in words) { table = table.put(english, said) }
@@ -1770,6 +1774,7 @@ public class Ui[S] {
             this.windows[i].ui.mirrored = this.mirrored
             this.windows[i].ui.words = this.words
             this.windows[i].ui.tongue = this.tongue
+            this.windows[i].ui.locale = this.locale
             this.windows[i].draw(state)?
         }
     }
@@ -2060,6 +2065,7 @@ public class Ui[S] {
         this.mirrored = false
         this.words = Map()
         this.tongue = ""
+        this.locale = None
         this.contents = Array.empty()
         this.floats = Array.empty()
         this.floatKeys = []

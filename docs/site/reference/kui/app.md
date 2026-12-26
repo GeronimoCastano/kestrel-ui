@@ -1252,8 +1252,9 @@ ui.language(l)
 ## Discussion
 Kestrel UI writes a few words itself: Copy and Paste in the menu of a field, the question about unsaved
 work, the buttons of system dialogs, the labels that screen readers say and the menus of a Mac app. Call
-this in the view with the locale that the app uses for its own texts, and they follow it. The call also does
-the work of `mirror`, so an app that has both languages needs no second line.
+this in the view with the locale that the app uses for its own texts, and they follow it, and so does
+the calendar of `datePicker`. The call also does the work of `mirror`, so an app that has both languages needs
+no second line.
 
 The words come in German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Japanese, Korean,
 Chinese in simplified characters, Hebrew and Arabic. In any other language they stay in English until `words`

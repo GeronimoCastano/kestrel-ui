@@ -65,8 +65,9 @@ box(mirror = MIRROR.flip, children = [arrow])   // turns like a picture in a mir
 `chooseLocale` keeps the country of the person. Someone in Switzerland gets your German texts, with
 `12'500.50` for a number. Someone whose languages you do not have gets the first of `among`.
 
-`datePicker` takes the same value as `locale`, for its months, its digits and the day that a week starts
-with. [The page of `std.locale`](https://geronimocastano.github.io/kestrel/std/locale/) lists everything that a `Locale` writes.
+The calendar of `datePicker` follows `ui.language(l)`: its months, its digits and the day that a week starts
+with. A chart writes its numbers as you tell it, with `valueFormat = move v => l.number(v)` in its style.
+[The page of `std.locale`](https://geronimocastano.github.io/kestrel/std/locale/) lists everything that a `Locale` writes.
 
 ## A choice inside the app
 

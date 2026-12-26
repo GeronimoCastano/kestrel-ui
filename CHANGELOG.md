@@ -39,7 +39,8 @@
 - `ui.language(l)` gives Kestrel UI's own words the language of your app: the menu of a field, the question about
   unsaved work, updates, crash reports, sign-in, system dialogs, screen reader labels and the menus of a Mac app.
   Thirteen languages come with it, `words = ..` adds your own, and `frameworkWords()` of `kui.words` lists the
-  texts. The call also turns the window for Arabic and Hebrew. Before, these words stayed in English.
+  texts. The call also turns the window for Arabic and Hebrew, and `datePicker` takes its months, its digits and the
+  first day of the week from it. Before, these words stayed in English.
 - An alert with three buttons works on phones. iOS refused it, and Android left out the third button.
 - An app under test has a clipboard of its own for text, as it had for pictures. Tests of Copy no longer replace
   what you copied.
@@ -125,8 +126,7 @@
   with a button that copies it. The guide Text and fonts shows it.
 - `ui.languages` gives the person's languages, and the app draws again when they change. With
   `chooseLocale` of `std.locale` an app speaks each of them, with its own dates, numbers and plurals.
-  `datePicker` takes a `locale`, and `testApp(.., languages = ["de"])` tests one. The guide Languages
-  shows how.
+  `testApp(.., languages = ["de"])` tests one, and the guide Languages shows how.
 - `ui.dark` says whether the person's system shows dark windows, and the app draws again when that
   changes. `testApp(.., dark = false)` tests the light side. The guide Styling and colors shows it.
 - An app that gives no `barColor` gets a title bar in the color of its page, with text that reads on it. The

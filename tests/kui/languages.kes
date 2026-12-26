@@ -12,10 +12,11 @@ class Trip { public var day : Option[DateTime] = Some(DateTime(2026, 3, 5, 0, 0,
 
 function view(s : Trip, mut ui : Ui[Trip]) : Node or Error {
     let l := chooseLocale(ui.languages, among = ["en", "de", "ar"])
+    ui.language(l)
     column(width = 500.0, height = 500.0, padding = 20.0, children = [
         text(ui.languages.join(" ")),
         text(l.tag),
-        datePicker(ui, "day", s.day, move (t, day) => { t.day = Some(day) }, locale = l),
+        datePicker(ui, "day", s.day, move (t, day) => { t.day = Some(day) }),
     ])
 }
 
