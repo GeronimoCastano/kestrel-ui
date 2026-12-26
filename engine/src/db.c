@@ -122,12 +122,30 @@ KuiDb kui_db_open(const char *path) {
     return 0;
 }
 
+const char *kui_test_folder(void) {
+    const char *folder = getenv("KESTREL_TEST_FOLDER");
+    return folder != NULL && folder[0] != '\0' ? folder : NULL;
+}
+
+bool kui_isolated(void) {
+    const char *headless = getenv("KUI_HEADLESS");
+    return kui_test_folder() != NULL || (headless != NULL && strcmp(headless, "0") != 0);
+}
+
+char *kui_app_folder(const char *name) {
+    const char *test = kui_test_folder();
+    if (test == NULL) return SDL_GetPrefPath("KestrelUI", name);
+    char *folder = NULL;
+    if (SDL_asprintf(&folder, "%s/%s/", test, name) < 0) return NULL;
+    SDL_CreateDirectory(folder);
+    return folder;
+}
+
 static KuiDb open_app_file(const char *name, const char *override_env, const char *file) {
     const char *override = override_env != NULL ? getenv(override_env) : NULL;
     if (override != NULL && override[0] != '\0') return kui_db_open(override);
-    const char *headless = getenv("KUI_HEADLESS");
-    if (headless != NULL && strcmp(headless, "0") != 0) return kui_db_open(":memory:");
-    char *directory = SDL_GetPrefPath("KestrelUI", name);
+    if (kui_isolated() && kui_test_folder() == NULL) return kui_db_open(":memory:");
+    char *directory = kui_app_folder(name);
     if (directory == NULL) return 0;
     size_t length = strlen(directory) + strlen(file) + 1;
     char *path = malloc(length);

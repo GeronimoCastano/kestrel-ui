@@ -15,6 +15,7 @@
  * The loopback listener accepts one browser redirect on 127.0.0.1, which is how a desktop app
  * receives an OAuth authorization code (RFC 8252). */
 #include "net/http.h"
+#include "../internal.h"
 #include "net/java.h"
 
 #include <stdint.h>
@@ -643,7 +644,7 @@ int kui_cache_dir_byte(const char *app_name, int index) {
     static char name[128];
     if (app_name == NULL) return -1;
     if (path[0] == '\0' || strcmp(name, app_name) != 0) {
-        char *base = SDL_GetPrefPath("KestrelUI", app_name);
+        char *base = kui_app_folder(app_name);
         if (base == NULL) return -1;
         snprintf(path, sizeof(path), "%scache/", base);
         SDL_free(base);
@@ -678,7 +679,7 @@ int kui_data_dir_byte(const char *app_name, int index) {
             }
             SDL_CreateDirectory(path);
         } else {
-            char *base = SDL_GetPrefPath("KestrelUI", app_name);
+            char *base = kui_app_folder(app_name);
             if (base == NULL) return -1;
             snprintf(path, sizeof(path), "%sdocuments/", base);
             SDL_free(base);

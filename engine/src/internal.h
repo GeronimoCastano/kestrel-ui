@@ -2524,6 +2524,13 @@ int kui_resolve_mods(int mods);
 
 /* The running program's file name without its folder or .exe, as UTF-8 (db.c). */
 bool program_name(char *out, size_t size);
+/* The folder that keeps what an app stores, ending in a separator, for SDL_free. `kestrel test` gives each
+ * test an empty one in KESTREL_TEST_FOLDER, so a test never opens the files of the installed app (db.c). */
+char *kui_app_folder(const char *name);
+/* The folder of the running test, or NULL outside `kestrel test` (db.c). */
+const char *kui_test_folder(void);
+/* Whether this run keeps away from what a person has stored: a test, or KUI_HEADLESS other than 0 (db.c). */
+bool kui_isolated(void);
 
 /* Secure storage (secret.c). secret.c answers headless runs from memory and hands every other run to one
  * platform file. A platform read returns 1 with a value of length bytes and a zero after it, which the

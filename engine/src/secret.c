@@ -44,12 +44,6 @@ char *kui_secret_encode(const char *text) {
     return out;
 }
 
-/* Headless means KUI_HEADLESS is set to anything but 0, as open_app_file in db.c reads it. */
-static bool headless(void) {
-    const char *value = getenv("KUI_HEADLESS");
-    return value != NULL && strcmp(value, "0") != 0;
-}
-
 /* An empty identifier names this program, as the preferences database does. */
 static const char *identifier_of(const char *app, char *fallback, size_t size) {
     if (app != NULL && app[0] != '\0') return app;
@@ -160,7 +154,7 @@ bool kui_secret_write(const char *app, const char *name, const char *value) {
     const char *id = identifier_of(app, fallback, sizeof(fallback));
     if (id == NULL || name == NULL || name[0] == '\0' || value == NULL) return false;
     size_t length = strlen(value);
-    if (headless()) return memory_write(id, name, (const unsigned char *)value, length);
+    if (kui_isolated()) return memory_write(id, name, (const unsigned char *)value, length);
     return kui_platform_secret_write(id, name, (const unsigned char *)value, length);
 }
 
@@ -171,7 +165,7 @@ int kui_secret_read(const char *app, const char *name) {
     if (id == NULL || name == NULL || name[0] == '\0') return -2;
     unsigned char *value = NULL;
     size_t length = 0;
-    int found = headless() ? memory_read(id, name, &value, &length)
+    int found = kui_isolated() ? memory_read(id, name, &value, &length)
                            : kui_platform_secret_read(id, name, &value, &length);
     if (found == 0) return -1;
     if (found < 0) return -2;
@@ -196,5 +190,5 @@ bool kui_secret_remove(const char *app, const char *name) {
     char fallback[256];
     const char *id = identifier_of(app, fallback, sizeof(fallback));
     if (id == NULL || name == NULL || name[0] == '\0') return false;
-    return headless() ? memory_remove(id, name) : kui_platform_secret_remove(id, name);
+    return kui_isolated() ? memory_remove(id, name) : kui_platform_secret_remove(id, name);
 }

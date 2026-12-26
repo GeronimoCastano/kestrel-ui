@@ -633,9 +633,9 @@ function savesATask() : void or Error with Effects {
 ```
 
 ## Discussion
-The arguments are the ones `run` takes, so a test runs the real `view` and `onEvent`. Preferences and
-secrets stay in memory, and requests to the network fail. `kestrel test` runs each test in a process
-of its own, so one test never sees what another left behind.
+The arguments are the ones `run` takes, so a test runs the real `view` and `onEvent`. Requests to the
+network fail. `kestrel test` runs each test in a process of its own with an empty folder for what the app
+stores, so a test never sees what another left behind and never changes the app on your computer.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |

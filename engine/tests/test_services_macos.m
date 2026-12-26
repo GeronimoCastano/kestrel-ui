@@ -1,6 +1,22 @@
 #import "../src/platform/services_macos.m"
 #include <assert.h>
 
+/* The store of an isolated run, which db.c provides in the engine. */
+static char stored_key[64], stored_text[64];
+bool kui_isolated(void) { return getenv("KUI_HEADLESS") != NULL; }
+KuiDb kui_db_preferences(void) { return 1; }
+int kui_db_put_text(KuiDb db, const char *key, const char *value) {
+    (void)db;
+    strlcpy(stored_key, key, sizeof(stored_key));
+    strlcpy(stored_text, value, sizeof(stored_text));
+    return 0;
+}
+int kui_db_read_text(KuiDb db, const char *key) {
+    (void)db;
+    return strcmp(key, stored_key) == 0 ? (int)strlen(stored_text) : -1;
+}
+int kui_db_read_byte(KuiDb db, int index) { (void)db; return (unsigned char)stored_text[index]; }
+
 static NSString *text(int length) {
     NSMutableData *bytes = [NSMutableData data];
     for (int i=0;i<length;i++) {
@@ -24,8 +40,11 @@ int main(void) {
         assert([text(kui_mac_defaults_read(name)) isEqual:@"\"Example\""]);
         [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
         setenv("KUI_HEADLESS","1",1);
-        assert(!kui_mac_defaults_write(name,"42"));
+        /* An isolated run reads back what it wrote, and the person's defaults stay as they were. */
         assert(kui_mac_defaults_read(name)==0);
+        assert(kui_mac_defaults_write(name,"42"));
+        assert([text(kui_mac_defaults_read(name)) isEqual:@"42"]);
+        assert([NSUserDefaults.standardUserDefaults objectForKey:key]==nil);
         assert(kui_mac_layout_select("")==0);
         assert(kui_mac_layout_names()>0);
         int us=kui_mac_layout_select("com.apple.keylayout.US");

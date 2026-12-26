@@ -3,13 +3,10 @@ import std.json.{Json}
 import kui.preferences as prefs
 
 function preferencesSurviveARoundTrip() : void with Effects {
-    // macOS keeps headless runs away from the app's defaults domain.
-    when target.os != "macos" {
-        assertEq(prefs.write("test.name", Json.JString("ñandú \"quoted\"")), true)
-        assertEq(prefs.read("test.name"), Json.JString("ñandú \"quoted\""))
-        assertEq(prefs.write("test.name", Json.JNumber(3.0)), true)
-        assertEq(prefs.read("test.name"), Json.JNumber(3.0))
-    }
+    assertEq(prefs.write("test.name", Json.JString("ñandú \"quoted\"")), true)
+    assertEq(prefs.read("test.name"), Json.JString("ñandú \"quoted\""))
+    assertEq(prefs.write("test.name", Json.JNumber(3.0)), true)
+    assertEq(prefs.read("test.name"), Json.JNumber(3.0))
     assertEq(prefs.read("test.missing"), Json.JNull)
 }
 

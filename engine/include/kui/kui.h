@@ -1128,11 +1128,11 @@ bool kui_clipboard_get_image(KuiApp app, const char *path);
 int kui_text_direction(KuiApp app, const char *text);
 typedef int64_t KuiDb;
 KuiDb kui_db_open(const char *path);
-/* Use an environment override, an isolated in-memory DB for headless runs,
- * or the platform's application preferences directory. */
+/* Use an environment override, the empty folder that `kestrel test` gives each test, an isolated in-memory DB
+ * for other headless runs, or the platform's application preferences directory. */
 KuiDb kui_db_open_app(const char *name, const char *override_env);
 /* The running program's key and value preferences, opened on first use and kept open.
- * KUI_PREFERENCES_DB names another file; headless runs keep them in memory. */
+ * KUI_PREFERENCES_DB names another file. Headless runs keep them in memory, and tests in their own folder. */
 KuiDb kui_db_preferences(void);
 /* Snapshot one UTF-8 value once; byte reads remain stable until the next read
  * on this connection or close, including across writes to the database. */
@@ -1728,7 +1728,7 @@ bool kui_signin_open(KuiApp app, const char *url, const char *scheme);
 /* A per-app cache folder (created on first use, ending in a slash), read byte by byte; -1 past the end. */
 int kui_cache_dir_byte(const char *app_name, int index);
 /* Persistent per-app data folder ending in a slash, with a documents subfolder. KUI_DATA_DIR
- * replaces the platform preference path for isolated tests. -1 past the path end. */
+ * replaces the platform preference path, and `kestrel test` gives each test an empty one. -1 past the path end. */
 int kui_data_dir_byte(const char *app_name, int index);
 /* An image's accent tone for a header gradient (RGBA), darkened for white text; grey if unreadable. */
 /* A named image with three consecutive 256-entry RGB lookup tables.

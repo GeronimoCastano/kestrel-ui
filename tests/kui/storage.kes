@@ -1,0 +1,39 @@
+// What an app stores before a test opens it: `kestrel test` gives each test an empty folder for that.
+import kui.db.{databaseAddress}
+import kui.preferences as prefs
+import kui.secrets
+import kui.session.{cacheDirectory, dataDirectory}
+import std.fs
+import std.json.{Json}
+import std.process
+import std.sql
+import std.test.{assertEq, assertTrue}
+
+function startsEmpty() : void or Error with Effects {
+    let folder := process.env("KESTREL_TEST_FOLDER") ?? ""
+    assertTrue(folder != "")
+    for (place in [dataDirectory("storage-test")?, cacheDirectory("storage-test")?]) {
+        assertTrue(place.startsWith(folder))
+        assertTrue(fs.exists(place))
+    }
+    let address := databaseAddress("storage-test")?
+    assertTrue(fs.exists(folder + "/storage-test/state.sqlite3"))
+    let db := sql.connect(address)?
+    db.migrate(["CREATE TABLE notes (text TEXT)"])?
+    assertEq(db.query("SELECT text FROM notes")?.length(), 0)
+    db.execute("INSERT INTO notes (text) VALUES (?)", ("kept",))?
+    // The app finds its data when it opens the file again.
+    assertEq(sql.connect(databaseAddress("storage-test")?)?.query("SELECT text FROM notes")?.length(), 1)
+    assertEq(prefs.read("storage.theme"), Json.JNull)
+    assertTrue(prefs.write("storage.theme", Json.JString("dark")))
+    assertEq(prefs.read("storage.theme"), Json.JString("dark"))
+    assertEq(secrets.read("storage-token")?, None)
+    secrets.write("storage-token", "abc")?
+    assertEq(secrets.read("storage-token")?, Some("abc"))
+}
+
+@test
+function oneTestStartsEmpty() : void or Error with Effects { startsEmpty()? }
+
+@test
+function andSoDoesTheNext() : void or Error with Effects { startsEmpty()? }

@@ -3,6 +3,8 @@
 #include "kui/kui.h"
 #include <stdatomic.h>
 
+bool kui_isolated(void); /* db.c */
+
 static NSData *result;
 static int textResult(NSString *value) {
     result = [value dataUsingEncoding:NSUTF8StringEncoding];
@@ -16,7 +18,16 @@ int kui_mac_text_byte(int index) {
 int kui_mac_defaults_read(const char *key) {
     @autoreleasepool {
         result = nil;
-        if (!key || !*key || getenv("KUI_HEADLESS")) return 0;
+        if (!key || !*key) return 0;
+        if (kui_isolated()) {
+            KuiDb store = kui_db_preferences();
+            int length = kui_db_read_text(store, key);
+            if (length <= 0) return 0;
+            NSMutableData *text = [NSMutableData dataWithLength:(NSUInteger)length];
+            for (int i = 0; i < length; i++) ((unsigned char *)text.mutableBytes)[i] = (unsigned char)kui_db_read_byte(store, i);
+            result = text;
+            return length;
+        }
         id value = [NSUserDefaults.standardUserDefaults objectForKey:@(key)];
         if (!value || ![NSJSONSerialization isValidJSONObject:@[value]]) return 0;
         result = [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:NULL];
@@ -25,7 +36,8 @@ int kui_mac_defaults_read(const char *key) {
 }
 bool kui_mac_defaults_write(const char *key, const char *json) {
     @autoreleasepool {
-        if (!key || !*key || !json || getenv("KUI_HEADLESS")) return false;
+        if (!key || !*key || !json) return false;
+        if (kui_isolated()) return kui_db_put_text(kui_db_preferences(), key, json) == 0;
         id value = [NSJSONSerialization JSONObjectWithData:[@(json) dataUsingEncoding:NSUTF8StringEncoding]
             options:NSJSONReadingFragmentsAllowed error:NULL];
         if (!value || ![NSPropertyListSerialization propertyList:value isValidForFormat:NSPropertyListBinaryFormat_v1_0]) return false;

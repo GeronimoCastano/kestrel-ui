@@ -57,8 +57,9 @@ gives an Error, and a name nobody can find lists what is on screen.
 `app.safeArea(top = 59.0, bottom = 34.0)` gives the window the edges of a phone, for the clock and the home bar.
 
 Time passes only in `wait` and with each action, 16 ms a frame, so a test gives the same
-result on a slow machine. Preferences and secrets stay in memory, and network requests
-fail. Each test runs in a process of its own.
+result on a slow machine. Network requests fail. Each test runs in a process of its own and
+starts with nothing stored: its preferences, secrets, database and files are separate from those of the app on
+your computer, also when the test opens the database before `testApp`.
 
 ## Scripts and frames
 

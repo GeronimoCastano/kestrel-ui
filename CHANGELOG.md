@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Tests no longer touch the data of the app on your computer. A test that opened the database, a preference or a
+  secret before `testApp` reached the real ones, and tests shared one file. Each test now starts with nothing
+  stored. This needs the `kestrel test` of the same release.
+- A test on a Mac reads back the preferences that it saves.
 - A chart of counts has whole numbers on its axis. Before, bars of 0 and 1 had ticks at 0.2 and 0.4, and bars that
   were all zero had an axis from -1 to 1.
 - `ui.theme = W_LIGHT` at the top of a view gives the whole app one theme: controls, fields, icons, text without a color

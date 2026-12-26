@@ -235,6 +235,17 @@ int main(void) {
     db = kui_db_open_app("tests", "KUI_TEST_DB_OVERRIDE");
     CHECK(db > 0 && kui_db_exec(db, "SELECT * FROM ephemeral") == -1);
     kui_db_close(db);
+    /* A test keeps its files in its own folder, and finds them again when the app opens a second time. */
+    setenv("KESTREL_TEST_FOLDER", "/tmp/kui-test-folder", 1);
+    db = kui_db_open_app("tests", "KUI_TEST_DB_OVERRIDE");
+    CHECK(db > 0 && kui_db_exec(db, "CREATE TABLE IF NOT EXISTS kept(value)") == 0);
+    kui_db_close(db);
+    CHECK(access("/tmp/kui-test-folder/tests/state.sqlite3", F_OK) == 0);
+    db = kui_db_open_app("tests", "KUI_TEST_DB_OVERRIDE");
+    CHECK(db > 0 && kui_db_exec(db, "SELECT * FROM kept") == 0);
+    kui_db_close(db);
+    remove("/tmp/kui-test-folder/tests/state.sqlite3");
+    unsetenv("KESTREL_TEST_FOLDER");
     setenv("KUI_TEST_DB_OVERRIDE", path, 1);
     db = kui_db_open_app("tests", "KUI_TEST_DB_OVERRIDE");
     CHECK(db > 0 && access(path, F_OK) == 0);

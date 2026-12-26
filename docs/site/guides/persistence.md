@@ -107,7 +107,7 @@ stay applied. Follow these rules:
 - Linux: the Secret Service through libsecret. Without a running service, every call returns an error.
 - Android: the Android Keystore seals each value, and the sealed bytes go to private preferences.
 
-A store that is missing or refuses returns an error. No platform falls back to a plain file. Headless runs
+A store that is missing or refuses returns an error. No platform falls back to a plain file. Tests and headless runs
 (`KUI_HEADLESS` set to anything but `0`) keep values in memory only, so tests never reach the real store.
 
 On macOS, each rebuild with a new signature asks for Keychain access again. A stable signing identity keeps

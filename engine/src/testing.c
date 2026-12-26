@@ -14,7 +14,7 @@ static int *g_depth;
 void kui_test_prepare(void) {
     kui_simulated_time = true;
     /* The harness settings every headless test uses. The clock moves 16 ms a frame, so a run gives the
-     * same result on a slow machine, and a store such as preferences stays in memory. */
+     * same result on a slow machine, and a store such as secrets stays in memory. */
     SDL_setenv_unsafe("KUI_HEADLESS", "1", 1);
     SDL_setenv_unsafe("KUI_FRAME_MS", "16", 1);
     SDL_setenv_unsafe("KUI_FRAMES", "2000000000", 1);

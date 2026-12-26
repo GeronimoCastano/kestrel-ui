@@ -1962,7 +1962,7 @@ Declared in `kui.h`.
 KuiDb kui_db_open_app(const char *name, const char *override_env);
 ```
 
-Use an environment override, an isolated in-memory DB for headless runs, or the platform's application preferences directory.
+Use an environment override, the empty folder that `kestrel test` gives each test, an isolated in-memory DB for other headless runs, or the platform's application preferences directory.
 
 Declared in `kui.h`.
 
@@ -1980,7 +1980,7 @@ Declared in `kui.h`.
 KuiDb kui_db_preferences(void);
 ```
 
-The running program's key and value preferences, opened on first use and kept open. KUI\_PREFERENCES\_DB names another file; headless runs keep them in memory.
+The running program's key and value preferences, opened on first use and kept open. KUI\_PREFERENCES\_DB names another file. Headless runs keep them in memory, and tests in their own folder.
 
 Declared in `kui.h`.
 
@@ -3524,7 +3524,7 @@ Declared in `kui.h`.
 int kui_data_dir_byte(const char *app_name, int index);
 ```
 
-Persistent per-app data folder ending in a slash, with a documents subfolder. KUI\_DATA\_DIR replaces the platform preference path for isolated tests. -1 past the path end.
+Persistent per-app data folder ending in a slash, with a documents subfolder. KUI\_DATA\_DIR replaces the platform preference path, and `kestrel test` gives each test an empty one. -1 past the path end.
 
 Declared in `kui.h`.
 

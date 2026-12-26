@@ -82,7 +82,8 @@ public function openDatabaseOrNone(name : String, overrideEnv : String) : Databa
 
 ## Discussion
 When `overrideEnv` names an environment variable and that variable has a non-empty value, its
-value is used as the database path. Otherwise, if `KUI_HEADLESS` is set to a value other than
+value is used as the database path. `kestrel test` gives each test a file in a folder of its own.
+Otherwise, if `KUI_HEADLESS` is set to a value other than
 `"0"`, the database is opened in memory; in a normal desktop or mobile run the file is
 `state.sqlite3` inside the platform preference directory for `name`. The connection enables a
 250 ms busy timeout and `PRAGMA secure_delete=ON`. On non-Windows platforms the database file
