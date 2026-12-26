@@ -859,6 +859,10 @@ function valueDomain(kind : Int, stacked : Bool, series : List[ChartSeries], n :
             return Domain(fixedLo, fixedHi)
         }
     }
+    if includeZero && lo == 0.0 && hi == 0.0 {
+        // Bars of nothing stand on the axis, so there is room above it only.
+        return Domain(0.0, 1.0)
+    }
     if !(hi > lo) {
         let pad := max(abs(lo) * 0.1, 1.0)
         lo = lo - pad
@@ -866,6 +870,10 @@ function valueDomain(kind : Int, stacked : Bool, series : List[ChartSeries], n :
     }
     Domain(lo, hi)
 }
+
+// Whether every value is a whole number, as counts are. Between two counts there is nothing to label.
+function countsOnly(series : List[ChartSeries]) : Bool =
+    series.all(s => s.values.all(v => !v.isFinite() || v == floor(v)))
 
 // The number of value-axis steps that fit a plot of plotH points: each step needs one label line and a 4-point
 // gap. A plot keeps at least one step and at most TICK_COUNT.
@@ -1047,7 +1055,9 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     let dom := valueDomain(kind, stacked, series, n, style)
     let fixed := style.yLimits.length() == 2
     // Each value label needs its own line, so the axis gets only as many steps as the plot height holds.
-    let steps := tickSteps(h - (legendH + 8.0) - (if n > 0 then fs + 10.0 else 4.0), lineH)
+    let room := tickSteps(h - (legendH + 8.0) - (if n > 0 then fs + 10.0 else 4.0), lineH)
+    let span := dom.high - dom.low
+    let steps := if !fixed && span < room.toDouble() && countsOnly(series) then max(1, wholeIndex(floor(span))) else room
     let ticks := axisTicks(dom, fixed, steps)
     let yLo := if fixed then dom.low else ticks.at(0)
     let yHi := if fixed then dom.high else ticks.at(ticks.length() - 1)

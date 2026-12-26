@@ -1,0 +1,54 @@
+import kui.app.{Ui}
+import kui.chart.{barChart, chartSeries, lineChart}
+import kui.testing.{testApp}
+import kui.ui.{Node}
+import std.test.{assertEq, assertTrue}
+
+class Model {
+    public final values : List[double]
+    public final line : Bool
+    new(values : List[double], line : Bool) {
+        this.values = values
+        this.line = line
+    }
+}
+
+function view(s : Model, mut ui : Ui[Model]) : Node or Error {
+    let days := ["a", "b", "c"][0:s.values.length()]
+    if s.line { return lineChart(ui, "chart", days, [chartSeries("Kept", s.values)], width = 300.0, height = 240.0) }
+    barChart(ui, "chart", days, [chartSeries("Kept", s.values)], width = 300.0, height = 240.0)
+}
+
+function isNumber(text : String) : Bool = match parseDouble(text) {
+    Error(_) => false,
+    _ => true,
+}
+
+// The numbers beside the axis, from the bottom up.
+function ticks(values : List[double], line : Bool = false) : List[String] or Error with Effects {
+    let app := testApp(Model(values, line), view, width = 320, height = 260)?
+    let numbers := app.all().filter(item => isNumber(item.text)).toList()
+    numbers.sorted(key = item => -item.y).map(item => item.text).toList()
+}
+
+// A count has no halves, so the axis of one has none either.
+@test
+function countsHaveWholeTicks() : void or Error with Effects {
+    assertEq(ticks([0.0, 1.0, 0.0])?, ["0", "1"])
+    assertEq(ticks([1.0, 2.0])?, ["0", "1", "2"])
+    assertEq(ticks([0.0, 3.0, 0.0 / 0.0])?, ["0", "1", "2", "3"])
+    assertEq(ticks([4.0, 5.0], line = true)?, ["4", "5"])
+}
+
+// Measures keep their parts.
+@test
+function measuresKeepTheirParts() : void or Error with Effects {
+    assertTrue(ticks([0.3, 1.0])?.contains("0.2"))
+    assertTrue(ticks([0.5, 2.0])?.contains("1.5"))
+}
+
+// Bars that are all zero stand on the bottom line.
+@test
+function emptyBarsStandOnZero() : void or Error with Effects {
+    assertEq(ticks([0.0, 0.0])?, ["0", "1"])
+}
