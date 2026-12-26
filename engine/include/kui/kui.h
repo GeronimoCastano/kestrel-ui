@@ -781,6 +781,9 @@ int kui_pick_photos(KuiApp app, int limit);
 /* Opens the system's file picker, which answers as kui_pick_photos does. extensions is "csv;txt", or empty for any
  * file. A phone may offer other files too. */
 int kui_pick_files(KuiApp app, const char *extensions, int limit);
+/* Asks where a copy of the file goes, under the file's name, and puts it there. The answer is "yes", or closed when
+ * the person chose no place. The file and its folder are the engine's from here on, and it removes them. */
+int kui_save_file(KuiApp app, const char *path);
 /* Asks once where the device is, and for permission first. The answer is "latitude longitude metres". */
 int kui_locate(KuiApp app);
 /* Asks the person to show that the device is theirs, with a fingerprint, their face or the device's own code.
@@ -804,7 +807,8 @@ void kui_window_start_hidden(void);
 /* Whether the app opens when the person logs in. kui_native_error says why a change failed. */
 bool kui_login_set(KuiApp app, bool on);
 bool kui_login_get(KuiApp app);
-/* The id of the next answer, which kui_pick_photos, kui_pick_files, kui_locate or kui_unlock returned, or 0 when none is left. The
+/* The id of the next answer, which kui_pick_photos, kui_pick_files, kui_save_file, kui_locate or kui_unlock
+ * returned, or 0 when none is left. The
  * other three describe that answer: its state, and its text byte by byte. */
 int kui_answer_next(void);
 int kui_answer_state(void);

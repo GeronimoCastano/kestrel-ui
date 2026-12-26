@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 619 functions in the public headers, with the comments from the source.
+The 620 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3212,7 +3212,7 @@ Declared in `kui.h`.
 int kui_answer_next(void);
 ```
 
-The id of the next answer, which kui\_pick\_photos, kui\_pick\_files, kui\_locate or kui\_unlock returned, or 0 when none is left. The other three describe that answer: its state, and its text byte by byte.
+The id of the next answer, which kui\_pick\_photos, kui\_pick\_files, kui\_save\_file, kui\_locate or kui\_unlock returned, or 0 when none is left. The other three describe that answer: its state, and its text byte by byte.
 
 Declared in `kui.h`.
 
@@ -4619,6 +4619,16 @@ Declared in `kui.h`.
 ```c
 unsigned long long kui_render_allocations(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_save_file`
+
+```c
+int kui_save_file(KuiApp app, const char *path);
+```
+
+Asks where a copy of the file goes, under the file's name, and puts it there. The answer is "yes", or closed when the person chose no place. The file and its folder are the engine's from here on, and it removes them.
 
 Declared in `kui.h`.
 

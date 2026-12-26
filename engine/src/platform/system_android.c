@@ -134,6 +134,18 @@ bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit)
     return asked;
 }
 
+bool kui_system_save(KuiAppRec *app, int id, const char *path) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL || (*env)->PushLocalFrame(env, 16) != 0) return false;
+    g_asking = app->handle;
+    jmethodID ask = (*env)->GetStaticMethodID(env, type, "save", "(ILjava/lang/String;)Z");
+    bool asked = ask != NULL && (*env)->CallStaticBooleanMethod(env, type, ask, id, java_text(env, path));
+    asked = clean(env) && asked;
+    (*env)->PopLocalFrame(env, NULL);
+    return asked;
+}
+
 bool kui_system_locate(KuiAppRec *app, int id) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jclass type = system_class(env);

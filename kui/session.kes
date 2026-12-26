@@ -4857,6 +4857,7 @@ package function shareSheet(app : AppRef, text : String, files : String) : Bool 
 package function askPhotos(app : AppRef, limit : Int) : Int with Effects = intFromNative(kk_pick_photos(app.toDouble(), limit.toDouble()))
 package function askFiles(app : AppRef, extensions : String, limit : Int) : Int with Effects =
     intFromNative(kk_pick_files(app.toDouble(), extensions, limit.toDouble()))
+package function askSave(app : AppRef, path : String) : Int with Effects = intFromNative(kk_save_file(app.toDouble(), path))
 package function askLocation(app : AppRef) : Int with Effects = intFromNative(kk_locate(app.toDouble()))
 package function askUnlock(app : AppRef, reason : String) : Int with Effects = intFromNative(kk_unlock(app.toDouble(), reason))
 package function systemAnswered(app : AppRef) : Bool with Effects = eventIs(app, ANSWER_EVENT)

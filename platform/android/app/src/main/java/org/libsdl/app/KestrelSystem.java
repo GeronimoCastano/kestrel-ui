@@ -29,6 +29,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintDocumentInfo;
 import android.print.PrintManager;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
@@ -211,6 +212,13 @@ public final class KestrelSystem {
         return ask(question);
     }
 
+    /** Asks where a copy of the file goes. The file and its folder are removed afterwards. */
+    public static boolean save(int id, String path) {
+        Question question = new Question(id, 1, false);
+        question.saving = new File(path);
+        return ask(question);
+    }
+
     /** The kinds that Android knows for these extensions, or every kind when it misses one of them. */
     private static String[] kindsOf(String extensions) {
         Set<String> kinds = new LinkedHashSet<>();
@@ -279,6 +287,8 @@ public final class KestrelSystem {
         private Runnable agreed, refused;
         /** The kinds of files to pick, or nothing for a question about something else. */
         private String[] kinds;
+        /** The file whose copy the person places. */
+        private File saving;
 
         Question(int id, int limit, boolean place) {
             this.id = id;
@@ -297,12 +307,17 @@ public final class KestrelSystem {
             if (agreed != null) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST);
             else if (place) askForPlace();
             else if (kinds != null) askForFiles();
+            else if (saving != null) askForTarget();
             else askForPhotos();
         }
 
         private void answer(int state, String text) {
             if (answered) return;
             answered = true;
+            if (saving != null) {
+                saving.delete();
+                saving.getParentFile().delete();
+            }
             if (id != 0) nativeAnswer(id, state, text);
             new Handler(Looper.getMainLooper()).post(() -> {
                 if (getFragmentManager() != null)
@@ -338,8 +353,47 @@ public final class KestrelSystem {
             }
         }
 
+        private void askForTarget() {
+            String name = saving.getName();
+            String kind = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(kind != null ? kind : "application/octet-stream").putExtra(Intent.EXTRA_TITLE, name);
+            try {
+                startActivityForResult(intent, REQUEST);
+            } catch (RuntimeException problem) {
+                answer(FAILED, "This device has no app that saves files.");
+            }
+        }
+
+        /** The new document exists already, and is empty. */
+        private void copyTo(Uri target) {
+            final Context context = getActivity().getApplicationContext();
+            new Thread(() -> {
+                String problem = "";
+                try (OutputStream out = context.getContentResolver().openOutputStream(target, "wt")) {
+                    if (out == null) problem = "The file could not be written.";
+                    else Files.copy(saving.toPath(), out);
+                } catch (IOException | RuntimeException failed) {
+                    problem = failed.getMessage() != null ? failed.getMessage() : "The file could not be written.";
+                }
+                if (!problem.isEmpty()) {
+                    try {
+                        DocumentsContract.deleteDocument(context.getContentResolver(), target);
+                    } catch (IOException | RuntimeException ignored) { /* an empty document stays behind */ }
+                }
+                final String said = problem;
+                new Handler(Looper.getMainLooper()).post(() -> answer(said.isEmpty() ? GIVEN : FAILED, said.isEmpty() ? "yes" : said));
+            }, "kestrel-save").start();
+        }
+
         @Override public void onActivityResult(int request, int result, Intent data) {
             if (request != REQUEST) return;
+            if (saving != null) {
+                if (result == Activity.RESULT_OK && data != null && data.getData() != null) copyTo(data.getData());
+                else answer(CLOSED, "");
+                return;
+            }
             final List<Uri> uris = new ArrayList<>();
             if (result == Activity.RESULT_OK && data != null) {
                 ClipData clip = data.getClipData();

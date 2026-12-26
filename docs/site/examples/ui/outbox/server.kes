@@ -11,8 +11,7 @@ function answer(db : Database, q : Request) : Response or Error with Effects {
     if key == "" { return Response(400, "This change has no name.") }
     let note : Note := json.decode(q.text()?)?
     if note.body.length() > 500 { return Response(422, "A note has at most 500 letters.") }
-    db.execute("INSERT INTO notes (key, body) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
-               [SqlValue.Text(key), SqlValue.Text(note.body)])?
+    db.execute("INSERT INTO notes (key, body) VALUES (?, ?) ON CONFLICT (key) DO NOTHING", (key, note.body))?
     Response(201, "saved")
 }
 

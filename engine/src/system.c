@@ -87,10 +87,14 @@ static bool finish(KuiAppRec *app, bool done, const char *why) {
 
 /* A test's answer stands for the person's: an empty one closes the question, and one that starts with
  * "error:" fails it. Without an answer the question closes too, as if nobody were there. */
+static const char *script_said(KuiAppRec *app) {
+    KuiAppRec *first = kui_window_first(app);
+    return first->menu_answer_next < first->menu_answer_count ? first->menu_answers[first->menu_answer_next++] : "";
+}
+
 static int scripted(KuiAppRec *app, KuiApp handle) {
     int id = kui_answer_open();
-    KuiAppRec *first = kui_window_first(app);
-    const char *said = first->menu_answer_next < first->menu_answer_count ? first->menu_answers[first->menu_answer_next++] : "";
+    const char *said = script_said(app);
     bool failed = strncmp(said, "error:", 6) == 0;
     kui_answer_push(handle, id, failed ? KUI_ANSWER_FAILED : said[0] != '\0' ? KUI_ANSWER_GIVEN : KUI_ANSWER_CLOSED,
                     failed ? said + 6 : said);
@@ -142,6 +146,40 @@ int kui_pick_files(KuiApp handle, const char *extensions, int limit) {
     int id = kui_answer_open();
     return finish(app, kui_system_files(app, id, extensions != NULL ? extensions : "", limit),
                   "this system could not show files") ? id : 0;
+}
+
+void kui_save_finish(KuiApp app, int id, const char *path, int state, const char *text) {
+    char *folder = SDL_strdup(path);
+    char *end = folder != NULL ? strrchr(folder, '/') : NULL;
+    SDL_RemovePath(path);
+    /* A folder that holds anything else stays. */
+    if (end != NULL && end != folder) {
+        *end = '\0';
+        SDL_RemovePath(folder);
+    }
+    SDL_free(folder);
+    kui_answer_push(app, id, state, text);
+}
+
+/* Puts the file where the person said, and answers. */
+static void save_to(KuiApp app, int id, const char *path, const char *target) {
+    bool saved = SDL_CopyFile(path, target);
+    kui_save_finish(app, id, path, saved ? KUI_ANSWER_GIVEN : KUI_ANSWER_FAILED, saved ? "yes" : SDL_GetError());
+}
+
+int kui_save_file(KuiApp handle, const char *path) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL || path == NULL || path[0] == '\0') return 0;
+    int id = kui_answer_open();
+    if (app->headless) {
+        /* A test's answer is the place. */
+        const char *said = script_said(app);
+        if (strncmp(said, "error:", 6) == 0) kui_save_finish(handle, id, path, KUI_ANSWER_FAILED, said + 6);
+        else if (said[0] == '\0') kui_save_finish(handle, id, path, KUI_ANSWER_CLOSED, "");
+        else save_to(handle, id, path, said);
+        return id;
+    }
+    return finish(app, kui_system_save(app, id, path), "this system could not ask where to save") ? id : 0;
 }
 
 int kui_locate(KuiApp handle) {
@@ -319,5 +357,37 @@ bool kui_system_photos(KuiAppRec *app, int id, int limit) {
 
 bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit) {
     return choose(app, id, limit, NULL, extensions, NULL);
+}
+
+typedef struct {
+    KuiApp app;
+    int id;
+    SDL_DialogFileFilter filter;
+    char path[];
+} Saving;
+
+static void SDLCALL place_chosen(void *data, const char *const *paths, int filter) {
+    (void)filter;
+    Saving *saving = data;
+    if (paths == NULL) kui_save_finish(saving->app, saving->id, saving->path, KUI_ANSWER_FAILED, SDL_GetError());
+    else if (paths[0] == NULL) kui_save_finish(saving->app, saving->id, saving->path, KUI_ANSWER_CLOSED, "");
+    else save_to(saving->app, saving->id, saving->path, paths[0]);
+    SDL_free(saving);
+}
+
+bool kui_system_save(KuiAppRec *app, int id, const char *path) {
+    size_t size = strlen(path) + 1;
+    Saving *saving = SDL_calloc(1, sizeof(*saving) + size);
+    if (saving == NULL) return false;
+    saving->app = app->handle;
+    saving->id = id;
+    SDL_memcpy(saving->path, path, size);
+    const char *slash = strrchr(saving->path, '/');
+    const char *name = slash != NULL ? slash + 1 : saving->path;
+    const char *dot = strrchr(name, '.');
+    bool typed = dot != NULL && dot != name && dot[1] != '\0';
+    saving->filter = (SDL_DialogFileFilter){typed ? dot + 1 : "", typed ? dot + 1 : ""};
+    SDL_ShowSaveFileDialog(place_chosen, saving, app->window, &saving->filter, typed ? 1 : 0, name);
+    return true;
 }
 #endif

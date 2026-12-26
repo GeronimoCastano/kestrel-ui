@@ -74,7 +74,7 @@ Asks where to save a file with the system's dialog.
 
 ## Discussion
 The dialog asks before it returns the path of a file that exists. It writes nothing: the caller
-creates the file.
+creates the file. `Ui.saveFile` also works on phones.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |

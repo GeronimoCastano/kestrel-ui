@@ -64,6 +64,8 @@
   arrow keys.
 - `ui.files(run, types = ["csv"])` lets someone pick files. iOS and Android show their file picker, where an app
   could open no document before, and desktops a file dialog.
+- `ui.saveFile("spent.csv", move (s, path) => { .. })` writes a file and lets the person choose where it goes, on
+  phones and desktops.
 - `select` and `datePicker` show their `label` above the control and take a `problem`, as `textInput` does, so the
   controls of a form line up.
 - In `kui.testing`, `app.click("Email")` finds the field below the label "Email". When a name fits several things, the

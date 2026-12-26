@@ -1,6 +1,6 @@
 # Photos, files, location, unlocking and sharing
 
-Five messages for a button ask the system for something and bring the answer back to your state.
+Six messages for a button ask the system for something and bring the answer back to your state.
 
 ```kestrel title="trip.kes"
 --8<-- "examples/ui/system/trip.kes"
@@ -23,7 +23,13 @@ dialog on a computer. `types` names the extensions that you can read, and `limit
 --8<-- "examples/ui/system/budget.kes"
 ```
 
-A phone gives copies in a temporary folder, as with photos. To hand a file back on a phone, share it.
+A phone gives copies in a temporary folder, as with photos.
+
+`ui.saveFile` goes the other way. Your app writes the file to `path`, and the system then asks the person where
+it goes. Pass `saved = move s => { .. }` when something has to happen once the file is in its place, such as
+marking a document as saved. When the file cannot be saved, a dialog says why.
+
+In a test, `app.answer("/tmp/bank.csv")` before the click stands for the person's choice in both cases.
 
 ## Location
 

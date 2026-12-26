@@ -1,4 +1,4 @@
-// Opens the list of payments that a bank gives as a CSV file, on a phone too.
+// Opens the list of payments that a bank gives as a CSV file and saves the sum of each shop, on a phone too.
 import std.csv
 import std.fs
 import kui.app.{run, Ui}
@@ -15,6 +15,9 @@ class Budget {
         this.payments = csv.decode(fs.readFile(path)?)?
         this.problem = ""
     }
+
+    public function sums() : List[(String, double)] =
+        [(shop, paid.map(p => p.amount).sum()) for (shop, paid) in this.payments.groupBy(p => p.shop)]
 }
 
 function view(s : Budget, mut ui : Ui[Budget]) : Node or Error =
@@ -28,6 +31,9 @@ function view(s : Budget, mut ui : Ui[Budget]) : Node or Error =
                 }
             },
         }, types = ["csv"])?),
+        button("Save the sums", ui.saveFile("sums.csv", move (b, path) => {
+            fs.writeFile(path, csv.encode(b.sums()))?
+        })?),
         text(f"{s.payments.length()} payments, {s.payments.map(p => p.amount).sum():.2f} in all", textColor = W_DARK.text),
         if s.problem != "" { text(s.problem, textColor = W_DARK.danger, role = "alert") },
     ])

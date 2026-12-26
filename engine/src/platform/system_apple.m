@@ -363,6 +363,38 @@ bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit)
     return true;
 }
 
+@interface KuiSaver : NSObject <UIDocumentPickerDelegate>
+@property(nonatomic) KuiApp app;
+@property(nonatomic) int question;
+@property(nonatomic, copy) NSString *path;
+@end
+
+static KuiSaver *g_saver;
+
+@implementation KuiSaver
+- (void)documentPickerWasCancelled:(__unused UIDocumentPickerViewController *)picker {
+    kui_save_finish(self.app, self.question, self.path.UTF8String, KUI_ANSWER_CLOSED, "");
+}
+- (void)documentPicker:(__unused UIDocumentPickerViewController *)picker
+    didPickDocumentsAtURLs:(__unused NSArray<NSURL *> *)urls {
+    kui_save_finish(self.app, self.question, self.path.UTF8String, KUI_ANSWER_GIVEN, "yes");
+}
+@end
+
+bool kui_system_save(KuiAppRec *app, int id, const char *path) {
+    UIViewController *host = presenter(app);
+    if (host == nil) return false;
+    UIDocumentPickerViewController *picker =
+        [[UIDocumentPickerViewController alloc] initForExportingURLs:@[[NSURL fileURLWithPath:@(path)]] asCopy:YES];
+    g_saver = [KuiSaver new];
+    g_saver.app = app->handle;
+    g_saver.question = id;
+    g_saver.path = @(path);
+    picker.delegate = g_saver;
+    [host presentViewController:picker animated:YES completion:nil];
+    return true;
+}
+
 #else
 
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {

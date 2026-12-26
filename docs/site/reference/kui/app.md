@@ -400,6 +400,7 @@ public class Ui[S] {
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
+    public mut function saveFile(name : String, move write : (mut state : S, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
     public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
     public mut function unlock(reason : String, move run : (mut state : S, opened : Bool or Error) -> void or Error with Effects) : Int or Error
     public mut function share(text : String = "", files : List[String] = []) : Int or Error
@@ -991,6 +992,49 @@ macOS, Windows, Linux, iOS and Android.
 
 ## See also
 - `Ui.photos`
+- `Ui.saveFile`
+- `Ui.share`
+
+### `saveFile`
+
+```kestrel
+public mut function saveFile(name : String, move write : (mut state : S, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
+```
+
+Lets someone save a file that the app writes, where they want it.
+
+## Example
+```kestrel
+button("Export", ui.saveFile("spent.csv", move (s, path) => { fs.writeFile(path, csv.encode(s.spent))? })?)
+```
+
+## Discussion
+The app first writes the file to `path`, which is in a temporary folder. The system then asks for the
+place, on the device or in a cloud app, and gets a copy. The person may change the name.
+
+When the file cannot be written or saved, a dialog tells the person why. `saved` runs once the file is in
+its place, and not when the person closes the question.
+
+`kui.dialogs.saveFile` returns the chosen path on a desktop, for an app that writes to the same file again.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | Required | The suggested file name with its extension, such as `"spent.csv"`. An empty name, or one with `/`, `\` or `:` or a dot at its start, is an error. |
+| `write` | `(mut state : S, path : String) -> void or Error with Effects` | Required | Writes the file. It runs when the button is pressed. |
+| `saved` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs after the file was saved, even when the view changed since. |
+
+## Return value
+The message that saves, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, iOS and Android, and Linux with a desktop portal or zenity.
+
+## See also
+- `Ui.files`
 - `Ui.share`
 - `kui.dialogs.saveFile`
 

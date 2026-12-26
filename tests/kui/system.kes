@@ -5,6 +5,7 @@ import kui.session.{AppRef, cancelNotification, notify}
 import kui.testing.{Notification, TestApp, testApp}
 import kui.ui.{Node, column, text}
 import kui.widgets.{button}
+import std.fs as fs
 import std.test.{assertEq, assertTrue}
 
 class Trip {
@@ -14,6 +15,8 @@ class Trip {
     public var answers : Int = 0
     public var away : Bool = false
     public var files : List[String] = []
+    public var written : String = ""
+    public var saved : Int = 0
 }
 
 function view(trip : Trip, mut ui : Ui[Trip]) : Node or Error {
@@ -43,6 +46,12 @@ function view(trip : Trip, mut ui : Ui[Trip]) : Node or Error {
         button("Open wrongly", ui.files(move (s, files) => {
             match files { Error(e) => { s.problem = e.message() }, _ => {} }
         }, types = ["*.csv"])?),
+        button("Export", ui.saveFile("photos.txt", move (s, path) => {
+            s.written = path
+            if s.photos == [] { return Error("There is nothing to export.") }
+            fs.writeFile(path, s.photos.join("\n"))?
+        }, saved = move s => { s.saved += 1 })?),
+        button("Export wrongly", ui.saveFile("a/b.txt", move (_s, path) => { fs.writeFile(path, "")? })?),
         button("Near me", ui.location(move (s, place) => {
             s.answers += 1
             match place {
@@ -99,6 +108,53 @@ function aPatternIsNoExtension() : void or Error with Effects {
     window.wait(50.0)?
     assertTrue(window.state.problem.contains("such as md"))
     assertEq(window.state.files, [])
+}
+
+@test
+function aSavedFileGoesWhereThePersonSays() : void or Error with Effects {
+    let mut trip := Trip()
+    trip.photos = ["a", "ä"]
+    let window := testApp(trip, view)?
+    let folder := fs.tempDir()?
+    window.answer(folder + "/mine.txt")
+    window.click("Export")?
+    window.wait(50.0)?
+    assertEq(fs.readFile(folder + "/mine.txt")?, "a\nä")
+    assertTrue(window.state.written.endsWith("/photos.txt"))
+    assertTrue(!fs.exists(window.state.written.slice(0, window.state.written.length() - 11)))
+    assertEq(window.state.saved, 1)
+}
+
+@test
+function aSaveThatEndsEarlyLeavesNothing() : void or Error with Effects {
+    let mut trip := Trip()
+    trip.photos = ["a"]
+    let window := testApp(trip, view)?
+    window.click("Export")?
+    window.wait(50.0)?
+    assertEq((window.state.saved, fs.exists(window.state.written)), (0, false))
+    // The system could not write there: a dialog says so, and the app goes on.
+    window.answer("/no/such/folder/mine.txt")
+    window.answer("OK")
+    window.click("Export")?
+    window.wait(50.0)?
+    assertEq((window.state.saved, fs.exists(window.state.written)), (0, false))
+    window.answer("OK")
+    window.click("Export wrongly")?
+    window.wait(50.0)?
+    let _ := window.find("1 photos")?
+}
+
+@test
+function anAppThatWritesNothingAsksNothing() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.answer("OK")
+    window.answer("/tmp/first.jpg")
+    window.click("Export")?
+    window.click("Add one")?
+    window.wait(50.0)?
+    assertTrue(!fs.exists(window.state.written.slice(0, window.state.written.length() - 11)))
+    assertEq((window.state.saved, window.state.photos), (0, ["/tmp/first.jpg"]))
 }
 
 @test

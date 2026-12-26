@@ -1,8 +1,9 @@
 // What an app asks of the system it runs on: the share sheet, the photo picker, the place of the
-// device, unlocking and opening at login. `Ui.share`, `Ui.photos`, `Ui.files`, `Ui.location` and `Ui.unlock` in `kui.app` build a
+// device, unlocking and opening at login. `Ui.share`, `Ui.photos`, `Ui.files`, `Ui.saveFile`, `Ui.location` and `Ui.unlock` in `kui.app` build a
 // button's message from these.
 import kui.dialogs.{extensions}
 import kui.session as host
+import std.fs as fs
 
 /// Where a device is.
 ///
@@ -102,6 +103,7 @@ public function opensAtLogin(app : host.AppRef) : Bool with Effects = host.atLog
 package enum Wish {
     Photos(limit : Int)
     Files(types : List[String], limit : Int)
+    Save(path : String)
     Location
     Unlock(reason : String)
     Share(text : String, files : List[String])
@@ -112,6 +114,7 @@ package function ask(app : host.AppRef, wish : Wish) : Int or Error with Effects
     let number := match wish {
         Wish.Photos(limit) => host.askPhotos(app, limit),
         Wish.Files(types, limit) => host.askFiles(app, extensions(types)?, limit),
+        Wish.Save(path) => host.askSave(app, path),
         Wish.Location => host.askLocation(app),
         Wish.Unlock(reason) => host.askUnlock(app, reason),
         Wish.Share(text, files) => {
@@ -121,6 +124,20 @@ package function ask(app : host.AppRef, wish : Wish) : Int or Error with Effects
     }
     if number == 0 { return Error(host.nativeProblem(app)?) }
     number
+}
+
+// A path with this name in a new folder, for the app to write to.
+package function placeToWrite(name : String) : String or Error with Effects {
+    if name == "" || name.startsWith(".") || name.contains("/") || name.contains("\\") || name.contains(":") {
+        return Error(f"Expected a file name such as \"spent.csv\", not \"{name}\"")
+    }
+    fs.tempDir()? + "/" + name
+}
+
+// What the app left when it could not write its file.
+package function forgetWritten(path : String) : void or Error with Effects {
+    if fs.exists(path) { fs.remove(path)? }
+    fs.remove(path.slice(0, path.rfind("/")))?
 }
 
 package function filesOf(answer : String) : List[String] = if answer == "" then [] else answer.split("\n").toList()

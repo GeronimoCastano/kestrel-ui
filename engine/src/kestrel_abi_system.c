@@ -62,6 +62,11 @@ double kk_pick_photos(double app, double limit) {
     return (double)kui_pick_photos(c_app, c_limit);
 }
 
+double kk_save_file(double app, const char *path) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_save_file(c_app, path);
+}
+
 bool kk_share(double app, const char *text, const char *files) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_share(c_app, text, files);

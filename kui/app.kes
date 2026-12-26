@@ -35,7 +35,7 @@ import kui.appinfo.{appInfo, AppInfo}
 import kui.agents.{AgentAccess, Desk, Offered, answerAgent, nobody}
 import kui.crashes.{Crashes, CrashReports}
 import kui.dialogs.{alert}
-import kui.system.{Place, Wish, ask, filesOf, placeOf}
+import kui.system.{Place, Wish, ask, filesOf, forgetWritten, placeOf, placeToWrite}
 import kui.preferences as preferences
 import std.json.{Json}
 
@@ -272,11 +272,16 @@ function valueAt(m : Motion, now : double) : double =
 // button was pressed, and the system's own number while the answer is on its way.
 class Asking[S] {
     public var number : Int
-    public final wish : Wish
+    // What to ask, made when the button is pressed.
+    public final wish : (mut state : S) -> Wish or Error with Effects
+    // How a dialog says that it failed. Without this the handler gets the error.
+    public final failed : String
     public final answered : (mut state : S, answer : String or Error) -> void or Error with Effects
-    new(number : Int, wish : Wish, move answered : (mut state : S, answer : String or Error) -> void or Error with Effects) {
+    new(number : Int, move wish : (mut state : S) -> Wish or Error with Effects, failed : String,
+        move answered : (mut state : S, answer : String or Error) -> void or Error with Effects) {
         this.number = number
         this.wish = wish
+        this.failed = failed
         this.answered = answered
     }
 }
@@ -1129,13 +1134,63 @@ public class Ui[S] {
     ///
     /// ## See also
     /// - `Ui.photos`
+    /// - `Ui.saveFile`
     /// - `Ui.share`
-    /// - `kui.dialogs.saveFile`
     public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects,
                               types : List[String] = [], limit : Int = 1) : Int or Error =
         this.wish(Wish.Files(types, limit.max(1)), move (s, answer) => match answer {
             Error(e) => { run(s, e)? },
             text => { run(s, filesOf(text))? },
+        })
+
+    /// Lets someone save a file that the app writes, where they want it.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// button("Export", ui.saveFile("spent.csv", move (s, path) => { fs.writeFile(path, csv.encode(s.spent))? })?)
+    /// ```
+    ///
+    /// ## Discussion
+    /// The app first writes the file to `path`, which is in a temporary folder. The system then asks for the
+    /// place, on the device or in a cloud app, and gets a copy. The person may change the name.
+    ///
+    /// When the file cannot be written or saved, a dialog tells the person why. `saved` runs once the file is in
+    /// its place, and not when the person closes the question.
+    ///
+    /// `kui.dialogs.saveFile` returns the chosen path on a desktop, for an app that writes to the same file again.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | The suggested file name with its extension, such as `"spent.csv"`. An empty name, or one with `/`, `\` or `:` or a dot at its start, is an error. |
+    /// | `write` | `(mut state : S, path : String) -> void or Error with Effects` | Required | Writes the file. It runs when the button is pressed. |
+    /// | `saved` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs after the file was saved, even when the view changed since. |
+    ///
+    /// ## Return value
+    /// The message that saves, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, iOS and Android, and Linux with a desktop portal or zenity.
+    ///
+    /// ## See also
+    /// - `Ui.files`
+    /// - `Ui.share`
+    /// - `kui.dialogs.saveFile`
+    public mut function saveFile(name : String, move write : (mut state : S, path : String) -> void or Error with Effects,
+                                 move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error =
+        this.wishLater(move s => {
+            let path := placeToWrite(name)?
+            if let Error(e) := write(s, path) {
+                forgetWritten(path)?
+                return e
+            }
+            Wish.Save(path)
+        }, "This could not be saved", move (s, answer) => match answer {
+            Error(e) => { return e },
+            text => { if text == "yes" { saved(s)? } },
         })
 
     /// Asks once where the device is, and hands the place to `run`.
@@ -1241,13 +1296,19 @@ public class Ui[S] {
     /// ## See also
     /// - `kui.system.share`
     public mut function share(text : String = "", files : List[String] = []) : Int or Error =
-        this.wish(Wish.Share(text, files), move (_s, _answer) => {})
+        this.wishLater(move _s => Wish.Share(text, files), "This could not be shared", move (_s, _answer) => {})
 
-    mut function wish(what : Wish, move answered : (mut state : S, answer : String or Error) -> void or Error with Effects) : Int or Error {
+    mut function wish(what : Wish, move answered : (mut state : S, answer : String or Error) -> void or Error with Effects) : Int or Error =
+        this.wishLater(move _s => what, "", answered)
+
+    mut function wishLater(move what : (mut state : S) -> Wish or Error with Effects, failed : String,
+                           move answered : (mut state : S, answer : String or Error) -> void or Error with Effects) : Int or Error {
         let number := this.on(move _s => {})?
-        this.wishes.append(Asking(number, what, answered))
+        this.wishes.append(Asking(number, what, failed, answered))
         number
     }
+
+    function askedFor(app : AppRef, i : Int, mut state : S) : Int or Error with Effects = ask(app, this.asked[i].wish(state)?)
 
     // Sends the questions of the buttons that were just pressed.
     package mut function ask(app : AppRef, mut state : S) : void or Error with Effects {
@@ -1255,24 +1316,18 @@ public class Ui[S] {
         while i > 0 {
             i -= 1
             if this.asked[i].number != 0 { continue }
-            match ask(app, this.asked[i].wish) {
-                Error(e) => {
-                    let silent := match this.asked[i].wish { Wish.Share(_, _) => true, _ => false }
-                    if silent {
-                        this.drop(i)
-                        let _ := alert(app, this.say("This could not be shared"), e.message(), [this.say("OK")])?
-                    } else { this.settle(i, state, e)? }
-                },
+            match this.askedFor(app, i, state) {
+                Error(e) => { this.settle(app, i, state, e)? },
                 number => { if number == 0 { this.drop(i) } else { this.asked[i].number = number } },
             }
         }
     }
 
     // Hands every answer that came to the question of its window.
-    package mut function takeAnswers(mut state : S) : void or Error with Effects {
+    package mut function takeAnswers(app : AppRef, mut state : S) : void or Error with Effects {
         while let Some(given) := nextAnswer()? {
-            this.answer(given, state)?
-            for (i in range(this.windows.length())) { this.windows[i].ui.answer(given, state)? }
+            this.answer(app, given, state)?
+            for (i in range(this.windows.length())) { this.windows[i].ui.answer(this.windows[i].app, given, state)? }
         }
     }
 
@@ -1297,7 +1352,7 @@ public class Ui[S] {
         this.windows[i].redraw = true
         this.windows[i].ui.events.observe(app)
         this.windows[i].ui.closeTooltip(app)
-        if systemAnswered(app) { return this.takeAnswers(state) }
+        if systemAnswered(app) { return this.takeAnswers(first, state) }
         if this.windows[i].ui.editing.takes(app) { return }
         if eventIs(app, EventKind.Close) {
             if this.windows[i].ui.mayClose(app, state)? { let _ := this.dispatch(this.windows[i].close, state)? }
@@ -1312,21 +1367,29 @@ public class Ui[S] {
         if eventActivated(app) { let _ := this.windows[i].ui.dispatch(eventMsg(app), state)? }
     }
 
-    package mut function answer(given : SystemAnswer, mut state : S) : void or Error with Effects {
+    package mut function answer(app : AppRef, given : SystemAnswer, mut state : S) : void or Error with Effects {
         for (i in range(this.asked.length())) {
             if this.asked[i].number == given.question {
                 let said : String or Error := if given.state == 2 then Error(given.text) else given.text
-                this.settle(i, state, said)?
+                this.settle(app, i, state, said)?
                 return
             }
         }
     }
 
     // The question leaves the list before its handler runs.
-    mut function settle(i : Int, mut state : S, said : String or Error) : void or Error with Effects {
+    mut function settle(app : AppRef, i : Int, mut state : S, said : String or Error) : void or Error with Effects {
         this.asked.swap(i, this.asked.length() - 1)
         match this.asked.pop() {
-            Some(question) => { question.answered(state, said)? },
+            Some(question) => {
+                if let Error(e) := said {
+                    if question.failed != "" {
+                        let _ := alert(app, this.say(question.failed), e.message(), [this.say("OK")])?
+                        return
+                    }
+                }
+                question.answered(state, said)?
+            },
             None => {},
         }
     }
@@ -2569,7 +2632,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         ui.events.observe(app)
         ui.closeTooltip(app)
         if ui.updates.handle(app)? || ui.crashes.handle(app)? { continue }
-        if systemAnswered(app) { ui.takeAnswers(state)?; continue }
+        if systemAnswered(app) { ui.takeAnswers(app, state)?; continue }
         if commandAsked(app) { ui.commanded(app, state)?; continue }
         if ui.editing.takes(app) { continue }
         if eventIs(app, EventKind.Open) {
