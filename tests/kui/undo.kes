@@ -1,0 +1,238 @@
+// Undo and redo for a part of the state.
+import kui.app.{Ui}
+import kui.controls.{sortable}
+import kui.events.{Kind}
+import kui.keyboard.{Key}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, button, column, text}
+import std.http.{Response}
+import std.test.{assertEq, assertTrue}
+
+class Board {
+    public var open : String = "one"
+    public var ids : List[String] = ["a", "b", "c"]
+    public var title : String = "Plan"
+    public var draft : String = ""
+    public var level : double = 0.0
+    public var page : String = ""
+    public var loads : Bool = false
+    public var ticks : Bool = false
+    public var saved : Int = 0
+}
+
+function without(ids : List[String], id : String) : List[String] = ids.filter(other => other != id).toList()
+
+function view(s : Board, mut ui : Ui[Board]) : Node or Error {
+    if s.page == "settings" { return button("Back", ui.on(move b => { b.page = "" })?, key = "back") }
+    let steps := ui.undoable(s.open, b => (b.ids, b.title, b.level), move (mut b, old) => {
+        (b.ids, b.title, b.level) = old
+        b.saved += 1
+    })?
+    if s.loads { ui.load("ids", "https://a.example/ids", move (b, reply) => { b.ids = [reply?.body] }) }
+    if s.ticks { ui.after("tick", 50.0, move b => { b.ids = b.ids + ["timer"]; b.ticks = false }) }
+    ui.events.on("level", Kind.PointerMove, move (b, e) => { b.level = e.x })
+    column(width = ui.width, height = ui.height, gap = 10.0, children = [
+        button("Undo", steps.undo, key = "undo", height = 30.0),
+        button("Redo", steps.redo, key = "redo", height = 30.0),
+        button("Add", ui.on(move b => { b.ids = b.ids + [f"n{b.ids.length()}"] })?, key = "add", height = 30.0),
+        button("Load", ui.on(move b => { b.loads = true })?, key = "load", height = 30.0),
+        button("Tick", ui.on(move b => { b.ticks = true })?, key = "tick", height = 30.0),
+        button("Other", ui.on(move b => { b.open = "two"; b.ids = ["z"] })?, key = "other", height = 30.0),
+        button("Settings", ui.on(move b => { b.page = "settings" })?, key = "settings", height = 30.0),
+        ui.input("title", s.title, move (b, now) => { b.title = now }, label = "Title"),
+        ui.input("draft", s.draft, move (b, now) => { b.draft = now }, label = "Draft"),
+        box(key = "level", width = 300.0, height = 20.0),
+        sortable(ui, "ids", s.ids, (mut item, i) => text(s.ids.at(i), height = 30.0), move (mut b, id, to) => {
+            let rest := without(b.ids, id)
+            b.ids = rest[:to] + [id] + rest[to:]
+        })?,
+    ])
+}
+
+function board() : TestApp[Board, Int] or Error with Effects = testApp(Board(), view, width = 400, height = 700)
+
+@test
+function aClickIsOneStep() : void or Error with Effects {
+    let mut app := board()?
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.ids, ["a", "b", "c"])
+    app.click("add")?
+    app.click("add")?
+    assertEq(app.state.ids.length(), 5)
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.ids, ["a", "b", "c", "n3"])
+    app.click("undo")?
+    assertEq((app.state.ids, app.state.saved), (["a", "b", "c"], 2))
+    app.press(Key.Z, primary = true, shift = true)?
+    app.click("redo")?
+    assertEq(app.state.ids, ["a", "b", "c", "n3", "n4"])
+    app.click("redo")?
+    assertEq(app.state.ids.length(), 5)
+}
+
+@test
+function aNewStepForgetsTheUndoneOnes() : void or Error with Effects {
+    let mut app := board()?
+    app.click("add")?
+    app.click("undo")?
+    app.drag("a", down = 40.0)?
+    app.wait(400)?
+    assertEq(app.state.ids, ["b", "a", "c"])
+    app.press(Key.Z, primary = true, shift = true)?
+    assertEq(app.state.ids, ["b", "a", "c"])
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.ids, ["a", "b", "c"])
+}
+
+// Typing is one step for the app, and the field undoes it first while it has the focus.
+@test
+function typingIsOneStep() : void or Error with Effects {
+    let mut app := board()?
+    app.click("title")?
+    app.type(" for May")?
+    assertEq(app.state.title, "Plan for May")
+    // The field undoes its own text. The board is as it was, so nothing is left to undo.
+    while app.state.title != "Plan" { app.press(Key.Z, primary = true)? }
+    app.press(Key.Z, primary = true)?
+    assertEq((app.state.title, app.state.saved), ("Plan", 0))
+    app.press(Key.Z, primary = true, shift = true)?
+    assertTrue(app.state.title != "Plan")
+
+    let mut other := board()?
+    other.click("title")?
+    other.type(" for May")?
+    // Text that is not part of the board is no step, and the field keeps it.
+    other.click("draft")?
+    other.type("Hello")?
+    other.click("undo")?
+    assertEq((other.state.title, other.state.draft), ("Plan", "Hello"))
+}
+
+@test
+function enterEndsAStep() : void or Error with Effects {
+    let mut app := board()?
+    app.click("title")?
+    app.type("1")?
+    app.press(Key.Enter)?
+    app.type("2")?
+    assertEq(app.state.title, "Plan12")
+    app.click("undo")?
+    assertEq(app.state.title, "Plan1")
+    app.click("undo")?
+    assertEq(app.state.title, "Plan")
+}
+
+// Undoing would write over what came from elsewhere.
+@test
+function whatCameFromElsewhereEmptiesTheHistory() : void or Error with Effects {
+    let mut app := testApp(Board(), view, width = 400, height = 700, server = _q => Response(200, "x"))?
+    app.click("add")?
+    app.click("load")?
+    app.wait(100)?
+    assertEq(app.state.ids, ["x"])
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.ids, ["x"])
+    app.click("add")?
+    app.click("undo")?
+    assertEq(app.state.ids, ["x"])
+
+    let mut timed := board()?
+    timed.click("add")?
+    timed.click("tick")?
+    timed.wait(200)?
+    timed.press(Key.Z, primary = true)?
+    assertEq(timed.state.ids, ["a", "b", "c", "n3", "timer"])
+}
+
+@test
+function anotherDocumentHasAHistoryOfItsOwn() : void or Error with Effects {
+    let mut app := board()?
+    app.click("add")?
+    app.click("other")?
+    app.press(Key.Z, primary = true)?
+    assertEq((app.state.open, app.state.ids), ("two", ["z"]))
+}
+
+@test
+function anotherPageKeepsTheSteps() : void or Error with Effects {
+    let mut app := board()?
+    app.click("add")?
+    app.click("settings")?
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.ids.length(), 4)
+    app.click("back")?
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.ids, ["a", "b", "c"])
+}
+
+@test
+function thePaletteListsWhatThereIs() : void or Error with Effects {
+    let mut app := board()?
+    app.click("add")?
+    app.run("Undo")?
+    app.run("Redo")?
+    app.run("Undo")?
+    assertEq(app.state.ids, ["a", "b", "c"])
+    match app.run("Undo") { Error(e) => assertTrue(e.message().contains("no command")), _ => assertTrue(false) }
+}
+
+@test
+function aDragIsOneStep() : void or Error with Effects {
+    let mut app := board()?
+    app.click("add")?
+    app.drag("level", right = 60.0)?
+    let there := app.state.level
+    assertTrue(there > 60.0)
+    app.click("undo")?
+    assertEq((app.state.level, app.state.ids.length()), (0.0, 4))
+    app.click("undo")?
+    assertEq(app.state.ids, ["a", "b", "c"])
+    app.click("redo")?
+    app.click("redo")?
+    assertEq(app.state.level, there)
+}
+
+@test
+function controlAndYDoesAStepAgain() : void or Error with Effects {
+    let mut app := board()?
+    app.click("add")?
+    app.click("undo")?
+    app.press(Key.Y, primary = true)?
+    // On a Mac, Command and Y is another command of the system.
+    when target.os == "macos" { assertEq(app.state.ids.length(), 3); return }
+    assertEq(app.state.ids.length(), 4)
+}
+
+function two(s : Board, mut ui : Ui[Board]) : Node or Error {
+    ui.window("board", "Board", 400, 700, view, move _b => {})?
+    let steps := ui.undoable("ids", b => b.ids, move (mut b, ids) => { b.ids = ids })?
+    button("Undo", steps.undo, key = "first")
+}
+
+// Two windows show the same state, and each undoes what it shows.
+@test
+function eachWindowHasAHistory() : void or Error with Effects {
+    let mut app := testApp(Board(), two, width = 300, height = 200)?
+    app.useWindow("board")?
+    app.click("add")?
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.ids, ["a", "b", "c"])
+    app.click("add")?
+    app.useWindow("")?
+    app.click("first")?
+    assertEq(app.state.ids, ["a", "b", "c"])
+}
+
+function twice(s : Board, mut ui : Ui[Board]) : Node or Error {
+    let _ := ui.undoable("a", b => b.ids, move (mut b, ids) => { b.ids = ids })?
+    let _ := ui.undoable("b", b => b.title, move (mut b, title) => { b.title = title })?
+    text(s.title)
+}
+
+@test
+function aViewHasOneHistory() : void or Error with Effects {
+    match testApp(Board(), twice, width = 100, height = 100) {
+        Error(e) => assertTrue(e.message().contains("once")),
+        _ => assertTrue(false),
+    }
+}

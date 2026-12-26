@@ -370,6 +370,33 @@ The eased progress at `t`; it can overshoot `0` or `1` when the curve's y contro
 ## Availability
 macOS, Windows, Linux, iOS and Android.
 
+## `Steps`
+
+```kestrel
+public record Steps(undo : Int, redo : Int)
+```
+
+The messages of `Ui.undoable`, for an Undo and a Redo button.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+### `undo`
+
+```kestrel
+undo : Int
+```
+
+Undoes the last step. `0` when there is none.
+
+### `redo`
+
+```kestrel
+redo : Int
+```
+
+Does the last undone step again. `0` when there is none.
+
 ## `Ui`
 
 ```kestrel
@@ -409,6 +436,7 @@ public class Ui[S] {
     public mut function share(text : String = "", files : List[String] = []) : Int or Error
     public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
     public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
+    public mut function undoable[T : Equals + Copy](key : String, move read : (state : S) -> T, move restore : (mut state : S, value : T) -> void or Error with Effects) : Steps or Error
     public mut function keepRunning() : void
     public mut function trayIcon(file : String) : void
     public mut function mirror(on : Bool) : void
@@ -1331,6 +1359,60 @@ The message that runs the command, for the `msg` of a button.
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+### `undoable`
+
+```kestrel
+public mut function undoable[T : Equals + Copy](key : String, move read : (state : S) -> T, move restore : (mut state : S, value : T) -> void or Error with Effects) : Steps or Error
+```
+
+Gives the app undo and redo for a part of its state, with Command and Z or Control and Z.
+
+## Example
+[A board with undo](../../examples/ui/undo/board.kes)
+
+## Discussion
+Call it once in the view. `read` gives the part of the state that people edit, and `restore` puts an
+earlier value of it back. Read a tuple for several fields:
+
+```kestrel
+let steps := ui.undoable("board", s => (s.todo, s.done), move (mut s, old) => { (s.todo, s.done) = old })?
+button("Undo", steps.undo, state = if steps.undo == 0 then W_DISABLED else W_DEFAULT)
+```
+
+Your handlers stay as they are: when one of them changes the value, that is a step. A whole drag is one
+step, and so is the text that someone types in one field. While that field has the focus, Command and Z
+first undoes the typing in it, as everywhere.
+
+Only what a person does here is a step. A change from a server, a timer or `onFrame` empties the history,
+because an older value would write over it. So `read` leaves out what others change too.
+
+Give each document a `key` of its own, such as its id. The history starts anew when the key changes. If
+your handlers save each change, save in `restore` as well.
+
+Undo and Redo are commands too, so `commandPalette` lists them. Command, Shift and Z does a step again, and
+so does Control and Y on Windows and Linux. Phones have no such keys, so show the buttons there.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Names what people edit, such as the id of the open document. |
+| `read` | `(state : S) -> T` | required | The value that undo brings back. It is compared once a scene. |
+| `restore` | `(mut state : S, value : T) -> void or Error with Effects` | required | Puts an earlier value into the state. |
+
+## Return value
+The messages for an Undo and a Redo button.
+
+## Errors
+`RuntimeError.Io` when the view calls it twice, and `RuntimeError.Arithmetic` when the handler ID space is
+exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `command`
+- `kui.controls.toast`
 
 ### `keepRunning`
 

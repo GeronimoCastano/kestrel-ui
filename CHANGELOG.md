@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `ui.undoable("plan", p => p.stops, move (mut p, stops) => { p.stops = stops })` gives an app undo and redo, with
+  Command and Z or Control and Z and as messages for buttons. A click, a drag and the typing in one field are one step
+  each. A change from a server empties the history.
+- A text field with the focus undoes its own typing first, also in an app with a command on Command and Z.
 - `sortable(ui, "tasks", s.ids, row, onMove)` is a list whose rows people drag into another order, with the mouse, a
   finger or the keyboard. Lists with the same `group` exchange rows, as on a board. `across` and `wrap` make a grid.
 - `app.swipe(name, hold = true)` rests the finger before it moves, and `app.drag(name, rest = 500.0)` stays at the end

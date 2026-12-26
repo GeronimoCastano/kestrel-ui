@@ -1,0 +1,138 @@
+// The undo history of an app. `ui.undoable` names a part of the state, and this module notices in each scene whether
+// it changed. A step is the value before a change, inside the closure that writes it back, so it needs no type here.
+import kui.events.{Event, Kind}
+import kui.keyboard.{Key}
+import kui.session.{AppRef, EventKind, commandAsked, eventIs, focusedNode, nodeIsNull, nodeKind, systemAnswered}
+import kui.ui.{KIND_INPUT}
+
+// How many steps one history keeps.
+const STEPS : Int = 100
+
+// The part of the state at one moment.
+class Moment[S] {
+    public final differs : (state : S) -> Bool
+    public final restore : (mut state : S) -> void or Error with Effects
+    // What the person was doing when the value changed after it, as `History.act` counts.
+    public var act : Int = 0
+    new(move differs : (state : S) -> Bool, move restore : (mut state : S) -> void or Error with Effects) {
+        this.differs = differs
+        this.restore = restore
+    }
+}
+
+package class History[S] {
+    // The key of the last scene that had one, and whether this scene and the one before it did.
+    var key : String = ""
+    package var shown : Bool = false
+    var before : Bool = false
+    var takes : Array[(state : S, mut into : Array[Moment[S]]) -> void] = Array.empty()
+    var now : Array[Moment[S]] = Array.empty()
+    var past : Array[Moment[S]] = Array.empty()
+    var future : Array[Moment[S]] = Array.empty()
+    // The messages of the scene that undo and redo, or 0.
+    package var undo : Int = 0
+    package var redo : Int = 0
+    // Counts what a person does: a press and its drag, a key, or typing in one field.
+    var act : Int = 1
+    var ends : Bool = false
+    var pressed : Bool = false
+    // Whether a person did something since the last scene.
+    var touched : Bool = false
+
+    package mut function beginScene() : void {
+        this.before = this.shown
+        this.shown = false
+        this.undo = 0
+        this.redo = 0
+    }
+
+    // Names the part of the state. The steps of another document mean nothing in this one.
+    package mut function offer[T : Equals + Copy](key : String, move read : (state : S) -> T,
+                                           move restore : (mut state : S, value : T) -> void or Error with Effects) : void {
+        this.takes = Array.empty()
+        this.takes.append(move (first, mut into) => {
+            let value : T := read(first)
+            into.append(Moment(move later => read(later) != value, move (mut later) => restore(later, value)))
+        })
+        if key != this.key { this.forget(); this.now = Array.empty(); this.key = key }
+        this.shown = true
+    }
+
+    // Runs after the view. Returns whether the view has to know that there is a step now, or none any more.
+    package mut function settle(state : S) : Bool {
+        if !this.shown { return false }
+        let (back, on) := (this.canUndo(), this.canRedo())
+        this.watch(state)
+        back != this.canUndo() || on != this.canRedo()
+    }
+
+    package function canUndo() : Bool = this.past.length() > 0
+    package function canRedo() : Bool = this.future.length() > 0
+
+    mut function forget() : void {
+        this.past = Array.empty()
+        this.future = Array.empty()
+    }
+
+    mut function take(state : S) : void {
+        this.now = Array.empty()
+        this.takes[0](state, this.now)
+    }
+
+    // Something that a person asked for runs now, and its change is a step of its own.
+    package mut function next() : void { this.act += 1; this.touched = true }
+
+    // Runs for each event, before its handlers. Typing in a field is one step, until the field changes or a key ends it.
+    package mut function hear(app : AppRef) : void with Effects {
+        if this.ends { this.act += 1; this.ends = false }
+        let presses := eventIs(app, EventKind.PointerDown)
+        let lifts := eventIs(app, EventKind.PointerUp) || eventIs(app, EventKind.PointerCancel)
+        if presses || lifts { this.pressed = presses; this.touched = true }
+        if presses || commandAsked(app) || systemAnswered(app) || eventIs(app, EventKind.DropFiles) { this.next(); return }
+        // A pointer that only passes by changes nothing.
+        if eventIs(app, EventKind.PointerMove) { this.touched = this.touched || this.pressed; return }
+        if eventIs(app, EventKind.KeyDown) {
+            let e := Event(app, Kind.KeyDown, "", Map())
+            let writes := !nodeIsNull(focusedNode(app)) && nodeKind(app, focusedNode(app)) == KIND_INPUT
+            this.touched = true
+            let edits := [Key.A, Key.C, Key.V, Key.X, Key.Y, Key.Z].contains(e.code)
+            if writes && !(e.primary && !edits) && ![Key.Enter, Key.Tab].contains(e.code) { return }
+            if !e.repeat { this.act += 1 }
+            this.ends = writes
+            return
+        }
+        if eventIs(app, EventKind.TextInput) || eventIs(app, EventKind.ImeCommit) || eventIs(app, EventKind.LongPress) { this.touched = true }
+    }
+
+    // Finds out whether the value changed since the last scene, and who changed it.
+    mut function watch(state : S) : void {
+        let personal := this.touched && this.before
+        this.touched = false
+        if this.now.length() == 0 { this.take(state); return }
+        if !this.now[0].differs(state) { return }
+        // What came from elsewhere is not theirs to undo, and an older step would write over it.
+        if !personal { this.forget(); this.take(state); return }
+        this.future = Array.empty()
+        let last := this.past.length() - 1
+        if last >= 0 && this.past[last].act == this.act {
+            // The same drag goes on. One that ends where it began was nothing.
+            if !this.past[last].differs(state) { let _ := this.past.pop() }
+            this.take(state)
+            return
+        }
+        this.now[0].act = this.act
+        if let Some(old) := this.now.pop() { this.past.append(old) }
+        if this.past.length() > STEPS { let _ := this.past.remove(0) }
+        this.take(state)
+    }
+
+    // Goes a step back or forward. Returns whether there was one.
+    package mut function step(back : Bool, mut state : S) : Bool or Error with Effects {
+        let Some(to) := (if back then this.past.pop() else this.future.pop()) otherwise { return false }
+        if let Some(from) := this.now.pop() { if back { this.future.append(from) } else { this.past.append(from) } }
+        this.act += 1
+        to.restore(state)?
+        this.take(state)
+        true
+    }
+}

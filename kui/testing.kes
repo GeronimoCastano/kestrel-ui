@@ -435,6 +435,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function run(name : String) : void or Error with Effects {
         for (command in this.ui.commands) {
             if command.name == name {
+                this.ui.history.next()
                 let _ := this.ui.dispatch(command.run, this.state)?
                 this.clock.redraw = true
                 return this.step()

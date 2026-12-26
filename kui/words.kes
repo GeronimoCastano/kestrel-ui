@@ -60,6 +60,8 @@ public function frameworkWords(language : String = "en") : Map[String, String] =
 
 // Every text, as the framework writes it in English.
 const ENGLISH : List[String] = [
+    "Undo",
+    "Redo",
     "Cut",
     "Copy",
     "Paste",
@@ -186,6 +188,8 @@ const ENGLISH : List[String] = [
 ]
 
 function german() : Map[String, String] = [
+    ("Undo", "Rückgängig"),
+    ("Redo", "Wiederholen"),
     ("Cut", "Ausschneiden"),
     ("Copy", "Kopieren"),
     ("Paste", "Einfügen"),
@@ -312,6 +316,8 @@ function german() : Map[String, String] = [
 ].toMap()
 
 function spanish() : Map[String, String] = [
+    ("Undo", "Deshacer"),
+    ("Redo", "Rehacer"),
     ("Cut", "Cortar"),
     ("Copy", "Copiar"),
     ("Paste", "Pegar"),
@@ -438,6 +444,8 @@ function spanish() : Map[String, String] = [
 ].toMap()
 
 function french() : Map[String, String] = [
+    ("Undo", "Annuler"),
+    ("Redo", "Rétablir"),
     ("Cut", "Couper"),
     ("Copy", "Copier"),
     ("Paste", "Coller"),
@@ -564,6 +572,8 @@ function french() : Map[String, String] = [
 ].toMap()
 
 function italian() : Map[String, String] = [
+    ("Undo", "Annulla"),
+    ("Redo", "Ripeti"),
     ("Cut", "Taglia"),
     ("Copy", "Copia"),
     ("Paste", "Incolla"),
@@ -690,6 +700,8 @@ function italian() : Map[String, String] = [
 ].toMap()
 
 function portuguese() : Map[String, String] = [
+    ("Undo", "Desfazer"),
+    ("Redo", "Refazer"),
     ("Cut", "Recortar"),
     ("Copy", "Copiar"),
     ("Paste", "Colar"),
@@ -816,6 +828,8 @@ function portuguese() : Map[String, String] = [
 ].toMap()
 
 function dutch() : Map[String, String] = [
+    ("Undo", "Herstel"),
+    ("Redo", "Opnieuw"),
     ("Cut", "Knip"),
     ("Copy", "Kopieer"),
     ("Paste", "Plak"),
@@ -942,6 +956,8 @@ function dutch() : Map[String, String] = [
 ].toMap()
 
 function polish() : Map[String, String] = [
+    ("Undo", "Cofnij"),
+    ("Redo", "Ponów"),
     ("Cut", "Wytnij"),
     ("Copy", "Kopiuj"),
     ("Paste", "Wklej"),
@@ -1068,6 +1084,8 @@ function polish() : Map[String, String] = [
 ].toMap()
 
 function russian() : Map[String, String] = [
+    ("Undo", "Отменить"),
+    ("Redo", "Повторить"),
     ("Cut", "Вырезать"),
     ("Copy", "Скопировать"),
     ("Paste", "Вставить"),
@@ -1194,6 +1212,8 @@ function russian() : Map[String, String] = [
 ].toMap()
 
 function japanese() : Map[String, String] = [
+    ("Undo", "取り消す"),
+    ("Redo", "やり直す"),
     ("Cut", "カット"),
     ("Copy", "コピー"),
     ("Paste", "ペースト"),
@@ -1320,6 +1340,8 @@ function japanese() : Map[String, String] = [
 ].toMap()
 
 function korean() : Map[String, String] = [
+    ("Undo", "실행 취소"),
+    ("Redo", "다시 실행"),
     ("Cut", "오려두기"),
     ("Copy", "복사하기"),
     ("Paste", "붙여넣기"),
@@ -1446,6 +1468,8 @@ function korean() : Map[String, String] = [
 ].toMap()
 
 function chinese() : Map[String, String] = [
+    ("Undo", "撤销"),
+    ("Redo", "重做"),
     ("Cut", "剪切"),
     ("Copy", "拷贝"),
     ("Paste", "粘贴"),
@@ -1572,6 +1596,8 @@ function chinese() : Map[String, String] = [
 ].toMap()
 
 function hebrew() : Map[String, String] = [
+    ("Undo", "ביטול פעולה"),
+    ("Redo", "ביצוע חוזר"),
     ("Cut", "גזירה"),
     ("Copy", "העתקה"),
     ("Paste", "הדבקה"),
@@ -1698,6 +1724,8 @@ function hebrew() : Map[String, String] = [
 ].toMap()
 
 function arabic() : Map[String, String] = [
+    ("Undo", "تراجع"),
+    ("Redo", "إعادة"),
     ("Cut", "قص"),
     ("Copy", "نسخ"),
     ("Paste", "لصق"),

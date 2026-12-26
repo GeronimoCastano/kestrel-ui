@@ -26,6 +26,7 @@ import kui.session.{TRAY_FIRST, backReady, keepPictures, setWords, leaveApp, com
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance,
     eventHttp, httpFree, httpHeader, httpRequest, httpStatus, httpText}
 import kui.editmenu.{EditMenu}
+import kui.history.{History}
 import kui.sorting.{GLIDE_MS, Move, Sorted, Sorting}
 import kui.layers.{Placed, Spot, beside, PAGE_BAR, hint, inkOn, label, layer, page, panel, shade, sheet, stage, tray}
 import kui.look.{look}
@@ -472,7 +473,8 @@ package class OpenWindow[S] {
             this.bar = fill
             colorTitle(this.app, fill, inkOn(fill))?
         }
-        this.redraw = drawUi(this.app, scenes[0], this.ui)?
+        let again := drawUi(this.app, scenes[0], this.ui)?
+        this.redraw = this.ui.history.settle(state) || again
     }
 }
 
@@ -481,6 +483,17 @@ function built[S](state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error
 // What the engine draws behind a scene without a colour.
 const BACKDROP : Int = 0x0F121AFF
 const ESCAPE : Int = 27
+
+/// The messages of `Ui.undoable`, for an Undo and a Redo button.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+public record Steps(
+    /// Undoes the last step. `0` when there is none.
+    undo : Int,
+    /// Does the last undone step again. `0` when there is none.
+    redo : Int,
+)
 
 // What a view can ask of the app while it builds the scene.
 /// The per-scene builder a view uses to register handlers, text fields and animated values.
@@ -560,6 +573,8 @@ public class Ui[S] {
     package var sorting : Sorting = Sorting()
     private var movers : Array[(mut state : S, id : String, to : Int) -> void or Error with Effects] = Array.empty()
     private var carried : Array[Node] = Array.empty()
+    // The steps that this window can undo.
+    package var history : History[S] = History()
     private var safeLeft : double
     private var tipAt : Spot = Spot(0.0, 0.0, 0.0, 0.0)
     private var tipDue : double = 0.0
@@ -1682,6 +1697,62 @@ public class Ui[S] {
         this.command(name, move s => run(s, app), key, shift, alt, about, everywhere, tray)
     }
 
+    /// Gives the app undo and redo for a part of its state, with Command and Z or Control and Z.
+    ///
+    /// ## Example
+    /// [A board with undo](../../examples/ui/undo/board.kes)
+    ///
+    /// ## Discussion
+    /// Call it once in the view. `read` gives the part of the state that people edit, and `restore` puts an
+    /// earlier value of it back. Read a tuple for several fields:
+    ///
+    /// ```kestrel ignore
+    /// let steps := ui.undoable("board", s => (s.todo, s.done), move (mut s, old) => { (s.todo, s.done) = old })?
+    /// button("Undo", steps.undo, state = if steps.undo == 0 then W_DISABLED else W_DEFAULT)
+    /// ```
+    ///
+    /// Your handlers stay as they are: when one of them changes the value, that is a step. A whole drag is one
+    /// step, and so is the text that someone types in one field. While that field has the focus, Command and Z
+    /// first undoes the typing in it, as everywhere.
+    ///
+    /// Only what a person does here is a step. A change from a server, a timer or `onFrame` empties the history,
+    /// because an older value would write over it. So `read` leaves out what others change too.
+    ///
+    /// Give each document a `key` of its own, such as its id. The history starts anew when the key changes. If
+    /// your handlers save each change, save in `restore` as well.
+    ///
+    /// Undo and Redo are commands too, so `commandPalette` lists them. Command, Shift and Z does a step again, and
+    /// so does Control and Y on Windows and Linux. Phones have no such keys, so show the buttons there.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Names what people edit, such as the id of the open document. |
+    /// | `read` | `(state : S) -> T` | required | The value that undo brings back. It is compared once a scene. |
+    /// | `restore` | `(mut state : S, value : T) -> void or Error with Effects` | required | Puts an earlier value into the state. |
+    ///
+    /// ## Return value
+    /// The messages for an Undo and a Redo button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Io` when the view calls it twice, and `RuntimeError.Arithmetic` when the handler ID space is
+    /// exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `command`
+    /// - `kui.controls.toast`
+    public mut function undoable[T : Equals + Copy](key : String, move read : (state : S) -> T,
+            move restore : (mut state : S, value : T) -> void or Error with Effects) : Steps or Error {
+        if this.history.shown { return RuntimeError.Io("A view calls ui.undoable once. Read a tuple for several parts of the state") }
+        this.history.offer(key, read, restore)
+        if this.history.canUndo() { this.history.undo = this.command(this.say("Undo"), move _s => {}, key = Key.Z)? }
+        if this.history.canRedo() { this.history.redo = this.command(this.say("Redo"), move _s => {}, key = Key.Z, shift = true)? }
+        Steps(this.history.undo, this.history.redo)
+    }
+
     /// Keeps the app running after its window closes, for music, chats and shortcuts that work everywhere.
     ///
     /// ## Example
@@ -2294,12 +2365,30 @@ public class Ui[S] {
         let e := Event(app, Kind.KeyDown, "", Map())
         if !e.primary || e.repeat { return false }
         let pressed := typedKey(e)
+        // The field with the focus undoes what was typed in it first.
+        let again := (pressed == Key.Z && e.shift) || (pressed == Key.Y && !hasDock())
+        if (pressed == Key.Z || again) && this.fieldUndoes(again) { return false }
+        if pressed == Key.Y && again && this.history.redo != 0 && !this.commands.any(command => command.key == Key.Y) {
+            return this.dispatch(this.history.redo, state)?
+        }
         for (command in this.commands) {
             if command.key != Key.Unknown && command.key == pressed && command.shift == e.shift && command.alt == e.alt {
                 return this.dispatch(command.run, state)?
             }
         }
         false
+    }
+
+    function fieldUndoes(again : Bool) : Bool {
+        for (i in range(this.fields.length())) { if this.fields[i].binding.undoes(again) { return true } }
+        for (i in range(this.textBindings.length())) { if this.textBindings[i].undoes(again) { return true } }
+        false
+    }
+
+    // An event counts for the history of every window, since each can show the same state.
+    package mut function hears(at : AppRef) : void with Effects {
+        this.history.hear(at)
+        for (i in range(this.windows.length())) { this.windows[i].ui.history.hear(at) }
     }
 
     // Whether a swipe from the edge goes back: from a page, but not from a menu or a dialog over it.
@@ -2380,6 +2469,7 @@ public class Ui[S] {
         this.sorting.beginScene()
         this.movers = Array.empty()
         this.carried = Array.empty()
+        this.history.beginScene()
         this.commands = []
         this.keeps = false
         this.trayPicture = ""
@@ -2461,6 +2551,7 @@ public class Ui[S] {
             }
         }
         if id < this.first || id >= this.nextId || id % 2 != 0 { return false }
+        if id == this.history.undo || id == this.history.redo { return this.history.step(id == this.history.undo, state) }
         this.handlers[(id - this.first) / 2](state)?
         true
     }
@@ -2851,6 +2942,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         let resting := !ui.moving() && !clock.moving && !animating(app) && !ui.pendingJobs()
         let (changed, run) := ui.desk.step(app, state, commands, resting)
         if run != 0 {
+            ui.history.next()
             let _ := ui.dispatch(run, state)?
             ui.ask(app, state)?
         }
@@ -2867,6 +2959,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         wait = 0.0
         clock.redraw = true
         let at := eventWindow(app)
+        ui.hears(at)
         if at != app { ui.windowEvent(app, at, state)?; continue }
         ui.events.observe(app)
         ui.closeTooltip(app)
@@ -2950,7 +3043,7 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
         clock.quiet = false
         if !ui.trayShown || !ui.keeps { raiseWindow(app) }
     }
-    clock.redraw = unsettled || refusal
+    clock.redraw = ui.history.settle(state) || unsettled || refusal
 }
 
 // Lays out and draws a scene with its layers. Returns whether the next pass has to draw again.

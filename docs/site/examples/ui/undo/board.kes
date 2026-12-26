@@ -1,0 +1,33 @@
+// Command and Z puts the last change back: a new card, a card that moved, or an edited title.
+import kui.app.{run, Ui}
+import kui.controls.{sortable}
+import kui.ui.{Node, column, row, text}
+import kui.widgets.{W_DARK, W_DEFAULT, W_DISABLED, W_LIGHT, button}
+
+class Plan {
+    public var title : String = "Summer trip"
+    public var stops : List[String] = ["Lisbon", "Porto", "Madrid"]
+}
+
+function view(s : Plan, mut ui : Ui[Plan]) : Node or Error {
+    ui.theme = if ui.dark then W_DARK else W_LIGHT
+    let raised := ui.theme.raised
+    let steps := ui.undoable("plan", p => (p.title, p.stops), move (mut p, old) => { (p.title, p.stops) = old })?
+    let add := ui.on(move p => { p.stops = p.stops + [f"Stop {p.stops.length() + 1}"] })?
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 14.0, fillColor = ui.theme.canvas, children = [
+        ui.input("title", s.title, move (p, now) => { p.title = now }, label = "Title"),
+        row(gap = 8.0, children = [
+            button("Undo", steps.undo, width = 90.0, state = if steps.undo == 0 then W_DISABLED else W_DEFAULT),
+            button("Redo", steps.redo, width = 90.0, state = if steps.redo == 0 then W_DISABLED else W_DEFAULT),
+            button("Add a stop", add, width = 120.0),
+        ]),
+        sortable(ui, "stops", s.stops, (mut _item, i) =>
+            row(height = 40.0, padding = 12.0, radius = 8.0, align = 2, fillColor = raised, children = [text(s.stops.at(i))]),
+            move (mut p, stop, to) => {
+                let rest := p.stops.filter(other => other != stop).toList()
+                p.stops = rest[:to] + [stop] + rest[to:]
+            }, gap = 6.0, label = "Stops")?,
+    ])
+}
+
+run("Plan", 400, 420, Plan(), view)?

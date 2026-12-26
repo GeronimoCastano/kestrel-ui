@@ -155,6 +155,10 @@ public class TextBinding {
         this.hasFocus = focused(app, this.key)
         changed
     }
+
+    // Whether the field has the focus and typing to undo, or to do again.
+    package function undoes(again : Bool) : Bool =
+        this.hasFocus && !this.buffer.secure && (if again then this.buffer.redoCount else this.buffer.undoCount) > 0
 }
 
 // Each binding owns its model. A stable key identifies the rendered control;

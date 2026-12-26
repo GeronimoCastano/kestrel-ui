@@ -140,6 +140,24 @@ every command and searches them.
 Name a command only while it makes sense. The example has nothing to delete at first, so the
 palette does not offer it.
 
+## Undo and redo
+
+`ui.undoable` gives the app undo and redo for a part of its state:
+
+```kestrel title="board.kes"
+--8<-- "examples/ui/undo/board.kes"
+```
+
+`read` picks what people edit, and `restore` puts an earlier value back. The handlers stay as they are: a click, a
+whole drag and the typing in one field are one step each. Command and Z undoes the last one, or Control and Z on
+Windows and Linux, and with Shift it comes back. A text field that has the focus undoes its own typing first.
+
+The call returns the messages for two buttons, which phones need. A message is `0` when there is nothing to undo.
+
+Only what a person does in the app is a step. When a server or a timer changes the value the history empties, since an
+older value would write over the new one. Give each document its own `key`, and save in `restore` too if your handlers
+save every change.
+
 ## Panels and dialogs of your own
 
 `ui.popover` shows any node beside an element, and `ui.dialog` shows one in the middle of the
