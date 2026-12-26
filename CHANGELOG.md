@@ -18,7 +18,16 @@
 - Sliders, the edge of `split` and the columns of `table` follow a finger. A control of your own keeps its drags
   inside a list with `capturePointer`, or with `holdTouch` of `kui.session`. A finger that drags is now a
   `PointerMove` as well as a `Pan`, and its release a `PointerUp` as well as a `Swipe`.
-- `app.swipe("list", down = -200.0)` of `kui.testing` slides a finger over a control.
+- `app.swipe("list", down = -200.0)` of `kui.testing` slides a finger over a control, and `app.longPress("card")`
+  rests one on it.
+- Fields and selectable text have a menu with Cut, Copy, Paste and Select all. A right-click opens it, and on a
+  phone a long press or a double tap shows it as a bar above the selection, whose ends have handles to drag.
+  Before, a phone could not paste into a field or copy from a text.
+- `contextMenu` opens after a long press on phones and touch screens, as its page said. In `kui.events` a long
+  press is now a `ContextMenu`.
+- A slow drag no longer counts as a long press once the finger has moved eight points.
+- An app under test has a clipboard of its own for text, as it had for pictures. Tests of Copy no longer replace
+  what you copied.
 - `ui.mirror(l.rightToLeft())` turns a window around for Arabic, Hebrew, Persian and Urdu: rows, sides, menus,
   sliders, sideways scrolling and the arrow keys. You write one layout, and handlers read the positions that you
   wrote. `mirror = MIRROR.never` keeps a box as it is and `MIRROR.flip` reflects an arrow. `KUI_MIRROR=1` shows

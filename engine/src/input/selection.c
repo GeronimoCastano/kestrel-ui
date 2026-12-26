@@ -212,6 +212,6 @@ bool kui_text_selection_key(KuiAppRec *app, int key, bool primary) {
     copy[bytes] = '\0';
     free(app->text_sel_copied);
     app->text_sel_copied = copy;
-    if (!app->headless) SDL_SetClipboardText(copy);
+    kui_clipboard_put(app, copy);
     return true;
 }

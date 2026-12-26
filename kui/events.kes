@@ -47,7 +47,8 @@ function eventType(raw : Int) : Kind = match raw {
     // 17 is a finger that drags, and 16 one that leaves after a long way.
     1 | 17 => Kind.PointerMove, 2 => Kind.PointerDown, 3 | 16 => Kind.PointerUp,
     4 => Kind.KeyDown, 5 => Kind.KeyUp, 6 => Kind.Text, 7 => Kind.Wheel,
-    9 => Kind.Focus, 10 => Kind.Blur, 22 => Kind.ContextMenu,
+    // 15 is a finger that rests, which asks for the menu that a right-click opens.
+    9 => Kind.Focus, 10 => Kind.Blur, 15 | 22 => Kind.ContextMenu,
     23 => Kind.PointerCancel, _ => Kind.Other
 }
 
@@ -371,6 +372,8 @@ public class Router[S] {
         }
         if pressing && e.changeCapture { this.captured.put(pointer,e.capture) }
         if kind==Kind.PointerDown && e.changeCapture && e.capture!="" { let _ := host.holdTouch(app) }
+        // The list under a menu that just opened stays where it is.
+        if e.prevented && host.eventKindCode(app)==15 { let _ := host.holdTouch(app) }
         if kind==Kind.PointerUp || kind==Kind.PointerCancel {
             this.captured.put(pointer,"")
             let _ := this.presses.remove(pointer)

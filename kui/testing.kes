@@ -102,12 +102,14 @@ public class TestApp[S, M : Equals + Copy] {
             this.clock,
         )
 
-    mut function send(event : json.Json) : void or Error with Effects {
+    mut function send(event : json.Json, settles : Bool = true) : void or Error with Effects {
         if !running(this.app) { return Error("The app has closed") }
         screen.queueEvent(this.at(), event)
         while eventsLeft(this.at()) && running(this.app) { this.step()? }
         // The event's own changes are on the next frame.
         if running(this.app) { this.step()? }
+        // A list that just learned its height, or a menu over a new selection, takes one frame more.
+        if settles && running(this.app) && this.clock.redraw { this.step()? }
     }
 
     /// Everything on screen, in the order a screen reader meets it.
@@ -250,12 +252,39 @@ public class TestApp[S, M : Equals + Copy] {
         let item := this.need(name)?
         if !item.uncovered { return Error(f"The finger cannot reach \"{name}\"") }
         let (x, y) := (item.x + item.width / 2.0, item.y + item.height / 2.0)
-        this.send(screen.event("pointer_down", [("x", x), ("y", y), ("finger", 1.0)]))?
+        // A frame more for each part would make a slow swipe a long press.
+        this.send(screen.event("pointer_down", [("x", x), ("y", y), ("finger", 1.0)]), settles = false)?
         for (part in [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]) {
-            this.send(screen.event("pointer_move", [("x", x + right * part), ("y", y + down * part), ("finger", 1.0)]))?
+            this.send(screen.event("pointer_move", [("x", x + right * part), ("y", y + down * part), ("finger", 1.0)]), settles = false)?
         }
         if !flick { this.wait(100)? }
         this.send(screen.event("pointer_up", [("x", x + right), ("y", y + down), ("finger", 1.0)]))?
+    }
+
+    /// Rests a finger on the middle of the thing with this name until it counts as a long press, and lets go.
+    ///
+    /// ## Discussion
+    /// A long press opens what a right-click opens: the menu of `contextMenu`, or Cut, Copy, Paste and Select
+    /// all over a text.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `name` | `String` | Required | A node's key, or else a label or text on screen. |
+    ///
+    /// ## Errors
+    /// An Error when the thing is not there or cannot be reached.
+    ///
+    /// ## See also
+    /// - `rightClick`
+    /// - `swipe`
+    public mut function longPress(name : String) : void or Error with Effects {
+        let item := this.need(name)?
+        if !item.uncovered { return Error(f"The finger cannot reach \"{name}\"") }
+        let at := screen.middle(item) + [("finger", 1.0)]
+        this.send(screen.event("pointer_down", at))?
+        this.wait(600)?
+        this.send(screen.event("pointer_up", at))?
     }
 
     /// Types text into the field that has the focus, one character at a time.

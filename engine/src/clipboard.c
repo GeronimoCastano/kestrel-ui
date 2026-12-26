@@ -105,6 +105,26 @@ static bool copy(KuiAppRec *app, const char *path) {
 }
 #endif
 
+/* A headless app keeps a clipboard of its own, so a test never replaces what a person copied. */
+static char *g_kept_text;
+bool kui_clipboard_apart;
+
+bool kui_clipboard_put(const KuiAppRec *app, const char *text) {
+    if (!app->headless) return SDL_SetClipboardText(text);
+    SDL_free(g_kept_text);
+    g_kept_text = SDL_strdup(text);
+    return g_kept_text != NULL;
+}
+
+/* The caller frees it with SDL_free. */
+char *kui_clipboard_take(const KuiAppRec *app) {
+    return app->headless ? SDL_strdup(g_kept_text != NULL ? g_kept_text : "") : SDL_GetClipboardText();
+}
+
+bool kui_clipboard_holds_text(const KuiAppRec *app) {
+    return app->headless ? g_kept_text != NULL && g_kept_text[0] != '\0' : SDL_HasClipboardText();
+}
+
 bool kui_clipboard_set_image(KuiApp handle, const char *path) {
     KuiAppRec *app = kui_internal_app(handle);
     const char *file = app != NULL ? kui_image_file(path) : NULL;

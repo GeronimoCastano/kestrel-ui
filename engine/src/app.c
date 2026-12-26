@@ -7502,14 +7502,21 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     }
 }
 
+double kui_touch_clock(const KuiAppRec *app) {
+    return kui_simulated_time ? app->time_ms : (double)SDL_GetTicks();
+}
+
+/* A finger that has moved away from where it landed drags, however long it takes. */
+static bool long_press_waits(const KuiAppRec *app) {
+    return app->touch_active && !app->touch_long_sent && app->finger.state != KUI_FINGER_LEAVES;
+}
+
 static bool long_press_due(KuiAppRec *app) {
-    if (!app->touch_active || app->touch_long_sent) {
-        return false;
-    }
-    if (SDL_GetTicks() - app->touch_start_ms < 500) {
-        return false;
-    }
+    if (!long_press_waits(app) || kui_touch_clock(app) - app->touch_start_ms < 500.0) return false;
     app->touch_long_sent = true;
+    kui_edit_leave(app, app->touch_start_x, app->touch_start_y);
+    app->event_activated = false;
+    app->event_pointer_id = 1;
     app->event_kind = KUI_EVENT_LONG_PRESS;
     app->event_x = app->touch_start_x;
     app->event_y = app->touch_start_y;
@@ -7852,6 +7859,10 @@ static bool event_due(KuiAppRec *app) {
         return true;
     }
 #endif
+    if (kui_edit_follow(app)) {
+        kui_mirror_event(app);
+        return true;
+    }
     if (long_press_due(app)) {
         input_delivered(app);
         return true;
@@ -7875,8 +7886,8 @@ static bool any_event_due(KuiAppRec *app) {
 /* How long the window can wait for its next event, up to `timeout_ms`. */
 static double event_wait_ms(KuiAppRec *app, double timeout_ms) {
     /* A held touch must wake at its long press, so an idle wait ends at that moment. */
-    if (app->touch_active && !app->touch_long_sent) {
-        double remaining = 501.0 - (double)(SDL_GetTicks() - app->touch_start_ms);
+    if (long_press_waits(app)) {
+        double remaining = 501.0 - (kui_touch_clock(app) - app->touch_start_ms);
         if (remaining < 0.0) remaining = 0.0;
         if (timeout_ms < 0.0 || timeout_ms > remaining) timeout_ms = remaining;
     }
@@ -8013,7 +8024,8 @@ void kui_app_touch_down(KuiApp app_handle, double x, double y) {
     app->touch_long_sent = false;
     app->touch_start_x = x;
     app->touch_start_y = y;
-    app->touch_start_ms = SDL_GetTicks();
+    app->touch_start_ms = kui_touch_clock(app);
+    app->finger.state = KUI_FINGER_WAITS;
 }
 
 void kui_app_touch_move(KuiApp app_handle, double x, double y) {
@@ -8468,7 +8480,7 @@ int kui_clipboard_set_text(KuiApp handle, const char *text) {
         return 0;
     }
     clipboard_keep(app, text);
-    return SDL_SetClipboardText(text) ? app->clipboard_len : 0;
+    return kui_clipboard_put(app, text) ? app->clipboard_len : 0;
 }
 
 int kui_clipboard_get_text(KuiApp handle) {
@@ -8476,7 +8488,7 @@ int kui_clipboard_get_text(KuiApp handle) {
     if (app == NULL) {
         return 0;
     }
-    char *text = SDL_GetClipboardText();
+    char *text = kui_clipboard_take(app);
     clipboard_keep(app, text != NULL ? text : "");
     SDL_free(text);
     return app->clipboard_len;

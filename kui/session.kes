@@ -3,6 +3,7 @@ import trusted "../engine/include/kui/kui_kestrel.h"
 import std.math.{PI}
 import kui.ui.{Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
 
+import kui.layers.{Spot}
 import kui.textedit.input.{handleKey, handlePointer}
 import kui.textedit.buffer.{TextBuffer, insert, select, setPreedit, commitPreedit, copySelection,
     moveTo, deleteTo, moveWordLeft, moveWordRight, previousWordStart, nextWordEnd, paragraphStart, paragraphEnd,
@@ -770,7 +771,7 @@ public function eventIs(app : AppRef, kind : Int) : Bool with Effects =
 /// - `ImeCommit`: the input method committed composition text.
 /// - `DropFiles`: one or more files were dropped or chosen.
 /// - `Close`: someone closed the window or quit the app. The app still runs only after `guardClose`.
-/// - `LongPress`: a touch was held for about 500 ms.
+/// - `LongPress`: a finger rested in one place for about 500 ms. In `kui.events` it is a `ContextMenu`, as a right-click is.
 /// - `Swipe`: a primary touch was released after a large movement. It is a `PointerUp` too.
 /// - `Pan`: a primary finger is dragging across the surface, and no list scrolls with it. It is a `PointerMove` too.
 /// - `Pinch`: two fingers changed their separation, on a touch screen or a trackpad; `eventScale` tells how much.
@@ -917,6 +918,14 @@ public function holdTouch(app : AppRef, sideways : Bool = true, upDown : Bool = 
     let _ := kk_touch_hold(app.toDouble(), sideways, upDown)
     true
 }
+
+// For the menu with Cut, Copy, Paste and Select all in `kui.editmenu`: takes the text at a point, says what can be
+// done with it, does it, and says where the selection is.
+package function editAt(app : AppRef, x : double, y : double, finger : Bool) : Bool with Effects = kk_edit_at(app.toDouble(), x, y, finger)
+package function editActions(app : AppRef) : Int with Effects = intFromNative(kk_edit_actions(app.toDouble()))
+package function editRun(app : AppRef, action : Int) : void with Effects = kk_edit_run(app.toDouble(), action.toDouble())
+package function editBox(app : AppRef) : Spot with Effects =
+    Spot(kk_edit_box(app.toDouble(), 0.0), kk_edit_box(app.toDouble(), 1.0), kk_edit_box(app.toDouble(), 2.0), kk_edit_box(app.toDouble(), 3.0))
 /// Returns the pointer identifier for the current pointer event.
 ///
 /// ## Parameters
@@ -2247,6 +2256,17 @@ public function editInput(app : AppRef, node : NodeRef, mut buffer : TextBuffer,
                        else if eventIs(app, EventKind.PointerUp) then 3 else 0
      kk_node_text(app.toDouble(), node.toDouble(), buffer.value)
      kk_node_caret(app.toDouble(), node.toDouble(), nativeInt(buffer.caret)?, true) 
+    // A long press or a right-click outside the selection selects there, for the menu that opens.
+    let long := eventIs(app, EventKind.LongPress)
+    if (long || eventKindCode(app) == 22) && nodeEqual(eventNode(app), node) && buffer.preedit == "" {
+        let index := intFromNative(kk_text_index_at(app.toDouble(), node.toDouble(), eventX(app).toDouble(), eventY(app).toDouble()))
+        buffer.dragging = false
+        if index >= buffer.anchor.min(buffer.caret) && index <= buffer.anchor.max(buffer.caret) && buffer.anchor != buffer.caret { return true }
+        // Windows and Linux only move the caret on a right-click, and a Mac selects the word.
+        if long || selectsWord() { select(buffer, wordStartAt(buffer.value, index), wordEndAt(buffer.value, index)) }
+        else { select(buffer, index, index) }
+        return true
+    }
     if pointerKind != 0 && nodeEqual(eventNode(app), node) {
         let index := intFromNative(kk_text_index_at(app.toDouble(), node.toDouble(), eventX(app).toDouble(), eventY(app).toDouble()))
         // A double click selects the word under the pointer, a triple click its paragraph.
@@ -2304,6 +2324,11 @@ public function editInput(app : AppRef, node : NodeRef, mut buffer : TextBuffer,
     }
     if buffer.preedit == "" && editShortcut(app, node, buffer, key, shift) { return true }
     handleKey(buffer, key, shift, primary, multiline)
+}
+
+function selectsWord() : Bool {
+    when target.os == "macos" { return true }
+    false
 }
 
 /// Asks the operating system to open a URL in the user's default application or browser.

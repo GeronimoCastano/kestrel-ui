@@ -22,6 +22,9 @@ ui.events.on("knob", Kind.PointerMove, (s, e) => { s.turnTo(e.x, e.y) })
 A control with its own `onEvent` calls `holdTouch(app, upDown = false)` from `kui.session` instead. This one
 keeps sideways drags, and a drag up or down still scrolls the page.
 
+A finger that rests for half a second is a long press, and reaches the `Kind.ContextMenu` handlers as a
+right-click does. Once the finger has moved eight points it is a drag, however slow.
+
 Keep the active pointer id while several fingers can be present. `gesture.atan2Degrees` and
 `unwrapAngleDelta` help a dial keep a continuous angle across the seam.
 During a pinch `eventScale` tells how far the fingers are apart, compared with the

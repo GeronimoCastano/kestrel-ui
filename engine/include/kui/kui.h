@@ -1037,6 +1037,23 @@ void kui_app_multi_pointer(KuiApp app, bool enabled);
 /* Keeps the drag of the finger that is down for the app, along one axis or both, so the list around it does
  * not scroll with it. Call it while the app handles the pointer-down event. */
 void kui_touch_hold(KuiApp app, bool sideways, bool up_down);
+
+/* What a menu offers for the text under a pointer. */
+#define KUI_EDIT_CUT 1
+#define KUI_EDIT_COPY 2
+#define KUI_EDIT_PASTE 4
+#define KUI_EDIT_ALL 8
+#define KUI_EDIT_MOVING 16 /* a finger moves an end of the selection */
+#define KUI_EDIT_DARK 32   /* the text is light, so a dark menu fits it */
+/* Takes the field or the selectable text at a point for a menu. False when there is none. Text that can only be
+ * selected gets a selection there; a field selects by the event itself. `finger` gives the selection handles. */
+bool kui_edit_at(KuiApp app, double x, double y, bool finger);
+/* The actions that make sense for that text now, as KUI_EDIT bits. */
+int kui_edit_actions(KuiApp app);
+/* Does one of them. A field gets the key press that a keyboard would send, with the next events. */
+void kui_edit_run(KuiApp app, int action);
+/* The box around the selection, or the caret, in the window: 0 left, 1 top, 2 width, 3 height. */
+double kui_edit_box(KuiApp app, int side);
 uint32_t kui_app_event_pointer_id(KuiApp app);
 void kui_app_touch_down(KuiApp app, double x, double y);
 void kui_app_touch_move(KuiApp app, double x, double y);

@@ -932,7 +932,7 @@ Each case maps to a stable engine event code through `eventCode`:
 - `ImeCommit`: the input method committed composition text.
 - `DropFiles`: one or more files were dropped or chosen.
 - `Close`: someone closed the window or quit the app. The app still runs only after `guardClose`.
-- `LongPress`: a touch was held for about 500 ms.
+- `LongPress`: a finger rested in one place for about 500 ms. In `kui.events` it is a `ContextMenu`, as a right-click is.
 - `Swipe`: a primary touch was released after a large movement. It is a `PointerUp` too.
 - `Pan`: a primary finger is dragging across the surface, and no list scrolls with it. It is a `PointerMove` too.
 - `Pinch`: two fingers changed their separation, on a touch screen or a trackpad; `eventScale` tells how much.

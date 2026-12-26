@@ -97,6 +97,16 @@ an element, or holds a finger on it.
 --8<-- "examples/ui/menu/actions.kes"
 ```
 
+Text has a menu without your help. A right-click in a field offers Cut, Copy, Paste and Select all. On a phone
+a long press or a double tap selects a word, shows them as a bar above it, and gives the selection two handles.
+Text with `selectable = true` offers Copy. A field with `secure = true` never offers Cut or Copy.
+
+A menu of your own on a field takes the place of this one. To have none, keep the event:
+
+```kestrel ignore
+ui.events.on("field", Kind.ContextMenu, (_s, e) => { e.preventDefault() })
+```
+
 ## Commands and shortcuts
 
 `ui.command` names something the app can do. It gives you a message for a button, and it can have

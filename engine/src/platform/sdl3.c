@@ -224,6 +224,7 @@ static void keep_stop_signals(void) { SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "
 
 /* Opens a headless app that draws into a GPU texture and has no window at all. */
 static bool open_offscreen(KuiAppRec *app, double trace_start) {
+    kui_clipboard_apart = true;
     if (g_sdl_users == 0) {
         keep_stop_signals();
         /* Without this, SDL adds a Dock icon and brings the process to the front on macOS. */
@@ -948,6 +949,7 @@ static void script_key_default(KuiAppRec *app, int key, int raw) {
 
 static void pointer_down(KuiAppRec *app, double x, double y, int mods) {
     app->focus_from_pointer = true;
+    app->edit_handles = false;
     set_event_base(app, KUI_EVENT_POINTER_DOWN);
     read_pointer(app, (float)x, (float)y);
     app->event_x = x; app->event_y = y; app->event_mods = mods;
@@ -1228,6 +1230,16 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
             app->finger_primary = id;
             app->primary_x = fx;
             app->primary_y = fy;
+            if (kui_edit_grab(app, &fx, &fy)) {
+                app->tap_count = 0;
+                app->touch_active = true;
+                app->touch_long_sent = true;
+                app->press_node = -1;
+                app->touch_start_x = fx;
+                app->touch_start_y = fy;
+                kui_edit_event(app, KUI_EVENT_POINTER_DOWN, fx, fy);
+                return true;
+            }
             if (kui_finger_down(app, fx, fy, ms)) {
                 /* It stops a list that was gliding, and presses nothing. */
                 app->tap_count = 0;
@@ -1238,7 +1250,7 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
             app->touch_long_sent = false;
             app->touch_start_x = fx;
             app->touch_start_y = fy;
-            app->touch_start_ms = SDL_GetTicks();
+            app->touch_start_ms = kui_touch_clock(app);
             set_event_base(app, KUI_EVENT_POINTER_DOWN);
             app->event_x = fx;
             app->event_y = fy;
@@ -1248,7 +1260,7 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
             app->press_y = fy;
             app->event_node = hit;
             app->event_msg = 0;
-            bool again = app->tap_count > 0 && app->touch_start_ms - app->tap_ms <= 300 &&
+            bool again = app->tap_count > 0 && app->touch_start_ms - app->tap_ms <= 300.0 &&
                          hypot(fx - app->tap_x, fy - app->tap_y) <= 32.0;
             app->tap_count = again ? app->tap_count + 1 : 1;
             app->event_clicks = app->tap_count;
@@ -1277,6 +1289,20 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
             app->event_dy = dy;
         } else {
             return false;
+        }
+        return true;
+    }
+    if (app->edit_drag != 0 && id == app->finger_primary && type != SDL_EVENT_FINGER_DOWN) {
+        fx -= app->edit_grab_x;
+        fy -= app->edit_grab_y;
+        bool moves = type == SDL_EVENT_FINGER_MOTION;
+        if (moves) kui_text_selection_pointer_move(app, fx, fy);
+        else kui_text_selection_pointer_up(app, fx, fy);
+        kui_edit_event(app, moves ? KUI_EVENT_PAN : KUI_EVENT_POINTER_UP, fx, fy);
+        if (!moves) {
+            app->edit_drag = 0;
+            app->finger_primary = 0;
+            app->touch_active = false;
         }
         return true;
     }
@@ -1367,12 +1393,14 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
         app->event_dy = dy;
         if (canceled || swipe || app->touch_long_sent) app->tap_count = 0;
         app->event_clicks = app->tap_count;
-        app->tap_ms = SDL_GetTicks();
+        app->tap_ms = kui_touch_clock(app);
         app->tap_x = fx;
         app->tap_y = fy;
         int hit = kui_hit_test(app, fx, fy);
         /* A long press already consumed this touch, so its release does not activate the node. */
         if (!canceled && !swipe && !app->touch_long_sent && hit == app->press_node) {
+            kui_text_selection_clear(app);
+            app->edit_handles = false;
             kui_press_focus(app, hit);
             kui_click_focus(app, hit);
         }
@@ -2002,12 +2030,12 @@ static void keep_clipboard(const char *text) {
 
 bool kui_clipboard_set(const char *text) {
     keep_clipboard(text != NULL ? text : "");
-    if (SDL_WasInit(SDL_INIT_VIDEO)) SDL_SetClipboardText(text != NULL ? text : "");
+    if (SDL_WasInit(SDL_INIT_VIDEO) && !kui_clipboard_apart) SDL_SetClipboardText(text != NULL ? text : "");
     return true;
 }
 
 const char *kui_clipboard_get(void) {
-    if (SDL_WasInit(SDL_INIT_VIDEO)) {
+    if (SDL_WasInit(SDL_INIT_VIDEO) && !kui_clipboard_apart) {
         char *text = SDL_GetClipboardText();
         if (text != NULL) {
             SDL_free(clipboard_fallback);

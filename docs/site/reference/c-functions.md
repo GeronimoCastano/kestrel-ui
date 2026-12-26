@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 611 functions in the public headers, with the comments from the source.
+The 615 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3503,6 +3503,46 @@ Declared in `kui.h`.
 ```c
 int kui_draw_call_count(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_edit_actions`
+
+```c
+int kui_edit_actions(KuiApp app);
+```
+
+The actions that make sense for that text now, as KUI\_EDIT bits.
+
+Declared in `kui.h`.
+
+### `kui_edit_at`
+
+```c
+bool kui_edit_at(KuiApp app, double x, double y, bool finger);
+```
+
+Takes the field or the selectable text at a point for a menu. False when there is none. Text that can only be selected gets a selection there; a field selects by the event itself. `finger` gives the selection handles.
+
+Declared in `kui.h`.
+
+### `kui_edit_box`
+
+```c
+double kui_edit_box(KuiApp app, int side);
+```
+
+The box around the selection, or the caret, in the window: 0 left, 1 top, 2 width, 3 height.
+
+Declared in `kui.h`.
+
+### `kui_edit_run`
+
+```c
+void kui_edit_run(KuiApp app, int action);
+```
+
+Does one of them. A field gets the key press that a keyboard would send, with the next events.
 
 Declared in `kui.h`.
 

@@ -1,0 +1,175 @@
+// Cut, Copy, Paste and Select all without a keyboard: a right-click, a long press, and the bar above a selection.
+import kui.app.{Ui}
+import kui.controls.{contextMenu, textInput}
+import kui.keyboard.{Key}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, button, column, scroll, text}
+import std.test.{assertEq, assertTrue}
+
+class Form {
+    public var name : String = "red green blue"
+    public var secret : String = "hunter"
+    public var other : String = ""
+    public var picked : Int = -1
+    public var pressed : Int = 0
+}
+
+function view(s : Form, mut ui : Ui[Form]) : Node or Error {
+    contextMenu(ui, "card", ["Rename", "Delete"], (f, i) => { f.picked = i })
+    let mut rows : List[Node] := [
+        textInput(ui, "name", s.name, (f, value) => { f.name = value }, width = 260.0),
+        textInput(ui, "secret", s.secret, (f, value) => { f.secret = value }, width = 260.0, secure = true),
+        textInput(ui, "other", s.other, (f, value) => { f.other = value }, width = 260.0),
+        text("Words to copy", key = "words", size = 16.0, selectable = true),
+        box(key = "card", width = 200.0, height = 60.0, shrink = 0.0, children = [text("A file", size = 14.0)]),
+        button("Press", ui.on(move f => { f.pressed += 1 })?, key = "press"),
+    ]
+    for (i in range(20)) { rows = rows + [box(key = f"row-{i}", height = 50.0, shrink = 0.0)] }
+    column(width = ui.width, height = ui.height, paddingTop = 80.0, children = [
+        scroll(key = "page", width = 300.0, height = 400.0, children = rows),
+    ])
+}
+
+function open() : TestApp[Form, Int] or Error with Effects = testApp(Form(), view, width = 320, height = 640)
+
+// What the menu offers now, in order.
+function offers(app : TestApp[Form, Int]) : List[String] with Effects =
+    [item.label for item in app.all() if item.role == "menuitem"]
+
+// A quick touch of the finger.
+function tap(mut app : TestApp[Form, Int], name : String) : void or Error with Effects = app.swipe(name, flick = true)
+
+@test
+function aLongPressOpensTheMenuOfAnElement() : void or Error with Effects {
+    let mut app := open()?
+    app.longPress("card")?
+    assertTrue(app.find("Rename")?.isSome())
+    assertEq(app.state.picked, -1)
+    tap(app, "Delete")?
+    assertEq(app.state.picked, 1)
+    // A drag that takes long is no long press.
+    app.swipe("card", down = -40.0)?
+    app.wait(700.0)?
+    assertEq(app.find("Rename")?.isSome(), false)
+}
+
+@test
+function aRightClickEditsAField() : void or Error with Effects {
+    let mut app := open()?
+    app.click("name")?
+    app.press(Key.A, primary = true)?
+    app.rightClick("name")?
+    assertEq(offers(app).slice(0, 2), ["Cut", "Copy"])
+    app.click("Cut")?
+    assertEq(app.state.name, "")
+    assertEq(offers(app), [])
+    app.rightClick("other")?
+    assertEq(offers(app), ["Paste"])
+    app.click("Paste")?
+    assertEq(app.state.other, "red green blue")
+}
+
+@test
+function theKeyboardWorksTheMenu() : void or Error with Effects {
+    let mut app := open()?
+    app.click("name")?
+    app.press(Key.A, primary = true)?
+    app.rightClick("name")?
+    app.press(Key.Down)?
+    app.press(Key.Enter)?
+    assertEq(app.state.name, "")
+    app.press(Key.Z, primary = true)?
+    assertEq(app.state.name, "red green blue")
+    app.rightClick("name")?
+    app.press(Key.Escape)?
+    assertEq(offers(app), [])
+    // The field still has the keyboard, and typing closes the menu.
+    app.rightClick("name")?
+    app.press(Key.A, primary = true)?
+    assertEq(offers(app), [])
+    app.type("x")?
+    assertEq(app.state.name, "x")
+}
+
+@test
+function aFingerSelectsAWordAndMore() : void or Error with Effects {
+    let mut app := open()?
+    app.longPress("name")?
+    app.press(Key.C, primary = true)?
+    app.longPress("name")?
+    assertTrue(offers(app).contains("Cut") && offers(app).contains("Select all"))
+    // The bar stays with everything selected, and then offers no more of it.
+    tap(app, "Select all")?
+    assertEq(offers(app).slice(0, 2), ["Cut", "Copy"])
+    assertEq(offers(app).contains("Select all"), false)
+    tap(app, "Cut")?
+    assertEq(app.state.name, "")
+    // Two taps open it as well.
+    tap(app, "other")?
+    app.type("one")?
+    tap(app, "other")?
+    tap(app, "other")?
+    assertTrue(offers(app).contains("Copy"))
+    // A press elsewhere closes it, and still counts.
+    tap(app, "press")?
+    assertEq(offers(app), [])
+    assertEq(app.state.pressed, 1)
+}
+
+@test
+function aHiddenTextIsNeverCopied() : void or Error with Effects {
+    let mut app := open()?
+    app.longPress("secret")?
+    app.press(Key.A, primary = true)?
+    assertEq(offers(app).contains("Copy") || offers(app).contains("Cut"), false)
+}
+
+@test
+function wordsThatCannotBeEditedAreCopied() : void or Error with Effects {
+    let mut app := open()?
+    app.longPress("words")?
+    assertEq(offers(app), ["Copy", "Select all"])
+    tap(app, "Select all")?
+    assertEq(offers(app), ["Copy"])
+    tap(app, "Copy")?
+    assertEq(offers(app), [])
+    // A button has nothing to copy.
+    app.longPress("press")?
+    assertEq(offers(app), [])
+}
+
+@test
+function scrollingClosesTheBar() : void or Error with Effects {
+    let mut app := open()?
+    app.longPress("name")?
+    assertTrue(offers(app).length() > 0)
+    app.swipe("card", down = -60.0)?
+    assertEq(offers(app), [])
+}
+
+class Dialogs {
+    public var open : Bool = true
+    public var second : Bool = false
+    public var name : String = "red green"
+}
+
+function dialogs(s : Dialogs, mut ui : Ui[Dialogs]) : Node or Error {
+    if s.open {
+        ui.dialog("ask", column(width = 280.0, padding = 20.0, children = [
+            textInput(ui, "inside", s.name, (d, value) => { d.name = value }, width = 240.0),
+        ]), (mut d : Dialogs) => { d.open = false })?
+    }
+    ui.mirror(true)
+    column(width = ui.width, height = ui.height, children = [text("Behind", key = "behind", size = 16.0, selectable = true)])
+}
+
+@test
+function theMenuWorksInADialogFromRightToLeft() : void or Error with Effects {
+    let mut app := testApp(Dialogs(), dialogs, width = 360, height = 640)?
+    app.longPress("inside")?
+    assertTrue(app.find("Select all")?.isSome())
+    app.swipe("Select all", flick = true)?
+    app.swipe("Cut", flick = true)?
+    assertEq(app.state.name, "")
+    assertTrue(app.state.open)
+}

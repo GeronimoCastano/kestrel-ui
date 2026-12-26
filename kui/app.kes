@@ -21,6 +21,7 @@ import kui.session.{TRAY_FIRST, commandAsked, hotkeyRefused, keepRunning, mirror
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance}
+import kui.editmenu.{EditMenu}
 import kui.layers.{Placed, Spot, beside, PAGE_BAR, hint, inkOn, label, layer, page, panel, shade, sheet, stage, tray}
 import kui.look.{look}
 import kui.list.{visibleRows}
@@ -510,6 +511,8 @@ public class Ui[S] {
     private var floatKeys : List[String]
     // The tooltip under the pointer, where it goes, when it shows, and whether a press closed it.
     private var tip : String = ""
+    // Cut, Copy, Paste and Select all, over the text of this window.
+    package var editing : EditMenu = EditMenu()
     private var safeLeft : double
     private var tipAt : Spot = Spot(0.0, 0.0, 0.0, 0.0)
     private var tipDue : double = 0.0
@@ -1205,6 +1208,7 @@ public class Ui[S] {
         this.windows[i].ui.events.observe(app)
         this.windows[i].ui.closeTooltip(app)
         if systemAnswered(app) { return this.takeAnswers(state) }
+        if this.windows[i].ui.editing.takes(app) { return }
         if eventIs(app, EventKind.Close) {
             if this.windows[i].ui.mayClose(app, state)? { let _ := this.dispatch(this.windows[i].close, state)? }
             return
@@ -1213,6 +1217,7 @@ public class Ui[S] {
         if this.windows[i].ui.escape(app, state)? || this.windows[i].ui.shortcut(app, state)? { return }
         if this.windows[i].ui.layers.length() == 0 && this.shortcut(app, state)? { return }
         let _ := this.windows[i].ui.editText(app, state)?
+        this.windows[i].ui.editing.offer(app)
         if eventActivated(app) { let _ := this.windows[i].ui.dispatch(eventMsg(app), state)? }
     }
 
@@ -1712,7 +1717,10 @@ public class Ui[S] {
                 emitNode(app, sheet(key, this.width, this.height, role = if this.contents[i].role == "dialog" then "" else "dialog"), window)?
             } else { emitNode(app, panel(key, places.at(i)), above)? }
             let _ := emitNode(app, this.contents[i], space)?
+            // The keyboard and the pointer stay in the layer on top, and so does the menu.
+            if i == this.layers.length() - 1 { this.drawEditing(app, above, Spot(0.0, 0.0, 0.0, 0.0))? }
         }
+        if this.layers.length() == 0 { this.drawEditing(app, root, free)? }
         for (i in range(this.floats.length())) {
             let space := emitNode(app, tray(this.floatKeys.at(i), free.width, this.layers.length() + i), root)?
             let _ := emitNode(app, this.floats[i], space)?
@@ -1720,6 +1728,13 @@ public class Ui[S] {
         if this.tipShown {
             let space := emitNode(app, hint("kui-tooltip", this.tipAt, free, this.height, this.layers.length() + this.floats.length()), root)?
             let _ := emitNode(app, label(this.tip), space)?
+        }
+    }
+
+    function drawEditing(app : AppRef, space : NodeRef, corner : Spot) : void or Error with Effects {
+        match this.editing.shown(app, this.free(), corner, this.width, this.height, this.layers.length() + 1) {
+            Some(menu) => { let _ := emitNode(app, menu, space)? },
+            None => {},
         }
     }
 
@@ -2375,7 +2390,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     let mut wait := if ui.moving() || clock.moving || animating(app) || headless(app) || ui.windowsMove() then 0.0 else if busy || ui.pendingJobs() || ui.desk.busy() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
     let sleep := ui.sleep(app)
     if sleep >= 0.0 && (wait < 0.0 || sleep < wait) { wait = sleep }
-    let routed := ui.events.active()
+    let routed := ui.events.active() || ui.editing.open()
     routeEvents(app,routed)
     while poll(app, wait) {
         wait = 0.0
@@ -2387,6 +2402,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         if ui.updates.handle(app)? || ui.crashes.handle(app)? { continue }
         if systemAnswered(app) { ui.takeAnswers(state)?; continue }
         if commandAsked(app) { ui.commanded(app, state)?; continue }
+        if ui.editing.takes(app) { continue }
         if eventIs(app, EventKind.Open) {
             raiseWindow(app)
             let mut what := openedNext()?
@@ -2403,6 +2419,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         if ui.escape(app, state)? { continue }
         if ui.shortcut(app, state)? { continue }
         let _edited := ui.editText(app, state)?
+        ui.editing.offer(app)
         let _handled := onEvent(state, app)?
         if eventActivated(app) {
             match messages.resolve(eventMsg(app)) {
@@ -2465,10 +2482,11 @@ function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error w
     let drawn := drawScene(app, scene, ui, places)
     endFrame(app)
     let moved := ui.focusLayers(app)
+    let offered := ui.editing.settle(app)
     let left := (ui.simulated || drawsTooltips()) && ui.watchTooltip(app, jobTime(app, ui.simulated))
     ui.components.dispose(false)
     drawn?
-    moved || left || ui.unsettled
+    moved || left || offered || ui.unsettled
 }
 
 // A phone shows one window, and so does the preview in an editor. KUI_ONE_WINDOW tries it on a computer.

@@ -79,6 +79,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function hover(name : String) : void or Error with Effects
     public mut function drag(name : String, right : double = 0.0, down : double = 0.0) : void or Error with Effects
     public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false) : void or Error with Effects
+    public mut function longPress(name : String) : void or Error with Effects
     public mut function type(text : String) : void or Error with Effects
     public mut function press(key : Key, shift : Bool = false, primary : Bool = false, alt : Bool = false) : void or Error with Effects
     public mut function scroll(name : String, down : double) : void or Error with Effects
@@ -274,6 +275,30 @@ moves, and `wait` lets the glide run.
 
 ## Errors
 An Error when the thing is not there or cannot be reached.
+
+### `longPress`
+
+```kestrel
+public mut function longPress(name : String) : void or Error with Effects
+```
+
+Rests a finger on the middle of the thing with this name until it counts as a long press, and lets go.
+
+## Discussion
+A long press opens what a right-click opens: the menu of `contextMenu`, or Cut, Copy, Paste and Select
+all over a text.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | Required | A node's key, or else a label or text on screen. |
+
+## Errors
+An Error when the thing is not there or cannot be reached.
+
+## See also
+- `rightClick`
+- `swipe`
 
 ### `type`
 

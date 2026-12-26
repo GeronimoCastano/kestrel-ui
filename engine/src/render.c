@@ -3543,6 +3543,7 @@ static int collect_once(KuiAppRec *app) {
         collect_node(app, app->root, clip, 1.0, root_backdrop, root_backdrop, NULL, 0);
         /* Re-focusing the same unedited field starts with a visible caret. */
         if (!app->caret_blink_drawn) app->caret_blink_node = -1;
+        if (app->edit_handles && app->pdf == NULL) kui_edit_draw(app);
     }
     const char *text_only = getenv("KUI_TEXT_ONLY");
     if (text_only != NULL && atoi(text_only) != 0) {

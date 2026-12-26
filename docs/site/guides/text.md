@@ -14,6 +14,9 @@ out the paragraph that changed and draws the lines on screen. For a long
 document that people only read, one `text` per paragraph still costs less memory.
 Pass `maxBytes` to `TextBuffer` to limit what someone can type.
 
+`selectable = true` lets people select a text and copy it, with a mouse, the keyboard or a finger. The guide
+[Controls](controls.md#menus) shows the menu that comes with it.
+
 A field shows its caret. When its text does not fit, the mouse wheel and the
 trackpad scroll it.
 

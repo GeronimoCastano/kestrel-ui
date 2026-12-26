@@ -1609,11 +1609,11 @@ typedef struct KuiAppRec {
     bool context_click;
     bool touch_long_sent;
     int tap_count; /* taps in a row at one spot, as a mouse counts its clicks */
-    uint64_t tap_ms;
+    double tap_ms;
     double tap_x, tap_y;
     double touch_start_x;
     double touch_start_y;
-    Uint64 touch_start_ms;
+    double touch_start_ms;
     bool touch2_active;
     bool pinch_active;
     double touch2_x;
@@ -1756,6 +1756,11 @@ typedef struct KuiAppRec {
     int text_sel_unit_end;
     bool text_sel_dragging;
     char *text_sel_copied;
+    bool edit_handles; /* a finger made the selection, so its ends have handles */
+    int edit_drag;     /* the handle that a finger moves: 1 at the start, 2 at the end */
+    double edit_grab_x, edit_grab_y;
+    bool edit_follows; /* the end that was grabbed is still to be told to the field */
+    double edit_at_x, edit_at_y;
     int pointer_clicks;
     int event_clicks;
     bool headless_dump_pending;
@@ -2407,6 +2412,17 @@ void kui_text_selection_pointer_up(KuiAppRec *app, double x, double y);
 void kui_text_selection_resolve(KuiAppRec *app);
 bool kui_text_selection_range(const KuiAppRec *app, const KuiNodeRec *node, int *start, int *end);
 bool kui_text_selection_key(KuiAppRec *app, int key, bool primary);
+bool kui_clipboard_put(const KuiAppRec *app, const char *text);
+char *kui_clipboard_take(const KuiAppRec *app);
+bool kui_clipboard_holds_text(const KuiAppRec *app);
+extern bool kui_clipboard_apart; /* this process runs headless and leaves the system's clipboard alone */
+void kui_edit_draw(KuiAppRec *app);
+bool kui_edit_grab(KuiAppRec *app, double *x, double *y);
+bool kui_edit_follow(KuiAppRec *app);
+void kui_edit_leave(KuiAppRec *app, double x, double y);
+void kui_edit_event(KuiAppRec *app, int kind, double x, double y);
+/* The clock of touches in milliseconds. Under kui.testing it goes on with the frames. */
+double kui_touch_clock(const KuiAppRec *app);
 int kui_script_load(KuiAppRec *app, const char *path);
 bool kui_script_line(KuiAppRec *app, char *line);
 KuiNode kui_node_handle(int index);

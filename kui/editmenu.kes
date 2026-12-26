@@ -1,0 +1,213 @@
+// Cut, Copy, Paste and Select all without a keyboard. The menu opens over any field or selectable text: at the
+// pointer after a right-click, and as a bar above the selection after a long press or a double tap. It never takes
+// the focus, so the field keeps its selection and the phone its keyboard. `kui.app` owns one for each window.
+import kui.events.{Event, Kind}
+import kui.keyboard.{Key}
+import kui.layers.{Spot, beside}
+import kui.session.{AppRef, EventKind, editActions, editAt, editBox, editRun, eventActivated, eventClicks, eventIs, eventKindCode,
+    eventMsg, eventPointX, eventPointY, eventPointerId, holdTouch, nodeIsNull, nodeKeyIs, nodeParent, nodeUnder, resolveEvent, textWidth}
+import kui.ui.{INSET_UNSET, Node, box, column, row, text}
+import kui.widgets.{W_DARK, W_LIGHT}
+
+// The bits of `kui_edit_actions`.
+const COPY : Int = 2
+const PASTE : Int = 4
+const ALL : Int = 8
+const MOVING : Int = 16
+const DARK : Int = 32
+const NAMES : List[(Int, String)] = [(1, "Cut"), (COPY, "Copy"), (PASTE, "Paste"), (ALL, "Select all")]
+
+// What a press from a screen reader carries. The handlers of an app never get numbers this high.
+const FIRST_MESSAGE : Int = 2147483600
+const CONTEXT_MENU : Int = 22
+
+const ABSOLUTE : Int = 1
+const FIXED : Int = 4
+const CENTER : Int = 2
+const MENU_WIDTH : double = 180.0
+const MENU_ROW : double = 32.0
+const BAR_ROW : double = 44.0
+const BAR_SIZE : Int = 15
+const BAR_PADDING : double = 14.0
+const EDGE : double = 8.0
+// The room that the knob of a handle takes above and below the selection.
+const KNOB : double = 20.0
+
+function allows(actions : Int, bit : Int) : Bool = actions / bit % 2 == 1
+
+package class EditMenu {
+    // 0 is closed. 1 waits one frame, since the selection of the press shows only then. 2 is open.
+    var stage : Int = 0
+    var finger : Bool = false
+    var actions : Int = 0
+    // Where the pointer asked, and what the bar stands above.
+    var pointer : Spot = Spot(0.0, 0.0, 0.0, 0.0)
+    var around : Spot = Spot(0.0, 0.0, 0.0, 0.0)
+    // The row under the pointer or the arrow keys, and the one that is pressed.
+    var at : Int = -1
+    var pressed : Int = -1
+
+    package function open() : Bool = this.stage != 0
+
+    package mut function close() : void {
+        this.stage = 0
+        this.at = -1
+        this.pressed = -1
+    }
+
+    // Opens for an event that no handler of the app kept.
+    package mut function offer(app : AppRef) : void with Effects {
+        let finger := eventPointerId(app) > 0
+        let long := eventIs(app, EventKind.LongPress)
+        let twice := finger && eventIs(app, EventKind.PointerUp) && eventClicks(app) >= 2
+        if !long && !twice && eventKindCode(app) != CONTEXT_MENU { return }
+        this.close()
+        if !editAt(app, eventPointX(app), eventPointY(app), finger) { return }
+        if long { let _ := holdTouch(app) }
+        this.stage = 1
+        this.finger = finger
+        this.pointer = Spot(eventPointX(app), eventPointY(app), 0.0, 0.0)
+    }
+
+    // Follows the text after each frame. Returns whether the menu on screen has to change.
+    package mut function settle(app : AppRef) : Bool with Effects {
+        if this.stage == 0 { return false }
+        let (actions, around) := (editActions(app), editBox(app))
+        let changed := this.stage == 1 || actions != this.actions || around != this.around
+        this.actions = actions
+        this.around = around
+        this.stage = 2
+        if this.offers().length() == 0 && !allows(actions, MOVING) { this.close() }
+        changed
+    }
+
+    function offers() : List[(Int, String)] = [(bit, name) for (bit, name) in NAMES if allows(this.actions, bit)]
+
+    // The row under the pointer, or -1.
+    function rowUnder(app : AppRef) : Int with Effects {
+        let mut node := nodeUnder(app, eventPointX(app), eventPointY(app))
+        while !nodeIsNull(node) {
+            for (i in range(this.offers().length())) { if nodeKeyIs(app, node, f"kui-edit-{i}") { return i } }
+            node = nodeParent(app, node)
+        }
+        -1
+    }
+
+    mut function run(app : AppRef, i : Int) : void with Effects {
+        let offers := this.offers()
+        if i < 0 || i >= offers.length() { return }
+        let bit := offers.at(i)[0]
+        editRun(app, bit)
+        // With everything selected, the bar goes on with what to do with it.
+        if this.finger && bit == ALL { this.pressed = -1 } else { this.close() }
+    }
+
+    // Whether the event was for the open menu, and ends there.
+    package mut function takes(app : AppRef) : Bool with Effects {
+        if this.stage != 2 { return false }
+        if eventIs(app, EventKind.PointerDown) {
+            let row := this.rowUnder(app)
+            if row < 0 {
+                if !allows(editActions(app), MOVING) { this.close() }
+                return false
+            }
+            this.at = row
+            this.pressed = row
+            resolveEvent(app, true)
+            return true
+        }
+        if eventIs(app, EventKind.PointerUp) && this.pressed >= 0 {
+            resolveEvent(app, true)
+            if this.rowUnder(app) == this.pressed { this.run(app, this.pressed) }
+            this.pressed = -1
+            this.at = -1
+            return true
+        }
+        if eventActivated(app) && eventMsg(app) >= FIRST_MESSAGE && eventMsg(app) < FIRST_MESSAGE + NAMES.length() {
+            this.run(app, eventMsg(app) - FIRST_MESSAGE)
+            return true
+        }
+        if eventIs(app, EventKind.PointerMove) {
+            this.at = this.rowUnder(app)
+            return this.pressed >= 0
+        }
+        if eventIs(app, EventKind.PointerCancel) { this.pressed = -1 }
+        if eventIs(app, EventKind.KeyDown) { return this.key(app) }
+        if eventIs(app, EventKind.TextInput) || eventIs(app, EventKind.ImePreedit) || eventIs(app, EventKind.Scroll) ||
+            eventIs(app, EventKind.Blur) { this.close() }
+        false
+    }
+
+    mut function key(app : AppRef) : Bool with Effects {
+        let e := Event(app, Kind.KeyDown, "", Map())
+        // The key of Select all in the bar, which stays.
+        if this.finger && e.primary && e.key == 97 { return false }
+        let last := this.offers().length() - 1
+        match e.code {
+            Key.Escape => this.close(),
+            Key.Down => { this.at = if this.at >= last then 0 else this.at + 1 },
+            Key.Up => { this.at = if this.at <= 0 then last else this.at - 1 },
+            Key.Enter => {
+                if this.at < 0 { this.close(); return false }
+                this.run(app, this.at)
+            },
+            _ => { this.close(); return false },
+        }
+        resolveEvent(app, true)
+        true
+    }
+
+    // The menu above the scene. `free` is the part of the window without the clock and the home bar, and `corner`
+    // leads from where it is drawn to the corner of the window.
+    package function shown(app : AppRef, free : Spot, corner : Spot, width : double, height : double, index : Int) : Option[Node] with Effects {
+        if this.stage != 2 || allows(this.actions, MOVING) { return None }
+        let theme := if allows(this.actions, DARK) then W_DARK else W_LIGHT
+        let offers := this.offers()
+        let mut rows : List[Node] := []
+        let mut wide := 2.0
+        for (i in range(offers.length())) {
+            let name := offers.at(i)[1]
+            let own := textWidth(app, name, BAR_SIZE, 0, 500, false).ceil() + 2.0 * BAR_PADDING
+            if this.finger && i > 0 {
+                rows = rows + [box(key = f"kui-edit-line-{i}", width = 1.0, height = BAR_ROW, fillColor = theme.border)]
+                wide += 1.0
+            }
+            wide += own
+            rows = rows + [row(key = f"kui-edit-{i}", msg = FIRST_MESSAGE + i, role = "menuitem", label = name, align = CENTER,
+                justify = if this.finger then CENTER else 1, height = if this.finger then BAR_ROW else MENU_ROW,
+                width = if this.finger then own else MENU_WIDTH - 10.0, shrink = 0.0,
+                paddingLeft = if this.finger then 0.0 else 10.0, radius = if this.finger then 0.0 else 6.0,
+                fillColor = if i == this.at then theme.hover else theme.hover / 256 * 256, noFocusRing = true, children = [
+                    text(name, key = f"kui-edit-{i}-text", size = if this.finger then BAR_SIZE.toDouble() else 14.0,
+                         fontWeight = if this.finger then 500.0 else 400.0, textColor = theme.text),
+                ])]
+        }
+        let tall := if this.finger then BAR_ROW + 2.0 else offers.length().toDouble() * MENU_ROW + 10.0
+        let mut (left, top, bottom) := (0.0, 0.0, INSET_UNSET)
+        if this.finger {
+            let last := free.left + free.width - EDGE - wide
+            left = (this.around.left + (this.around.width - wide) / 2.0).min(last).max(free.left + EDGE)
+            let above := this.around.top - KNOB - tall
+            let below := this.around.top + this.around.height + KNOB
+            top = if above >= free.top + EDGE then above
+                  else if below + tall <= free.top + free.height - EDGE then below
+                  else free.top + (free.height - tall) / 2.0
+        } else {
+            wide = MENU_WIDTH
+            let place := beside(this.pointer, free, height, width = MENU_WIDTH, height = tall)
+            left = place.left
+            top = place.top
+            bottom = place.bottom
+        }
+        let list := if this.finger
+            then row(rows, key = "kui-edit-list", height = BAR_ROW, clip = true, radius = 11.0)
+            else column(rows, key = "kui-edit-list", padding = 4.0)
+        Some(box(key = "kui-edit-layer", position = FIXED, left = -corner.left, top = -corner.top, width = width, height = height,
+            zIndex = 1000 + index, pointerEvents = false, children = [
+                column([list], key = "kui-edit-menu", position = ABSOLUTE, left = left, top = top, bottom = bottom, width = wide,
+                       pointerEventsAuto = true, role = "menu", label = "Edit", radius = if this.finger then 12.0 else 10.0,
+                       fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, shadowColor = 0x00000040,
+                       shadowY = 8.0, shadowBlur = 24.0, startOpacity = 0.0, transitionMs = 120.0),
+            ]))
+    }
+}
