@@ -8,9 +8,6 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPILER = os.environ.get("KESTREL_BIN", str(ROOT.parent / "kestrel/target/release/kestrel"))
-LIBRARIES = ["kui", "yogacore", "kui_quickjs", os.environ.get("CXX_RUNTIME", "c++"),
-             "SDL3", "freetype", "harfbuzz", "unibreak", "fribidi", "sqlite3"]
-LINKS = [arg for lib in LIBRARIES for arg in ("--link", lib)]
 ENV = dict(os.environ, SDL_VIDEODRIVER="dummy", KUI_HEADLESS="1", KUI_FRAMES="12")
 ENV.setdefault("LIBRARY_PATH", os.pathsep.join((str(ROOT / "build/engine"), str(ROOT / "build/yoga"),
                                               str(ROOT / "build/third_party/quickjs"), "/opt/homebrew/lib")))
@@ -30,13 +27,10 @@ def walk(node):
 
 
 def main():
-    for name in ("actions", "callbacks"):
-        print(run(COMPILER, "run", f"tests/kui/{name}.kes", "--root", ".").strip())
-    print(run(COMPILER, "run", *LINKS, "tests/kui/lifecycle.kes", "--root", ".").strip())
     with tempfile.TemporaryDirectory(prefix="kui-ergonomics-") as temp:
         directory = Path(temp)
         for name in ("typed_counter", "bound_input", "composed_styles"):
-            run(COMPILER, "build", *LINKS, f"examples/pure/{name}.kes", "--root", ".", "-o", str(directory / name))
+            run(COMPILER, "build", f"examples/pure/{name}.kes", "--root", ".", "-o", str(directory / name))
 
         def scene(name, events):
             script = directory / "events.jsonl"

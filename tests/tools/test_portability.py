@@ -97,6 +97,17 @@ class Portability(unittest.TestCase):
             if "#ifndef M_PI" not in text:
                 self.assertIsNone(re.search(r"\bM_(PI|E|SQRT|LN|LOG)\w*\b", text), path.relative_to(ROOT))
 
+    def test_every_test_file_runs_somewhere(self):
+        # `kestrel test` runs functions with @test only. A script needs a line in the Makefile or in a tool.
+        by_hand = {"openapp.kes"}
+        users = [ROOT / "Makefile", *(ROOT / "tests").rglob("*.py"), *(ROOT / "tools").rglob("*.py")]
+        named = "".join(path.read_text(encoding="utf-8") for path in users)
+        for path in sorted((ROOT / "tests").rglob("*.kes")):
+            text = path.read_text(encoding="utf-8")
+            if path.name in by_hand or re.search(r"^\s*@(test|property|bench)\b", text, re.M):
+                continue
+            self.assertRegex(named, rf"\b{path.stem}\b", f"nothing runs {path.relative_to(ROOT)}")
+
 
 if __name__ == "__main__":
     unittest.main()

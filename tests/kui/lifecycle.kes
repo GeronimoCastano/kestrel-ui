@@ -16,13 +16,16 @@ class FailedStartup {
     public mut function onAction(message : Int) : void or Error with Effects {}
     @override public mut function onClose(app : AppRef) : void or Error with Effects { this.closed = true }
 }
-assertEq(eventCode(EventKind.KeyDown), 4)
-assertEq(eventCode(EventKind.ImeCommit), 12)
-let mut state := FailedStartup()
-match runApp("Lifecycle test", 100, 100, state) {
-    RuntimeError.Io(message) => { assertEq(message, "startup failed") },
-    _ => { assertEq(true, false) },
+
+@test
+function anAppThatCannotStartIsClosed() : void or Error with Effects {
+    assertEq(eventCode(EventKind.KeyDown), 4)
+    assertEq(eventCode(EventKind.ImeCommit), 12)
+    let mut state := FailedStartup()
+    match runApp("Lifecycle test", 100, 100, state) {
+        RuntimeError.Io(message) => { assertEq(message, "startup failed") },
+        _ => { assertEq(true, false) },
+    }
+    assertEq(state.closed, true)
+    assertEq(state.drew, false)
 }
-assertEq(state.closed, true)
-assertEq(state.drew, false)
-print("lifecycle cleanup passed")

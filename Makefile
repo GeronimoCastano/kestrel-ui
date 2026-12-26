@@ -80,6 +80,7 @@ test.kui: engine
 	$(LONGLIST) KUI_SNAPSHOT_DIR=$(BUILD)/longlist/list ./$(BUILD)/test-longlist
 	ALL_ROWS=1 $(LONGLIST) KUI_SNAPSHOT_DIR=$(BUILD)/longlist/all ./$(BUILD)/test-longlist
 	diff -rq $(BUILD)/longlist/list $(BUILD)/longlist/all
+	KESTREL_BIN="$(KESTREL_BIN)" LIBRARY_PATH="$(LIB_PATH)" $(PYTHON) tests/kui/ergonomics.py
 	KESTREL_BIN="$(KESTREL_BIN)" $(PYTHON) -m unittest discover -s tests/tools -p test_hot_state.py -q
 
 # Packages an app twice, serves the newer one on this computer and lets the older one update itself.

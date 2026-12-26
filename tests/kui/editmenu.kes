@@ -122,6 +122,19 @@ function aHiddenTextIsNeverCopied() : void or Error with Effects {
     app.longPress("secret")?
     app.press(Key.A, primary = true)?
     assertEq(offers(app).contains("Copy") || offers(app).contains("Cut"), false)
+    // The shortcuts leave the clipboard alone too, and Cut leaves the field alone.
+    app.press(Key.Escape)?
+    app.click("name")?
+    app.press(Key.A, primary = true)?
+    app.press(Key.C, primary = true)?
+    app.click("secret")?
+    app.press(Key.A, primary = true)?
+    app.press(Key.C, primary = true)?
+    app.press(Key.X, primary = true)?
+    assertEq(app.state.secret, "hunter")
+    app.click("other")?
+    app.press(Key.V, primary = true)?
+    assertEq(app.state.other, "red green blue")
 }
 
 @test
