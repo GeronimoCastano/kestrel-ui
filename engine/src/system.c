@@ -135,6 +135,15 @@ int kui_pick_photos(KuiApp handle, int limit) {
     return finish(app, kui_system_photos(app, id, limit), "this system could not show photos") ? id : 0;
 }
 
+int kui_pick_files(KuiApp handle, const char *extensions, int limit) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL || limit < 1) return 0;
+    if (app->headless) return scripted(app, handle);
+    int id = kui_answer_open();
+    return finish(app, kui_system_files(app, id, extensions != NULL ? extensions : "", limit),
+                  "this system could not show files") ? id : 0;
+}
+
 int kui_locate(KuiApp handle) {
     KuiAppRec *app = asking(handle);
     if (app == NULL) return 0;
@@ -265,36 +274,50 @@ bool kui_print_open(KuiAppRec *app, const KuiPrintJob *job) {
 #endif
 
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-/* Desktop systems show photos in their file dialog. */
+/* Desktop systems show photos in their file dialog. The filter has to live until the dialog answers. */
 typedef struct {
     KuiApp app;
     int id, limit;
-} Photos;
+    SDL_DialogFileFilter filter;
+    char extensions[];
+} Choice;
 
-static void SDLCALL photos_chosen(void *data, const char *const *paths, int filter) {
+static void SDLCALL files_chosen(void *data, const char *const *paths, int filter) {
     (void)filter;
-    Photos *photos = data;
+    Choice *choice = data;
     size_t size = 1;
     int count = 0;
-    while (paths != NULL && paths[count] != NULL && count < photos->limit) size += strlen(paths[count++]) + 1;
+    while (paths != NULL && paths[count] != NULL && count < choice->limit) size += strlen(paths[count++]) + 1;
     char *lines = SDL_calloc(1, size);
     for (int i = 0; lines != NULL && i < count; i++) {
         if (i > 0) SDL_strlcat(lines, "\n", size);
         SDL_strlcat(lines, paths[i], size);
     }
-    if (paths == NULL) kui_answer_push(photos->app, photos->id, KUI_ANSWER_FAILED, SDL_GetError());
-    else kui_answer_push(photos->app, photos->id, count > 0 ? KUI_ANSWER_GIVEN : KUI_ANSWER_CLOSED, lines);
+    if (paths == NULL) kui_answer_push(choice->app, choice->id, KUI_ANSWER_FAILED, SDL_GetError());
+    else kui_answer_push(choice->app, choice->id, count > 0 ? KUI_ANSWER_GIVEN : KUI_ANSWER_CLOSED, lines);
     SDL_free(lines);
-    SDL_free(photos);
+    SDL_free(choice);
+}
+
+static bool choose(KuiAppRec *app, int id, int limit, const char *name, const char *extensions, const char *folder) {
+    size_t size = strlen(extensions) + 1;
+    Choice *choice = SDL_calloc(1, sizeof(*choice) + size);
+    if (choice == NULL) return false;
+    choice->app = app->handle;
+    choice->id = id;
+    choice->limit = limit;
+    SDL_memcpy(choice->extensions, extensions, size);
+    choice->filter = (SDL_DialogFileFilter){name != NULL ? name : choice->extensions, choice->extensions};
+    SDL_ShowOpenFileDialog(files_chosen, choice, app->window, &choice->filter, size > 1 ? 1 : 0, folder, limit > 1);
+    return true;
 }
 
 bool kui_system_photos(KuiAppRec *app, int id, int limit) {
-    static const SDL_DialogFileFilter images = {"Images", "png;jpg;jpeg;heic;heif;webp;gif;bmp;tif;tiff"};
-    Photos *photos = SDL_calloc(1, sizeof(*photos));
-    if (photos == NULL) return false;
-    *photos = (Photos){app->handle, id, limit};
-    SDL_ShowOpenFileDialog(photos_chosen, photos, app->window, &images, 1, SDL_GetUserFolder(SDL_FOLDER_PICTURES),
-                           limit > 1);
-    return true;
+    return choose(app, id, limit, "Images", "png;jpg;jpeg;heic;heif;webp;gif;bmp;tif;tiff",
+                  SDL_GetUserFolder(SDL_FOLDER_PICTURES));
+}
+
+bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit) {
+    return choose(app, id, limit, NULL, extensions, NULL);
 }
 #endif

@@ -33,6 +33,16 @@ function view(trip : Trip, mut ui : Ui[Trip]) : Node or Error {
                 found => { s.photos = s.photos + found },
             }
         })?),
+        button("Open", ui.files(move (s, files) => {
+            s.answers += 1
+            match files {
+                Error(e) => { s.problem = e.message() },
+                found => { s.files = found },
+            }
+        }, types = ["csv", "txt"], limit = 5)?),
+        button("Open wrongly", ui.files(move (s, files) => {
+            match files { Error(e) => { s.problem = e.message() }, _ => {} }
+        }, types = ["*.csv"])?),
         button("Near me", ui.location(move (s, place) => {
             s.answers += 1
             match place {
@@ -64,6 +74,31 @@ function aClosedPickerGivesNoPhotos() : void or Error with Effects {
     assertEq(window.state.photos, [])
     assertEq(window.state.problem, "")
     assertEq(window.state.answers, 1)
+}
+
+@test
+function pickedFilesArrive() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.answer("/tmp/bank.csv\n/tmp/notes ä.txt")
+    window.click("Open")?
+    window.wait(50.0)?
+    assertEq((window.state.files, window.state.answers), (["/tmp/bank.csv", "/tmp/notes ä.txt"], 1))
+    window.click("Open")?
+    window.wait(50.0)?
+    assertEq((window.state.files, window.state.answers), ([], 2))
+    window.answer("error:The files could not be read.")
+    window.click("Open")?
+    window.wait(50.0)?
+    assertEq(window.state.problem, "The files could not be read.")
+}
+
+@test
+function aPatternIsNoExtension() : void or Error with Effects {
+    let window := testApp(Trip(), view)?
+    window.click("Open wrongly")?
+    window.wait(50.0)?
+    assertTrue(window.state.problem.contains("such as md"))
+    assertEq(window.state.files, [])
 }
 
 @test

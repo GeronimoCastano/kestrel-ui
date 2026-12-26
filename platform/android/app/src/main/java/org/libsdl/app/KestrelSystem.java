@@ -31,6 +31,7 @@ import android.print.PrintDocumentInfo;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.webkit.MimeTypeMap;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.IOException;
@@ -39,8 +40,11 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 /** Sharing, photos, location and unlocking for the Kestrel engine (engine/src/platform/system_android.c). */
@@ -200,6 +204,26 @@ public final class KestrelSystem {
         return ask(new Question(id, limit, false));
     }
 
+    /** Any file, from the device or from the cloud. `extensions` is "csv;txt", or empty for every kind. */
+    public static boolean files(int id, String extensions, int limit) {
+        Question question = new Question(id, limit, false);
+        question.kinds = kindsOf(extensions);
+        return ask(question);
+    }
+
+    /** The kinds that Android knows for these extensions, or every kind when it misses one of them. */
+    private static String[] kindsOf(String extensions) {
+        Set<String> kinds = new LinkedHashSet<>();
+        for (String extension : extensions.split(";")) {
+            String kind = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.toLowerCase(Locale.ROOT));
+            if (kind == null) return new String[]{"*/*"};
+            kinds.add(kind);
+            /* Apps disagree on the exact name for text: a CSV comes as four different kinds. */
+            if (kind.startsWith("text/")) Collections.addAll(kinds, "text/*", "application/csv", "application/vnd.ms-excel");
+        }
+        return kinds.toArray(new String[0]);
+    }
+
     public static boolean locate(int id) {
         return ask(new Question(id, 0, true));
     }
@@ -253,6 +277,8 @@ public final class KestrelSystem {
         final boolean place;
         private boolean asked, answered;
         private Runnable agreed, refused;
+        /** The kinds of files to pick, or nothing for a question about something else. */
+        private String[] kinds;
 
         Question(int id, int limit, boolean place) {
             this.id = id;
@@ -270,6 +296,7 @@ public final class KestrelSystem {
             asked = true;
             if (agreed != null) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST);
             else if (place) askForPlace();
+            else if (kinds != null) askForFiles();
             else askForPhotos();
         }
 
@@ -300,6 +327,17 @@ public final class KestrelSystem {
             }
         }
 
+        private void askForFiles() {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(kinds.length == 1 ? kinds[0] : "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, limit > 1);
+            if (kinds.length > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, kinds);
+            try {
+                startActivityForResult(intent, REQUEST);
+            } catch (RuntimeException problem) {
+                answer(FAILED, "This device has no app that shows files.");
+            }
+        }
+
         @Override public void onActivityResult(int request, int result, Intent data) {
             if (request != REQUEST) return;
             final List<Uri> uris = new ArrayList<>();
@@ -310,34 +348,38 @@ public final class KestrelSystem {
             }
             if (uris.isEmpty()) { answer(CLOSED, ""); return; }
             final Context context = getActivity().getApplicationContext();
-            /* A photo may still come down from the cloud. */
+            final String what = kinds != null ? "files" : "photos";
+            /* A photo or a file may still come down from the cloud. */
             new Thread(() -> {
-                File folder = new File(context.getCacheDir(), "photos-" + UUID.randomUUID());
+                File folder = new File(context.getCacheDir(), what + "-" + UUID.randomUUID());
                 StringBuilder lines = new StringBuilder();
-                folder.mkdirs();
                 for (int i = 0; i < uris.size(); i++) {
-                    File copy = new File(folder, (i + 1) + "-" + nameOf(context, uris.get(i)));
+                    /* A folder for each, so two files with one name both keep it. */
+                    File place = new File(folder, String.valueOf(i + 1));
+                    place.mkdirs();
+                    File copy = new File(place, nameOf(context, uris.get(i), kinds != null ? "file" : "photo.jpg"));
                     try (InputStream in = context.getContentResolver().openInputStream(uris.get(i))) {
                         if (in == null) continue;
                         Files.copy(in, copy.toPath());
                         if (lines.length() > 0) lines.append('\n');
                         lines.append(copy.getPath());
-                    } catch (IOException | SecurityException ignored) { /* the photos that work still count */ }
+                    } catch (IOException | SecurityException ignored) { /* the ones that work still count */ }
                 }
                 final String found = lines.toString();
                 new Handler(Looper.getMainLooper()).post(() ->
-                    answer(found.isEmpty() ? FAILED : GIVEN, found.isEmpty() ? "The photos could not be read." : found));
-            }, "kestrel-photos").start();
+                    answer(found.isEmpty() ? FAILED : GIVEN, found.isEmpty() ? "The " + what + " could not be read." : found));
+            }, "kestrel-" + what).start();
         }
 
-        /** The photo's name without anything that could leave the folder or end the line. */
-        private static String nameOf(Context context, Uri uri) {
+        /** The file's name without anything that could leave the folder or end the line. */
+        private static String nameOf(Context context, Uri uri, String other) {
             String name = null;
             try (Cursor row = context.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (row != null && row.moveToFirst()) name = row.getString(0);
             } catch (RuntimeException ignored) { /* a name is only nice to have */ }
-            if (name == null || name.isEmpty()) name = "photo.jpg";
-            return name.replaceAll("[/\\\\\\p{Cntrl}]", "_");
+            if (name == null || name.isEmpty()) name = other;
+            name = name.replaceAll("[/\\\\\\p{Cntrl}]", "_");
+            return name.equals(".") || name.equals("..") ? other : name;
         }
 
         private void askForPlace() {

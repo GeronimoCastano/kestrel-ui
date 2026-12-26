@@ -379,7 +379,7 @@ answer is closed, as if the person pressed Cancel.
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos`, `"52.52 13.405 100"` for `ui.location` and `"yes"` for `ui.unlock`. Text that starts with `error:` makes the last three fail with the rest of it. At most 511 bytes. |
+| `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos` and `ui.files`, `"52.52 13.405 100"` for `ui.location` and `"yes"` for `ui.unlock`. Text that starts with `error:` makes the last four fail with the rest of it. At most 511 bytes. |
 
 ### `push`
 

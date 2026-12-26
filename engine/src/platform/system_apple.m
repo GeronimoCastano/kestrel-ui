@@ -6,8 +6,10 @@
 #if defined(SDL_PLATFORM_IOS)
 #import <PhotosUI/PhotosUI.h>
 #import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 __asm__(".linker_option \"-framework\", \"PhotosUI\"");
 __asm__(".linker_option \"-framework\", \"UIKit\"");
+__asm__(".linker_option \"-framework\", \"UniformTypeIdentifiers\"");
 #else
 #import <AppKit/AppKit.h>
 #import <PDFKit/PDFKit.h>
@@ -314,6 +316,50 @@ bool kui_system_photos(KuiAppRec *app, int id, int limit) {
     picker.delegate = g_photos;
     [host presentViewController:picker animated:YES completion:nil];
     picker.presentationController.delegate = g_photos;
+    return true;
+}
+
+/* The picker for documents, from the device and from the cloud. The system copies them for the app. */
+@interface KuiFiles : NSObject <UIDocumentPickerDelegate>
+@property(nonatomic) KuiApp app;
+@property(nonatomic) int question;
+@property(nonatomic) int limit;
+@end
+
+static KuiFiles *g_files;
+
+@implementation KuiFiles
+- (void)documentPickerWasCancelled:(__unused UIDocumentPickerViewController *)picker {
+    kui_answer_push(self.app, self.question, KUI_ANSWER_CLOSED, "");
+}
+- (void)documentPicker:(__unused UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    for (NSURL *url in urls) {
+        /* The answer has one path a line, and a name may hold a line break. */
+        if ((int)lines.count < self.limit && ![url.path containsString:@"\n"]) [lines addObject:url.path];
+    }
+    if (lines.count == 0) kui_answer_push(self.app, self.question, KUI_ANSWER_FAILED, "The files could not be read.");
+    else kui_answer_push(self.app, self.question, KUI_ANSWER_GIVEN, [lines componentsJoinedByString:@"\n"].UTF8String);
+}
+@end
+
+bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit) {
+    UIViewController *host = presenter(app);
+    if (host == nil) return false;
+    NSMutableArray<UTType *> *types = [NSMutableArray array];
+    for (NSString *extension in [@(extensions) componentsSeparatedByString:@";"]) {
+        UTType *type = extension.length > 0 ? [UTType typeWithFilenameExtension:extension] : nil;
+        if (type != nil) [types addObject:type];
+    }
+    if (types.count == 0) [types addObject:UTTypeItem];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+    picker.allowsMultipleSelection = limit > 1;
+    g_files = [KuiFiles new];
+    g_files.app = app->handle;
+    g_files.question = id;
+    g_files.limit = limit;
+    picker.delegate = g_files;
+    [host presentViewController:picker animated:YES completion:nil];
     return true;
 }
 

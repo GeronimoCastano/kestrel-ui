@@ -1,0 +1,35 @@
+// Opens the list of payments that a bank gives as a CSV file, on a phone too.
+import std.csv
+import std.fs
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, text}
+import kui.widgets.{W_DARK, button}
+
+record Payment(day : String, shop : String, amount : double)
+
+class Budget {
+    public var payments : List[Payment] = []
+    public var problem : String = ""
+
+    public mut function open(path : String) : void or Error with Effects {
+        this.payments = csv.decode(fs.readFile(path)?)?
+        this.problem = ""
+    }
+}
+
+function view(s : Budget, mut ui : Ui[Budget]) : Node or Error =
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        button("Open a CSV file", ui.files(move (b, files) => match files {
+            Error(e) => { b.problem = e.message() },
+            found => {
+                for (path in found) {
+                    // A file can hold anything, so say what is wrong with it and stay open.
+                    match b.open(path) { Error(e) => { b.problem = e.message() }, _ => {} }
+                }
+            },
+        }, types = ["csv"])?),
+        text(f"{s.payments.length()} payments, {s.payments.map(p => p.amount).sum():.2f} in all", textColor = W_DARK.text),
+        if s.problem != "" { text(s.problem, textColor = W_DARK.danger, role = "alert") },
+    ])
+
+run("Budget", 420, 240, Budget(), view)?

@@ -62,6 +62,8 @@
   a C header, and every packaging script builds them. The guide Your own native code shows one for the battery.
 - `split` in `kui.controls` puts two panes beside each other with an edge that people drag, or move with the
   arrow keys.
+- `ui.files(run, types = ["csv"])` lets someone pick files. iOS and Android show their file picker, where an app
+  could open no document before, and desktops a file dialog.
 - `select` and `datePicker` show their `label` above the control and take a `problem`, as `textInput` does, so the
   controls of a form line up.
 - In `kui.testing`, `app.click("Email")` finds the field below the label "Email". When a name fits several things, the

@@ -43,7 +43,7 @@ public function openFile(app : host.AppRef, types : List[String] = []) : String 
 Asks for a file to open with the system's dialog.
 
 ## Discussion
-The call returns when the dialog closes. A `filePicker` node opens a file on phones too.
+The call returns when the dialog closes. `Ui.files` also works on phones.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |

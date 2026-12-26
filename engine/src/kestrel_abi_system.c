@@ -50,6 +50,12 @@ double kk_notice_length(double app, double index, double field) {
     return (double)kui_notice_length(c_app, c_index, c_field);
 }
 
+double kk_pick_files(double app, const char *extensions, double limit) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_limit = kkimpl_int_in(limit);
+    return (double)kui_pick_files(c_app, extensions, c_limit);
+}
+
 double kk_pick_photos(double app, double limit) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_limit = kkimpl_int_in(limit);

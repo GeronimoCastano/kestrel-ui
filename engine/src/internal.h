@@ -2200,6 +2200,7 @@ bool kui_print_open(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_print(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_system_photos(KuiAppRec *app, int id, int limit);
+bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit);
 bool kui_system_locate(KuiAppRec *app, int id);
 bool kui_system_unlock(KuiAppRec *app, int id, const char *reason);
 /* clipboard.c: the pictures that SDL does not carry. `png` is NULL when the file was not a PNG. */

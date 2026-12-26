@@ -399,6 +399,7 @@ public class Ui[S] {
     public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
+    public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
     public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
     public mut function unlock(reason : String, move run : (mut state : S, opened : Bool or Error) -> void or Error with Effects) : Int or Error
     public mut function share(text : String = "", files : List[String] = []) : Int or Error
@@ -947,6 +948,51 @@ macOS, Windows, Linux, iOS and Android.
 
 ## See also
 - `kui.dialogs.openFile`
+
+### `files`
+
+```kestrel
+public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
+```
+
+Lets someone pick files, and hands their paths to `run`.
+
+## Example
+```kestrel
+button("Open", ui.files(move (s, files) => match files {
+    Error(e) => { s.problem = e.message() },
+    found => { for (path in found) { s.read(path)? } },
+}, types = ["csv"])?)
+```
+
+## Discussion
+iOS and Android show their file picker, with the files of the device and of cloud apps such as iCloud
+Drive and Google Drive. `files` are copies in a temporary folder that keep their names: move the ones
+you need later. macOS, Windows and Linux show a file dialog, and `files` are the originals.
+
+`types` is a wish. Android may offer other files too, so check what a file holds.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `run` | `(mut state : S, files : List[String] or Error) -> void or Error with Effects` | Required | Gets the absolute paths, `[]` when the person closed the picker, or an `Error` that says why there is none. It runs even when the view changed since. |
+| `types` | `List[String]` | `[]` | Extensions without a dot, such as `["csv", "txt"]`. Empty allows any file. |
+| `limit` | `Int` | `1` | The most files to pick. Values below `1` count as `1`. |
+
+## Return value
+The message that opens the picker, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted. `run` gets an `Error` when an extension
+is empty or holds a space, `;`, `*` or `/`.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `Ui.photos`
+- `Ui.share`
+- `kui.dialogs.saveFile`
 
 ### `location`
 

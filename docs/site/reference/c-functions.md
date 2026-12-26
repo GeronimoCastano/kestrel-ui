@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 618 functions in the public headers, with the comments from the source.
+The 619 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3212,7 +3212,7 @@ Declared in `kui.h`.
 int kui_answer_next(void);
 ```
 
-The id of the next answer, which kui\_pick\_photos, kui\_locate or kui\_unlock returned, or 0 when none is left. The other three describe that answer: its state, and its text byte by byte.
+The id of the next answer, which kui\_pick\_photos, kui\_pick\_files, kui\_locate or kui\_unlock returned, or 0 when none is left. The other three describe that answer: its state, and its text byte by byte.
 
 Declared in `kui.h`.
 
@@ -4199,6 +4199,16 @@ int kui_package_dir_byte(int index);
 ```
 
 The folder that holds a packaged app's files, ending in a separator, read byte by byte; -1 past the end. In a macOS bundle it is Contents/Resources, elsewhere the program's folder.
+
+Declared in `kui.h`.
+
+### `kui_pick_files`
+
+```c
+int kui_pick_files(KuiApp app, const char *extensions, int limit);
+```
+
+Opens the system's file picker, which answers as kui\_pick\_photos does. extensions is "csv;txt", or empty for any file. A phone may offer other files too.
 
 Declared in `kui.h`.
 

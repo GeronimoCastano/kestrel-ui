@@ -5057,7 +5057,7 @@ explicit `transitionBezier*` fields whenever its `x1` is nonnegative.
 | `svgCssTransform` | `Bool` | `false` | Whether an SVG part's CSS rule sets `transform`, replacing the element's transform attribute. |
 | `transitionOnPress` | `Bool` | `false` | Whether transitions run only while the active scope is pressed. |
 | `animationReplacesTransform` | `Bool` | `false` | Whether an active animation replaces the node's transform rather than composing with it. |
-| `filePicker` | `Bool` | `false` | Whether activating the node opens a native file picker. |
+| `filePicker` | `Bool` | `false` | Whether activating the node opens a file dialog on a desktop. The file arrives as a dropped one. `Ui.files` also works on phones. |
 | `focusVisibleOutlineColor` | `Int` | `0` | The outline colour as `0xRRGGBBAA` while keyboard focus is visible; `0` leaves the base outline colour. |
 | `activeOutlineColor` | `Int` | `0` | The outline colour as `0xRRGGBBAA` while the active scope is pressed; `0` leaves the base outline colour. |
 | `hoverFilterShadowX` | `double` | `INSET_UNSET` | The drop-shadow filter's horizontal offset in points while the hover scope is hovered; `INSET_UNSET` leaves it unset. |
@@ -5996,7 +5996,7 @@ typed arguments.
 | `visibilityHidden` | `Bool` | `false` | Whether the node is hidden from paint and hit testing but keeps its layout box; false is visible. |
 | `transitionOnPress` | `Bool` | `false` | Whether transitions run only while the active scope is pressed. |
 | `animationReplacesTransform` | `Bool` | `false` | Whether an active animation replaces the node's transform rather than composing with it. |
-| `filePicker` | `Bool` | `false` | Whether activating the node opens a native file picker. |
+| `filePicker` | `Bool` | `false` | Whether activating the node opens a file dialog on a desktop. The file arrives as a dropped one. `Ui.files` also works on phones. |
 | `focusVisibleOutlineColor` | `Int` | `0` | The outline colour as `0xRRGGBBAA` while keyboard focus is visible; `0` leaves the base outline colour. |
 | `activeOutlineColor` | `Int` | `0` | The outline colour as `0xRRGGBBAA` while the active scope is pressed; `0` leaves the base outline colour. |
 | `hoverFilterShadowX` | `double` | `INSET_UNSET` | The drop-shadow filter's horizontal offset in points while the hover scope is hovered; `INSET_UNSET` leaves it unset. |

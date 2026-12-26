@@ -38,7 +38,7 @@ public function alert(app : host.AppRef,title : String,message : String,buttons 
 /// Asks for a file to open with the system's dialog.
 ///
 /// ## Discussion
-/// The call returns when the dialog closes. A `filePicker` node opens a file on phones too.
+/// The call returns when the dialog closes. `Ui.files` also works on phones.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -89,7 +89,7 @@ public function openFile(app : host.AppRef, types : List[String] = []) : String 
 public function saveFile(app : host.AppRef, name : String, types : List[String] = []) : String or Error with Effects =
     host.chooseFile(app, name, extensions(types)?, true)
 
-function extensions(types : List[String]) : String or Error {
+package function extensions(types : List[String]) : String or Error {
     let mut joined := ""
     for (item in types) {
         if item == "" || item.contains(";") || item.contains("*") || item.contains("/") || item.contains(" ") {

@@ -32,7 +32,9 @@ let path := openFile(app, ["txt", "md"])?
 let target := saveFile(app, "Untitled.txt", ["txt"])?
 ```
 
-Phones have no such dialogs, so both return an `Error` there.
+Phones have no such dialogs, and both return an empty string there. `ui.files` opens a file on every system,
+and `ui.share` hands one to other apps. The guide [Photos, files, location, unlocking and sharing](system.md)
+shows both.
 
 ## The window comes back where it was
 

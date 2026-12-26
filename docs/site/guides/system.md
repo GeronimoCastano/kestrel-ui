@@ -1,6 +1,6 @@
-# Photos, location, unlocking and sharing
+# Photos, files, location, unlocking and sharing
 
-Four messages for a button ask the system for something and bring the answer back to your state.
+Five messages for a button ask the system for something and bring the answer back to your state.
 
 ```kestrel title="trip.kes"
 --8<-- "examples/ui/system/trip.kes"
@@ -13,6 +13,17 @@ photos that the person picks, so no permission is needed. On a phone the files a
 folder. Move the ones you want to keep into `dataDirectory("com.example.trip")`.
 
 An empty list means that the person closed the picker.
+
+## Files
+
+`ui.files` opens the file picker of the phone, with the files of the device and of cloud apps, or a file
+dialog on a computer. `types` names the extensions that you can read, and `limit` how many files may be picked:
+
+```kestrel title="budget.kes"
+--8<-- "examples/ui/system/budget.kes"
+```
+
+A phone gives copies in a temporary folder, as with photos. To hand a file back on a phone, share it.
 
 ## Location
 
