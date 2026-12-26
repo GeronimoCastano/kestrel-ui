@@ -798,6 +798,28 @@ typedef struct KuiFinger {
     unsigned long long frame;
 } KuiFinger;
 
+/* The page that follows a swipe back (input/back.c). */
+#define KUI_SLIDE_PAGES 3
+/* A frame of the app as a texture: `soft` without a GPU, as in the simulator of iOS. */
+typedef struct KuiPicture {
+    SDL_GPUTexture *gpu;
+    SDL_Texture *soft;
+} KuiPicture;
+enum { KUI_SLIDE_NONE, KUI_SLIDE_FOLLOWS, KUI_SLIDE_RETURNS, KUI_SLIDE_LEAVES };
+typedef struct KuiSlide {
+    uint64_t names[KUI_SLIDE_PAGES];
+    KuiPicture below[KUI_SLIDE_PAGES]; /* what each page covered; empty without a picture */
+    int depth;
+    int phase;
+    bool pending;  /* the first frame starts the clock */
+    bool answered; /* the app has said which page it shows after going back */
+    double way, from, start; /* points that the page is aside */
+    KuiPicture leaving;
+    SDL_GPUTexture *live; /* the frame of the app during a slide on the GPU */
+    int live_width, live_height;
+    int width, height; /* the size of the window that the pictures have */
+} KuiSlide;
+
 /* Offsets of containers that are gone are kept up to this many, so a page shown again returns to
  * where it was. Containers on screen always have an entry: the store grows for them. */
 #define KUI_SCROLL_STORE_KEEP 64
@@ -1660,6 +1682,7 @@ typedef struct KuiAppRec {
     struct { int key; int mods; int msg; } shortcuts[32];
     int shortcut_count;
     KuiFinger finger;
+    KuiSlide slide;
     bool finger_edge_back; /* a swipe from the edge goes back, as on iOS */
     bool back_ready;       /* the app has a page to go back to */
     bool finger_bounces; /* content pulled past its edge follows and springs back, as on iOS */
@@ -2261,6 +2284,22 @@ bool kui_gpu_begin(KuiAppRec *app, SDL_GPUCommandBuffer **out_command);
 void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads, int count);
 bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface);
 bool kui_gpu_picture(KuiAppRec *app, SDL_Surface **out_surface);
+SDL_GPUTexture *kui_gpu_take_picture(KuiAppRec *app);
+void kui_gpu_release_picture(KuiAppRec *app, SDL_GPUTexture **picture);
+KuiPicture kui_picture_take(KuiAppRec *app);
+void kui_picture_release(KuiAppRec *app, KuiPicture *picture);
+static inline bool kui_picture_empty(const KuiPicture *picture) { return picture->gpu == NULL && picture->soft == NULL; }
+/* How far the upper page stands to the right, and the one below it. Negative is to the left. */
+typedef struct KuiSlidePlace {
+    double upper, lower;
+    double left; /* the share of the way that is left, from 1 to 0 */
+    bool leaves; /* the upper page is a picture, and the lower one lives */
+} KuiSlidePlace;
+KuiSlidePlace kui_slide_place(const KuiAppRec *app);
+/* How dark the page below is, and the shadow of the upper one, at the start. */
+#define KUI_SLIDE_SHADE 0.1f
+#define KUI_SLIDE_SHADOW 0.25f
+#define KUI_SLIDE_BLUR 12.0f
 
 /* render.c */
 /* Mixes a block of memory into a hash. Each step is a bijection of its lane, so blocks that differ in
@@ -2436,6 +2475,10 @@ bool kui_finger_down(KuiAppRec *app, double x, double y, double ms);
 KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms);
 bool kui_finger_up(KuiAppRec *app, double ms, bool canceled);
 bool kui_finger_back(KuiAppRec *app, double ms);
+void kui_slide_follow(KuiAppRec *app, double way);
+void kui_slide_release(KuiAppRec *app, bool goes);
+void kui_slide_step(KuiAppRec *app);
+void kui_slide_forget(KuiAppRec *app);
 void kui_finger_scroll(KuiAppRec *app);
 bool kui_finger_coasts(KuiAppRec *app);
 KuiScrollEntry *kui_scroll_find(KuiAppRec *app, uint64_t identity);

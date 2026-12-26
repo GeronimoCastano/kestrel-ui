@@ -1,0 +1,132 @@
+// Finding places and ways, with answers in the forms of the services that speak GeoJSON.
+import std.http.{Request, Response}
+import std.test.{assertEq, assertNear, assertTrue}
+import kui.app.{Ui}
+import kui.places.{FoundPlace, PlaceSource, RouteSource, Travel, Way, directions, findPlaces, findWay, osrm, photon}
+import kui.system.{Place}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, text}
+import std.locale.{locale}
+
+const HERE : Place = Place(49.23456, 6.99)
+
+class Screen {
+    public var query : String = ""
+    public var language : String = "de"
+    public var source : PlaceSource = photon("Test/1.0")
+    public var near : Option[Place] = Some(HERE)
+    public var found : List[FoundPlace] = []
+    public var stops : List[Place] = []
+    public var way : Option[Way] = None
+    public var problem : String = ""
+}
+
+function view(s : Screen, mut ui : Ui[Screen]) : Node or Error {
+    ui.language(locale(s.language)?)
+    findPlaces(ui, "search", s.source, s.query, move (mut t, found) => match found {
+        Error(e) => { t.problem = e.message() },
+        places => { t.found = places },
+    }, near = s.near)
+    findWay(ui, "way", osrm("Test/1.0", by = Travel.Bicycle), s.stops, move (mut t, way) => match way {
+        Error(e) => { t.problem = e.message() },
+        found => { t.way = Some(found) },
+    })
+    text("a")
+}
+
+function screen(move server : mut (Request -> Response or Error with Effects)) : TestApp[Screen, Int] or Error with Effects = testApp(Screen(), view, server = server)
+
+function feature(properties : String) : String =
+    "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":" + properties + ",\"geometry\":{\"type\":\"Point\",\"coordinates\":[6.9865,49.2326]}}]}"
+
+function answering(body : String) : TestApp[Screen, Int] or Error with Effects {
+    let mut app := screen(move _q => Response(200, body))?
+    app.state.query = "x"
+    app.wait(400.0)?
+    app
+}
+
+@test
+function asksOnceTheTextRests() : void or Error with Effects {
+    let mut app := screen(_q => Response(200, "{\"features\":[]}"))?
+    for (typed in ["L", "Lu", "Lud", "Ludwigs & Co "]) {
+        app.state.query = typed
+        app.wait(200.0)?
+    }
+    assertEq(app.requests, [])
+    app.wait(200.0)?
+    assertEq([(q.path, q.query) for q in app.requests], [("/api/", "q=Ludwigs%20%26%20Co&limit=5&lang=de&lat=49.23&lon=6.99")])
+    assertEq(app.requests.at(0).header("User-Agent"), Some("Test/1.0"))
+    app.wait(1000.0)?
+    assertEq(app.requests.length(), 1)
+    app.state.query = "  "
+    app.wait(1000.0)?
+    assertEq(app.requests.length(), 1)
+}
+
+@test
+function leavesOutWhatItDoesNotKnow() : void or Error with Effects {
+    let mut app := screen(_q => Response(200, "{\"features\":[]}"))?
+    app.state.language = "es"
+    app.state.near = None
+    app.state.query = "{text}"
+    app.wait(400.0)?
+    assertEq(app.requests.at(0).query, "q=%7Btext%7D&limit=5")
+}
+
+@test
+function readsTheFormsOfTheServices() : void or Error with Effects {
+    let forms := [
+        ("{\"name\":\"Ludwigskirche\",\"street\":\"Am Ludwigsplatz\",\"housenumber\":\"18\",\"postcode\":\"66117\",\"city\":\"Saarbrücken\",\"country\":\"Deutschland\",\"countrycode\":\"DE\",\"osm_id\":1,\"extent\":[1,2]}",
+            "Ludwigskirche", "Am Ludwigsplatz 18, 66117 Saarbrücken, Deutschland"),
+        ("{\"street\":\"Main Street\",\"housenumber\":\"7\",\"postcode\":\"62701\",\"city\":\"Springfield\",\"state\":\"Illinois\",\"country\":\"United States\",\"countrycode\":\"US\"}",
+            "7 Main Street", "Springfield, Illinois 62701, United States"),
+        ("{\"name\":\"Paris\",\"country\":\"Frankreich\",\"countrycode\":\"FR\"}", "Paris", "Frankreich"),
+        ("{\"name\":\"Ludwigskirche\",\"display_name\":\"Ludwigskirche, 18, Am Ludwigsplatz, Saarbrücken\"}", "Ludwigskirche", "18, Am Ludwigsplatz, Saarbrücken"),
+        ("{\"display_name\":\"18, Am Ludwigsplatz\"}", "18", "Am Ludwigsplatz"),
+        ("{\"name\":\"Big Ben\",\"label\":\"Big Ben, London, England\"}", "Big Ben", "London, England"),
+    ]
+    for ((properties, name, address) in forms) {
+        let app := answering(feature(properties))?
+        assertEq(app.state.problem, "")
+        assertEq(app.state.found, [FoundPlace(name, address, Place(49.2326, 6.9865))])
+    }
+    let mapTiler := answering("{\"features\":[{\"text\":\"Bern\",\"place_name\":\"Bern, Schweiz\",\"geometry\":{\"coordinates\":[7.4,46.9]},\"properties\":{}}]}")?
+    assertEq(mapTiler.state.found, [FoundPlace("Bern", "Schweiz", Place(46.9, 7.4))])
+}
+
+@test
+function saysWhatWentWrong() : void or Error with Effects {
+    let mut busy := screen(_q => Response(429, "slow down"))?
+    busy.state.query = "a"
+    busy.wait(400.0)?
+    assertEq(busy.state.problem, "Der Kartenserver hat mit 429 geantwortet")
+    let broken := answering("<html>")?
+    assertTrue(broken.state.problem != "")
+    let mut away := screen(_q => Response(400, "{\"code\":\"NoRoute\"}"))?
+    away.state.stops = [HERE, Place(0.0, 0.0)]
+    away.wait(100.0)?
+    assertEq(away.state.problem, "Dorthin führt kein Weg")
+    let mut none := screen(_q => Response(200, "{\"routes\":[]}"))?
+    none.state.stops = [HERE, Place(0.0, 0.0)]
+    none.wait(100.0)?
+    assertEq(none.state.problem, "Dorthin führt kein Weg")
+}
+
+@test
+function findsAWay() : void or Error with Effects {
+    let mut app := screen(_q => Response(200, "{\"code\":\"Ok\",\"routes\":[{\"legs\":[],\"geometry\":{\"coordinates\":[[6.99,49.23],[7,49.24]],\"type\":\"LineString\"},\"distance\":1500,\"duration\":363.2}]}"))?
+    app.state.stops = [HERE]
+    app.wait(100.0)?
+    assertEq(app.requests, [])
+    app.state.stops = [HERE, Place(49.24, 0.00000001)]
+    app.wait(100.0)?
+    assertEq(app.requests.at(0).path, "/routed-bike/route/v1/driving/6.990000,49.234560;0.000000,49.240000")
+    assertEq(app.state.way, Some(Way([Place(49.23, 6.99), Place(49.24, 7.0)], 1500.0, 363.2)))
+}
+
+@test
+function opensTheMapsOfTheSystem() : void or Error {
+    assertTrue(directions(HERE).endsWith("=49.234560,6.990000"))
+    assertTrue(directions(HERE).startsWith("https://"))
+}

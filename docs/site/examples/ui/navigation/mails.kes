@@ -13,7 +13,7 @@ function view(s : Mails, mut ui : Ui[Mails]) : Node or Error {
         return column(padding = 24.0, gap = 12.0, children =
             [button(subject, ui.on(move m => { m.open = i })?) for (i, subject) in SUBJECTS.enumerate()])
     }
-    ui.onBack(m => { m.open = -1 })?
+    ui.onBack(m => { m.open = -1 }, page = f"mail {s.open}")?
     column(padding = 24.0, gap = 12.0, children = [text(SUBJECTS.at(s.open), size = 24.0), text("See you there.")])
 }
 

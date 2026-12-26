@@ -41,6 +41,23 @@ button("Where am I?", ui.location((mut t, answer) => match answer {
 
 The guide [Photos, location and sharing](system.md#location) tells what the app needs for it.
 
+## Search for a place and show the way
+
+`findPlaces` of `kui.places` looks for the text of a field once the person stops typing, and `findWay` finds the
+way between two or more places. Call both while building the view:
+
+```kestrel
+--8<-- "examples/ui/map/search.kes"
+```
+
+`photon` and `osrm` ask free servers with the data of OpenStreetMap. They suit development and small apps. A
+`PlaceSource` or a `RouteSource` with an address of your own asks another service or your own server.
+
+The service sees what a person types and where they go, so name it in your privacy text.
+
+For directions at each corner, with traffic and a voice, `openUrl(app, directions(place))` opens Apple Maps or
+Google Maps.
+
 ## Choose who draws the map
 
 `openStreetMap("Trips/1.0")` takes the tiles of openstreetmap.org. Volunteers pay for those servers. They suit
@@ -67,8 +84,7 @@ The tiles stay on the device for one to two weeks. A place that somebody saw ope
 nothing is there and nothing comes, the map says why, and `problem` holds the same text. The map tries again by
 itself.
 
-`MapView` does not search for addresses or plan routes. A service does that over `httpRequest`, and its answer goes
-into `pin` and `Route`.
+A search for a place and the way there need the network.
 
 ## Test it
 

@@ -1,0 +1,78 @@
+// Finds a place by its name, shows the way on foot from the station and opens the maps of the system.
+import kui.app.{Ui, run}
+import kui.controls.{textInput}
+import kui.map.{MapView, Route, marker, openStreetMap}
+import kui.places.{FoundPlace, Travel, Way, directions, findPlaces, findWay, osrm, photon}
+import kui.session.{openUrl}
+import kui.system.{Place}
+import kui.ui.{Node, box, column, text}
+import kui.widgets.{W_DARK, W_LIGHT, WidgetTheme, button}
+
+const STATION : Place = Place(49.2412, 6.9909)
+
+class Finder {
+    public var map : MapView = MapView(openStreetMap("Finder/1.0"), STATION, zoom = 14.0)
+    public var query : String = ""
+    public var found : List[FoundPlace] = []
+    public var chosen : Option[FoundPlace] = None
+    public var way : Option[Way] = None
+    public var problem : String = ""
+
+    public mut function type(words : String) : void {
+        this.query = words
+        this.chosen = None
+        this.way = None
+        this.problem = ""
+        if words.trim() == "" { this.found = [] }
+    }
+
+    public mut function choose(one : FoundPlace) : void with Effects {
+        this.query = one.name
+        this.chosen = Some(one)
+        this.map.fit([STATION, one.place])
+    }
+}
+
+function result(key : String, one : FoundPlace, message : Int, theme : WidgetTheme) : Node = column(key = key, width = 288.0, padding = 8.0,
+    gap = 2.0, radius = 8.0, hoverFillColor = theme.hover, cursor = 1, msg = message, role = "button", label = f"{one.name}, {one.address}", children = [
+        text(one.name, size = 14.0, fontWeight = 600.0),
+        text(one.address, size = 12.0, textColor = theme.muted, width = 272.0),
+    ])
+
+function view(s : Finder, mut ui : Ui[Finder]) : Node or Error {
+    ui.theme = if ui.dark then W_DARK else W_LIGHT
+    if let Some(chosen) := s.chosen {
+        findWay(ui, "way", osrm("Finder/1.0", by = Travel.Foot), [STATION, chosen.place], move (mut f, way) => match way {
+            Error(e) => { f.problem = e.message() },
+            found => { f.way = Some(found) },
+        })
+    } else {
+        findPlaces(ui, "search", photon("Finder/1.0"), s.query, move (mut f, found) => match found {
+            Error(e) => { f.problem = e.message() },
+            places => { f.found = places },
+        }, near = Some(STATION))
+    }
+    let results := [result(f"result {i}", one, ui.on(move (mut f) => { f.choose(one) })?, ui.theme) for (i, one) in s.found.enumerate()]
+    let panel := column(width = 320.0, padding = 16.0, gap = 8.0, children = [
+        textInput(ui, "query", s.query, move (mut f, words) => { f.type(words) }, label = "Search", placeholder = "Shop, street or town"),
+        if s.problem != "" { text(s.problem, width = 288.0) },
+        if s.chosen == None { ..results },
+        if let Some(way) := s.way { text(f"{way.meters / 1000.0:.1f} km, {way.seconds / 60.0:.0f} minutes on foot") },
+        if let Some(chosen) := s.chosen {
+            button("Take me there", ui.on(move (mut _f, app) => { let _ := openUrl(app, directions(chosen.place)) })?)
+        },
+    ])
+    let pins := [
+        s.map.pin("station", STATION, marker("Station", color = 0x3B82F6FF)),
+        if let Some(chosen) := s.chosen { s.map.pin("chosen", chosen.place, marker(chosen.name)) },
+    ]
+    let line := [if let Some(way) := s.way { Route(way.places) }]
+    box(width = ui.safeWidth, height = ui.safeHeight, children = [
+        s.map.view(ui.safeWidth, ui.safeHeight, pins = pins, routes = line),
+        box(position = 1, left = 12.0, top = 12.0, radius = 12.0, fillColor = ui.theme.raised, children = [panel]),
+    ])
+}
+
+run("Finder", 900, 640, Finder(), view,
+    onStart = (mut s, app) => { s.map.open(app) },
+    onEvent = (mut s, app) => s.map.handle(app))?

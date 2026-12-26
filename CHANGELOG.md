@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `ui.onBack(handler, page = f"mail {s.open}")` names a page. In a swipe back on iOS the page follows the finger, over
+  the page that it covered. A handler that stays on the page, such as to ask about unsaved work, lets it slide back in.
+- `findPlaces` and `findWay` of the new `kui.places` search for a place by its name or address and find the way there
+  on foot, by bicycle or by car. They ask free servers of OpenStreetMap or a service that you choose.
+  `directions(place)` opens Apple Maps or Google Maps with the way.
+- `ui.load(..., wait = 300.0)` asks once the address stays the same for that long, as a search needs that follows what
+  someone types.
 - `ui.undoable("plan", p => p.stops, move (mut p, stops) => { p.stops = stops })` gives an app undo and redo, with
   Command and Z or Control and Z and as messages for buttons. A click, a drag and the typing in one field are one step
   each. A change from a server empties the history.

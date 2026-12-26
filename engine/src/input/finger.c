@@ -301,6 +301,7 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
         if (across && !finger->holds_x && inward(app, dx) > 0.0 && at_edge(app, finger->x)) {
             finger->state = KUI_FINGER_BACK;
             finger->across = true;
+            kui_slide_follow(app, inward(app, dx) - KUI_FINGER_SLOP);
             return KUI_FINGER_TAKEN;
         }
         int view = (across ? finger->holds_x : finger->holds_y) ? -1 : choose(app, across, across ? dx : dy);
@@ -314,7 +315,10 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
         finger->y += dy * part;
         return KUI_FINGER_TAKEN;
     }
-    if (finger->state == KUI_FINGER_BACK) return KUI_FINGER_SILENT;
+    if (finger->state == KUI_FINGER_BACK) {
+        kui_slide_follow(app, inward(app, dx) - KUI_FINGER_SLOP);
+        return KUI_FINGER_SILENT;
+    }
     if (finger->state != KUI_FINGER_SCROLLS) return KUI_FINGER_APPS;
     finger->x = x;
     finger->y = y;

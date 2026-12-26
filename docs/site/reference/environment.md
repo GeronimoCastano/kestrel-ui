@@ -25,6 +25,7 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_INSPECT_TREE` | file | Refresh the element tree after every app frame. Choose a private path because labels can contain user input. |
 | `KUI_PROFILE` | set | Report view, draw and layout times in milliseconds, cumulative renderer allocations, component builds and cache hits to stderr. |
 | `KUI_ONE_WINDOW` | set | Show the windows of `ui.window` as pages, as a phone does |
+| `KUI_EDGE_BACK` | `1` or `0` | Turn the swipe back of iOS from the edge on or off, to try it on a computer with a touch screen |
 | `KUI_NO_MEMO` | set | Rebuild all memoized subtrees for comparison. |
 | `KUI_TRACE_EVENTS` | set | Trace routed listeners and key positions to stderr. Use only with non-sensitive input. |
 | `KUI_AGENTS` | `screen` | Let an AI agent read and use the window of any app, as `offer(.., screen = true)` does. |

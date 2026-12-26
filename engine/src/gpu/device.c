@@ -1276,6 +1276,7 @@ void kui_gpu_shutdown(KuiAppRec *app) {
         SDL_ReleaseGPUTexture(app->gpu, app->gpu_target);
         app->gpu_target = NULL;
     }
+    kui_slide_forget(app);
     if (app->backdrop_scene) SDL_ReleaseGPUTexture(app->gpu, app->backdrop_scene);
     app->backdrop_scene = NULL;
     for (int depth = 0; depth < KUI_FILTER_DEPTH; depth++) {
@@ -1419,11 +1420,9 @@ static int count_backdrop_markers(const KuiQuad *quads, int count) {
 
 /* Blending and P3 conversion need a sampled scene, but no blur scratch.
  * Allocate each blur pair only at the resolution its passes actually use. */
-static bool ensure_scene(KuiAppRec *app, int width, int height) {
-    app->scene_frame = app->frame;
-    if (app->backdrop_scene && app->backdrop_width == width && app->backdrop_height == height) return true;
-    if (app->backdrop_scene) SDL_ReleaseGPUTexture(app->gpu, app->backdrop_scene);
-    app->backdrop_scene = SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
+/* A texture of the window's format that a pass can draw into and a later one can read. */
+static SDL_GPUTexture *create_scene(KuiAppRec *app, int width, int height) {
+    return SDL_CreateGPUTexture(app->gpu, &(SDL_GPUTextureCreateInfo){
         .type = SDL_GPU_TEXTURETYPE_2D,
         .format = app->gpu_format,
         .usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
@@ -1433,6 +1432,13 @@ static bool ensure_scene(KuiAppRec *app, int width, int height) {
         .num_levels = 1,
         .sample_count = SDL_GPU_SAMPLECOUNT_1,
     });
+}
+
+static bool ensure_scene(KuiAppRec *app, int width, int height) {
+    app->scene_frame = app->frame;
+    if (app->backdrop_scene && app->backdrop_width == width && app->backdrop_height == height) return true;
+    if (app->backdrop_scene) SDL_ReleaseGPUTexture(app->gpu, app->backdrop_scene);
+    app->backdrop_scene = create_scene(app, width, height);
     app->backdrop_width = width;
     app->backdrop_height = height;
     return app->backdrop_scene != NULL;
@@ -2838,6 +2844,42 @@ static void settle(KuiAppRec *app) {
 #endif
 }
 
+/* ---- A page that a swipe back moves aside ---- */
+
+/* The page below, its shade, the shadow at the edge of the upper page, and that page. */
+#define KUI_SLIDE_QUADS 4
+
+static bool ensure_live(KuiAppRec *app, int width, int height) {
+    KuiSlide *slide = &app->slide;
+    if (slide->live != NULL && slide->live_width == width && slide->live_height == height) return true;
+    kui_gpu_release_picture(app, &slide->live);
+    slide->live = create_scene(app, width, height);
+    slide->live_width = width;
+    slide->live_height = height;
+    return slide->live != NULL;
+}
+
+static void slide_quads(const KuiAppRec *app, KuiQuad out[KUI_SLIDE_QUADS]) {
+    const KuiSlide *slide = &app->slide;
+    float width = (float)app->width, height = (float)app->height;
+    KuiSlidePlace place = kui_slide_place(app);
+    KuiQuad page = {.kind = 5, .w = width, .h = height, .u1 = 1.0f, .v1 = 1.0f, .clip = {0.0f, 0.0f, width, height},
+                    .color = {1.0f, 1.0f, 1.0f, 1.0f}, .clip_chain = -1};
+    page.points[3] = 1.0f;
+    out[0] = out[3] = page;
+    out[0].texture = place.leaves ? slide->live : slide->depth > 0 ? slide->below[slide->depth - 1].gpu : NULL;
+    out[0].x = (float)place.lower;
+    out[3].texture = place.leaves ? slide->leaving.gpu : slide->live;
+    out[3].x = (float)place.upper;
+    out[1] = (KuiQuad){.w = width, .h = height, .clip = {0.0f, 0.0f, width, height},
+                       .color = {0.0f, 0.0f, 0.0f, KUI_SLIDE_SHADE * (float)place.left}, .clip_chain = -1};
+    /* A soft shadow of the whole page, which shows beside it. */
+    float blur = KUI_SLIDE_BLUR, room = blur * 1.5f;
+    out[2] = (KuiQuad){.kind = 3, .x = out[3].x - room, .y = -height * 0.5f - room, .w = width + 2.0f * room,
+                       .h = height * 2.0f + 2.0f * room, .clip = {0.0f, 0.0f, width, height}, .softness = blur,
+                       .color = {0.0f, 0.0f, 0.0f, KUI_SLIDE_SHADOW * (float)place.left}, .clip_chain = -1};
+}
+
 void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads, int count) {
     if (app == NULL || app->gpu == NULL || command == NULL) {
         return;
@@ -2855,13 +2897,18 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     bool p3 = space && strcmp(space, "display-p3") == 0;
     int all_markers = count_backdrop_markers(quads, count);
     int reserved = KUI_BACKDROP_PASSES * all_markers + KUI_FILTER_PASSES * count_filter_begins(quads, count);
-    int needed = count + (int)p3 + reserved;
+    bool slides = app->slide.phase != KUI_SLIDE_NONE && !app->picturing;
+    int extra = (int)p3 + (slides ? KUI_SLIDE_QUADS : 0);
+    int needed = count + extra + reserved;
     /* On allocation failure the old buffer pair remains valid, including the previous frame in flight. */
     app->needed_instances = needed;
     shrink_instance_buffer(app);
     if (needed > app->instance_capacity) resize_instance_buffer(app, needed);
-    if (needed > app->instance_capacity) p3 = false;
-    int capacity = app->instance_capacity - (int)p3;
+    if (needed > app->instance_capacity) {
+        p3 = slides = false;
+        extra = 0;
+    }
+    int capacity = app->instance_capacity - extra;
     int reachable = count < capacity ? count : capacity;
     if (reachable < count)
         reserved = KUI_BACKDROP_PASSES * count_backdrop_markers(quads, reachable) +
@@ -2886,6 +2933,13 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
                             ensure_scene(app, pixel_width, pixel_height);
     int present = tail;
     if (app->display_p3_blend) tail++;
+    slides = slides && pixel_width > 0 && pixel_height > 0 && ensure_live(app, pixel_width, pixel_height);
+    int slide_first = tail;
+    KuiQuad sliding[KUI_SLIDE_QUADS];
+    if (slides) {
+        slide_quads(app, sliding);
+        tail += KUI_SLIDE_QUADS;
+    }
     if (tail > 0) {
         /* Cycle both buffers: the previous frame's copy and draws may still be reading them, and
          * writing in place would either race that frame or make the GPU wait for it. */
@@ -2900,6 +2954,9 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         if (app->display_p3_blend) {
             KuiQuad output = {.kind = 22, .w = (float)app->width, .h = (float)app->height, .u1 = 1, .v1 = 1};
             pack_quad(data + present * KUI_INSTANCE_FLOATS, &output);
+        }
+        for (int i = 0; slides && i < KUI_SLIDE_QUADS; i++) {
+            pack_quad(data + (slide_first + i) * KUI_INSTANCE_FLOATS, &sliding[i]);
         }
         int packed_markers = 0;
         for (int i = 0; i < packed; i++) {
@@ -2965,6 +3022,8 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         clear = (SDL_FColor){(float)((rgb >> 16) & 0xFF) / 255.0f, (float)((rgb >> 8) & 0xFF) / 255.0f,
                              (float)(rgb & 0xFF) / 255.0f, 1.0f};
     }
+    SDL_GPUTexture *window = target;
+    if (slides) target = app->slide.live;
     /* A frame with backdrop filters draws into the sampled scene texture and copies it to the target. */
     bool layered = (markers > 0 || blend_layers) && pixel_width > 0 && pixel_height > 0 &&
                    ensure_scene(app, pixel_width, pixel_height);
@@ -2998,8 +3057,19 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         blit.filter = SDL_GPU_FILTER_NEAREST;
         SDL_BlitGPUTexture(command, &blit);
     }
+    if (slides) {
+        SDL_GPURenderPass *pass = begin_quad_pass(command, window, clear, SDL_GPU_LOADOP_CLEAR);
+        bind_quad_pipeline(app, command, pass, &frame);
+        for (int i = 0; i < KUI_SLIDE_QUADS; i++) {
+            if ((i == 0 || i == 3) && sliding[i].texture == NULL) continue;
+            draw_layer_composite(&draw, pass, sliding[i].texture != NULL ? sliding[i].texture : app->atlas_texture,
+                                 slide_first + i, sliding[i].clip, -1, &frame);
+        }
+        SDL_EndGPURenderPass(pass);
+    }
     app->drawn_frame = app->frame;
-    if (SDL_SubmitGPUCommandBuffer(command) && packed == count && !app->picturing) app->shown_frame = app->drawing_frame;
+    if (SDL_SubmitGPUCommandBuffer(command) && packed == count && !app->picturing && !slides)
+        app->shown_frame = app->drawing_frame;
     settle(app);
 }
 
@@ -3023,6 +3093,35 @@ bool kui_gpu_picture(KuiAppRec *app, SDL_Surface **out_surface) {
     SDL_ReleaseGPUTexture(app->gpu, app->gpu_target);
     app->gpu_target = NULL;
     return read;
+}
+
+/* The last frame once more, in a texture that a later frame can draw. NULL when there is none. */
+SDL_GPUTexture *kui_gpu_take_picture(KuiAppRec *app) {
+    int width = (int)(app->width * app->render_scale), height = (int)(app->height * app->render_scale);
+    SDL_GPUCommandBuffer *command = NULL;
+    if (app->gpu == NULL || app->frame == 0 || width <= 0 || height <= 0) return NULL;
+    SDL_GPUTexture *picture = create_scene(app, width, height);
+    if (picture == NULL || !kui_gpu_begin(app, &command)) {
+        kui_gpu_release_picture(app, &picture);
+        return NULL;
+    }
+    SDL_GPUTexture *target = app->gpu_target;
+    int target_width = app->gpu_target_width, target_height = app->gpu_target_height;
+    app->gpu_target = picture;
+    app->gpu_target_width = width;
+    app->gpu_target_height = height;
+    app->picturing = true;
+    kui_gpu_draw(app, command, app->quads, app->quad_count);
+    app->picturing = false;
+    app->gpu_target = target;
+    app->gpu_target_width = target_width;
+    app->gpu_target_height = target_height;
+    return picture;
+}
+
+void kui_gpu_release_picture(KuiAppRec *app, SDL_GPUTexture **picture) {
+    if (*picture != NULL && app->gpu != NULL) SDL_ReleaseGPUTexture(app->gpu, *picture);
+    *picture = NULL;
 }
 
 bool kui_gpu_readback(KuiAppRec *app, SDL_Surface **out_surface) {

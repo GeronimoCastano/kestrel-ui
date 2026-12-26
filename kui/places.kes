@@ -1,0 +1,288 @@
+// Finding places by their name and the way between them. A service of the web answers both, chosen as the
+// pictures of `kui.map` are. The answers are GeoJSON, which nearly every such service speaks.
+import kui.app.{Ui}
+import kui.system.{Place}
+import kui.words.{said}
+import std.encoding.{percentEncode}
+import std.http.{Response}
+import std.json
+
+/// Where a search for places goes.
+///
+/// ## Discussion
+/// `photon` makes one for a free server. Pelias, Nominatim (with `format=geojson`), MapTiler, Stadia Maps and other
+/// services that answer in GeoJSON work with an address of the same form. The service sees what a person types.
+public record PlaceSource(
+    /// The address of a search, such as `"https://places.example.com/api/?q={text}&limit={limit}&lang={language}"`.
+    /// `{latitude}` and `{longitude}` stand for the place that `near` names. When there is no value for a
+    /// part between two `&`, the address goes without that part.
+    address : String,
+    /// The name and version of your app for the server, such as `"Trips/1.0"`.
+    agent : String,
+    /// The languages in which the service answers, or `[]` for one that takes any.
+    languages : List[String] = [],
+)
+
+/// The free search of photon.komoot.io, with the places of OpenStreetMap.
+///
+/// ## Discussion
+/// It answers while somebody types, asks for no key and suits development and small apps. For an app with many
+/// people choose a paid service, or run [Photon](https://github.com/komoot/photon) on a server of your own. Show the
+/// credit of OpenStreetMap near the places, unless a `MapView` beside them does.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `agent` | `String` | Required | The name and version of your app, such as `"Trips/1.0"`. |
+///
+/// ## Return value
+/// A source that answers in English, German and French, and with the local names elsewhere.
+public function photon(agent : String) : PlaceSource = PlaceSource(
+    "https://photon.komoot.io/api/?q={text}&limit={limit}&lang={language}&lat={latitude}&lon={longitude}", agent, languages = ["en", "de", "fr"])
+
+/// A place that a search found.
+public record FoundPlace(
+    /// What people call it, such as `"Ludwigskirche"`. A house without a name gives its street and number.
+    name : String,
+    /// The rest of its address on one line, such as `"Am Ludwigsplatz 18, 66117 Saarbrücken, Deutschland"`.
+    address : String,
+    /// Where it is.
+    place : Place,
+)
+
+/// How somebody travels, for `osrm`.
+public enum Travel {
+    /// On foot.
+    Foot
+    /// By bicycle.
+    Bicycle
+    /// By car.
+    Car
+}
+
+/// Where a way between places comes from.
+///
+/// ## Discussion
+/// `osrm` makes one for a free server. Any server that runs [OSRM](https://project-osrm.org) works, and so do services
+/// with the same answers, such as the directions of Mapbox. The service sees the places.
+public record RouteSource(
+    /// The address, with `{places}` for the places of the way, such as
+    /// `"https://routes.example.com/route/v1/driving/{places}?overview=full&geometries=geojson"`.
+    address : String,
+    /// The name and version of your app for the server, such as `"Trips/1.0"`.
+    agent : String,
+)
+
+/// The free routes of routing.openstreetmap.de.
+///
+/// ## Discussion
+/// Volunteers pay for this server. It asks for no key and suits development and small apps. For an app with many
+/// people choose a paid service or run [OSRM](https://project-osrm.org) on a server of your own.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `agent` | `String` | Required | The name and version of your app, such as `"Trips/1.0"`. |
+/// | `by` | `Travel` | `Travel.Car` | How somebody travels. |
+///
+/// ## Return value
+/// A source for ways of that kind.
+public function osrm(agent : String, by : Travel = Travel.Car) : RouteSource {
+    let kind := match by { Travel.Foot => "foot", Travel.Bicycle => "bike", Travel.Car => "car" }
+    RouteSource(f"https://routing.openstreetmap.de/routed-{kind}/route/v1/driving/{{places}}?overview=full&geometries=geojson", agent)
+}
+
+/// The way between places.
+public record Way(
+    /// The places of the line in order, for the `Route` of a `MapView`.
+    places : List[Place],
+    /// Its length in metres.
+    meters : double,
+    /// How long it takes, in seconds.
+    seconds : double,
+)
+
+/// Finds places by their name or address while the view shows it.
+///
+/// ## Example
+/// [A search on a map](../../examples/ui/map/search.kes)
+///
+/// ## Discussion
+/// Call it while building the view, with the text of a field. It asks once the text rests for 300 milliseconds, and
+/// again when the text changes. The answer to an older text is dropped. Without a text it asks nothing.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | Required | The scene. |
+/// | `key` | `String` | Required | Name of the search, one for each. |
+/// | `source` | `PlaceSource` | Required | Who answers, such as `photon("Trips/1.0")`. |
+/// | `text` | `String` | Required | What to look for. Spaces around it do not count. |
+/// | `run` | `(mut state : S, found : List[FoundPlace] or Error) -> void or Error with Effects` | Required | Gets the places, the best one first, and `[]` when there is none. The `Error` has a sentence to show. |
+/// | `near` | `Option[Place]` | `None` | Places around here come first, such as `Some(s.map.center())`. It asks again when that moves by more than about a kilometre. |
+/// | `limit` | `Int` | `5` | The most places, at least `1`. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android. A test answers with the `server` of `testApp`.
+///
+/// ## See also
+/// - `kui.places.findWay`
+/// - `kui.map.MapView`
+public function findPlaces[S](mut ui : Ui[S], key : String, source : PlaceSource, text : String,
+                              move run : (mut state : S, found : List[FoundPlace] or Error) -> void or Error with Effects,
+                              near : Option[Place] = None, limit : Int = 5) : void {
+    let wanted := text.trim()
+    if wanted == "" { return }
+    let language := match ui.locale { None => "en", Some(l) => l.language }
+    let known := source.languages.isEmpty() || source.languages.contains(language)
+    let mut values := Map("text" => wanted, "limit" => f"{limit.max(1)}")
+    if known { values = values.put("language", language) }
+    if let Some(place) := near {
+        // A hundredth of a degree is about a kilometre, which is enough to sort by and tells the service less.
+        values = values.put("latitude", f"{place.latitude:.2f}").put("longitude", f"{place.longitude:.2f}")
+    }
+    ui.load(f"{key}\n{wanted}", filled(source.address, values), move (s, reply) => run(s, placesIn(reply))?,
+        headers = Map("User-Agent" => source.agent), wait = 300.0)
+}
+
+/// Finds the way between places while the view shows it.
+///
+/// ## Example
+/// [A search on a map](../../examples/ui/map/search.kes)
+///
+/// ## Discussion
+/// Call it while building the view. It asks once for each list of places. For directions at each corner, open the
+/// maps of the system with `directions`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | Required | The scene. |
+/// | `key` | `String` | Required | Name of the way, one for each. |
+/// | `source` | `RouteSource` | Required | Who answers, such as `osrm("Trips/1.0", by = Travel.Foot)`. |
+/// | `stops` | `List[Place]` | Required | The start, the places on the way and the end. Fewer than two ask nothing. |
+/// | `run` | `(mut state : S, way : Way or Error) -> void or Error with Effects` | Required | Gets the way. The `Error` has a sentence to show, also when no way leads there. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android. A test answers with the `server` of `testApp`.
+///
+/// ## See also
+/// - `kui.places.directions`
+/// - `kui.map.Route`
+public function findWay[S](mut ui : Ui[S], key : String, source : RouteSource, stops : List[Place],
+                           move run : (mut state : S, way : Way or Error) -> void or Error with Effects) : void {
+    if stops.length() < 2 { return }
+    let line := [f"{degrees(stop.longitude)},{degrees(stop.latitude)}" for stop in stops].join(";")
+    ui.load(key, source.address.replace("{places}", line), move (s, reply) => run(s, wayIn(reply))?,
+        headers = Map("User-Agent" => source.agent))
+}
+
+/// The address that opens the maps of the system with the way to a place.
+///
+/// ## Example
+/// ```kestrel ignore
+/// button("Take me there", ui.on(move (mut s, app) => { let _ := openUrl(app, directions(s.shop)) })?)
+/// ```
+///
+/// ## Discussion
+/// The app that opens knows the traffic and speaks at each corner. Pass the address to `openUrl` of `kui.session`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `to` | `Place` | Required | Where to go. |
+///
+/// ## Return value
+/// An address of Apple Maps on macOS and iOS, and one of Google Maps elsewhere. A phone or a computer without
+/// that app opens it in the browser.
+public function directions(to : Place) : String {
+    let place := f"{degrees(to.latitude)},{degrees(to.longitude)}"
+    when target.os == "macos" || target.os == "ios" { return f"https://maps.apple.com/?daddr={place}" }
+    f"https://www.google.com/maps/dir/?api=1&destination={place}"
+}
+
+// Six digits are a tenth of a metre. A small number never turns into 1e-7.
+function degrees(value : double) : String = f"{value:.6f}"
+
+// Puts the values into an address, and leaves out the parts of its query that have none.
+function filled(address : String, values : Map[String, String]) : String {
+    let start := address.index("?") ?? address.length()
+    let base := withValues(address[:start], values)
+    if start == address.length() { return base }
+    let query := [part for part in [withValues(part, values) for part in address[start + 1:].split("&")] if !part.contains("{")]
+    base + "?" + query.join("&")
+}
+
+function withValues(text : String, values : Map[String, String]) : String {
+    let mut done := text
+    for ((name, value) in values) { done = done.replace(f"{{{name}}}", percentEncode(value)) }
+    done
+}
+
+// The names of Photon, Pelias, Nominatim and MapTiler for the same things.
+record Described(name : String = "", label : String = "", displayName : String = "", street : String = "", housenumber : String = "",
+    postcode : String = "", city : String = "", state : String = "", country : String = "", countrycode : String = "")
+record Point(coordinates : List[double] = [])
+record Feature(geometry : Point, properties : Described = Described(), text : String = "", placeName : String = "")
+record Features(features : List[Feature] = [])
+
+record Line(coordinates : List[List[double]])
+record Path(geometry : Line, distance : double, duration : double)
+record Paths(routes : List[Path] = [])
+
+function bodyOf(reply : Response or Error) : String or Error with Effects = match reply {
+    Error(e) => { return e },
+    Response(200, body, _) => body,
+    other => { return Error(said("The map server answered {status}").replace("{status}", f"{other.status}")) },
+}
+
+function placesIn(reply : Response or Error) : List[FoundPlace] or Error with Effects {
+    let body := bodyOf(reply)?
+    let found : Features := json.decode(body, ignoreUnknown = true, snakeCase = true)?
+    [foundPlace(one) for one in found.features if one.geometry.coordinates.length() >= 2]
+}
+
+function wayIn(reply : Response or Error) : Way or Error with Effects {
+    // OSRM answers 400 when no way leads there.
+    if let Response(400, _, _) := reply { return Error(said("No way leads there")) }
+    let body := bodyOf(reply)?
+    let found : Paths := json.decode(body, ignoreUnknown = true)?
+    match found.routes.get(0) {
+        None => Error(said("No way leads there")),
+        Some(way) => Way([placeAt(point) for point in way.geometry.coordinates if point.length() >= 2], way.distance, way.duration),
+    }
+}
+
+// GeoJSON puts the longitude first.
+function placeAt(point : List[double]) : Place = Place(point[1], point[0])
+
+function foundPlace(one : Feature) : FoundPlace {
+    let about := one.properties
+    let place := placeAt(one.geometry.coordinates)
+    let line := [text for text in [one.placeName, about.label, about.displayName] if text != ""]
+    let street := streetOf(about)
+    let name := [text for text in [about.name, one.text, street] if text != ""].get(0) ?? (line.get(0) ?? "").split(",")[0]
+    if let Some(full) := line.get(0) {
+        // The line starts with the name in these services.
+        let rest := if full.startsWith(name) then full[name.length():].trim() else full
+        return FoundPlace(name, (if rest.startsWith(",") then rest[1:] else rest).trim(), place)
+    }
+    let town := townOf(about)
+    FoundPlace(name, [text for text in [street, town, about.country] if text != "" && text != name].join(", "), place)
+}
+
+const NUMBER_FIRST : Set[String] = Set("AU", "CA", "FR", "GB", "IE", "IN", "LU", "MC", "NZ", "SG", "US", "ZA")
+const TOWN_FIRST : Set[String] = Set("AU", "CA", "GB", "IE", "IN", "NZ", "SG", "US", "ZA")
+const WITH_STATE : Set[String] = Set("AU", "CA", "US")
+
+function streetOf(about : Described) : String =
+    if about.housenumber == "" then about.street
+    else if NUMBER_FIRST.contains(about.countrycode.toUpper()) then f"{about.housenumber} {about.street}".trim()
+    else f"{about.street} {about.housenumber}".trim()
+
+function townOf(about : Described) : String {
+    let country := about.countrycode.toUpper()
+    let city := if WITH_STATE.contains(country) && about.city != "" && about.state != "" then f"{about.city}, {about.state}"
+        else if about.city != "" then about.city else about.state
+    if TOWN_FIRST.contains(country) then f"{city} {about.postcode}".trim() else f"{about.postcode} {city}".trim()
+}

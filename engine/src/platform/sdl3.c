@@ -490,6 +490,7 @@ void kui_platform_close(KuiAppRec *app) {
         SDL_DestroyCursor(app->pointer_cursor); app->pointer_cursor = NULL;
         SDL_DestroyCursor(app->text_cursor); app->text_cursor = NULL;
     }
+    if (app->software) kui_slide_forget(app);
     if (app->soft_frame != NULL) {
         SDL_DestroyTexture(app->soft_frame);
         app->soft_frame = NULL;
@@ -1384,6 +1385,7 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
         if (app->finger.state == KUI_FINGER_BACK) {
             bool goes = !canceled && kui_finger_back(app, ms);
             kui_finger_up(app, ms, canceled);
+            kui_slide_release(app, goes);
             set_event_base(app, KUI_EVENT_BACK);
             return goes;
         }

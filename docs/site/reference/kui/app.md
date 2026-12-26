@@ -420,13 +420,13 @@ public class Ui[S] {
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
     public mut function on(move handler : (mut state : S, app : AppRef) -> void or Error with Effects) : Int or Error
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
-    public mut function onBack(move handler : (mut state : S) -> void or Error with Effects) : void or Error
+    public mut function onBack(move handler : (mut state : S) -> void or Error with Effects, page : String = "") : void or Error
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
     public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
-    public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map()) : void
+    public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0) : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
     public mut function saveFile(name : String, move write : (mut state : S, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
@@ -720,7 +720,7 @@ macOS, Windows, Linux, iOS and Android. Phones need a hardware keyboard.
 ### `onBack`
 
 ```kestrel
-public mut function onBack(move handler : (mut state : S) -> void or Error with Effects) : void or Error
+public mut function onBack(move handler : (mut state : S) -> void or Error with Effects, page : String = "") : void or Error
 ```
 
 Says how to go back from what the scene shows, such as from a mail to the list of mails.
@@ -737,10 +737,14 @@ arrow elsewhere.
 Back closes an open menu, a dialog or another window of a phone first, without your help. When nothing is
 left to go back from, Android puts the app in the background.
 
+With `page`, the page follows the finger of the swipe on iOS, over the page that it covered. The engine keeps
+a picture of the last three covered pages for that. A web view on the page does not move with it.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `handler` | `(mut state : S) -> void or Error with Effects` | Required | Changes the state to show the page before. |
+| `page` | `String` | `""` | A name of the page, other than those of the pages below it, such as `f"mail {s.open}"`. |
 
 ## Errors
 `RuntimeError.Arithmetic` when the handler ID space is exhausted.
@@ -956,7 +960,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `load`
 
 ```kestrel
-public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map()) : void
+public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0) : void
 ```
 
 Loads something from a server while the view shows its key, and hands the answer to `run`.
@@ -976,6 +980,9 @@ came. A status such as 404 is an answer, so look at `reply.status` before you re
 To send something, let a button set a field such as `s.sending`, call `ui.load` with `method = "POST"` while it
 is set, and clear it in `run`. `kui.outbox` keeps changes that have to arrive also without a network.
 
+For a search that follows what someone types, put the text into `url` and pass `wait = 300.0`. Each letter gives a
+new address, and only one that stays for that long asks the server.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -985,6 +992,7 @@ is set, and clear it in `run`. `kui.outbox` keeps changes that have to arrive al
 | `method` | `String` | `"GET"` | Such as `"POST"` or `"DELETE"`. |
 | `body` | `String` | `""` | What to send. A change of it alone does not ask again. |
 | `headers` | `Map[String, String]` | `Map()` | Such as `Map("Authorization" => f"Bearer {s.token}")`. A line break in a value is an `Error`. A change of them alone does not ask again. |
+| `wait` | `double` | `0.0` | How long the view has to name the same key and address before the request leaves, in milliseconds. |
 
 ## Availability
 macOS, Windows, Linux, iOS and Android. A test answers with the `server` of `testApp`.

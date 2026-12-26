@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 629 functions in the public headers, with the comments from the source.
+The 630 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3261,6 +3261,16 @@ void kui_back_leave(KuiApp app);
 ```
 
 Puts the app in the background, as Back does on the first page of an Android app. Elsewhere it does nothing.
+
+Declared in `kui.h`.
+
+### `kui_back_page`
+
+```c
+void kui_back_page(KuiApp app, const char *page, bool ready);
+```
+
+The same, with the name of the page that the next frame shows, or "" for the first page and for one without a name. Call it before kui\_frame\_begin. A named page follows the finger of the swipe, over a picture of the page that it covered.
 
 Declared in `kui.h`.
 

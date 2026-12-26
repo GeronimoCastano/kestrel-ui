@@ -3583,7 +3583,10 @@ bool kui_software_target(KuiAppRec *app) {
         return false;
     }
     if (app->soft_frame != NULL) SDL_DestroyTexture(app->soft_frame);
-    if (app->renderer != NULL) SDL_DestroyRenderer(app->renderer);
+    if (app->renderer != NULL) {
+        kui_slide_forget(app);
+        SDL_DestroyRenderer(app->renderer);
+    }
     if (app->soft_target != NULL) SDL_DestroySurface(app->soft_target);
     app->renderer = renderer;
     app->soft_target = target;
@@ -3593,6 +3596,30 @@ bool kui_software_target(KuiAppRec *app) {
 
 /* The software path: every quad is rasterized on the CPU into one frame (raster.c), which the
  * SDL renderer then draws as a single texture. */
+/* The two pages of a swipe back, as the GPU draws them. */
+static void software_slide(KuiAppRec *app, float width, float height) {
+    KuiSlidePlace place = kui_slide_place(app);
+    KuiSlide *slide = &app->slide;
+    float scale = app->width > 0 ? width / (float)app->width : 1.0f;
+    float upper = (float)place.upper * scale, lower = (float)place.lower * scale;
+    SDL_Texture *below = place.leaves ? app->soft_frame : slide->depth > 0 ? slide->below[slide->depth - 1].soft : NULL;
+    SDL_Texture *above = place.leaves ? slide->leaving.soft : app->soft_frame;
+    SDL_SetRenderDrawColor(app->renderer, 15, 18, 26, 255);
+    SDL_RenderClear(app->renderer);
+    if (below != NULL) SDL_RenderTexture(app->renderer, below, NULL, &(SDL_FRect){lower, 0.0f, width, height});
+    SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColorFloat(app->renderer, 0.0f, 0.0f, 0.0f, KUI_SLIDE_SHADE * (float)place.left);
+    SDL_RenderFillRect(app->renderer, NULL);
+    for (int i = 0; i < (int)KUI_SLIDE_BLUR; i++) {
+        float part = 1.0f - ((float)i + 0.5f) / KUI_SLIDE_BLUR;
+        float x = upper >= 0.0f ? upper - (float)(i + 1) * scale : upper + width + (float)i * scale;
+        SDL_SetRenderDrawColorFloat(app->renderer, 0.0f, 0.0f, 0.0f, 0.5f * KUI_SLIDE_SHADOW * part * part * (float)place.left);
+        SDL_RenderFillRect(app->renderer, &(SDL_FRect){x, 0.0f, scale, height});
+    }
+    SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_NONE);
+    if (above != NULL) SDL_RenderTexture(app->renderer, above, NULL, &(SDL_FRect){upper, 0.0f, width, height});
+}
+
 static void software_render(KuiAppRec *app, const KuiQuad *quads, int count) {
     int width = 0, height = 0;
     SDL_SetRenderLogicalPresentation(app->renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
@@ -3625,7 +3652,8 @@ static void software_render(KuiAppRec *app, const KuiQuad *quads, int count) {
     kui_raster_quads(app, app->soft_pixels, width, height, quads, count);
     SDL_UpdateTexture(app->soft_frame, NULL, app->soft_pixels, width * 4);
     SDL_SetRenderClipRect(app->renderer, NULL);
-    SDL_RenderTexture(app->renderer, app->soft_frame, NULL, NULL);
+    if (app->slide.phase == KUI_SLIDE_NONE) SDL_RenderTexture(app->renderer, app->soft_frame, NULL, NULL);
+    else software_slide(app, (float)width, (float)height);
     if (SDL_RenderPresent(app->renderer)) app->shown_frame = app->drawing_frame;
 }
 
@@ -3671,6 +3699,7 @@ void kui_render(KuiAppRec *app) {
         app->sparse_quad_frames = 0;
     }
     int count = kui_render_collect(app);
+    kui_slide_step(app);
     app->frame_kept = false;
 #if !defined(SDL_PLATFORM_IOS)
     /* The window still holds the pixels of its last frame, so an identical one needs no GPU work and
@@ -3679,7 +3708,8 @@ void kui_render(KuiAppRec *app) {
     static int redraw = -1;
     if (redraw < 0) redraw = getenv("KUI_REDRAW") != NULL || getenv("KUI_FRAME_METRICS") != NULL;
     app->drawing_frame = frame_signature(app, count);
-    app->frame_kept = !redraw && app->drawing_frame == app->shown_frame && app->atlas_staged_count == 0;
+    app->frame_kept = !redraw && app->drawing_frame == app->shown_frame && app->atlas_staged_count == 0 &&
+                      app->slide.phase == KUI_SLIDE_NONE;
     if (app->frame_kept) {
         kui_gpu_keep_frame(app);
         return;

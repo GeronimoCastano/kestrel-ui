@@ -349,6 +349,56 @@ int main(void) {
     state->mirrored = false;
     settle();
 
+    /* A page with a name follows the finger, over a picture of what it covered. */
+    KuiSlide *aside = &state->slide;
+    kui_back_page(app, "", false);
+    frame();
+    kui_back_page(app, "mail", true);
+    frame();
+    kui_back_page(app, "mail", true);
+    CHECK(aside->depth == 1);
+    CHECK(!kui_picture_empty(&aside->below[0]));
+    touch("pointer_down", 5, 350);
+    touch("pointer_move", 105, 350);
+    frame();
+    CHECK(aside->phase == KUI_SLIDE_FOLLOWS && fabs(aside->way - 92.0) < 0.5);
+    CHECK(kui_app_animating(app));
+    /* A finger that rests near the edge lets the page come back in. */
+    touch("pointer_move", 65, 350);
+    for (int i = 0; i < 10; i++) frame();
+    CHECK(!touch("pointer_up", 65, 350) || !kui_event_is(app, KUI_EVENT_BACK));
+    CHECK(aside->phase == KUI_SLIDE_RETURNS);
+    for (int i = 0; i < 40; i++) frame();
+    CHECK(aside->phase == KUI_SLIDE_NONE && aside->way == 0.0 && aside->live == NULL);
+    /* The app goes back: its page leaves while the one before is drawn below. */
+    CHECK(edge_swipe(5, 1, 200, 0));
+    kui_back_page(app, "", false);
+    CHECK(aside->depth == 0 && aside->phase == KUI_SLIDE_LEAVES && !kui_picture_empty(&aside->leaving));
+    for (int i = 0; i < 40; i++) frame();
+    CHECK(aside->phase == KUI_SLIDE_NONE && kui_picture_empty(&aside->leaving) && aside->live == NULL);
+    /* The app stays, such as to ask first. */
+    kui_back_page(app, "form", true);
+    frame();
+    CHECK(edge_swipe(5, 1, 200, 0));
+    kui_back_page(app, "form", false);
+    CHECK(aside->phase == KUI_SLIDE_RETURNS && kui_picture_empty(&aside->leaving));
+    for (int i = 0; i < 40; i++) frame();
+    CHECK(aside->phase == KUI_SLIDE_NONE);
+    /* A deep stack keeps the last pages, and a name from before drops those above it. */
+    const char *deep[] = {"form", "a", "b", "c", "d"};
+    for (int i = 0; i < 5; i++) {
+        kui_back_page(app, deep[i], true);
+        frame();
+    }
+    CHECK(aside->depth == KUI_SLIDE_PAGES);
+    kui_back_page(app, "c", true);
+    CHECK(aside->depth == KUI_SLIDE_PAGES - 1);
+    kui_back_page(app, "", true);
+    CHECK(aside->depth == 0 && kui_picture_empty(&aside->below[0]));
+    /* Without a name it goes back as before, and nothing moves. */
+    CHECK(edge_swipe(5, 1, 200, 0) && aside->phase == KUI_SLIDE_NONE);
+    settle();
+
     /* A frame that found no surface is drawn again: soon, then less often, and after a while no more. */
     kui_frame_missed(state);
     CHECK(kui_missed_wait_ms(state) > 0.0 && kui_missed_wait_ms(state) <= 8.0);

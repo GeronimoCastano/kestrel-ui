@@ -1053,6 +1053,10 @@ void kui_app_multi_pointer(KuiApp app, bool enabled);
 void kui_touch_hold(KuiApp app, bool sideways, bool up_down);
 /* Whether the app has a page to go back to. A swipe from the edge on iOS then makes KUI_EVENT_BACK. */
 void kui_back_ready(KuiApp app, bool ready);
+/* The same, with the name of the page that the next frame shows, or "" for the first page and for one without a
+ * name. Call it before kui_frame_begin. A named page follows the finger of the swipe, over a picture of the page
+ * that it covered. */
+void kui_back_page(KuiApp app, const char *page, bool ready);
 /* Puts the app in the background, as Back does on the first page of an Android app. Elsewhere it does nothing. */
 void kui_back_leave(KuiApp app);
 

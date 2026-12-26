@@ -587,6 +587,9 @@ static KuiApp create(const char *title, int width, int height, int flags, const 
     app->finger_bounces = true;
     app->finger_edge_back = true;
 #endif
+    /* KUI_EDGE_BACK=1 tries the swipe back of iOS on a computer with a touch screen or a script. */
+    const char *edge_back = getenv("KUI_EDGE_BACK");
+    if (edge_back != NULL) app->finger_edge_back = atoi(edge_back) != 0;
     app->agent = (flags & KUI_APP_AGENT) != 0;
     const char *light = getenv("KUI_LIGHT");
     app->light_theme = light != NULL && strcmp(light, "0") != 0;
@@ -2168,7 +2171,7 @@ bool kui_app_animating(KuiApp handle) {
         if (kui_node_box_active(app, i)) return true;
         if (kui_node_state(app, i)->shadow_color_active) return true;
     }
-    if (side_transitions_running(app) || app->scroll_gliding || app->finger.coasting || kui_player_due(app) || kui_camera_due(app) || kui_web_due(app)) return true;
+    if (side_transitions_running(app) || app->scroll_gliding || app->finger.coasting || app->slide.phase != KUI_SLIDE_NONE || kui_player_due(app) || kui_camera_due(app) || kui_web_due(app)) return true;
     return kui_caret_blink_due(app);
 }
 

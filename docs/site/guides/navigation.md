@@ -13,6 +13,9 @@ somewhere to go back to:
 --8<-- "examples/ui/navigation/mails.kes"
 ```
 
+Give each page a name with `page`, as the example does, and it follows the finger on iOS, over the page that it
+covered. `KUI_EDGE_BACK=1` tries this on a computer with a touch screen.
+
 Back closes an open menu or dialog first. With nothing left to go back from, Android puts the app in the
 background. A test goes back with `app.back()`.
 
