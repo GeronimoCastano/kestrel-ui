@@ -15,7 +15,7 @@ class Page {
 
 function view(page : Page, mut ui : Ui[Page]) : Node or Error =
     column([markdown(ui, "note", page.text, onLink = move (p, _app, url) => { p.opened = p.opened + [url] },
-                     picture = url => if url == "cat.png" then Some("tests/fixtures/none.png") else None)?], width = ui.width, padding = 20.0)
+                     picture = url => if url == "cat.png" then Some("assets/images/checker.png") else None)?], width = ui.width, padding = 20.0)
 
 function focused(app : TestApp[Page, Int], name : String) : Bool or Error with Effects =
     match app.find(name)? { Some(item) => item.focused, None => Error(f"Nothing is called {name}") }
@@ -92,6 +92,22 @@ function aPictureShowsWhenTheAppHasItsFile() : void or Error with Effects {
     assertEq(app.find("A cat")?.map(item => item.role), Some("image"))
     app.click("A dog")?
     assertEq(app.state.opened, ["https://dog.example/x.png"])
+}
+
+@test
+function aPictureAmongWordsStandsAloneAndOpensItsLink() : void or Error with Effects {
+    let app := testApp(Page("Before ![A cat](cat.png)  \nafter. [![](cat.png)](https://cat.example) ![A dog](dog.png)"), view)?
+    assertEq(app.find("A cat")?.map(item => item.role), Some("image"))
+    assertTrue(app.find("Before ")?.isSome())
+    assertTrue(app.find("after. ")?.isSome())
+    app.click("https://cat.example")?
+    assertEq(app.state.opened, ["https://cat.example"])
+    // A screen reader gets a long description whole.
+    let long := ("A cat on a chair. " * 40).trim()
+    let described := testApp(Page(f"![{long}](cat.png)"), view)?
+    assertEq(described.find(long)?.map(item => item.role), Some("image"))
+    // Without a file the words of the picture stay in the text.
+    assertTrue(app.find("A dog")?.isSome())
 }
 
 @test

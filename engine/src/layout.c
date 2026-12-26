@@ -64,6 +64,21 @@ static YGJustify to_justify(int value) {
     }
 }
 
+/* A picture larger than its greatest width or height shrinks in both, as `max-width: 100%` with `height: auto` does
+ * in CSS. Yoga alone cuts one side. `room_w` and `room_h` hold a greatest size that is a part of the parent's. */
+static void fit_picture(const KuiStyle *s, float room_w, float room_h, YGSize *size) {
+    float most_w = INFINITY, most_h = INFINITY;
+    double edges_x = s->box_sizing ? 0.0 : s->padding[0] + s->padding[2] + s->border[0] + s->border[2];
+    double edges_y = s->box_sizing ? 0.0 : s->padding[1] + s->padding[3] + s->border[1] + s->border[3];
+    if (s->max_width > 0.0) most_w = (float)fmax(0.0, s->max_width - edges_x);
+    else if (s->has_max_width_percent) most_w = room_w;
+    if (s->max_height > 0.0) most_h = (float)fmax(0.0, s->max_height - edges_y);
+    else if (s->has_max_height_percent) most_h = room_h;
+    float scale = fminf(1.0f, fminf(most_w / size->width, most_h / size->height));
+    size->width *= scale;
+    size->height *= scale;
+}
+
 static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode width_mode,
                            float height, YGMeasureMode height_mode) {
     KuiNodeRec *node = (KuiNodeRec *)YGNodeGetContext(ynode);
@@ -113,6 +128,9 @@ static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode widt
                 size.height = width * ih / iw;
             if (height_mode == YGMeasureModeExactly && width_mode != YGMeasureModeExactly)
                 size.width = height * iw / ih;
+            if (width_mode != YGMeasureModeExactly && height_mode != YGMeasureModeExactly)
+                fit_picture(&node->style, width_mode == YGMeasureModeAtMost ? width : INFINITY,
+                            height_mode == YGMeasureModeAtMost ? height : INFINITY, &size);
         }
     } else if (node->kind == KUI_INPUT) {
         /* An unset height is the line box, as CSS sizes an input with height: auto.
@@ -421,7 +439,10 @@ static bool automatic_min_heights(KuiAppRec *app) {
             kui_node_image_key(node, key, sizeof(key));
             kui_image_intrinsic(app, key, &w, &h);
             height = h;
+            double laid = YGNodeLayoutGetWidth((YGNodeRef)kui_node_state(app, i)->yoga_node) - s->padding[0] - s->padding[2]
+                - s->border[0] - s->border[2];
             if (w > 0 && s->width > 0) height *= s->width / w;
+            else if (w > 0 && laid > 0.0 && laid < w) height *= laid / w;
         } else {
             int count = 0;
             for (int child = node->first_child; child >= 0; child = app->nodes[child].next_sibling) {

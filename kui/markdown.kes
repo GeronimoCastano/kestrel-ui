@@ -24,6 +24,42 @@ record Style(weight : Int, flags : Int, link : Int)
 
 const PLAIN : Style = Style(0, 0, 0)
 
+// A paragraph in the pieces that it is drawn in. `url` is where a press on a picture leads, or "".
+enum Piece {
+    Words(parts : List[Inline])
+    Picture(file : String, alt : String, url : String)
+}
+
+// Cuts a paragraph at the pictures that `picture` has a file for, alone or inside a link.
+function cut(parts : List[Inline], picture : (url : String) -> Option[String]) : List[Piece] {
+    let mut pieces : List[Piece] := []
+    let mut words : List[Inline] := []
+    for (part in parts) {
+        let (address, alt, link) := match part {
+            Inline.Image(url, _, alt) => (url, alt, ""),
+            Inline.Link(url, _, [Inline.Image(inner, _, alt)]) => (inner, alt, url),
+            _ => ("", "", ""),
+        }
+        let file := if address == "" then None else picture(address)
+        if let Some(path) := file {
+            pieces = pieces + spoken(words) + [Piece.Picture(path, alt, link)]
+            words = []
+        } else {
+            words = words + [part]
+        }
+    }
+    if pieces.isEmpty() then [Piece.Words(parts)] else pieces + spoken(words)
+}
+
+// Words beside a picture, without the line breaks and spaces that parted them from it.
+function spoken(words : List[Inline]) : List[Piece] {
+    let blank := (part : Inline) => plainText([part]).trim() == ""
+    let mut (first, last) := (0, words.length())
+    while first < last && blank(words[first]) { first += 1 }
+    while last > first && blank(words[last - 1]) { last -= 1 }
+    if first == last then [] else [Piece.Words(words[first:last])]
+}
+
 // Draws the blocks. It numbers the nodes, because each one needs a name of its own.
 class Page {
     final key : String
@@ -91,11 +127,7 @@ class Page {
                     column([this.line(parts, this.size * scale, color, weight = weight, role = "heading")],
                            marginTop = if i == 0 then 0.0 else this.size * room)
                 },
-                Block.Paragraph([Inline.Image(url, title, alt)]) => column([match picture(url) {
-                    Some(file) => image(this.name(), file, maxWidthPercent = 100.0, radius = 6.0, label = alt, role = "image"),
-                    None => this.line([Inline.Image(url, title, alt)], this.size, color),
-                }], marginTop = above, align = START),
-                Block.Paragraph(parts) => column([this.line(parts, this.size, color)], marginTop = above),
+                Block.Paragraph(parts) => this.paragraph(cut(parts, picture), color, gap, above),
                 Block.CodeBlock(language, code) => this.code(ui, language, code, above)?,
                 Block.Quote(inner) => column(this.blocks(ui, picture, inner, this.theme.muted, gap)?, marginTop = above, paddingLeft = 16.0,
                                              borderSideLeft = 3.0, borderLeftColor = this.theme.border, role = "blockquote"),
@@ -105,6 +137,27 @@ class Page {
             }]
         }
         drawn
+    }
+
+    // A picture stands on its own between the words around it.
+    mut function paragraph(pieces : List[Piece], color : Int, gap : double, above : double) : Node {
+        let mut drawn : List[Node] := []
+        for (piece in pieces) {
+            drawn = drawn + [match piece {
+                Piece.Words(parts) => this.line(parts, this.size, color),
+                Piece.Picture(file, alt, url) => {
+                    let shown := image(this.name(), file, maxWidthPercent = 100.0, radius = 6.0, label = alt, role = "image")
+                    let msg := this.links.get(url) ?? 0
+                    if msg == 0 { shown } else {
+                        column([shown], key = this.name(), align = START, maxWidthPercent = 100.0, radius = 6.0, msg = msg, cursor = POINTER,
+                               role = "link", label = if alt == "" then url else alt)
+                    }
+                },
+            }]
+        }
+        // A picture keeps its own width, and so do the words that stand for one.
+        let own := match pieces { [Piece.Words([Inline.Image(_, _, _)])] => true, [Piece.Words(_)] => false, _ => true }
+        column(drawn, marginTop = above, gap = gap, align = if own then START else 0)
     }
 
     mut function code[S](mut ui : Ui[S], language : String, code : String, above : double) : Node or Error {
@@ -249,7 +302,7 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 /// | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
 /// | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 /// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
-/// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
+/// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file or the web address to load a picture from. The picture gets a line of its own. For `None` the view shows a link with the picture's words. |
 ///
 /// ## Return value
 /// A column with one node for each block.
@@ -268,13 +321,15 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
                             move picture : (url : String) -> Option[String] = move _url => None) : Node or Error =
     markdown(ui, key, parse(value), size, theme, onLink, picture)
 
-/// Shows blocks that `parse` of `std.markdown` gave.
+/// Shows blocks that `parse` or `fromHtml` of `std.markdown` gave.
 ///
 /// ## Example
-/// [A note with a preview](../../examples/ui/markdown/note.kes)
+/// [The articles of a blog](../../examples/ui/markdown/feed.kes)
 ///
 /// ## Discussion
-/// Use this form for a long text, or to change the blocks before people see them.
+/// Use this form for a long text, or to change the blocks before people see them. `fromHtml` reads the
+/// HTML of a feed or an e-mail into blocks, without its scripts and styles. An `image` loads from the
+/// web too, so `picture = move url => Some(url)` shows the pictures of an article.
 ///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
@@ -285,7 +340,7 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
 /// | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
 /// | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 /// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
-/// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
+/// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file or the web address to load a picture from. The picture gets a line of its own. For `None` the view shows a link with the picture's words. |
 ///
 /// ## Return value
 /// A column with one node for each block.

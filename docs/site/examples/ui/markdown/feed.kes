@@ -1,0 +1,61 @@
+// The Rust blog as an app: its entries on the left, the article on the right.
+import kui.app.{run, Ui}
+import kui.controls.{split}
+import kui.markdown.{markdown}
+import kui.ui.{Node, column, row, scroll, text}
+import kui.widgets.{W_DARK, W_LIGHT}
+import std.datetime
+import std.http.{Response}
+import std.markdown.{fromHtml, Block}
+import std.xml.{Element, parse}
+
+const FEED : String = "https://blog.rust-lang.org/feed.xml"
+
+record Entry(title : String, link : String, day : String, article : List[Block])
+
+class News {
+    public var entries : List[Entry] = []
+    public var open : Int = 0
+    public var notice : String = "Looking for news…"
+
+    public mut function show(reply : Response or Error) : void or Error {
+        match reply {
+            Error(e) => { this.notice = e.message() },
+            Response(200, body, _) => { this.entries = parse(body)?.children("entry").map(entry).toList() },
+            other => { this.notice = f"The blog answered {other.status}" },
+        }
+    }
+}
+
+function entry(item : Element) : Entry {
+    let link := item.child("link").flatMap(l => l.attribute("href")) ?? ""
+    let day := match datetime.parse(item.textOf("published") ?? "") {
+        Error(_) => "",
+        t => datetime.format(t, "%-d %B %Y"),
+    }
+    Entry(item.textOf("title") ?? "Untitled", link, day, fromHtml(item.textOf("content") ?? "", base = link))
+}
+
+function view(s : News, mut ui : Ui[News]) : Node or Error {
+    ui.theme = if ui.dark then W_DARK else W_LIGHT
+    let theme := ui.theme
+    ui.load("feed", FEED, move (n, reply) => n.show(reply))
+    if s.entries.isEmpty() {
+        return column([text(s.notice, textColor = theme.muted)], width = ui.width, height = ui.height, align = 2, justify = 2,
+                      fillColor = theme.canvas)
+    }
+    let titles := ui.list("entries", s.entries.length(), 64.0, (mut one, i) =>
+        column(height = 64.0, padding = 12.0, gap = 4.0, fillColor = if i == s.open then theme.raised else theme.surface,
+               msg = one.on(move n => { n.open = i })?, role = "button", children = [
+            text(s.entries.at(i).title, whiteSpace = 2, textOverflow = 1),
+            text(s.entries.at(i).day, size = 12.0, textColor = theme.muted),
+        ]), label = "Entries")?
+    let shown := s.entries.at(s.open)
+    let article := scroll(key = f"article-{s.open}", grow = 1.0, padding = 28.0, scrollbar = 1, children = [
+        text(shown.title, size = 24.0, fontWeight = 700, marginBottom = 16.0),
+        markdown(ui, f"text-{s.open}", shown.article, picture = move url => Some(url))?,
+    ])
+    row(width = ui.width, height = ui.height, fillColor = theme.canvas, children = [split(ui, "panes", titles, article)])
+}
+
+run("News", 960, 640, News(), view)?

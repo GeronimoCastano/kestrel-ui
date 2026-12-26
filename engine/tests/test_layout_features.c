@@ -70,8 +70,28 @@ int main(void) {
     kui_node_f32(app, struck, KUI_PROP_STRUT_LINE_HEIGHT, 1.45);
     kui_node_text(app, struck, "Font handbook");
 
+    /* A picture of 128 x 128 keeps its shape under a greatest width, a greatest height and a part of its parent. */
+    KuiNode narrow = kui_node(app, KUI_COLUMN, root, "narrow");
+    kui_node_f32(app, narrow, KUI_PROP_WIDTH, 80);
+    kui_node_i32(app, narrow, KUI_PROP_ALIGN_ITEMS, 1);
+    KuiNode pictures[4];
+    const char *names[] = {"whole", "part", "wide", "tall"};
+    for (int i = 0; i < 4; i++) {
+        pictures[i] = kui_node(app, KUI_IMAGE, narrow, names[i]);
+        kui_node_image(app, pictures[i], KUI_SOURCE_DIR "/assets/images/checker.png", 0);
+        kui_node_f32(app, pictures[i], KUI_PROP_FLEX_SHRINK, 0);
+    }
+    kui_node_f32(app, pictures[1], KUI_PROP_MAX_WIDTH_PERCENT, 100);
+    kui_node_f32(app, pictures[2], KUI_PROP_MAX_WIDTH, 60);
+    kui_node_f32(app, pictures[3], KUI_PROP_MAX_HEIGHT, 32);
+
     kui_frame_end(app);
 
+    double sides[] = {128, 80, 60, 32};
+    for (int i = 0; i < 4; i++) {
+        CHECK(NEAR(kui_node_w(app, pictures[i]), sides[i], 0.01));
+        CHECK(NEAR(kui_node_h(app, pictures[i]), sides[i], 0.01));
+    }
     CHECK(NEAR(kui_node_x(app, centred) - kui_node_x(app, frame), 130, 0.01));
     CHECK(NEAR(kui_node_w(app, centred), 40, 0.01));
     CHECK(NEAR(kui_node_y(app, block_b) - kui_node_y(app, block_a), 18, 0.01));

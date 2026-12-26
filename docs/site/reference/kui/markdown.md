@@ -35,7 +35,7 @@ pass it in place of the text, so that it is read once.
 | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
 | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
-| `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
+| `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file or the web address to load a picture from. The picture gets a line of its own. For `None` the view shows a link with the picture's words. |
 
 ## Return value
 A column with one node for each block.
@@ -56,13 +56,15 @@ macOS, Windows, Linux, iOS and Android.
 public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], size : double = 15.0, theme : WidgetTheme = W_APP, move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url), move picture : (url : String) -> Option[String] = move _url => None) : Node or Error
 ```
 
-Shows blocks that `parse` of `std.markdown` gave.
+Shows blocks that `parse` or `fromHtml` of `std.markdown` gave.
 
 ## Example
-[A note with a preview](../../examples/ui/markdown/note.kes)
+[The articles of a blog](../../examples/ui/markdown/feed.kes)
 
 ## Discussion
-Use this form for a long text, or to change the blocks before people see them.
+Use this form for a long text, or to change the blocks before people see them. `fromHtml` reads the
+HTML of a feed or an e-mail into blocks, without its scripts and styles. An `image` loads from the
+web too, so `picture = move url => Some(url)` shows the pictures of an article.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -73,7 +75,7 @@ Use this form for a long text, or to change the blocks before people see them.
 | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
 | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
-| `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
+| `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file or the web address to load a picture from. The picture gets a line of its own. For `None` the view shows a link with the picture's words. |
 
 ## Return value
 A column with one node for each block.

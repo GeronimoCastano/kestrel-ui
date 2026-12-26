@@ -454,8 +454,7 @@ has now, so put it there in your state:
 
 ```kestrel
 sortable(ui, "tasks", s.tasks, (mut item, i) => text(s.tasks.at(i)), move (s, id, to) => {
-    let rest := s.tasks.filter(task => task != id).toList()
-    s.tasks = rest[:to] + [id] + rest[to:]
+    s.tasks = s.tasks.filter(task => task != id).inserted(to, id)
 })?
 ```
 

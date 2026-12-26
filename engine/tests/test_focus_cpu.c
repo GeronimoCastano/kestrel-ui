@@ -17,7 +17,7 @@ static int node(KuiAppRec *app, int parent, int kind, const char *key) {
     n->parent = parent;
     n->first_child = n->last_child = n->next_sibling = -1;
     SDL_strlcpy(n->key, key, sizeof(n->key));
-    SDL_strlcpy(n->label, key, sizeof(n->label));
+    n->label = key;
     SDL_strlcpy(n->role, kind == KUI_BUTTON ? "button" : kind == KUI_INPUT ? "textbox" : "group", sizeof(n->role));
     if (parent >= 0) {
         KuiNodeRec *p = &app->nodes[parent];

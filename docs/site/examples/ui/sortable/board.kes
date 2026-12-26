@@ -14,7 +14,7 @@ class Board {
 function moved(lists : List[List[String]], card : String, list : Int, to : Int) : List[List[String]] =
     [{
         let rest := cards.filter(other => other != card).toList()
-        if i == list then rest[:to] + [card] + rest[to:] else rest
+        if i == list then rest.inserted(to, card) else rest
     } for (i, cards) in lists.enumerate()]
 
 function view(s : Board, mut ui : Ui[Board]) : Node or Error {

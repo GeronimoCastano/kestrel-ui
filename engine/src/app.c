@@ -2598,15 +2598,14 @@ static void clear_node_record(KuiNodeRec *node) {
     char *base = (char *)node;
 #define SKIP(field) {offsetof(KuiNodeRec, field) + 1, offsetof(KuiNodeRec, field) + sizeof(node->field)}
     static const struct { size_t from, to; } skipped[] = {
-        SKIP(key), SKIP(tooltip), SKIP(role), SKIP(label), SKIP(hint), SKIP(image_path),
+        SKIP(key), SKIP(tooltip), SKIP(role), SKIP(hint), SKIP(image_path),
         {offsetof(KuiNodeRec, style), offsetof(KuiNodeRec, style) + sizeof(KuiStyle)}, SKIP(preedit),
     };
 #undef SKIP
     /* The ranges have to come in the order of the record. */
     _Static_assert(offsetof(KuiNodeRec, key) < offsetof(KuiNodeRec, tooltip) &&
                    offsetof(KuiNodeRec, tooltip) < offsetof(KuiNodeRec, role) &&
-                   offsetof(KuiNodeRec, role) < offsetof(KuiNodeRec, label) &&
-                   offsetof(KuiNodeRec, label) < offsetof(KuiNodeRec, hint) &&
+                   offsetof(KuiNodeRec, role) < offsetof(KuiNodeRec, hint) &&
                    offsetof(KuiNodeRec, hint) < offsetof(KuiNodeRec, image_path) &&
                    offsetof(KuiNodeRec, image_path) < offsetof(KuiNodeRec, style) &&
                    offsetof(KuiNodeRec, style) < offsetof(KuiNodeRec, preedit), "clear_node_record");
@@ -2689,6 +2688,7 @@ static KuiNode add_node(KuiAppRec *app, int kind, KuiNode parent, const char *ke
     /* Initialize only records this frame uses, immediately before filling them. */
     clear_node_record(node);
     node->text = "";
+    node->label = "";
     node->used = true;
     node->generation = 1;
     node->kind = kind;
@@ -2776,8 +2776,8 @@ void kui_link_place(KuiAppRec *app, int index) {
     int start = link->link_start < length ? link->link_start : length;
     int end = link->link_end < length ? link->link_end : length;
     if (link->label[0] == '\0' && end > start) {
-        size_t room = (size_t)(end - start) + 1;
-        SDL_utf8strlcpy(link->label, text->text + start, room < sizeof(link->label) ? room : sizeof(link->label));
+        const char *label = node_text_store(app, text->text + start, (size_t)(end - start));
+        if (label != NULL) link->label = label;
     }
     KuiNodeState *state = kui_node_state(app, index);
     unsigned long long hash = kui_hash_bytes(kui_node_state(app, link->parent)->node_hash, &text->w, sizeof(text->w));
@@ -4167,7 +4167,7 @@ void kui_node_color(KuiApp handle, KuiNode node_handle, int prop, uint32_t rgba)
     }
 }
 
-/* Copies a hint or label a node holds, on whole characters. Text past the room for it is dropped, and the
+/* Copies a text that a node has a fixed room for, on whole characters. Text past the room for it is dropped, and the
  * first few times the developer hears which node lost its end. */
 static void copy_node_text(const KuiNodeRec *node, const char *what, char *out, size_t size, const char *text) {
     size_t kept = SDL_utf8strlcpy(out, text, size);
@@ -4203,8 +4203,10 @@ void kui_node_text(KuiApp handle, KuiNode node_handle, const char *utf8) {
     }
     n->span_count = 0;
     /* The text names the node. One too long for the label is read from the node's text instead. */
-    if (n->label[0] == '\0' && strlen(utf8) < sizeof(n->label)) {
-        SDL_strlcpy(n->label, utf8, sizeof(n->label));
+    size_t length = strlen(utf8);
+    if (n->label[0] == '\0' && length > 0 && length < KUI_LABEL_CAP) {
+        const char *label = node_text_store(app, utf8, length);
+        if (label != NULL) n->label = label;
     }
 }
 
@@ -4560,8 +4562,8 @@ void kui_node_label(KuiApp handle, KuiNode node_handle, const char *label) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
     if (index >= 0 && label != NULL) {
-        KuiNodeRec *node = &app->nodes[index];
-        copy_node_text(node, "label", node->label, sizeof(node->label), label);
+        const char *kept = node_text_store(app, label, strlen(label));
+        if (kept != NULL) app->nodes[index].label = kept;
     }
 }
 

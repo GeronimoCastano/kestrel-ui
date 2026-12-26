@@ -19,6 +19,12 @@
   part, stays on disk for as long as the server allows, and loads again when the network is back.
   `placeholder(address, node)` stands in for it until then, and `avatar("AL", picture = address, name = "Ada
   Lovelace")` shows initials. The reference said that an address works, but the image stayed empty.
+- `markdown(ui, "article", fromHtml(html), picture = move url => Some(url))` shows the article of a feed or an e-mail
+  with its pictures. A picture inside a link opens the link, and one among words gets a line of its own. `fromHtml` is
+  new in `std.markdown`.
+- A picture with a greatest width or height keeps its proportions when it shrinks. A photo 4000 points wide in a
+  narrower page kept its full height, with empty space above and below.
+- A screen reader gets the whole `label` of a control or a picture. Labels stopped after 159 bytes.
 - `spinner(ui)` turns while something loads, and `progress(ui, "upload", 0.4)` fills a bar.
 - Timers of `ui.after` follow the frames in a run with `KUI_HEADLESS=1` and `KUI_FRAME_MS`, so its pictures are the same
   on every computer. They followed the real clock.

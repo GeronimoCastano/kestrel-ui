@@ -24,8 +24,7 @@ function view(s : Plan, mut ui : Ui[Plan]) : Node or Error {
         sortable(ui, "stops", s.stops, (mut _item, i) =>
             row(height = 40.0, padding = 12.0, radius = 8.0, align = 2, fillColor = raised, children = [text(s.stops.at(i))]),
             move (mut p, stop, to) => {
-                let rest := p.stops.filter(other => other != stop).toList()
-                p.stops = rest[:to] + [stop] + rest[to:]
+                p.stops = p.stops.filter(other => other != stop).inserted(to, stop)
             }, gap = 6.0, label = "Stops")?,
     ])
 }

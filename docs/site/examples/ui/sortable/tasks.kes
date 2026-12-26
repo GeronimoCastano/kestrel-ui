@@ -19,8 +19,7 @@ function view(s : Tasks, mut ui : Ui[Tasks]) : Node or Error {
             })?, key = task),
         ])
     }, move (mut t, id, to) => {
-        let rest := t.ids.filter(other => other != id).toList()
-        t.ids = rest[:to] + [id] + rest[to:]
+        t.ids = t.ids.filter(other => other != id).inserted(to, id)
     }, gap = 8.0, label = "Tasks")?
     column(width = ui.width, height = ui.height, padding = 20.0, gap = 14.0, fillColor = W_DARK.canvas, children = [
         text("Today", size = 20.0, fontWeight = 600.0, textColor = W_DARK.text),

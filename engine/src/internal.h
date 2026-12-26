@@ -575,7 +575,7 @@ typedef struct KuiNodeRec {
     const char *text; /* in the frame's text memory, never NULL for a node in use */
     char tooltip[128];
     char role[KUI_ROLE_CAP];
-    char label[KUI_LABEL_CAP];
+    const char *label; /* there too */
     char value_text[KUI_VALUE_CAP];
     char hint[KUI_LABEL_CAP];
     float render_clip[4];
