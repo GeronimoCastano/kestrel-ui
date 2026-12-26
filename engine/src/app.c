@@ -2617,6 +2617,8 @@ static void clear_node_record(KuiNodeRec *node) {
     memset(base + at, 0, sizeof(*node) - at);
 }
 
+static void speak_messages(KuiAppRec *app);
+
 void kui_frame_begin(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || app->in_frame) {
@@ -7435,6 +7437,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
         } else {
             app->ax_stale = kui_accessibility_mark_stale(app) && !app->headless;
         }
+        speak_messages(app);
     }
     const char *sample_env = getenv("KUI_FRAME_SAMPLES");
     if (sample_env != NULL && atoi(sample_env) > 1) {
@@ -7820,6 +7823,36 @@ const char *kui_accessibility_name(const KuiAppRec *app, int index) {
     if (node->label[0] != '\0') return node->label;
     if (node->text[0] != '\0' || node->msg == 0 || node->kind == KUI_INPUT) return node->text;
     return name_inside(app, index);
+}
+
+/* A node with the role `status` or `alert` speaks once it appears and when its text changes. What the first
+ * frame shows is the page itself, which people read in their own time. */
+static void speak_messages(KuiAppRec *app) {
+    bool first = app->spoken_frame == 0;
+    unsigned long long frame = ++app->spoken_frame;
+    for (int i = 0; i < app->node_count; i++) {
+        const KuiNodeRec *node = &app->nodes[i];
+        if (node->role[0] != 's' && node->role[0] != 'a') continue;
+        bool urgent = strcmp(node->role, "alert") == 0;
+        if ((!urgent && strcmp(node->role, "status") != 0) || !kui_accessibility_visible(app, i)) continue;
+        const char *name = kui_accessibility_name(app, i);
+        if (name[0] == '\0') name = name_inside(app, i);
+        uint64_t identity = kui_node_identity(app, i);
+        unsigned long long hash = kui_hash_bytes(1469598103934665603ULL, name, strlen(name));
+        KuiSpoken *slot = NULL, *oldest = &app->spoken[0];
+        for (int j = 0; j < KUI_SPOKEN && slot == NULL; j++) {
+            KuiSpoken *each = &app->spoken[j];
+            if (each->identity == identity && each->frame + 1 >= frame) slot = each;
+            if (each->frame < oldest->frame) oldest = each;
+        }
+        bool changed = slot == NULL || slot->hash != hash;
+        if (slot == NULL) slot = oldest;
+        *slot = (KuiSpoken){identity, hash, frame};
+        if (!changed || first || name[0] == '\0') continue;
+        app->said_count++;
+        SDL_utf8strlcpy(app->said, name, sizeof(app->said));
+        if (!app->headless) kui_accessibility_say(app, name, urgent);
+    }
 }
 
 /* What a control holds: the text of a field, or what the app says with valueText. */

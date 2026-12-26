@@ -119,6 +119,16 @@ void kui_accessibility_update(KuiAppRec *app) {
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
 }
 
+void kui_accessibility_say(KuiAppRec *app, const char *text, bool urgent) {
+    (void)app;
+    NSString *words = [NSString stringWithUTF8String:text];
+    if (words == nil || !UIAccessibilityIsVoiceOverRunning()) return;
+    /* A quiet message waits for what VoiceOver is saying. An alert comes in between. */
+    NSAttributedString *said = [[NSAttributedString alloc] initWithString:words
+        attributes:@{UIAccessibilitySpeechAttributeQueueAnnouncement: @(!urgent)}];
+    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, said);
+}
+
 bool kui_accessibility_mark_stale(KuiAppRec *app) {
     (void)app;
     return true;

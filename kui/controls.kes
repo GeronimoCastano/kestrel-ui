@@ -945,6 +945,7 @@ function paneOf(key : String, width : double, least : double, move content : Nod
 ///
 /// With the keyboard, Alt and an arrow move the row that has the focus, or that has the button with the
 /// focus. The arrows across go to the next list of the group. A row without a button takes the focus itself.
+/// A screen reader says the new place, such as "2 of 5".
 ///
 /// The list builds all its rows. It suits lists that people sort by hand, up to a few hundred rows.
 ///
@@ -1008,6 +1009,10 @@ public function sortable[S](mut ui : Ui[S], key : String, ids : List[String], ro
     }
     if ui.sorting.room(key) { rows = rows + [box(key = f"{key}-room", width = if across then width1 else 0.0, height = height1, shrink = 0.0)] }
     else if ids.length() == 0 { rows = empty }
+    if let Some(place) := ui.sorting.movedTo(list) {
+        let told := ui.say("{place} of {count}").replace("{place}", f"{place}").replace("{count}", f"{ids.length()}")
+        rows = rows + [box(key = f"{key}-place", position = ABSOLUTE, width = 1.0, height = 1.0, role = "status", label = told)]
+    }
     // `row` is the parameter here.
     Node(KIND_COLUMN, key = key, children = rows, gap = gap, padding = padding, width = width, minHeight = minHeight, grow = grow,
          flexDirection = if across then 1 else 2, flexWrap = if across && wrap then 1 else 0, role = "list", label = label)

@@ -101,6 +101,8 @@ package class Sorting {
     // A row that the keyboard moved, which has to stay in view, and what had the focus in it.
     var follow : String = ""
     var focus : String = ""
+    // The same row after that, whose place a screen reader says.
+    var moved : String = ""
     var framed : double = 0.0
 
     package mut function beginScene() : void { this.lists = [] }
@@ -161,6 +163,10 @@ package class Sorting {
         }
         None
     }
+
+    // Where the row that the keyboard moved is in a list, from 1.
+    package function movedTo(list : Sorted) : Option[Int] =
+        if this.moved == "" then None else list.ids.index(this.moved).map(i => i + 1)
 
     mut function forget() : void {
         this.stage = RESTS
@@ -273,6 +279,7 @@ package class Sorting {
         if nodeKind(app, under) == KIND_INPUT { return false }
         let Some((list, i)) := this.rowAround(app, under)? otherwise { return false }
         this.forget()
+        this.moved = ""
         this.pointer = eventPointerId(app)
         this.id = list.ids.at(i)
         this.group = list.group
@@ -305,6 +312,7 @@ package class Sorting {
             let to := if e.code == back then i - 1 else i + 1
             if to < 0 || to >= list.ids.length() { return (true, None) }
             this.follow = id
+            this.moved = id
             return (true, Some(Move(list.key, id, to)))
         }
         if e.code != last && e.code != next { return (false, None) }
@@ -314,6 +322,7 @@ package class Sorting {
         let at := ([other.key for other in group].index(list.key) ?? 0) + (if e.code == last then -1 else 1)
         if at < 0 || at >= group.length() { return (true, None) }
         this.follow = id
+        this.moved = id
         (true, Some(Move(group.at(at).key, id, i.min(group.at(at).ids.length()))))
     }
 

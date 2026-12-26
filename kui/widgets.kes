@@ -1371,9 +1371,8 @@ public function avatar(initials : String, key : String = "", state : Int = W_DEF
 /// - `kui.widgets.tooltip`
 public function badge(label : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_APP) : Node =
     box(key = key, paddingTop = 3.0, paddingRight = 8.0, paddingBottom = 3.0, paddingLeft = 8.0, radius = 10.0,
-        fillColor = if state == W_ERROR then theme.danger else theme.success, role = "status",
-        opacity = if state == W_DISABLED then 0.55 else 1.0,
-        label = shown(label, state), children = [
+        fillColor = if state == W_ERROR then theme.danger else theme.success,
+        opacity = if state == W_DISABLED then 0.55 else 1.0, children = [
         text(shown(label, state), key = f"{key}-text", size = 11.0, fontWeight = 600.0,
              textColor = if state == W_ERROR then theme.onAccent else theme.onSuccess),
     ])

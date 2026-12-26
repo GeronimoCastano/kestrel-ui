@@ -25,6 +25,9 @@ Tests can dump the same tree with `KUI_TREE`.
   after the label. `slider` from `kui.widgets` does so by itself.
 - The Tab key reaches every button, field and link in a text, and scrolls to what it
   reaches.
+- A node with the role `status` speaks when it appears and when its text changes, and the focus
+  stays where it is: "Saved", or "3 results". `alert` does the same at once, for a problem.
+  `toast` and the `problem` of a form control have these roles. What the first frame shows stays quiet.
 - `ui.dialog` tells the reader that a dialog opened and hides what is behind it.
 - The value of a `secure` field never reaches a screen reader or a test tree.
 - Use `labelFor` and `focusScope` to associate labels and keep Tab inside a

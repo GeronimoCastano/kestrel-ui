@@ -468,6 +468,7 @@ Near the edge of a `scroll` around the list, the list scrolls. Escape puts the r
 
 With the keyboard, Alt and an arrow move the row that has the focus, or that has the button with the
 focus. The arrows across go to the next list of the group. A row without a button takes the focus itself.
+A screen reader says the new place, such as "2 of 5".
 
 The list builds all its rows. It suits lists that people sort by hand, up to a few hundred rows.
 

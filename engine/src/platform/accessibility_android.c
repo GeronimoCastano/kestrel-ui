@@ -142,6 +142,16 @@ void kui_accessibility_update(KuiAppRec *app) {
     (*env)->PopLocalFrame(env, NULL);
 }
 
+void kui_accessibility_say(KuiAppRec *app, const char *text, bool urgent) {
+    (void)app; (void)urgent; /* TalkBack has one kind of announcement. */
+    JNIEnv *env = android_env();
+    if (env == NULL || !resolve(env) || (*env)->PushLocalFrame(env, 4) != 0) return;
+    jmethodID say = (*env)->GetStaticMethodID(env, g_accessibility_class, "say", "(Ljava/lang/String;)V");
+    if (say != NULL) (*env)->CallStaticVoidMethod(env, g_accessibility_class, say, java_text(env, text));
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
 bool kui_accessibility_mark_stale(KuiAppRec *app) {
     (void)app;
     return true;

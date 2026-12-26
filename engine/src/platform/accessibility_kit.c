@@ -458,6 +458,11 @@ bool kui_accessibility_due(KuiAppRec *app) {
     return true;
 }
 
+/* The node is live in the tree, and AccessKit tells the reader about its changes. */
+void kui_accessibility_say(KuiAppRec *app, const char *text, bool urgent) {
+    (void)app; (void)text; (void)urgent;
+}
+
 bool kui_accessibility_mark_stale(KuiAppRec *app) {
     return app->reader != NULL;
 }

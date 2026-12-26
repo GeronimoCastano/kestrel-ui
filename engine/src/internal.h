@@ -1208,6 +1208,13 @@ typedef struct KuiTextEmitCache {
 
 struct KuiFilterSpan;
 
+/* A message on screen that a screen reader has heard: a node with the role `status` or `alert`. */
+#define KUI_SPOKEN 32
+typedef struct KuiSpoken {
+    uint64_t identity;
+    unsigned long long hash, frame;
+} KuiSpoken;
+
 typedef struct KuiAppRec {
     SDL_Window *window;
     SDL_Cursor *pointer_cursor;
@@ -1613,6 +1620,10 @@ typedef struct KuiAppRec {
     Uint64 ax_updated_ns;
     int ax_focused;
     int ax_node_count;
+    KuiSpoken spoken[KUI_SPOKEN];
+    unsigned long long spoken_frame;
+    char said[256]; /* the last message for the screen reader, and how many there were; tests read both */
+    int said_count;
     bool ax_stale; /* the last frames changed what assistive technology has not been told */
     KuiWheel event_wheel;
     bool touch_active;
@@ -1940,6 +1951,8 @@ bool kui_accessibility_visible(const KuiAppRec *app, int index);
 /* A frame drew without an update. True when one is owed once the app comes to rest. */
 bool kui_accessibility_mark_stale(KuiAppRec *app);
 void kui_accessibility_shutdown(KuiAppRec *app);
+/* Has the screen reader say a text now, or after what it is saying. AccessKit does so by itself for a live node. */
+void kui_accessibility_say(KuiAppRec *app, const char *text, bool urgent);
 #if defined(SDL_PLATFORM_WIN32) || defined(SDL_PLATFORM_LINUX)
 #define KUI_ACCESSKIT 1
 /* Joins a new window to the system's screen reader interface, before the window shows. */

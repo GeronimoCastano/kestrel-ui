@@ -63,6 +63,16 @@ public final class KestrelAccessibility {
         });
     }
 
+    /** Has TalkBack say a message, such as that of a toast. */
+    public static void say(final String text) {
+        final Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            View view = overlay != null ? overlay : activity.findViewById(android.R.id.content);
+            if (view != null) view.announceForAccessibility(text);
+        });
+    }
+
     private static final class KestrelAccessibilityView extends View {
         private String[] labels = new String[0];
         private String[] values = new String[0];

@@ -106,11 +106,14 @@ function theKeyboardMovesTheRowWithTheFocus() : void or Error with Effects {
     app.press(Key.Tab)?
     app.press(Key.Down, alt = true)?
     assertEq(app.state.todo, ["b", "a", "c", "d"])
+    // A screen reader says where the row is now.
+    assertEq(app.find("2 of 4")?.map(item => item.role), Some("status"))
     app.press(Key.Down, alt = true)?
     app.press(Key.Up, alt = true)?
     assertEq(app.state.todo, ["b", "a", "c", "d"])
     app.press(Key.Right, alt = true)?
     assertEq((app.state.todo, app.state.done), (["b", "c", "d"], ["x", "a", "y"]))
+    assertEq((app.find("2 of 4")?.isNone(), app.find("2 of 3")?.isSome()), (true, true))
     app.press(Key.Left, alt = true)?
     assertEq((app.state.todo, app.state.done), (["b", "a", "c", "d"], ["x", "y"]))
 }

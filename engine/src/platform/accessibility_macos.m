@@ -204,6 +204,16 @@ bool kui_accessibility_mark_stale(KuiAppRec *app) {
     return ax_stale;
 }
 
+void kui_accessibility_say(KuiAppRec *app, const char *text, bool urgent) {
+    NSString *words = [NSString stringWithUTF8String:text];
+    NSWindow *window = app_view(app).window;
+    if (words == nil || window == nil) return;
+    NSAccessibilityPostNotificationWithUserInfo(window, NSAccessibilityAnnouncementRequestedNotification, @{
+        NSAccessibilityAnnouncementKey: words,
+        NSAccessibilityPriorityKey: @(urgent ? NSAccessibilityPriorityHigh : NSAccessibilityPriorityMedium),
+    });
+}
+
 static uint64_t ax_children_signature;
 static uint64_t ax_pass;
 void kui_accessibility_update(KuiAppRec *app) {
