@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 585 functions. Not exposed: 31.
+ * Exposed: 590 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -314,9 +314,11 @@ void kk_http_shutdown(double app);
 double kk_http_status(double app, double id);
 double kk_image_accent_color(const char *path);
 double kk_image_bin(double app, const char *key, double channel, double bin);
+void kk_image_cache_name(const char *app_name);
 bool kk_image_lookup(double app, double slot, const double *values, int count);
 void kk_image_lookup_release(double app, const char *key);
 bool kk_image_lookup_source(double app, double slot, const char *path);
+bool kk_image_ready(double app, const char *path);
 bool kk_instance_claim(const char *id, const char *title, bool single);
 void kk_instance_listen(double app);
 void kk_instance_release(void);
@@ -581,6 +583,9 @@ bool kk_test_event(double app, const char *line);
 double kk_test_nodes(double app);
 double kk_test_number(double app, double position, double what);
 bool kk_test_pending(double app);
+double kk_test_picture(void);
+double kk_test_picture_byte(double id, double index);
+double kk_test_picture_window(double id);
 void kk_test_prepare(void);
 void kk_test_serve(bool on);
 double kk_test_text_byte(double app, double position, double what, double index);

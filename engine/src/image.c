@@ -319,6 +319,10 @@ static const char *resolved_asset(const char *path) {
     static char buffer[1024];
     static const char *const roots[] = {"../Resources/", "", "../", "../../", "../../../"};
     if (path == NULL || path[0] == '\0') return path;
+    if (kui_web_address(path)) {
+        const char *file = kui_remote_ready(path);
+        return file != NULL ? file : path;
+    }
     if (access(path, R_OK) == 0) return path;
 #ifdef SDL_PLATFORM_ANDROID
     const char *copy = android_asset_copy(path);
@@ -817,6 +821,8 @@ void kui_image_intrinsic(KuiAppRec *app, const char *path, int *width, int *heig
     if (lut) { *width = lut->w; *height = lut->h; return; }
     if (strncmp(path, "qr:", 3) == 0) { *width = *height = 200; return; }
     if (kui_player_image_size(path, width, height) || kui_camera_image_size(path, width, height)) return;
+    bool loading = false;
+    if (kui_remote_file(app, path, false, &path, &loading) && path == NULL) return;
     uint64_t hash = inline_svg_hash(path);
     if (hash != 0) {
         KuiSvgDocument *document = kui_svg_document_find(app, hash);
@@ -1098,6 +1104,7 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
     if (strncmp(path, "video:", 6) == 0) return kui_player_image(app, path, target_width, target_height, width, height);
     if (strncmp(path, "camera:", 7) == 0) return kui_camera_image(app, path, target_width, target_height, width, height);
     if (kui_web_image_name(path)) return kui_web_image(app, path, width, height);
+    if (kui_remote_file(app, path, true, &path, loading) && path == NULL) return NULL;
     int first = owner ? owner->first_child : -1;
     char variant[512];
     const char *qr = strncmp(path, "qr:", 3) == 0 ? path + 3 : NULL;

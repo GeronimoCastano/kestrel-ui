@@ -29,6 +29,7 @@ not list, or when the page lists one the source no longer reads.
 | `KUI_TRACE_EVENTS` | set | Trace routed listeners and key positions to stderr. Use only with non-sensitive input. |
 | `KUI_AGENTS` | `screen` | Let an AI agent read and use the window of any app, as `offer(.., screen = true)` does. |
 | `KUI_HTTP_LIVE` | set | Let a headless run reach the network. Without it, requests settle at once with status 0 |
+| `TMPDIR`, `TEMP` | folder | The system sets one of them. A headless run with `KUI_HTTP_LIVE` keeps downloaded pictures there, in `kestrel-ui-pictures`, and not in the cache of the app |
 | `KUI_LIVE` | file descriptor | With `KUI_HEADLESS`, run in real time, read input lines from standard input and write each changed frame to this descriptor. The editor preview uses it |
 | `KUI_CLEAR_COLOR` | `RRGGBB` | Colour behind the app's own content |
 

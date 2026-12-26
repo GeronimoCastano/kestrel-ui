@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 622 functions in the public headers, with the comments from the source.
+The 627 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3092,6 +3092,16 @@ int kui_image_bin(KuiApp app, const char *key, int channel, int bin);
 
 Declared in `kui.h`.
 
+### `kui_image_cache_name`
+
+```c
+void kui_image_cache_name(const char *app_name);
+```
+
+Whose cache folder keeps the pictures that come from the web. Call it before the first frame.
+
+Declared in `kui.h`.
+
 ### `kui_image_lookup`
 
 ```c
@@ -3115,6 +3125,16 @@ bool kui_image_lookup_source(KuiApp app, int slot, const char *path);
 ```
 
 A named image with three consecutive 256-entry RGB lookup tables. Refer to the result by its lut: key. Histogram 0 is luma, 1..3 are RGB.
+
+Declared in `kui.h`.
+
+### `kui_image_ready`
+
+```c
+bool kui_image_ready(KuiApp app, const char *path);
+```
+
+Whether the picture can be drawn: true for a file, and for an address once it is downloaded.
 
 Declared in `kui.h`.
 
@@ -4964,6 +4984,32 @@ Declared in `kui.h`.
 
 ```c
 bool kui_test_pending(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_picture`
+
+```c
+int kui_test_picture(void);
+```
+
+The next picture that the engine wants from the web and a test has not seen yet, or 0; its window, and its address byte by byte, -1 past the end. The body of its answer names a picture file.
+
+Declared in `kui.h`.
+
+### `kui_test_picture_byte`
+
+```c
+int kui_test_picture_byte(int id, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_picture_window`
+
+```c
+KuiApp kui_test_picture_window(int id);
 ```
 
 Declared in `kui.h`.

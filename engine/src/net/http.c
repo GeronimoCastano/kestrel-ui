@@ -90,11 +90,41 @@ static KuiHttpRequest *find_request(KuiApp app, int id) {
     return g_requests[index];
 }
 
-void kui_http_progress(KuiHttpRequest *request, size_t bytes) {
+/* Callers hold g_lock. */
+static bool too_large(KuiHttpRequest *request) {
+    if (request->picture && request->received > KUI_PICTURE_LARGEST) request->stopped = true;
+    return request->stopped;
+}
+
+bool kui_http_progress(KuiHttpRequest *request, size_t bytes) {
     SDL_LockMutex(g_lock);
     request->received += (double)bytes;
+    bool wanted = !too_large(request);
     SDL_UnlockMutex(g_lock);
+    return wanted;
 }
+
+#if defined(__APPLE__)
+/* NSURLSession counts by itself, so a look now and then has to find a picture that goes on too long. */
+static bool g_watched;
+
+static Uint32 SDLCALL watch_pictures(void *data, SDL_TimerID timer, Uint32 interval) {
+    (void)data, (void)timer;
+    bool running = false;
+    SDL_LockMutex(g_lock);
+    for (int i = 0; i < g_request_count; i++) {
+        KuiHttpRequest *request = g_requests[i];
+        if (!request->picture || request->status >= 0 || request->task == NULL) continue;
+        running = true;
+        if (request->stopped) continue;
+        request->received = kui_http_backend_received(request);
+        if (too_large(request)) kui_http_backend_stop(request);
+    }
+    g_watched = running;
+    SDL_UnlockMutex(g_lock);
+    return running ? interval : 0;
+}
+#endif
 
 void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *data, size_t length,
                      const char *headers, size_t headers_length) {
@@ -121,8 +151,8 @@ void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *d
                 request->response_headers[headers_length] = '\0';
             }
         }
-        request->status = status;
-        kui_app_post(request->app, request->msg, (void *)(intptr_t)request->id);
+        request->status = request->stopped ? 413 : status;
+        if (!request->picture) kui_app_post(request->app, request->msg, (void *)(intptr_t)request->id);
         kui_wake(request->app);
         SDL_UnlockMutex(g_lock);
         return;
@@ -134,14 +164,15 @@ void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *d
     request_free(request);
 }
 
-int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers,
-                     const char *body, const char *save_path, int msg) {
+static int start_request(KuiApp app, const char *method, const char *url, const char *headers,
+                         const char *body, const char *save_path, int msg, bool picture) {
     if (app == 0 || url == NULL || url[0] == '\0') return 0;
     ensure_lock();
     KuiHttpRequest *request = calloc(1, sizeof(*request));
     if (request == NULL) return 0;
     request->app = app;
     request->msg = msg;
+    request->picture = picture;
     request->status = -1;
     request->method = copy(method != NULL && method[0] != '\0' ? method : "GET");
     request->url = copy(url);
@@ -182,7 +213,60 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
     return id;
 }
 
+int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers,
+                     const char *body, const char *save_path, int msg) {
+    return start_request(app, method, url, headers, body, save_path, msg, false);
+}
+
+/* Some servers refuse a visitor without a name, and some pick the format by what a visitor reads. */
+#if defined(_WIN32)
+#define PICTURE_HEADERS "User-Agent: Kestrel-UI\nAccept: image/png,image/jpeg,image/gif"
+#else
+#define PICTURE_HEADERS "User-Agent: Kestrel-UI\nAccept: image/webp,image/png,image/jpeg,image/gif"
+#endif
+
+int kui_http_picture(KuiApp app, const char *url, const char *save_path) {
+    int id = start_request(app, "GET", url, PICTURE_HEADERS, NULL, save_path, 0, true);
+#if defined(__APPLE__)
+    SDL_LockMutex(g_lock);
+    bool watch = id != 0 && !g_watched;
+    if (watch) g_watched = true;
+    SDL_UnlockMutex(g_lock);
+    if (watch && SDL_AddTimer(100, watch_pictures, NULL) == 0) g_watched = false;
+#endif
+    return id;
+}
+
 void kui_test_serve(bool on) { g_serves = on; }
+
+int kui_test_picture(void) {
+    int id = 0;
+    if (g_lock == NULL) return 0;
+    SDL_LockMutex(g_lock);
+    for (int i = 0; i < g_request_count; i++) {
+        KuiHttpRequest *request = g_requests[i];
+        if (request->picture && request->held && !request->listed && request->status < 0 && (id == 0 || request->id < id)) id = request->id;
+    }
+    if (id != 0) g_requests[find_index(id)]->listed = true;
+    SDL_UnlockMutex(g_lock);
+    return id;
+}
+
+KuiApp kui_test_picture_window(int id) {
+    SDL_LockMutex(g_lock);
+    int index = find_index(id);
+    KuiApp app = index >= 0 ? g_requests[index]->app : 0;
+    SDL_UnlockMutex(g_lock);
+    return app;
+}
+
+int kui_test_picture_byte(int id, int index) {
+    SDL_LockMutex(g_lock);
+    int at = find_index(id);
+    int byte = at >= 0 && index >= 0 && (size_t)index < strlen(g_requests[at]->url) ? (unsigned char)g_requests[at]->url[index] : -1;
+    SDL_UnlockMutex(g_lock);
+    return byte;
+}
 
 bool kui_test_answer(KuiApp app, int id, int status, const char *headers, const char *body) {
     if (g_lock == NULL) return false;
@@ -194,6 +278,15 @@ bool kui_test_answer(KuiApp app, int id, int status, const char *headers, const 
     SDL_UnlockMutex(g_lock);
     if (request == NULL) return false;
     size_t length = body != NULL ? strlen(body) : 0;
+    /* A picture does not fit in text, so the answer names a file that holds it. */
+    if (request->picture) {
+        size_t size = 0;
+        void *data = length > 0 && status >= 200 && status < 300 ? SDL_LoadFile(kui_image_file(body), &size) : NULL;
+        if (data != NULL) SDL_SaveFile(request->save_path, data, size);
+        SDL_free(data);
+        kui_http_finish(request, status, NULL, 0, headers, headers != NULL ? strlen(headers) : 0);
+        return true;
+    }
     /* As from a real server, a request with a save path leaves its body in the file. */
     if (request->save_path != NULL && status > 0) {
         FILE *file = fopen(request->save_path, "wb");
@@ -346,7 +439,7 @@ typedef struct {
 static size_t sink_write(char *chunk, size_t size, size_t count, void *user) {
     Sink *sink = user;
     size_t bytes = size * count;
-    if (sink->request != NULL) kui_http_progress(sink->request, bytes);
+    if (sink->request != NULL && !kui_http_progress(sink->request, bytes)) return 0;
     if (sink->file != NULL) return fwrite(chunk, 1, bytes, sink->file);
     if (sink->length + bytes > sink->cap) {
         size_t cap = sink->cap == 0 ? 16384 : sink->cap;

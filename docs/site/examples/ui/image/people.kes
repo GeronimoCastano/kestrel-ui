@@ -1,0 +1,29 @@
+// Photos from the web. Someone whose photo is missing, or still on its way, has initials.
+import kui.app.{Ui, run}
+import kui.ui.{Node, box, column, image, placeholder, row, text}
+import kui.widgets.{avatar}
+
+record Person(name : String, photo : String)
+
+class People {
+    public final cover : String = "https://upload.wikimedia.org/wikipedia/commons/thumb/9/97/The_Earth_seen_from_Apollo_17.jpg/500px-The_Earth_seen_from_Apollo_17.jpg"
+    public final all : List[Person] = [
+        Person("Ada Lovelace", "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Ada_Lovelace_portrait.jpg/250px-Ada_Lovelace_portrait.jpg"),
+        Person("Alan Turing", ""),
+    ]
+}
+
+function initials(name : String) : String = [word[0:1] for word in name.split(" ")].join("")
+
+function view(s : People, mut ui : Ui[People]) : Node or Error {
+    let cover := box(position = 3, width = 272.0, height = 160.0, align = 2, justify = 2, radius = 12.0,
+        fillColor = if ui.dark then 0x1E293BFF else 0xE2E8F0FF, children = [
+        placeholder(s.cover, text("No picture yet")),
+        image("cover", s.cover, width = 272.0, height = 160.0, fit = 1, radius = 12.0, position = 1, left = 0.0, top = 0.0),
+    ])
+    let people := [row([avatar(initials(p.name), key = p.name, picture = p.photo, name = p.name), text(p.name)], gap = 12.0, align = 2)
+        for p in s.all]
+    column([cover, ..people], gap = 16.0, padding = 24.0)
+}
+
+run("People", 320, 340, People(), view)?

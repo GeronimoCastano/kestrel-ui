@@ -1728,6 +1728,10 @@ void kui_loopback_stop(KuiApp app);
 bool kui_signin_open(KuiApp app, const char *url, const char *scheme);
 /* A per-app cache folder (created on first use, ending in a slash), read byte by byte; -1 past the end. */
 int kui_cache_dir_byte(const char *app_name, int index);
+/* Whose cache folder keeps the pictures that come from the web. Call it before the first frame. */
+void kui_image_cache_name(const char *app_name);
+/* Whether the picture can be drawn: true for a file, and for an address once it is downloaded. */
+bool kui_image_ready(KuiApp app, const char *path);
 /* Persistent per-app data folder ending in a slash, with a documents subfolder. KUI_DATA_DIR
  * replaces the platform preference path, and `kestrel test` gives each test an empty one. -1 past the path end. */
 int kui_data_dir_byte(const char *app_name, int index);
@@ -1856,6 +1860,11 @@ bool kui_test_event(KuiApp app, const char *line);
 bool kui_test_pending(KuiApp app);
 void kui_test_serve(bool on);
 bool kui_test_answer(KuiApp app, int id, int status, const char *headers, const char *body);
+/* The next picture that the engine wants from the web and a test has not seen yet, or 0; its window, and its
+ * address byte by byte, -1 past the end. The body of its answer names a picture file. */
+int kui_test_picture(void);
+KuiApp kui_test_picture_window(int id);
+int kui_test_picture_byte(int id, int index);
 int kui_test_nodes(KuiApp app);
 double kui_test_number(KuiApp app, int position, int what);
 int kui_test_text_length(KuiApp app, int position, int what);

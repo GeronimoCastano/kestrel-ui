@@ -200,7 +200,11 @@ static unsigned long long node_layout_hash(const KuiAppRec *app, int index) {
     }
     /* What kui_node_image_key names, without writing the name out. */
     hash = kui_hash_bytes(hash, &node->image_document, sizeof(node->image_document));
-    if (node->image_document == 0) hash = kui_hash_bytes(hash, node->image_path, strlen(node->image_path));
+    if (node->image_document == 0) {
+        hash = kui_hash_bytes(hash, node->image_path, strlen(node->image_path));
+        unsigned version = kui_remote_version(node->image_path);
+        if (version != 0) hash = kui_hash_bytes(hash, &version, sizeof(version));
+    }
     hash = kui_hash_bytes(hash, node->vector_points, sizeof(node->vector_points));
     return hash;
 }

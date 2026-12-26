@@ -117,6 +117,21 @@ bool kk_test_answer(double app, double id, double status, const char *headers, c
     return kui_test_answer(c_app, c_id, c_status, headers, body);
 }
 
+double kk_test_picture(void) {
+    return (double)kui_test_picture();
+}
+
+double kk_test_picture_byte(double id, double index) {
+    int c_id = kkimpl_int_in(id);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_test_picture_byte(c_id, c_index);
+}
+
+double kk_test_picture_window(double id) {
+    int c_id = kkimpl_int_in(id);
+    return kkimpl_handle_out(kui_test_picture_window(c_id));
+}
+
 void kk_test_serve(bool on) {
     kui_test_serve(on);
 }

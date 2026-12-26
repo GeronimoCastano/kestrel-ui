@@ -95,7 +95,8 @@ app.wait(16.0)?
 app.click("Refresh")?
 ```
 
-`ui.load`, `Outbox`, sign-in and `httpRequest` all go through it.
+`ui.load`, `Outbox`, sign-in and `httpRequest` all go through it. So does an `image` with an address: answer it with
+the path of a picture file, as in `Response(200, "tests/face.png")`.
 
 ## Scripts and frames
 

@@ -1,7 +1,7 @@
 boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
 import std.math.{PI}
-import kui.ui.{plainColor, Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
+import kui.ui.{KIND_PLACEHOLDER, plainColor, Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
 
 import kui.layers.{Spot}
 import kui.requests.{Post, Sent, asServed}
@@ -4298,6 +4298,10 @@ function emitPainting(app : double, handle : double, node : Node, painting : Nod
 }
 
 function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable : Bool, defaultEasing : Int, palette : (Int) -> Int) : NodeRef or Error with Effects {
+    if node.kind == KIND_PLACEHOLDER {
+        let shown := emitPalette(appRef, node.children[0], parent, selectable, defaultEasing, palette)?
+        return shown
+    }
     let app := appRef.toDouble()
     let kind := nativeInt(node.kind)?
     let handle := kk_node(app, kind, parent.toDouble(), node.key)
@@ -4530,6 +4534,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if let Some(placing) := node.placing { emitPlacing(app, handle, node, placing, palette)? } else { }
     if let Some(painting) := node.painting { emitPainting(app, handle, node, painting, palette)? } else { }
     for (let child : Node in node.children) {
+        if child.kind == KIND_PLACEHOLDER && kk_image_ready(app, child.text) { continue }
         let _ := emitPalette(appRef, child, NodeRef(handle), false, defaultEasing, palette)?
     }
     NodeRef(handle)
@@ -6021,6 +6026,9 @@ public function systemTheme(app : AppRef) : Int with Effects =
 public function setChrome(app : AppRef, barColor : Int, textColor : Int) : void or Error with Effects {
     kk_app_set_chrome(app.toDouble(), 0.0, nativeUInt(barColor)?, nativeUInt(textColor)?)
 }
+
+// Names the app whose cache folder keeps pictures from the web. The folder itself is made with the first one.
+package function keepPictures(app : String) : void with Effects { kk_image_cache_name(app) }
 
 // The app's cache folder, ending in a slash.
 /// Returns the per-app cache folder path, creating it on first use and ending with a slash.

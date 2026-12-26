@@ -6793,11 +6793,17 @@ PNG, JPEG, GIF (the first frame), BMP and SVG files work on every system. WebP w
 Windows with the decoder that Windows 11 brings. macOS, iOS and Android also read HEIC and AVIF.
 A photo stands upright, however the camera was held.
 
+A picture from the web loads in the background once it is near the visible part of the window. Until
+then, and when it does not come, the image draws nothing: `placeholder` shows something in its place.
+The app keeps it on disk for as long as the server's `Cache-Control` allows, or a day. A server that
+does not answer is asked again after 5 seconds, then less and less often. Drawings in SVG and
+files over 32 MB from the web are refused.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `key` | `String` | required | The stable identifier for the image node; must be nonempty for a keyed image. |
-| `path` | `String` | required | The image path or URL the node draws. |
+| `path` | `String` | required | A file, or an address that starts with `https://`. On a phone, `http://` works only for the device itself. |
 | `width` | `double` | `0.0` | The width in points; `0.0` lets the layout decide the width, and `ZERO_SIZE` makes it empty. |
 | `height` | `double` | `0.0` | The height in points; `0.0` lets the layout decide the height, and `ZERO_SIZE` makes it empty. |
 | `aspectRatio` | `double` | `0.0` | The width divided by the height; `0.0` leaves the ratio unset. |
@@ -6851,8 +6857,41 @@ A photo stands upright, however the camera was held.
 The image node.
 
 ## See also
+- `kui.ui.placeholder`
 - `kui.ui.svg`
 - `kui.ui.box`
+
+## `placeholder`
+
+```kestrel
+public function placeholder(path : String, move node : Node) : Node
+```
+
+Shows `node` until the picture at `path` is there, and for as long as it does not come.
+
+## Example
+[People and their photos](../../examples/ui/image/people.kes)
+
+## Discussion
+Put it in the same `box`, `row` or `column` as the image. In the frame that draws the picture it leaves the
+layout, so a transparent picture shows nothing of it. An image with a size keeps its place while it is empty:
+give the box `position = 3` and the image `position = 1, left = 0.0, top = 0.0`, and the two share one place.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `path` | `String` | required | The same path or address as the image has. A file of the app is always there, so nothing shows. |
+| `node` | `Node` | required | Such as initials, an icon or `spinner()`. |
+
+## Return value
+A node for the `children` of a container. It cannot be the whole page.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.ui.image`
+- `kui.widgets.avatar`
 
 ## `cssColor`
 

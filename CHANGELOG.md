@@ -7,6 +7,10 @@
   Error with a message to show. `method`, `body` and `headers` send something along.
 - `testApp(state, view, server = q => Response(200, "[]"))` answers what the app asks the network, and `app.requests`
   lists it. Requests of `ui.load`, `Outbox`, sign-in and `httpRequest` go there. In a test nothing reaches the network.
+- `image("photo", "https://…")` shows a picture from the web. It loads in the background once it is near the visible
+  part, stays on disk for as long as the server allows, and loads again when the network is back.
+  `placeholder(address, node)` stands in for it until then, and `avatar("AL", picture = address, name = "Ada
+  Lovelace")` shows initials. The reference said that an address works, but the image stayed empty.
 - `spinner(ui)` turns while something loads, and `progress(ui, "upload", 0.4)` fills a bar.
 - Timers of `ui.after` follow the frames in a run with `KUI_HEADLESS=1` and `KUI_FRAME_MS`, so its pictures are the same
   on every computer. They followed the real clock.

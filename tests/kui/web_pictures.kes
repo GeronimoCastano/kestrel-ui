@@ -1,0 +1,158 @@
+// Pictures that come from a web address: they load, stay, fail and come back.
+import std.http.{Response}
+import std.test.{assertEq, assertTrue}
+import kui.app.{Ui}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, column, image, placeholder, scroll, text}
+import kui.widgets.{avatar}
+
+class Album {
+    public var addresses : List[String]
+    public var tall : double = 0.0
+    public var shown : Bool = true
+    new(addresses : List[String]) { this.addresses = addresses }
+}
+
+const PHOTO : String = "assets/images/checker.png"
+
+function page(s : Album, mut ui : Ui[Album]) : Node or Error =
+    column(children = if s.shown { [image(f"photo-{i}", s.addresses[i], width = 80.0, height = s.tall) for i in range(s.addresses.length())] } else { [] })
+
+function height(app : TestApp[Album, Int], key : String) : double or Error with Effects =
+    app.find(key)?.map(found => found.height) ?? -1.0
+
+@test
+function aPictureLoadsAndGetsItsHeight() : void or Error with Effects {
+    let mut app := testApp(Album(["https://example.com/a.png?size=2"]), page, server = q => Response(200, PHOTO))?
+    assertEq(height(app, "photo-0")?, 0.0)
+    app.wait(50.0)?
+    assertEq(height(app, "photo-0")?, 80.0)
+    assertEq([q.path for q in app.requests], ["/a.png"])
+    assertEq(app.requests[0].query, "size=2")
+}
+
+@test
+function onePictureInManyPlacesIsAskedForOnce() : void or Error with Effects {
+    let mut app := testApp(Album(["https://example.com/a.png", "https://example.com/a.png", "https://example.com/b.png"]), page,
+        server = q => Response(200, PHOTO))?
+    app.wait(100.0)?
+    assertEq([height(app, f"photo-{i}")? for i in range(3)], [80.0, 80.0, 80.0])
+    assertEq([q.path for q in app.requests], ["/a.png", "/b.png"])
+}
+
+@test
+function aPictureThatIsNotThereLeavesItsPlaceAndIsNotAskedForAgainAtOnce() : void or Error with Effects {
+    let album := Album(["https://example.com/gone.png"])
+    album.tall = 60.0
+    let mut app := testApp(album, page, server = q => Response(404, ""))?
+    app.wait(10000.0)?
+    assertEq(height(app, "photo-0")?, 60.0)
+    assertEq(app.requests.length(), 1)
+}
+
+@test
+function aServerInTroubleIsAskedAgain() : void or Error with Effects {
+    let mut tries := 0
+    let mut app := testApp(Album(["https://example.com/a.png"]), page, server = move q => {
+        tries += 1
+        if tries < 3 { Response(503, "") } else { Response(200, PHOTO) }
+    })?
+    app.wait(4000.0)?
+    assertEq((app.requests.length(), height(app, "photo-0")?), (1, 0.0))
+    app.wait(2000.0)?
+    assertEq((app.requests.length(), height(app, "photo-0")?), (2, 0.0))
+    app.wait(11000.0)?
+    assertEq((app.requests.length(), height(app, "photo-0")?), (3, 80.0))
+}
+
+@test
+function somethingElseThanAPictureCountsAsNone() : void or Error with Effects {
+    let mut app := testApp(Album(["https://example.com/page"]), page, server = q => Response(200, "tests/kui/web_pictures.kes"))?
+    app.wait(1000.0)?
+    assertEq((app.requests.length(), height(app, "photo-0")?), (1, 0.0))
+}
+
+@test
+function theNextStartFindsThePicture() : void or Error with Effects {
+    let mut first := testApp(Album(["https://example.com/a.png"]), page, server = q => Response(200, PHOTO, "Cache-Control: public, max-age=3600"))?
+    first.wait(100.0)?
+    first.close()?
+    let mut second := testApp(Album(["https://example.com/a.png"]), page, server = q => Response(404, ""))?
+    assertEq(height(second, "photo-0")?, 80.0)
+    second.wait(500.0)?
+    assertEq(second.requests.length(), 0)
+}
+
+@test
+function anOldPictureShowsWhileTheNewOneLoads() : void or Error with Effects {
+    let mut first := testApp(Album(["https://example.com/a.png"]), page, server = q => Response(200, PHOTO, "Cache-Control: no-cache"))?
+    first.wait(100.0)?
+    first.close()?
+    let mut second := testApp(Album(["https://example.com/a.png"]), page, server = q => Response(200, "engine/tests/data/held-sideways.png"))?
+    assertEq(height(second, "photo-0")?, 80.0)
+    second.wait(100.0)?
+    assertEq(second.requests.length(), 1)
+    assertTrue(height(second, "photo-0")? != 80.0)
+}
+
+@test
+function aPrivatePictureLeavesNoFile() : void or Error with Effects {
+    let mut first := testApp(Album(["https://example.com/a.png"]), page, server = q => Response(200, PHOTO, "Cache-Control: no-store"))?
+    first.wait(100.0)?
+    assertEq(height(first, "photo-0")?, 80.0)
+    first.close()?
+    let mut second := testApp(Album(["https://example.com/a.png"]), page, server = q => Response(404, ""))?
+    second.wait(100.0)?
+    assertEq((second.requests.length(), height(second, "photo-0")?), (1, 0.0))
+}
+
+function wall(s : Album, mut ui : Ui[Album]) : Node or Error =
+    scroll([image(f"photo-{i}", f"https://example.com/{i}.png", width = 100.0, height = 100.0) for i in range(100)], 400.0, "wall", width = 300.0)
+
+@test
+function onlyPicturesNearTheVisiblePartLoad() : void or Error with Effects {
+    let mut app := testApp(Album([]), wall, width = 300, height = 400, server = q => Response(200, PHOTO))?
+    app.wait(500.0)?
+    assertEq([q.path for q in app.requests], [f"/{i}.png" for i in range(6)])
+    app.scroll("wall", -3000.0)?
+    app.wait(500.0)?
+    assertTrue(app.requests.length() < 20)
+}
+
+function people(s : Album, mut ui : Ui[Album]) : Node or Error = column(children = [
+    placeholder(s.addresses[0], text("Loading", key = "waiting")),
+    image("photo", s.addresses[0]),
+    avatar("AL", key = "ada", picture = s.addresses[0], name = "Ada Lovelace"),
+    placeholder(PHOTO, text("Never", key = "never")),
+])
+
+@test
+function thePlaceholderShowsUntilThePictureIsThere() : void or Error with Effects {
+    let mut app := testApp(Album(["https://example.com/a.png"]), people, server = q => Response(200, PHOTO))?
+    assertTrue(app.shows("Loading") && app.shows("AL") && !app.shows("Never"))
+    assertEq(app.find("ada")?.map(found => found.label), Some("Ada Lovelace"))
+    app.wait(50.0)?
+    assertTrue(!app.shows("Loading") && !app.shows("AL"))
+}
+
+@test
+function thePlaceholderStaysWhenThePictureDoesNotCome() : void or Error with Effects {
+    let mut app := testApp(Album(["https://example.com/a.png"]), people)?
+    app.wait(500.0)?
+    assertTrue(app.shows("Loading") && app.shows("AL"))
+}
+
+function twoWindows(s : Album, mut ui : Ui[Album]) : Node or Error {
+    ui.window("second", "Second", 300, 300, move (t, mut inner) => column([image("other", t.addresses[0], width = 50.0)]), move t => {})?
+    column([image("photo", s.addresses[0], width = 80.0)])
+}
+
+@test
+function twoWindowsShareOneDownload() : void or Error with Effects {
+    let mut app := testApp(Album(["https://example.com/a.png"]), twoWindows, server = q => Response(200, PHOTO))?
+    app.wait(200.0)?
+    assertEq(height(app, "photo")?, 80.0)
+    app.useWindow("second")?
+    assertEq(height(app, "other")?, 50.0)
+    assertEq(app.requests.length(), 1)
+}

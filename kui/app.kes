@@ -19,7 +19,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, backReady, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
+import kui.session.{TRAY_FIRST, backReady, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -2580,6 +2580,7 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
     let reports := Crashes(crashes, info)
     reports.open()
     restorePlace(PLACE, mode)
+    keepPictures(info.id)
     if openedAtLogin() { startHidden() }
     let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
     if !fontSmoothing { setFontSmoothing(app, false) }
@@ -2719,10 +2720,12 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
 // What kui.testing shares with `run`: the same session, first frame and steps, one at a time.
 package function testSession[S](title : String, width : Int, height : Int, mut state : S, mut ui : Ui[S],
         onStart : (mut state : S, app : AppRef) -> void or Error with Effects) : AppRef or Error with Effects {
+    let info := appInfo()
+    keepPictures(info.id)
     let app := beginSession(title, width, height)?
     ui.simulated = true
     ui.updates = Updates(fromUrl("", ""))
-    ui.crashes = Crashes(CrashReports("", true), appInfo())
+    ui.crashes = Crashes(CrashReports("", true), info)
     onStart(state, app)?
     app
 }

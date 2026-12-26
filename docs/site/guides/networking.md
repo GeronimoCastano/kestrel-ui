@@ -30,6 +30,7 @@ Your tests can [answer the requests themselves](testing.md#a-server-of-your-own)
 | You want to | Use |
 | --- | --- |
 | Show what a server has | `ui.load` |
+| Show a picture from the web | [`image` with its address](images.md#pictures-from-the-web) |
 | Send a change that must arrive, also after a time without network | [`Outbox`](offline.md) |
 | Hear about changes at once, as in a chat | [A live connection](live-connections.md) |
 | Download a large file, or count its bytes | `httpRequest`, below |

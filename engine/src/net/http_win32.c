@@ -108,7 +108,7 @@ static int win_main(void *data) {
         unsigned char chunk[16384];
         DWORD got = 0;
         while ((ok = WinHttpReadData(call, chunk, sizeof(chunk), &got)) && got > 0) {
-            kui_http_progress(request, got);
+            if (!kui_http_progress(request, got)) { ok = false; break; }
             if (file != NULL) {
                 if (SDL_WriteIO(file, chunk, got) != got) { ok = false; break; }
                 continue;

@@ -1191,15 +1191,17 @@ All supported platforms.
 ## `avatar`
 
 ```kestrel
-public function avatar(initials : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_APP) : Node
+public function avatar(initials : String, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_APP, picture : String = "", name : String = "") : Node
 ```
 
-`avatar` builds a 40-point round avatar showing `initials`.
+`avatar` builds a 40-point round avatar with a photo or `initials`.
 
 ## Discussion
 The box is 40 by 40 points with a 20-point radius, accent fill (red in `W_ERROR`), centred
 14-point text and `img` role with accessible label from `initials`. `W_LOADING` sets the label
 to `Loading` and shows an ellipsis; `W_DISABLED` dims the avatar to 0.55 opacity.
+
+With a `picture`, the initials show until it is there, and for as long as it does not come.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -1208,6 +1210,8 @@ to `Loading` and shows an ellipsis; `W_DISABLED` dims the avatar to 0.55 opacity
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the widget without a public identity. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading`; `W_ERROR` makes the circle red; `W_DISABLED` dims it to 0.55 opacity; out-of-range values behave as default. |
 | `theme` | `WidgetTheme` | The app's | Colours to draw with, in place of `ui.theme`. |
+| `picture` | `String` | `""` | A file or an `https://` address, cut to the circle. |
+| `name` | `String` | `""` | What a screen reader says, such as the whole name; empty says the initials. |
 
 ## Return value
 A `Node` for the avatar.

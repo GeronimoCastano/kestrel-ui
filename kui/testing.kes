@@ -7,7 +7,7 @@ import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
-import kui.requests.{Post}
+import kui.requests.{Post, Sent, asServed}
 import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
 import std.http.{Request, Response}
@@ -544,6 +544,19 @@ public class TestApp[S, M : Equals + Copy] {
 
     // Lets the server of the test answer what the app has asked. Returns whether there was anything.
     mut function serve() : Bool with Effects {
+        // The engine asks for the pictures of the web itself.
+        while true {
+            let id := kk_test_picture()
+            if id == 0.0 { break }
+            let mut bytes : List[Int] = []
+            let mut byte := kk_test_picture_byte(id, 0.0)
+            while byte >= 0.0 {
+                bytes = bytes + [intFromNative(byte)]
+                byte = kk_test_picture_byte(id, bytes.length().toDouble())
+            }
+            let address := match Bytes(bytes) { Error(_) => "", found => found.decodeUtf8() ?? "" }
+            Post.sent = Post.sent + [Sent(kk_test_picture_window(id), intFromNative(id), asServed("GET", address, "", ""))]
+        }
         let sent := Post.sent
         Post.sent = []
         for (one in sent) {

@@ -2264,6 +2264,7 @@ void kui_app_destroy(KuiApp handle) {
     kui_layout_shutdown(app);
     kui_text_shutdown(app);
     kui_image_shutdown(app);
+    kui_remote_shutdown(app);
     kui_paint_shutdown(app);
     kui_svg_filter_shutdown(app);
     free(app->text_file);
@@ -2625,6 +2626,7 @@ void kui_frame_begin(KuiApp handle) {
     frame_pool_open(app);
     app->frame_start_counter = SDL_GetPerformanceCounter();
     app->in_frame = true;
+    kui_remote_take(app);
     kui_focus_frame_begin(app);
     /* Keep only the label links the last frame declared; this frame redeclares its own. */
     int kept = 0;
@@ -4361,7 +4363,8 @@ void kui_node_image(KuiApp handle, KuiNode node_handle, const char *path, int fi
         return;
     }
     app->nodes[index].kind = KUI_IMAGE;
-    copy_node_text(&app->nodes[index], "image path", app->nodes[index].image_path, sizeof(app->nodes[index].image_path), path);
+    if (!kui_web_address(path) || !kui_remote_key(app, path, app->nodes[index].image_path, sizeof(app->nodes[index].image_path)))
+        copy_node_text(&app->nodes[index], "image path", app->nodes[index].image_path, sizeof(app->nodes[index].image_path), path);
     app->nodes[index].style.image_fit = fit;
 }
 
@@ -7496,6 +7499,7 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     /* All visible textures have now been marked, including cache hits. */
     if (app->image_budget_pending) kui_image_trim(app, KUI_IMAGE_BUDGET);
     kui_image_loader_drop(app, NULL);
+    kui_remote_start(app);
     app->frame_present_counter = SDL_GetPerformanceCounter();
     if (!app->ready_written) {
         const char *ready = getenv("KUI_READY_FILE");

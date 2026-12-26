@@ -103,3 +103,5 @@ double kui_http_backend_received(KuiHttpRequest *request) {
 void kui_http_backend_done(KuiHttpRequest *request) {
     CFBridgingRelease(request->task);
 }
+
+void kui_http_backend_stop(KuiHttpRequest *request) { [(__bridge NSURLSessionTask *)request->task cancel]; }

@@ -2516,6 +2516,17 @@ bool kui_platform_image_size(const char *path, int *width, int *height);
 unsigned char *kui_platform_decode_image(const char *path, int *width, int *height);
 /* The file that an asset's path stands for, and all its pixels as malloc'd straight-alpha RGBA. */
 const char *kui_image_file(const char *path);
+/* net/remote.c: pictures from the web. A node keeps the short key of its address. */
+bool kui_web_address(const char *path);
+bool kui_remote_key(KuiAppRec *app, const char *url, char *out, size_t size);
+/* False when `path` is no such key. Otherwise the file to draw, or NULL with whether it is on its way. Asks for
+ * the picture where it is missing or old, if it is `wanted`. */
+bool kui_remote_file(KuiAppRec *app, const char *path, bool wanted, const char **file, bool *loading);
+unsigned kui_remote_version(const char *path);
+const char *kui_remote_ready(const char *url);
+void kui_remote_take(KuiAppRec *app);
+void kui_remote_start(KuiAppRec *app);
+void kui_remote_shutdown(KuiAppRec *app);
 unsigned char *kui_image_pixels(const char *file, int *width, int *height);
 unsigned char *kui_platform_decode_image_scaled(const char *path, int max_side, int *width, int *height);
 
