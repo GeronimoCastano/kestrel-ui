@@ -48,6 +48,8 @@ static KuiHttpRequest **g_requests;
 static int g_request_count;
 static int g_request_cap;
 static int g_next_id = 1;
+/* Whether the test answers the requests itself. */
+static bool g_serves;
 
 static void ensure_lock(void) {
     /* The first request comes from the app's thread, before any backend thread exists. */
@@ -172,11 +174,36 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
     SDL_UnlockMutex(g_lock);
     if (getenv("KUI_HEADLESS") != NULL && getenv("KUI_HTTP_LIVE") == NULL) {
         /* Headless runs are tests: they never reach the network. */
-        kui_http_finish(request, 0, NULL, 0, NULL, 0);
+        request->held = g_serves;
+        if (!request->held) kui_http_finish(request, 0, NULL, 0, NULL, 0);
     } else {
         kui_http_backend_start(request);
     }
     return id;
+}
+
+void kui_test_serve(bool on) { g_serves = on; }
+
+bool kui_test_answer(KuiApp app, int id, int status, const char *headers, const char *body) {
+    if (g_lock == NULL) return false;
+    SDL_LockMutex(g_lock);
+    int index = find_index(id);
+    KuiHttpRequest *request = index >= 0 && g_requests[index]->app == app && g_requests[index]->held &&
+        g_requests[index]->status < 0
+        ? g_requests[index] : NULL;
+    SDL_UnlockMutex(g_lock);
+    if (request == NULL) return false;
+    size_t length = body != NULL ? strlen(body) : 0;
+    /* As from a real server, a request with a save path leaves its body in the file. */
+    if (request->save_path != NULL && status > 0) {
+        FILE *file = fopen(request->save_path, "wb");
+        if (file == NULL || fwrite(body != NULL ? body : "", 1, length, file) != length) status = 0;
+        if (file != NULL && fclose(file) != 0) status = 0;
+        length = 0;
+    }
+    kui_http_finish(request, status, (const unsigned char *)body, length, headers,
+                    headers != NULL ? strlen(headers) : 0);
+    return true;
 }
 
 int kui_event_http(KuiApp app) {
@@ -207,8 +234,11 @@ double kui_http_received(KuiApp app, int id) {
 
 /* What a response header said, without its name, leading space or trailing whitespace. */
 static const char *header_value(const KuiHttpRequest *request, const char *name, size_t *length) {
-    if (request == NULL || request->status < 0 || request->response_headers == NULL ||
-        name == NULL || name[0] == '\0') return NULL;
+    if (request == NULL || request->status < 0 || request->response_headers == NULL || name == NULL) return NULL;
+    if (name[0] == '\0') {
+        if (length != NULL) *length = strlen(request->response_headers);
+        return request->response_headers;
+    }
     size_t name_length = strlen(name);
     const char *line = request->response_headers;
     while (line != NULL && *line != '\0') {

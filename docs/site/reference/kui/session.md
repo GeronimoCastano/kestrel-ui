@@ -6594,7 +6594,7 @@ The response body is not needed for this lookup and may have been saved to a fil
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 | `id` | `Int` | Required | Request id returned by `httpRequest`. |
-| `name` | `String` | Required | Header name, matched without case. |
+| `name` | `String` | Required | Header name, matched without case. `""` gives every line of the headers. |
 
 ## Return value
 The header's value, or an empty string when the response has no such header or the request is

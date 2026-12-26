@@ -1689,7 +1689,8 @@ int kui_http_status(KuiApp app, int id);
 double kui_http_received(KuiApp app, int id);
 /* A response header value as stored after a completed request: the name is matched without
  * case, leading and trailing whitespace is dropped, and an absent header has length 0 and
- * byte -1. The saved response body is not needed for a header lookup. */
+ * byte -1. An empty name gives every line, "Name: value" each. The saved response body is not
+ * needed for a header lookup. */
 int kui_http_header_length(KuiApp app, int id, const char *name);
 int kui_http_header_byte(KuiApp app, int id, const char *name, int index);
 int kui_http_length(KuiApp app, int id);
@@ -1834,7 +1835,8 @@ double kui_last_layout_ms(KuiApp app);
 /* For kui.testing. kui_test_prepare sets up a repeatable run without a window for the next app.
  * kui_test_event queues one line of the KUI_SCRIPT format, and kui_test_pending is true until the app
  * has read it. kui_test_nodes counts the nodes of the last frame, in tree order; the other calls read
- * the node at a position. */
+ * the node at a position. After kui_test_serve(true), a request waits for kui_test_answer instead of
+ * failing at once. A status of 0 stands for a network that failed. */
 #define KUI_TEST_DEPTH 0
 #define KUI_TEST_X 1
 #define KUI_TEST_Y 2
@@ -1852,6 +1854,8 @@ double kui_last_layout_ms(KuiApp app);
 void kui_test_prepare(void);
 bool kui_test_event(KuiApp app, const char *line);
 bool kui_test_pending(KuiApp app);
+void kui_test_serve(bool on);
+bool kui_test_answer(KuiApp app, int id, int status, const char *headers, const char *body);
 int kui_test_nodes(KuiApp app);
 double kui_test_number(KuiApp app, int position, int what);
 int kui_test_text_length(KuiApp app, int position, int what);

@@ -1,7 +1,8 @@
 import std.locale.{Locale}
-import kui.words.{Said, say, wordsOf}
+import kui.words.{Said, said, say, wordsOf}
 import std.process
 import std.io
+import std.http.{Response}
 import kui.components.{Components}
 import kui.tasks.{Jobs,execute}
 import kui.events.{Event, Kind, Router}
@@ -22,7 +23,8 @@ import kui.session.{TRAY_FIRST, backReady, setWords, leaveApp, commandAsked, hot
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
-    openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance}
+    openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance,
+    eventHttp, httpFree, httpHeader, httpRequest, httpStatus, httpText}
 import kui.editmenu.{EditMenu}
 import kui.layers.{Placed, Spot, beside, PAGE_BAR, hint, inkOn, label, layer, page, panel, shade, sheet, stage, tray}
 import kui.look.{look}
@@ -287,6 +289,27 @@ class Asking[S] {
     }
 }
 
+// Something that a scene loads. `request` is 0 before it leaves and after the answer.
+class Loading {
+    public final key : String
+    public final url : String
+    public final method : String
+    public final body : String
+    public final headers : Map[String, String]
+    public var request : Int = 0
+    public var started : Bool = false
+    public var shown : Bool = true
+    // The place of its handler in the scene.
+    public var run : Int = 0
+    new(key : String, url : String, method : String, body : String, headers : Map[String, String]) {
+        this.key = key
+        this.url = url
+        this.method = method
+        this.body = body
+        this.headers = headers
+    }
+}
+
 // Where a list was in the last frame, and which row it last brought into view.
 class ListPlace {
     public final key : String
@@ -481,7 +504,7 @@ public class Ui[S] {
     package var windowsMenu : Bool
     package var crashes : Crashes
     package var desk : Desk[S]
-    // In a test, time passes only as frames do, so a debounce waits for the app's own clock.
+    // In a test and in a scripted run, time passes only as frames do, so a debounce waits for the app's own clock.
     package var simulated : Bool = false
     private var handlers : Array[(mut state : S) -> void or Error with Effects]
     private var first : Int
@@ -540,6 +563,8 @@ public class Ui[S] {
     // Whether a list needs one more scene, once its height is known.
     package var unsettled : Bool = false
     private var dueRuns : Array[(mut state : S) -> void or Error with Effects]
+    private var loads : Array[Loading]
+    private var loaded : Array[(mut state : S, reply : Response or Error) -> void or Error with Effects]
     // The time that timers count from, in milliseconds.
     private var clock : double
     // The windows that this scene wants, and the ones that are open. A window has none of its own.
@@ -603,6 +628,8 @@ public class Ui[S] {
         this.savers = Array.empty()
         this.workName = ""
         this.timers = Array.empty()
+        this.loads = Array.empty()
+        this.loaded = Array.empty()
         this.clock = 0.0
         this.layers = Array.empty()
         this.commands = []
@@ -865,6 +892,9 @@ public class Ui[S] {
         }
     }
 
+    // Has the next frame drawn at once, for something that turns while it is in the view.
+    package mut function keepMoving() : void { this.inFlight = true }
+
     /// Builds a scrolling list of rows that all have the same height, and only the rows on screen.
     ///
     /// ## Example
@@ -1065,6 +1095,78 @@ public class Ui[S] {
         let at := this.timer(key, ms)
         this.timers[at].run = this.dueRuns.length()
         this.dueRuns.append(run)
+    }
+
+    /// Loads something from a server while the view shows its key, and hands the answer to `run`.
+    ///
+    /// ## Example
+    /// [The weather in a city](../../examples/ui/load/weather.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view. The request leaves with the first view that names the key, once, and the
+    /// window goes on meanwhile. A new `url` or a new key asks again, so `f"news-{s.tries}"` is a way to try again
+    /// or to refresh. When a view leaves the key out, a late answer is dropped, so the news of one page
+    /// never arrive on another.
+    ///
+    /// `reply` is the `Response` of `std.http`, with `status`, `body` and `headers`, or an `Error` when no answer
+    /// came. A status such as 404 is an answer, so look at `reply.status` before you read the body.
+    ///
+    /// To send something, let a button set a field such as `s.sending`, call `ui.load` with `method = "POST"` while it
+    /// is set, and clear it in `run`. `kui.outbox` keeps changes that have to arrive also without a network.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Name of what is loaded, one for each. |
+    /// | `url` | `String` | required | Address that starts with `https://`. On a phone, `http://` works only for the device itself. |
+    /// | `run` | `(mut state : S, reply : Response or Error) -> void or Error with Effects` | required | Runs once with the answer. The `Error` has a sentence to show, in the language of the app. |
+    /// | `method` | `String` | `"GET"` | Such as `"POST"` or `"DELETE"`. |
+    /// | `body` | `String` | `""` | What to send. A change of it alone does not ask again. |
+    /// | `headers` | `Map[String, String]` | `Map()` | Such as `Map("Authorization" => f"Bearer {s.token}")`. A line break in a value is an `Error`. A change of them alone does not ask again. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android. A test answers with the `server` of `testApp`.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.after`
+    /// - `kui.testing.testApp`
+    public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects,
+                             method : String = "GET", body : String = "", headers : Map[String, String] = Map()) : void {
+        let mut at := 0
+        while at < this.loads.length() && (this.loads[at].key != key || this.loads[at].url != url) { at += 1 }
+        if at == this.loads.length() { this.loads.append(Loading(key, url, method, body, headers)) }
+        this.loads[at].shown = true
+        this.loads[at].run = this.loaded.length()
+        this.loaded.append(run)
+    }
+
+    // Sends what the scene wants and has not asked for yet.
+    package mut function startLoads(app : AppRef, mut state : S) : void or Error with Effects {
+        for (i in range(this.loads.length())) {
+            if this.loads[i].started || !this.loads[i].shown { continue }
+            this.loads[i].started = true
+            match headerLines(this.loads[i].headers) {
+                Error(e) => { this.loaded[this.loads[i].run](state, e)? },
+                lines => {
+                    this.loads[i].request = httpRequest(app, this.loads[i].method, this.loads[i].url, lines, this.loads[i].body, msg = LOADED)?
+                    if this.loads[i].request == 0 { this.loaded[this.loads[i].run](state, Error(unanswered()))? }
+                },
+            }
+        }
+    }
+
+    // Hands an answer to its handler. Returns whether the event was one.
+    package mut function takeLoad(app : AppRef, mut state : S) : Bool or Error with Effects {
+        if !eventIs(app, EventKind.Worker) || eventMsg(app) != LOADED { return false }
+        let request := eventHttp(app)
+        for (i in range(this.loads.length())) {
+            if this.loads[i].request != request { continue }
+            this.loads[i].request = 0
+            let reply := replyOf(app, request)
+            httpFree(app, request)?
+            this.loaded[this.loads[i].run](state, reply)?
+        }
+        true
     }
 
     /// Lets someone pick photos, and hands their files to `run`.
@@ -1395,6 +1497,7 @@ public class Ui[S] {
         this.windows[i].ui.events.observe(app)
         this.windows[i].ui.closeTooltip(app)
         if systemAnswered(app) { return this.takeAnswers(first, state) }
+        if this.windows[i].ui.takeLoad(app, state)? { return }
         if this.windows[i].ui.editing.takes(app) { return }
         if eventIs(app, EventKind.Close) {
             if this.windows[i].ui.mayClose(app, state)? { let _ := this.dispatch(this.windows[i].close, state)? }
@@ -2197,6 +2300,17 @@ public class Ui[S] {
                 let _ := this.timers.pop()
             }
         }
+        let mut load := this.loads.length()
+        while load > 0 {
+            load -= 1
+            if this.loads[load].shown { this.loads[load].shown = false }
+            else {
+                if this.loads[load].request != 0 { let _ := httpFree(app, this.loads[load].request) }
+                this.loads.swap(load, this.loads.length() - 1)
+                let _ := this.loads.pop()
+            }
+        }
+        this.loaded = Array.empty()
         this.events.reset()
         this.first = this.nextId
         // A field that the last scene left out is gone, with its undo history.
@@ -2476,6 +2590,9 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
         let _ := nativeWindowMaterial(app, platform.windowMaterial)?
     }
     let ui := Ui[S]()
+    // A scripted run has a fixed step for each frame, so its timers follow the frames as well. A real server
+    // answers in real time, and so does everything in a run that talks to one.
+    ui.simulated = isSet("KUI_HEADLESS") && isSet("KUI_FRAME_MS") && !isSet("KUI_HTTP_LIVE")
     ui.updates = Updates(updates)
     ui.windowsMenu = windowsMenu
     ui.crashes = reports
@@ -2543,6 +2660,23 @@ function savePlace(app : AppRef, name : String, mode : Int) : void with Effects 
     let items : Array[Json] = Array.empty()
     for (n in place) { items.append(Json.JNumber(n.toDouble())) }
     let _ := preferences.write(name, Json.JArray(items.toList()))
+}
+
+// The message of an answer to `Ui.load`. Handler ids are even, so no handler has it.
+const LOADED : Int = 2147483473
+
+function unanswered() : String with Effects = said("The server did not answer. Check your connection and try again.")
+
+function headerLines(headers : Map[String, String]) : String or Error {
+    let mut lines := Response(0, "")
+    for ((name, value) in headers) { lines = lines.withHeader(name, value)? }
+    lines.headers
+}
+
+function replyOf(app : AppRef, request : Int) : Response or Error with Effects {
+    let status := httpStatus(app, request)?
+    if status == 0 { return Error(unanswered()) }
+    Response(status, httpText(app, request)?, httpHeader(app, request, "")?.replace("\r", "").trim())
 }
 
 // The message of the Settings command. Handler ids are even, so no handler has it.
@@ -2658,6 +2792,8 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     }
     if !running(app) { return }
     ui.drawWindows(state)?
+    ui.startLoads(app, state)?
+    for (i in range(ui.windows.length())) { ui.windows[i].ui.startLoads(ui.windows[i].app, state)? }
     guardClose(app, ui.guarded())
     if ui.desk.open {
         let commands := [Offered(command.name, command.about, command.run) for command in ui.commands]
@@ -2685,6 +2821,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         ui.closeTooltip(app)
         if ui.updates.handle(app)? || ui.crashes.handle(app)? { continue }
         if systemAnswered(app) { ui.takeAnswers(app, state)?; continue }
+        if ui.takeLoad(app, state)? { continue }
         if commandAsked(app) { ui.commanded(app, state)?; continue }
         if ui.editing.takes(app) { continue }
         if eventIs(app, EventKind.Open) {

@@ -45,7 +45,7 @@ An app that uses `runMessages` opens with `testMessages`, which also takes its
 | `longPress(name)` | Rests a finger there until it counts as a long press, and lets go. |
 | `swipe(name, right, down)` | Slides a finger that far, as on a phone. `flick = true` lets a list glide on. |
 | `scroll(name, down)` | Turns the wheel over a list, in points. |
-| `wait(milliseconds)` | Lets timers, animations and background jobs run. |
+| `wait(milliseconds)` | Lets timers, animations and background jobs run, and brings the answers of `server`. |
 | `find(name)`, `all()`, `shows(text)` | Read what is on screen. |
 | `snapshot(path)` | Writes the last frame as a PNG. |
 
@@ -57,9 +57,45 @@ gives an Error, and a name nobody can find lists what is on screen.
 `app.safeArea(top = 59.0, bottom = 34.0)` gives the window the edges of a phone, for the clock and the home bar.
 
 Time passes only in `wait` and with each action, 16 ms a frame, so a test gives the same
-result on a slow machine. Network requests fail. Each test runs in a process of its own and
+result on a slow machine. No request reaches the network. Each test runs in a process of its own and
 starts with nothing stored: its preferences, secrets, database and files are separate from those of the app on
 your computer, also when the test opens the database before `testApp`.
+
+## A server of your own
+
+`server` answers what the app asks the network. It takes a `Request` and gives a `Response`, as a handler of
+`http.serve` does, so a test can hand it the handler of your real server:
+
+```kestrel
+@test
+function showsTheWeather() : void or Error with Effects {
+    let mut app := testApp(Weather(), view, server = _q =>
+        Response(200, "{\"current\":{\"temperature_2m\":9.4,\"wind_speed_10m\":12.0}}"))?
+    assertTrue(app.shows("Looking outside…"))
+    app.wait(16.0)?
+    assertTrue(app.shows("9.4 °C"))
+    assertEq(app.requests.at(0).header("Host"), Some("api.open-meteo.com"))
+}
+```
+
+The answer comes with the next `wait`, a click or a key, so a test can look at the screen before it.
+`app.requests` lists what the app sent. Without a `server`, or when it gives an Error, the app hears that
+nobody answered.
+
+A server that remembers something changes a name from outside, so it starts with `move`:
+
+```kestrel
+let mut online := false
+let mut app := testApp(Weather(), view, server = move _q => {
+    if online { return Response(200, FORECAST) }
+    online = true
+    Error("offline")
+})?
+app.wait(16.0)?
+app.click("Refresh")?
+```
+
+`ui.load`, `Outbox`, sign-in and `httpRequest` all go through it.
 
 ## Scripts and frames
 

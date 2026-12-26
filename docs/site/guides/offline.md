@@ -61,5 +61,5 @@ most conflicts disappear.
 
 ## Test it
 
-A test that sets `KUI_HEADLESS` stays offline unless it also sets `KUI_HTTP_LIVE=1`. `make test.outbox`
-runs an app against a server that is busy, refuses changes and loses its answers.
+A test answers the outbox with its own [`server`](testing.md#a-server-of-your-own). Give an Error, and the change waits
+as it does without a network.

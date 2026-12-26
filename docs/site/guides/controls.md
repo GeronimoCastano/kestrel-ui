@@ -163,6 +163,18 @@ way back when something is gone.
 
 `ui.after(key, milliseconds, run)` is the timer below it. The app sleeps until then.
 
+## Show that something takes time
+
+`spinner` turns while nobody knows how long the work takes. `progress` fills a bar from 0 to 1. A screen
+reader says "Loading" for the first and the percentage for the second, and `label` says of what:
+
+```kestrel title="report.kes"
+--8<-- "examples/ui/progress/report.kes"
+```
+
+Both use the colors of the theme. Leave the spinner out of the view once the work is done: the app draws every frame
+while it turns.
+
 ## Tooltips
 
 Pass `tooltip` to a button or a box. It shows after the pointer rests there for a moment. macOS

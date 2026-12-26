@@ -1,0 +1,151 @@
+// Data from a server: `ui.load`, the pretend server of a test, and the controls that show the wait.
+import kui.app.{Ui, WINDOW_RESIZABLE}
+import kui.controls.{progress, spinner}
+import kui.outbox.{Outbox}
+import kui.session as host
+import kui.testing.{testApp}
+import kui.ui.{Node, column, text}
+import kui.widgets.{button, slider}
+import std.http.{Request, Response}
+import std.locale.{chooseLocale}
+import std.test.{assertEq, assertTrue}
+
+class News {
+    public var page : String = "one"
+    public var tries : Int = 0
+    public var said : List[String] = []
+    public var token : String = ""
+    public var sending : Bool = false
+    public var second : Bool = false
+    public var language : String = "en"
+
+    public mut function came(reply : Response or Error) : void {
+        let what := match reply { Error(e) => e.message(), r => f"{r.status} {r.body}" }
+        this.said = this.said + [what]
+    }
+}
+
+function view(s : News, mut ui : Ui[News]) : Node or Error {
+    ui.language(chooseLocale([s.language]))
+    if s.page != "" {
+        ui.load(f"page-{s.tries}", f"https://news.example:8443/{s.page}?q=a%20b#top", move (r, reply) => r.came(reply),
+            headers = if s.token == "" then Map() else Map("Authorization" => f"Bearer {s.token}"))
+    }
+    if s.sending {
+        ui.load("send", "https://news.example", move (r, reply) => { r.came(reply); r.sending = false },
+            method = "POST", body = "héllo", headers = Map("Content-Type" => "text/plain"))
+    }
+    if s.second {
+        ui.window("other", "Other", 200, 100, move (_s, mut inner) => {
+            inner.load("page", "https://news.example/window", move (r, reply) => r.came(reply))
+            text("Other")
+        }, move r => { r.second = false })?
+    }
+    column([
+        text(s.said.join(" | "), key = "said"),
+        button("Again", ui.on(move r => { r.tries += 1 })?),
+        button("Two", ui.on(move r => { r.page = "two" })?),
+        button("Leave", ui.on(move r => { r.page = "" })?),
+        button("Send", ui.on(move r => { r.sending = true })?),
+    ])
+}
+
+function echo(q : Request) : Response = Response(200, f"{q.method} {q.path} {q.query}")
+
+@test
+function loadsOnceAndAgainWhenAsked() : void or Error with Effects {
+    let mut app := testApp(News(), view, server = q => echo(q))?
+    // The first frame waits, so a test can look at it.
+    assertEq(app.state.said, [])
+    app.wait(1.0)?
+    assertEq(app.state.said, ["200 GET /one q=a%20b"])
+    assertTrue(app.shows("200 GET /one"))
+    app.wait(500.0)?
+    assertEq(app.requests.length(), 1)
+    assertEq(app.requests.at(0).header("host"), Some("news.example:8443"))
+    app.click("Again")?
+    app.wait(1.0)?
+    // A new address under the same key asks again too.
+    app.click("Two")?
+    app.wait(1.0)?
+    assertEq(app.state.said.length(), 3)
+    assertEq(app.requests.at(2).path, "/two")
+}
+
+@test
+function dropsTheAnswerOfAPageThatIsGone() : void or Error with Effects {
+    let mut app := testApp(News(), view, server = q => echo(q))?
+    app.click("Leave")?
+    app.wait(100.0)?
+    assertEq(app.state.said, [])
+    assertEq(app.requests.length(), 1)
+}
+
+@test
+function sendsABodyWithHeaders() : void or Error with Effects {
+    let mut s := News()
+    s.page = ""
+    let mut app := testApp(s, view, server = q => Response(201, q.text()?, "Location: /7\nX-Two: 2"))?
+    app.click("Send")?
+    app.wait(1.0)?
+    assertEq(app.state.said, ["201 héllo"])
+    let sent := app.requests.at(0)
+    assertEq((sent.method, sent.path, sent.query), ("POST", "/", ""))
+    assertEq(sent.header("Content-Type"), Some("text/plain"))
+    app.wait(100.0)?
+    assertEq(app.requests.length(), 1)
+}
+
+@test
+function readsTheHeadersOfAReply() : void or Error with Effects {
+    let mut app := testApp(News(), move (_s, mut ui) => {
+        ui.load("a", "https://a.example/", move (r, reply) => {
+            r.said = [reply?.headers]
+        })
+        text("a")
+    }, server = _q => Response(200, "", "Location: /7\nX-Two: 2"))?
+    app.wait(1.0)?
+    assertEq(app.state.said, ["Location: /7\nX-Two: 2"])
+}
+
+@test
+function saysWhyNothingCame() : void or Error with Effects {
+    let mut s := News()
+    s.language = "de"
+    let mut app := testApp(s, view)?
+    app.wait(1.0)?
+    assertEq(app.state.said, ["Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut."])
+    let mut broken := News()
+    broken.token = "a\nCookie: b"
+    let mut second := testApp(broken, view, server = q => echo(q))?
+    second.wait(1.0)?
+    assertTrue(second.state.said.at(0).contains("Authorization"))
+    assertEq(second.requests, [])
+}
+
+@test
+function loadsInAWindowOfItsOwn() : void or Error with Effects {
+    let mut s := News()
+    s.page = ""
+    s.second = true
+    let mut app := testApp(s, view, server = q => echo(q))?
+    app.wait(50.0)?
+    assertEq(app.state.said, ["200 GET /window "])
+}
+
+class Bar { public var part : double = 0.25 }
+
+@test
+function showsTheWait() : void or Error with Effects {
+    let mut app := testApp(Bar(), move (s, mut ui) => {
+        column([
+            spinner(ui, key = "ring"),
+            progress(ui, "bar", s.part, label = "Upload"),
+            slider(s.part, "Volume", 0, key = "volume"),
+        ])
+    })?
+    assertEq(app.find("ring")?.map(ring => ring.label), Some("Loading"))
+    app.state.part = 2.0
+    app.wait(400.0)?
+    assertTrue(app.find("bar")?.isSome())
+}

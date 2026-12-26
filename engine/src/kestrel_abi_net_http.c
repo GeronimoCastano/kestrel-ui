@@ -109,3 +109,14 @@ bool kk_signin_open(double app, const char *url, const char *scheme) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_signin_open(c_app, url, scheme);
 }
+
+bool kk_test_answer(double app, double id, double status, const char *headers, const char *body) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_id = kkimpl_int_in(id);
+    int c_status = kkimpl_int_in(status);
+    return kui_test_answer(c_app, c_id, c_status, headers, body);
+}
+
+void kk_test_serve(bool on) {
+    kui_test_serve(on);
+}

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 620 functions in the public headers, with the comments from the source.
+The 622 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -2830,7 +2830,7 @@ Declared in `kui.h`.
 int kui_http_header_length(KuiApp app, int id, const char *name);
 ```
 
-A response header value as stored after a completed request: the name is matched without case, leading and trailing whitespace is dropped, and an absent header has length 0 and byte -1. The saved response body is not needed for a header lookup.
+A response header value as stored after a completed request: the name is matched without case, leading and trailing whitespace is dropped, and an absent header has length 0 and byte -1. An empty name gives every line, "Name: value" each. The saved response body is not needed for a header lookup.
 
 Declared in `kui.h`.
 
@@ -4928,6 +4928,14 @@ int kui_store_state_length(void);
 
 Declared in `kui.h`.
 
+### `kui_test_answer`
+
+```c
+bool kui_test_answer(KuiApp app, int id, int status, const char *headers, const char *body);
+```
+
+Declared in `kui.h`.
+
 ### `kui_test_event`
 
 ```c
@@ -4964,6 +4972,14 @@ Declared in `kui.h`.
 
 ```c
 void kui_test_prepare(void);
+```
+
+Declared in `kui.h`.
+
+### `kui_test_serve`
+
+```c
+void kui_test_serve(bool on);
 ```
 
 Declared in `kui.h`.

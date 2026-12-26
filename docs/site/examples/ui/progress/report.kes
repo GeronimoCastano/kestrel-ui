@@ -1,0 +1,41 @@
+// A spinner while nobody knows how long it takes, and a bar once there is something to count.
+import kui.app.{Ui, run}
+import kui.controls.{progress, spinner}
+import kui.ui.{Node, column, row, text}
+import kui.widgets.{button, W_DEFAULT, W_DISABLED}
+
+const PAGES : Int = 24
+
+class Report {
+    public var running : Bool = false
+    public var pages : Int = 0
+
+    public mut function start() : void {
+        this.running = true
+        this.pages = 0
+    }
+
+    public mut function next() : void {
+        this.pages += 1
+        this.running = this.pages < PAGES
+    }
+}
+
+function view(s : Report, mut ui : Ui[Report]) : Node or Error {
+    if s.running {
+        ui.after(f"page-{s.pages}", if s.pages == 0 then 1200.0 else 90.0, move r => { r.next() })
+    }
+    let state := if s.running && s.pages == 0 {
+        row([spinner(ui, size = 18.0), text("Reading the year…")], gap = 10.0)
+    } else if s.running {
+        progress(ui, "pages", s.pages.toDouble() / PAGES.toDouble(), label = f"Page {s.pages} of {PAGES}")
+    } else {
+        text(if s.pages == 0 then "The report is not written yet" else "The report is ready")
+    }
+    column([
+        state,
+        button("Write the report", ui.on(move r => { r.start() })?, state = if s.running then W_DISABLED else W_DEFAULT),
+    ], gap = 16.0, padding = 24.0)
+}
+
+run("Report", 340, 160, Report(), view)?

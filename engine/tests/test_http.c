@@ -95,6 +95,9 @@ int main(void) {
     CHECK(kui_http_header_length(app, id, "retry-after") == 0);
     CHECK(kui_http_header_byte(app, id, "retry-after", 0) == -1);
     CHECK(kui_http_status(app, closed) == 0);
+    /* An empty name gives every line. */
+    CHECK(kui_http_header_length(app, id, "") > kui_http_header_length(app, id, "content-type"));
+    CHECK(kui_http_header_length(app, closed, "") == 0);
     kui_http_free(app, id);
     kui_http_free(app, closed);
     CHECK(kui_http_status(app, id) == 0 && kui_http_length(app, id) == 0);
@@ -121,6 +124,28 @@ int main(void) {
     close(visitor);
     close(server);
     kui_http_free(app, asked);
+    /* A test that serves answers the requests itself. */
+    setenv("KUI_HEADLESS", "1", 1);
+    unsetenv("KUI_HTTP_LIVE");
+    kui_test_serve(true);
+    int served = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, 12);
+    CHECK(kui_http_status(app, served) == -1);
+    CHECK(kui_test_answer(app, served, 201, "X-One: 1", "made"));
+    CHECK(kui_http_status(app, served) == 201);
+    CHECK(read_header(app, served, "x-one", header, sizeof(header)) == 1);
+    read_body(app, served, body, sizeof(body));
+    CHECK(strcmp(body, "made") == 0);
+    CHECK(!kui_test_answer(app, served, 200, "", "again"));
+    kui_http_free(app, served);
+    /* The app gave this one up, so the answer goes nowhere. */
+    int dropped = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, 12);
+    kui_http_free(app, dropped);
+    CHECK(kui_test_answer(app, dropped, 200, "", "late"));
+    CHECK(!kui_test_answer(app, dropped, 200, "", "late"));
+    kui_test_serve(false);
+    int refused = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, 12);
+    CHECK(kui_http_status(app, refused) == 0);
+    kui_http_free(app, refused);
     kui_loopback_stop(app);
     kui_app_destroy(app);
     if (failures == 0) printf("http ok\n");

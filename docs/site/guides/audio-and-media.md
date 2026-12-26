@@ -165,7 +165,7 @@ function follow(mut note : Note, app : AppRef) : Bool or Error with Effects {
     note.status = match note.recorder.state() {
         Idle => if note.saved == "" then "Ready" else f"Saved {note.saved}",
         Asking => "Allow the microphone to start",
-        Recording => f"{note.recorder.seconds().round()} s",
+        Recording => f"{note.recorder.seconds():.0f} s",
         Refused => "Allow the microphone in your privacy settings",
         Failed(why) => why,
     }

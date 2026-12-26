@@ -69,7 +69,8 @@ When it shows, in Unix seconds, or `0` when it showed at once.
 ```kestrel
 public class TestApp[S, M : Equals + Copy] {
     public var state : S
-    package new(move state : S, app : AppRef, move ui : Ui[S], move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects)
+    public var requests : List[Request] := []
+    package new(move state : S, app : AppRef, move ui : Ui[S], move view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects, move server : mut (Request -> Response or Error with Effects))
     public function all() : List[Item] with Effects
     public function find(name : String) : Option[Item] or Error with Effects
     public function outline() : String with Effects
@@ -121,6 +122,15 @@ public var state : S
 ```
 
 The app's own state. A test may change it between steps.
+
+### `requests`
+
+```kestrel
+public var requests : List[Request] := []
+```
+
+What the app has asked the network so far, the oldest first. `method`, `path`, `query`, `header("Host")` and
+`text()` read a request, as in a handler of `http.serve`.
 
 ### `all`
 
@@ -544,7 +554,8 @@ To try a tap, call `open` with its link.
 public mut function wait(milliseconds : double) : void or Error with Effects
 ```
 
-Lets the app run for this long: timers fire, animations move and background tasks finish.
+Lets the app run for this long: timers fire, animations move, background tasks finish and the `server` of
+the test answers.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -614,7 +625,7 @@ Writes the last frame as a PNG file.
 ## `testApp`
 
 ```kestrel
-public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, Int] or Error with Effects
+public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, move server : mut (Request -> Response or Error with Effects) = q => Error("No server")) : TestApp[S, Int] or Error with Effects
 ```
 
 Opens an app for a test, without a window.
@@ -633,8 +644,8 @@ function savesATask() : void or Error with Effects {
 ```
 
 ## Discussion
-The arguments are the ones `run` takes, so a test runs the real `view` and `onEvent`. Requests to the
-network fail. `kestrel test` runs each test in a process of its own with an empty folder for what the app
+The arguments are the ones `run` takes, so a test runs the real `view` and `onEvent`. No request reaches the
+network: `server` answers it, and without a `server` it fails. `kestrel test` runs each test in a process of its own with an empty folder for what the app
 stores, so a test never sees what another left behind and never changes the app on your computer.
 
 ## Parameters
@@ -650,6 +661,7 @@ stores, so a test never sees what another left behind and never changes the app 
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
+| `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |
 
 ## Return value
 The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -657,7 +669,7 @@ The app with its first frame drawn, or an Error from `onStart` or `view`.
 ## `testMessages`
 
 ```kestrel
-public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}) : TestApp[S, M] or Error with Effects
+public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, move server : mut (Request -> Response or Error with Effects) = q => Error("No server")) : TestApp[S, M] or Error with Effects
 ```
 
 Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -676,3 +688,4 @@ Opens an app that uses `runMessages` for a test. The arguments are the ones `run
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
+| `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |

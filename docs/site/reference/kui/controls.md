@@ -213,6 +213,69 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.app.Ui.after`
 
+## `spinner`
+
+```kestrel
+public function spinner[S](mut ui : Ui[S], size : double = 24.0, label : String = "", key : String = "", color : Int = 0, theme : WidgetTheme = W_APP) : Node
+```
+
+Shows that something is on its way, as a ring that turns.
+
+## Example
+[Wait for a server](../../examples/ui/progress/report.kes)
+
+## Discussion
+Show it while there is nothing else to see, such as before the answer of `ui.load`. The app draws every frame
+while it is in the view, so leave it out once the wait is over. When you know how much is done, `progress` says more.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `size` | `double` | `24.0` | Width and height in points. |
+| `label` | `String` | `""` | What a screen reader says. Empty says "Loading" in the language of the app. |
+| `key` | `String` | `""` | A name for tests. |
+| `color` | `Int` | `0` | Colour of the ring in `0xRRGGBBAA`. `0` takes the accent of the theme. |
+| `theme` | `WidgetTheme` | The app's | Colours of the ring. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.load`
+- `kui.controls.progress`
+
+## `progress`
+
+```kestrel
+public function progress[S](mut ui : Ui[S], key : String, value : double, label : String = "", width : double = 280.0, theme : WidgetTheme = W_APP, grow : double = 0.0) : Node
+```
+
+Shows how much of something is done, as a bar that fills.
+
+## Example
+[Wait for a server](../../examples/ui/progress/report.kes)
+
+## Discussion
+The bar glides to a new value. A screen reader says the label and the part in percent.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Name of the bar, one for each. |
+| `value` | `double` | required | The part that is done, from `0.0` to `1.0`. |
+| `label` | `String` | `""` | Shown above the bar. |
+| `width` | `double` | `280.0` | Width in points. |
+| `theme` | `WidgetTheme` | The app's | Colours of the bar. |
+| `grow` | `double` | `0.0` | Share of the space that is left in a row. Above zero it replaces `width`. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.controls.spinner`
+
 ## `Column`
 
 ```kestrel

@@ -7,7 +7,7 @@ import kui.app.{Ui}
 import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
 import kui.session as host
-import kui.ui.{InputKind, Node, EASE, box, button, column, row, scroll, text}
+import kui.ui.{InputKind, Node, EASE, box, button, column, row, scroll, shape, text}
 import kui.widgets.{W_APP, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, chevronRight, quietButton}
 
 const START : Int = 1
@@ -569,6 +569,84 @@ function small(label : String, msg : Int, key : String, color : Int, theme : Wid
     button(label, msg, key = key, height = 36.0, paddingLeft = 10.0, paddingRight = 10.0, radius = 8.0, fontSize = 14.0, textColor = color,
            fillColor = clear(theme), hoverFillColor = theme.hover, activeFillColor = theme.press, cursor = POINTER, shrink = 0.0)
 
+/// Shows that something is on its way, as a ring that turns.
+///
+/// ## Example
+/// [Wait for a server](../../examples/ui/progress/report.kes)
+///
+/// ## Discussion
+/// Show it while there is nothing else to see, such as before the answer of `ui.load`. The app draws every frame
+/// while it is in the view, so leave it out once the wait is over. When you know how much is done, `progress` says more.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `size` | `double` | `24.0` | Width and height in points. |
+/// | `label` | `String` | `""` | What a screen reader says. Empty says "Loading" in the language of the app. |
+/// | `key` | `String` | `""` | A name for tests. |
+/// | `color` | `Int` | `0` | Colour of the ring in `0xRRGGBBAA`. `0` takes the accent of the theme. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the ring. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.load`
+/// - `kui.controls.progress`
+public function spinner[S](mut ui : Ui[S], size : double = 24.0, label : String = "", key : String = "", color : Int = 0,
+                           theme : WidgetTheme = W_APP) : Node {
+    ui.keepMoving()
+    let line := (size / 9.0).max(2.0)
+    let (middle, radius) := (size / 2.0, (size - line) / 2.0)
+    let (start, quarter) := (middle - radius, middle + radius)
+    let ring := f"M{start} {middle}A{radius} {radius} 0 1 1 {quarter} {middle}A{radius} {radius} 0 1 1 {start} {middle}Z"
+    let arc := f"M{middle} {start}A{radius} {radius} 0 0 1 {quarter} {middle}"
+    box(key = key, width = size, height = size, position = RELATIVE, shrink = 0.0, role = "progressbar",
+        label = if label == "" then ui.say("Loading") else label, children = [
+        shape(ring, width = size, height = size, position = ABSOLUTE, left = 0.0, top = 0.0, stroke = theme.border, strokeWidth = line),
+        // One turn takes 0.9 seconds.
+        shape(arc, width = size, height = size, position = ABSOLUTE, left = 0.0, top = 0.0, rotate = ui.now % 900.0 * 0.4,
+              stroke = if color == 0 then theme.accent else color, strokeWidth = line),
+    ])
+}
+
+/// Shows how much of something is done, as a bar that fills.
+///
+/// ## Example
+/// [Wait for a server](../../examples/ui/progress/report.kes)
+///
+/// ## Discussion
+/// The bar glides to a new value. A screen reader says the label and the part in percent.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the bar, one for each. |
+/// | `value` | `double` | required | The part that is done, from `0.0` to `1.0`. |
+/// | `label` | `String` | `""` | Shown above the bar. |
+/// | `width` | `double` | `280.0` | Width in points. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the bar. |
+/// | `grow` | `double` | `0.0` | Share of the space that is left in a row. Above zero it replaces `width`. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.controls.spinner`
+public function progress[S](mut ui : Ui[S], key : String, value : double, label : String = "", width : double = 280.0,
+                            theme : WidgetTheme = W_APP, grow : double = 0.0) : Node {
+    let part := value.max(0.0).min(1.0)
+    let drawn := ui.animate(f"{key}/part", part, 200.0)
+    let bar := row(key = key, width = if grow > 0.0 then 0.0 else width, height = 6.0, radius = 3.0, clip = true, fillColor = theme.border,
+        role = "progressbar", label = label, valueText = f"{part * 100.0:.0f}%", children = [
+        if drawn > 0.0 { box(grow = drawn, height = 6.0, radius = 3.0, fillColor = theme.accent) },
+        if drawn < 1.0 { box(grow = 1.0 - drawn, height = 6.0) },
+    ])
+    labelled(key, label, "", if grow > 0.0 then 0.0 else width, grow, theme, bar)
+}
+
 /// A column of a `table`.
 ///
 /// ## Topics
@@ -821,7 +899,7 @@ public function split[S](mut ui : Ui[S], key : String, move left : Node, move ri
         paneOf(f"{key}-left", if sizesRight then 0.0 else width, least, left),
         box(key = edge, msg = focus, width = 1.0, shrink = 0.0, position = RELATIVE, zIndex = 1, fillColor = theme.border,
             focusVisibleFillColor = theme.accent, noFocusRing = true, cursor = RESIZE, role = "separator", label = ui.say(label),
-            valueText = f"{width.round()}", children = [
+            valueText = f"{width:.0f}", children = [
                 // More room for the pointer and a finger than the line shows.
                 box(position = ABSOLUTE, left = -5.0, top = 0.0, bottom = 0.0, width = 11.0, cursor = RESIZE),
             ]),

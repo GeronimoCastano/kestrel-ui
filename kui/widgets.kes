@@ -572,7 +572,7 @@ public function radio(label : String, selected : Bool, msg : Int, key : String =
 public function slider(value : double, label : String, msg : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_APP) : Node {
     let part := value.max(0.0).min(1.0)
     column(key = key, gap = 6.0, role = "slider", label = label,
-           valueText = if state == W_LOADING then "Loading" else f"{(100.0 * part).round()}%", disabled = state == W_DISABLED,
+           valueText = if state == W_LOADING then "Loading" else f"{100.0 * part:.0f}%", disabled = state == W_DISABLED,
            msg = msg, opacity = dim(state), noFocusRing = key != "", children = [
         row(key = f"{key}-head", gap = 8.0, children = [
             text(label, key = f"{key}-label", size = 13.0, lineHeight = 16.0 / 13.0, textColor = theme.text),

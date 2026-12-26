@@ -1,0 +1,23 @@
+// The requests of a test that are still on their way. `httpRequest` notes each one here, and `kui.testing`
+// answers it with the server of the test.
+import std.http.{Request}
+
+package record Sent(window : double, id : Int, request : Request)
+
+package class Post {
+    // Whether a test answers the requests itself.
+    package static var held : Bool = false
+    package static var sent : List[Sent] = []
+}
+
+// The request as a server reads it: the address without its host, which moves to the header Host.
+package function asServed(method : String, url : String, headers : String, body : String) : Request {
+    let address := url.split("#")[0]
+    let rest := if let Some(at) := address.index("://") { address[at + 3:] } else { address }
+    let whole := rest.split("?")[0]
+    let host := whole.split("/")[0]
+    let path := if whole == host then "/" else whole[host.length():]
+    let query := if whole == rest then "" else rest[whole.length() + 1:]
+    let lines := f"Host: {host}\n{headers.replace("\r", "")}".trim()
+    Request(if method == "" then "GET" else method, path, query, lines, body.bytes())
+}

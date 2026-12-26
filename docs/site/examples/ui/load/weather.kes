@@ -1,0 +1,55 @@
+import kui.app.{Ui, run}
+import kui.ui.{Node, column, text}
+import kui.widgets.{button}
+import std.http.{Response}
+import std.json
+
+record Now(temperature2m : double, windSpeed10m : double)
+
+record Forecast(current : Now)
+
+class Weather {
+    public var now : Option[Now] = None
+    public var problem : String = ""
+    public var tries : Int = 0
+
+    public mut function show(reply : Response or Error) : void or Error {
+        match reply {
+            Error(e) => { this.problem = e.message() },
+            Response(200, body, _) => {
+                let forecast : Forecast := json.decode(body, ignoreUnknown = true, snakeCase = true)?
+                this.now = Some(forecast.current)
+            },
+            other => { this.problem = f"The weather server answered {other.status}" },
+        }
+    }
+
+    public mut function again() : void {
+        this.problem = ""
+        this.now = None
+        this.tries += 1
+    }
+}
+
+const BERLIN : String = "https://api.open-meteo.com/v1/forecast?latitude=52.52&longitude=13.41&current=temperature_2m,wind_speed_10m"
+
+function view(s : Weather, mut ui : Ui[Weather]) : Node or Error {
+    ui.load(f"berlin-{s.tries}", BERLIN, move (w, reply) => w.show(reply))
+    let content := if s.problem != "" {
+        text(s.problem, width = 260.0)
+    } else if let Some(now) := s.now {
+        column([
+            text(f"{now.temperature2m} °C", size = 40.0),
+            text(f"Wind {now.windSpeed10m} km/h", textColor = ui.theme.muted),
+        ], gap = 4.0)
+    } else {
+        text("Looking outside…", textColor = ui.theme.muted)
+    }
+    column([
+        text("Berlin", size = 20.0),
+        content,
+        button("Refresh", ui.on(move w => { w.again() })?),
+    ], gap = 16.0, padding = 24.0)
+}
+
+run("Weather", 320, 220, Weather(), view)?

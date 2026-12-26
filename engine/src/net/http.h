@@ -23,6 +23,7 @@ typedef struct KuiHttpRequest {
     void *task;      /* the Apple backend's task while it runs, which counts for itself */
     char *response_headers; /* "Name: value\n" lines from the last response, or NULL */
     bool abandoned; /* the app freed it or closed while it ran */
+    bool held;      /* a test answers it */
 } KuiHttpRequest;
 
 /* Sends a request on a background thread; a backend calls kui_http_finish exactly once. */

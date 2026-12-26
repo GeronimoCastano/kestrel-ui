@@ -164,6 +164,7 @@ nav:
           - router: reference/kui/router.md
           - screen: reference/kui/screen.md
           - scroll: reference/kui/scroll.md
+          - requests: reference/kui/requests.md
           - secrets: reference/kui/secrets.md
           - session: reference/kui/session.md
           - signin: reference/kui/signin.md

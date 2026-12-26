@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `ui.load(key, url, move (s, reply) => s.show(reply))` asks a server while the view needs the answer. It runs once for
+  each key and address, drops the answer when the person has gone elsewhere, and gives the handler a `Response` or an
+  Error with a message to show. `method`, `body` and `headers` send something along.
+- `testApp(state, view, server = q => Response(200, "[]"))` answers what the app asks the network, and `app.requests`
+  lists it. Requests of `ui.load`, `Outbox`, sign-in and `httpRequest` go there. In a test nothing reaches the network.
+- `spinner(ui)` turns while something loads, and `progress(ui, "upload", 0.4)` fills a bar.
+- Timers of `ui.after` follow the frames in a run with `KUI_HEADLESS=1` and `KUI_FRAME_MS`, so its pictures are the same
+  on every computer. They followed the real clock.
+- A slider and a `progress` bar of `kui.widgets` tell a screen reader "40%" in place of "40.0%".
 - Tests no longer touch the data of the app on your computer. A test that opened the database, a preference or a
   secret before `testApp` reached the real ones, and tests shared one file. Each test now starts with nothing
   stored. This needs the `kestrel test` of the same release.

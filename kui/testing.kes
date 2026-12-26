@@ -7,8 +7,10 @@ import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
+import kui.requests.{Post}
 import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
+import std.http.{Request, Response}
 import std.json
 
 const FRAME_MS : double = 16.0
@@ -53,6 +55,9 @@ record Opening(type : String, what : String)
 public class TestApp[S, M : Equals + Copy] {
     /// The app's own state. A test may change it between steps.
     public var state : S
+    /// What the app has asked the network so far, the oldest first. `method`, `path`, `query`, `header("Host")` and
+    /// `text()` read a request, as in a handler of `http.serve`.
+    public var requests : List[Request] = []
     var app : AppRef
     // The key of the window that the test looks at, or nothing for the first one.
     var looking : String = ""
@@ -64,6 +69,7 @@ public class TestApp[S, M : Equals + Copy] {
     var onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects
     var onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects
     var onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects
+    var server : mut (Request -> Response or Error with Effects)
 
     package new(
         move state : S,
@@ -74,6 +80,7 @@ public class TestApp[S, M : Equals + Copy] {
         move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects,
         move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
         move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
+        move server : mut (Request -> Response or Error with Effects),
     ) {
         this.state = state
         this.app = app
@@ -85,6 +92,7 @@ public class TestApp[S, M : Equals + Copy] {
         this.onEvent = onEvent
         this.onFrame = onFrame
         this.onOpen = onOpen
+        this.server = server
     }
 
     // Draws one frame, after the event at the front of the queue.
@@ -516,17 +524,37 @@ public class TestApp[S, M : Equals + Copy] {
         Bytes([intFromNative(kk_notice_byte(this.app.toDouble(), index.toDouble(), field.toDouble(), i.toDouble())) for i in range(length)])?.decodeUtf8()
     }
 
-    /// Lets the app run for this long: timers fire, animations move and background tasks finish.
+    /// Lets the app run for this long: timers fire, animations move, background tasks finish and the `server` of
+    /// the test answers.
     ///
     /// ## Parameters
     /// | Name | Type | Default | Unit and edge cases |
     /// | --- | --- | --- | --- |
     /// | `milliseconds` | `double` | Required | Time on the app's clock, rounded up to whole 16 ms frames. |
     public mut function wait(milliseconds : double) : void or Error with Effects {
+        let mut answered := false
         for (_ in range(intFromNative((milliseconds / FRAME_MS).ceil()).max(1))) {
             if !running(this.app) { return }
+            answered = this.serve()
             this.step()?
         }
+        // What the last answer changed is on the next frame.
+        if answered && running(this.app) { this.step()? }
+    }
+
+    // Lets the server of the test answer what the app has asked. Returns whether there was anything.
+    mut function serve() : Bool with Effects {
+        let sent := Post.sent
+        Post.sent = []
+        for (one in sent) {
+            this.requests = this.requests + [one.request]
+            let id := one.id.toDouble()
+            let _ := match this.server(one.request) {
+                Error(_) => kk_test_answer(one.window, id, 0.0, "", ""),
+                reply => kk_test_answer(one.window, id, reply.status.toDouble(), reply.headers, reply.body),
+            }
+        }
+        sent.length() > 0
     }
 
     /// Gives the window the edges of a phone, where the clock, the camera and the home bar are.
@@ -593,8 +621,8 @@ public class TestApp[S, M : Equals + Copy] {
 /// ```
 ///
 /// ## Discussion
-/// The arguments are the ones `run` takes, so a test runs the real `view` and `onEvent`. Requests to the
-/// network fail. `kestrel test` runs each test in a process of its own with an empty folder for what the app
+/// The arguments are the ones `run` takes, so a test runs the real `view` and `onEvent`. No request reaches the
+/// network: `server` answers it, and without a `server` it fails. `kestrel test` runs each test in a process of its own with an empty folder for what the app
 /// stores, so a test never sees what another left behind and never changes the app on your computer.
 ///
 /// ## Parameters
@@ -610,6 +638,7 @@ public class TestApp[S, M : Equals + Copy] {
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | does nothing | As in `run`. |
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
+/// | `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |
 ///
 /// ## Return value
 /// The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -628,6 +657,7 @@ public function testApp[S](
         (mut s : S, a : AppRef, ms : double) => false,
     move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
         (mut s : S, a : AppRef, w : String) => {},
+    move server : mut (Request -> Response or Error with Effects) = q => Error("No server"),
 ) : TestApp[S, Int] or Error with Effects =
     open(
         state,
@@ -641,6 +671,7 @@ public function testApp[S](
         onStart,
         onFrame,
         onOpen,
+        server,
     )
 
 /// Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -659,6 +690,7 @@ public function testApp[S](
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | Does nothing | Runs once before the first frame. |
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
+/// | `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |
 public function testMessages[S, M : Equals + Copy](
     move state : S,
     move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error,
@@ -675,6 +707,7 @@ public function testMessages[S, M : Equals + Copy](
         (mut s : S, a : AppRef, ms : double) => false,
     move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
         (mut s : S, a : AppRef, w : String) => {},
+    move server : mut (Request -> Response or Error with Effects) = q => Error("No server"),
 ) : TestApp[S, M] or Error with Effects =
     open(
         state,
@@ -688,6 +721,7 @@ public function testMessages[S, M : Equals + Copy](
         onStart,
         onFrame,
         onOpen,
+        server,
     )
 
 function open[S, M : Equals + Copy](
@@ -702,14 +736,17 @@ function open[S, M : Equals + Copy](
     onStart : (mut state : S, app : AppRef) -> void or Error with Effects,
     move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
     move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
+    move server : mut (Request -> Response or Error with Effects),
 ) : TestApp[S, M] or Error with Effects {
     kk_test_prepare()
+    kk_test_serve(true)
+    Post.held = true
     let mut opened := state
     let mut ui := Ui[S]()
     let app := testSession("Test", width, height, opened, ui, onStart)?
     setLanguages(app, languages)
     setDark(app, dark)
-    let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame, onOpen)
+    let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame, onOpen, server)
     test.step()?
     test
 }
