@@ -1,5 +1,6 @@
 // Signing in through the app's own server with a passkey, a password, or a company such as Apple. The server is
 // examples/signin of Kestrel, or one that answers the same addresses. The company's secret stays there.
+import kui.words.{Said, said, say}
 import kui.session as host
 import kui.secrets as secrets
 import kui.updates.{secure}
@@ -79,6 +80,8 @@ public class SignIn {
     public var email : String
     /// Why the last step failed, as a sentence to show, or an empty string.
     public var problem : String
+    // The framework's words, in the language that the app spoke at the last event.
+    private var words : Map[String, String] = Map()
     private var server : String
     private var companies : List[String]
     private var scheme : String
@@ -134,7 +137,7 @@ public class SignIn {
     /// ## Return value
     /// One entry for each company.
     public function choices() : List[SignInChoice] {
-        let all := [SignInChoice(company, labelOf(company), this.start(company)) for company in this.companies]
+        let all := [SignInChoice(company, labelOf(this.words, company), this.start(company)) for company in this.companies]
         let apple := all.filter(c => c.company == "apple")
         let others := all.filter(c => c.company != "apple")
         if onApple() then apple + others else others + apple
@@ -178,6 +181,7 @@ public class SignIn {
     /// ## Discussion
     /// A computer without a secure store starts signed out.
     public mut function open() : void with Effects {
+        this.words = Said.words
         let text := (secrets.read(KEPT) ?? None) ?? ""
         if text == "" { return }
         let read : Kept or Error := json.decode(text, ignoreUnknown = true)
@@ -206,6 +210,7 @@ public class SignIn {
     /// ## Errors
     /// Propagates errors from the HTTP bridge.
     public mut function handle(app : host.AppRef) : Bool or Error with Effects {
+        this.words = Said.words
         if !host.eventActivated(app) && !host.eventIs(app, host.EventKind.Worker) { return false }
         let message := host.eventMsg(app)
         if message == CANCEL { this.stop(app, ""); return true }
@@ -230,7 +235,7 @@ public class SignIn {
             let code := host.httpStatus(app, id)?
             host.httpFree(app, id)?
             // 401 says that the account is gone already.
-            if code == 204 || code == 401 { this.forget() } else { this.problem = "The account could not be removed. Check your connection and try again." }
+            if code == 204 || code == 401 { this.forget() } else { this.problem = said("The account could not be removed. Check your connection and try again.") }
             return true
         }
         for (i in range(this.companies.length())) {
@@ -276,13 +281,13 @@ public class SignIn {
         when target.os == "ios" { home = f"{this.scheme}://signin" }
         when target.os == "android" { home = f"{this.scheme}://signin" }
         if home == "" {
-            if !host.loopbackStart(app, 0, RETURNED, PAGE)? { this.problem = "The app could not listen for the browser. Try again."; return }
+            if !host.loopbackStart(app, 0, RETURNED, page())? { this.problem = said("The app could not listen for the browser. Try again."); return }
             home = f"http://127.0.0.1:{host.loopbackPort(app)}/"
         }
         let url := f"{this.server}/signin/{encoding.percentEncode(company)}?state={this.state}&challenge={encoding.sha256(this.verifier)}&return={encoding.percentEncode(home)}"
         this.status = SignInStatus.Waiting
         if show(app, url, this.scheme)? { return }
-        this.stop(app, "The browser did not open. Set a default browser and try again.")
+        this.stop(app, said("The browser did not open. Set a default browser and try again."))
     }
 
     // Ends an attempt, and answers that come later find no state to match.
@@ -301,10 +306,10 @@ public class SignIn {
         let error := field(address, "error")
         if error == "closed" { this.stop(app, ""); return }
         // An address that this attempt did not ask for could sign someone in to a stranger's account.
-        if field(address, "state") != this.state { this.stop(app, "The sign-in did not match. Try again."); return }
+        if field(address, "state") != this.state { this.stop(app, said("The sign-in did not match. Try again.")); return }
         if error == "cancelled" { this.stop(app, ""); return }
         let code := field(address, "code")
-        if code == "" { this.stop(app, "The sign-in did not work. Try again."); return }
+        if code == "" { this.stop(app, said("The sign-in did not work. Try again.")); return }
         this.request = host.httpRequest(app, "POST", this.server + "/signin/finish", headers = "Content-Type: application/json",
             body = json.encode(Sent(code, this.verifier)), msg = FINISHED)?
     }
@@ -316,13 +321,13 @@ public class SignIn {
         host.httpFree(app, id)?
         // An attempt that someone gave up.
         if id != this.request { return }
-        if code == 0 { this.stop(app, "The server did not answer. Check your connection and try again."); return }
+        if code == 0 { this.stop(app, said("The server did not answer. Check your connection and try again.")); return }
         let read : Kept or Error := json.decode(text, ignoreUnknown = true)
         this.stop(app, "")
         match read {
-            Error(_) => { this.problem = "The sign-in did not work. Try again." },
+            Error(_) => { this.problem = said("The sign-in did not work. Try again.") },
             kept => {
-                if code != 200 || kept.session == "" { this.problem = "The sign-in did not work. Try again."; return }
+                if code != 200 || kept.session == "" { this.problem = said("The sign-in did not work. Try again."); return }
                 this.enter(kept)
                 // Without a secure store the person stays signed in until the app closes.
                 let _ := secrets.write(KEPT, json.encode(kept))
@@ -343,17 +348,22 @@ function onApple() : Bool {
     false
 }
 
-function labelOf(company : String) : String = match company {
-    "apple" => "Sign in with Apple",
-    "google" => "Sign in with Google",
-    "github" => "Sign in with GitHub",
-    "microsoft" => "Sign in with Microsoft",
-    "passkey" => "Use a passkey or password",
-    _ => f"Sign in with {company}",
+function labelOf(words : Map[String, String], company : String) : String {
+    let name := match company {
+        "apple" => "Apple",
+        "google" => "Google",
+        "github" => "GitHub",
+        "microsoft" => "Microsoft",
+        "passkey" => { return say(words, "Use a passkey or password") },
+        _ => company,
+    }
+    say(words, "Sign in with {company}").replace("{company}", name)
 }
 
 // The page that the browser shows at the end.
-const PAGE : String = "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Signed in</title><style>body{font:17px system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0}</style><p>You can close this page and go back to the app.</p>"
+function page() : String with Effects =
+    "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>{title}</title><style>body{font:17px system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0}</style><p dir=auto>{text}</p>"
+        .replace("{title}", said("Signed in")).replace("{text}", said("You can close this page and go back to the app."))
 
 // KUI_SIGNIN_FILE names a file that gets the address instead of the browser, so a test can visit it.
 function show(app : host.AppRef, url : String, scheme : String) : Bool or Error with Effects {

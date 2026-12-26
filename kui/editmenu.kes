@@ -1,6 +1,7 @@
 // Cut, Copy, Paste and Select all without a keyboard. The menu opens over any field or selectable text: at the
 // pointer after a right-click, and as a bar above the selection after a long press or a double tap. It never takes
 // the focus, so the field keeps its selection and the phone its keyboard. `kui.app` owns one for each window.
+import kui.words.{say}
 import kui.events.{Event, Kind}
 import kui.keyboard.{Key}
 import kui.layers.{Spot, beside}
@@ -163,14 +164,14 @@ package class EditMenu {
 
     // The menu above the scene. `free` is the part of the window without the clock and the home bar, and `corner`
     // leads from where it is drawn to the corner of the window.
-    package function shown(app : AppRef, free : Spot, corner : Spot, width : double, height : double, index : Int) : Option[Node] with Effects {
+    package function shown(app : AppRef, free : Spot, corner : Spot, width : double, height : double, index : Int, words : Map[String, String]) : Option[Node] with Effects {
         if this.stage != 2 || allows(this.actions, MOVING) { return None }
         let theme := if allows(this.actions, DARK) then W_DARK else W_LIGHT
         let offers := this.offers()
         let mut rows : List[Node] := []
         let mut wide := 2.0
         for (i in range(offers.length())) {
-            let name := offers.at(i)[1]
+            let name := say(words, offers.at(i)[1])
             let own := textWidth(app, name, BAR_SIZE, 0, 500, false).ceil() + 2.0 * BAR_PADDING
             if this.finger && i > 0 {
                 rows = rows + [box(key = f"kui-edit-line-{i}", width = 1.0, height = BAR_ROW, fillColor = theme.border)]
@@ -209,7 +210,7 @@ package class EditMenu {
         Some(box(key = "kui-edit-layer", position = FIXED, left = -corner.left, top = -corner.top, width = width, height = height,
             zIndex = 1000 + index, pointerEvents = false, children = [
                 column([list], key = "kui-edit-menu", position = ABSOLUTE, left = left, top = top, bottom = bottom, width = wide,
-                       pointerEventsAuto = true, role = "menu", label = "Edit", radius = if this.finger then 12.0 else 10.0,
+                       pointerEventsAuto = true, role = "menu", label = say(words, "Edit"), radius = if this.finger then 12.0 else 10.0,
                        fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, shadowColor = 0x00000040,
                        shadowY = 8.0, shadowBlur = 24.0, startOpacity = 0.0, transitionMs = 120.0),
             ]))

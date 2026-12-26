@@ -36,6 +36,11 @@
 - `app.back()` of `kui.testing` goes back. An app with an event loop of its own reads `EventKind.Back` and calls
   `leaveApp`.
 - A slow drag no longer counts as a long press once the finger has moved eight points.
+- `ui.language(l)` gives Kestrel UI's own words the language of your app: the menu of a field, the question about
+  unsaved work, updates, crash reports, sign-in, system dialogs, screen reader labels and the menus of a Mac app.
+  Thirteen languages come with it, `words = ..` adds your own, and `frameworkWords()` of `kui.words` lists the
+  texts. The call also turns the window for Arabic and Hebrew. Before, these words stayed in English.
+- An alert with three buttons works on phones. iOS refused it, and Android left out the third button.
 - An app under test has a clipboard of its own for text, as it had for pictures. Tests of Copy no longer replace
   what you copied.
 - `ui.mirror(l.rightToLeft())` turns a window around for Arabic, Hebrew, Persian and Urdu: rows, sides, menus,

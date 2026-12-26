@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 617 functions in the public headers, with the comments from the source.
+The 618 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -531,6 +531,16 @@ Declared in `kui.h`.
 ```c
 int kui_app_width(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_app_words`
+
+```c
+void kui_app_words(KuiApp app, const char *words);
+```
+
+The words that the engine shows itself, such as Cancel in a system dialog and the items of a Mac app's menus. Each line of `words` is the English text, a tab and what to say instead. An empty string goes back to English. Call it when the language changes, not in every frame.
 
 Declared in `kui.h`.
 

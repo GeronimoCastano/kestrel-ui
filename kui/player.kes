@@ -1,5 +1,6 @@
 // Video and sound. The player of the system decodes and streams, and each picture is an image of the
 // scene, so a video takes corners, layers and motion like any other node.
+import kui.words.{Said, say}
 import kui.session as host
 import kui.icons.{icon}
 import kui.slider.{Slider}
@@ -80,6 +81,8 @@ public class Player {
     private final address : String
     private final key : String
     private final loops : Bool
+    // The framework's words, in the language that the app spoke at the last event.
+    private var words : Map[String, String] = Map()
     private var id : Int
     private var bar : Slider
     // It played before a drag of the slider, which holds it.
@@ -121,6 +124,7 @@ public class Player {
     /// | --- | --- | --- | --- |
     /// | `app` | `host.AppRef` | Required | The open window. |
     public mut function open(app : host.AppRef) : void with Effects {
+        this.words = Said.words
         this.close()
         this.id = host.playerOpen(app, this.address, NEWS)
         if this.id == 0 { this.status = PlayerStatus.Failed("Too many players are open"); return }
@@ -255,6 +259,7 @@ public class Player {
     /// ## Errors
     /// Propagates errors from the slider.
     public mut function handle(app : host.AppRef) : Bool or Error with Effects {
+        this.words = Said.words
         this.skip = 0
         if this.id == 0 { return false }
         let message := host.eventMsg(app)
@@ -329,14 +334,14 @@ public class Player {
     public function view(width : double, height : double, radius : double = 0.0, label : String = "Video") : Node {
         let note := match this.status {
             Failed(why) => why,
-            Loading => "Loading",
-            Waiting => "Waiting for the network",
+            Loading => say(this.words, "Loading"),
+            Waiting => say(this.words, "Waiting for the network"),
             _ => "",
         }
         let play := this.status == PlayerStatus.Playing
         // Films run from left to right in every language, and so do their controls.
         box(key = this.key, position = 3, width = width, height = height, radius = radius, clip = true, fillColor = 0x000000FF, mirror = 1, children = [
-            box(key = f"{this.key}-touch", width = width, height = height, msg = TOGGLE, children = [this.picture(width, height, label = label)]),
+            box(key = f"{this.key}-touch", width = width, height = height, msg = TOGGLE, children = [this.picture(width, height, label = say(this.words, label))]),
             if note != "" {
                 box(key = f"{this.key}-note", position = 1, left = 0.0, top = height / 2.0 - 12.0, width = width, height = 24.0, align = 2, children = [
                     text(note, key = f"{this.key}-note-text", size = 14.0, textColor = WHITE),
@@ -356,8 +361,8 @@ public class Player {
         let times := if live then clock(this.position) else f"{clock(this.position)} / {clock(this.duration)}"
         let rail := (width - 44.0 * 2.0 - 108.0 - 16.0).max(40.0)
         row(key = f"{this.key}-row", width = width, height = 44.0, align = 2, paddingLeft = 4.0, paddingRight = 4.0, children = [
-            this.push(if this.running() then "pause" else "play", if this.running() then "Pause" else "Play", TOGGLE),
-            box(key = f"{this.key}-bar", width = rail, height = 44.0, justify = 2, role = "slider", label = "Position", valueText = times,
+            this.push(if this.running() then "pause" else "play", say(this.words, if this.running() then "Pause" else "Play"), TOGGLE),
+            box(key = f"{this.key}-bar", width = rail, height = 44.0, justify = 2, role = "slider", label = say(this.words, "Position"), valueText = times,
                 msg = if live then 0 else SEEK, disabled = live, cursor = 1, children = [
                     box(key = f"{this.key}-rail", position = 3, width = rail, height = 4.0, radius = 2.0, clip = true, fillColor = 0xFFFFFF40, children = [
                         box(key = f"{this.key}-loaded", position = 1, left = 0.0, top = 0.0, width = rail * loaded, height = 4.0, fillColor = 0xFFFFFF59),
@@ -367,7 +372,7 @@ public class Player {
             box(key = f"{this.key}-times", width = 108.0, height = 44.0, align = 2, justify = 2, children = [
                 text(times, key = f"{this.key}-times-text", size = 12.0, textColor = WHITE),
             ]),
-            this.push("speaker", if this.muted then "Turn the sound on" else "Turn the sound off", MUTE, dim = this.muted),
+            this.push("speaker", say(this.words, if this.muted then "Turn the sound on" else "Turn the sound off"), MUTE, dim = this.muted),
         ])
     }
 

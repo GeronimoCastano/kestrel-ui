@@ -32,6 +32,15 @@ public final class KestrelNativeUI {
         return result.get();
     }
 
+    // The words of the buttons that the system leaves to the app, in the app's language.
+    private static volatile String okay = "OK", cancel = "Cancel", enabled = "Enabled";
+
+    public static void words(String okayWord, String cancelWord, String enabledWord) {
+        okay = okayWord;
+        cancel = cancelWord;
+        enabled = enabledWord;
+    }
+
     public static int alert(final String title, final String message, final String labels) {
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicInteger result = new AtomicInteger(-1);
@@ -39,12 +48,16 @@ public final class KestrelNativeUI {
         SDLActivity.mSingleton.runOnUiThread(() -> {
             MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(SDLActivity.mSingleton)
                 .setTitle(title).setMessage(message)
-                .setPositiveButton(buttons.length > 0 ? buttons[0] : "OK",
+                .setPositiveButton(buttons.length > 0 ? buttons[0] : okay,
                     (dialog, which) -> { result.set(0); latch.countDown(); })
                 .setOnCancelListener(dialog -> latch.countDown());
             if (buttons.length > 1) {
                 builder.setNegativeButton(buttons[1],
                     (dialog, which) -> { result.set(1); latch.countDown(); });
+            }
+            if (buttons.length > 2) {
+                builder.setNeutralButton(buttons[2],
+                    (dialog, which) -> { result.set(2); latch.countDown(); });
             }
             builder.show();
         });
@@ -58,8 +71,8 @@ public final class KestrelNativeUI {
             MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(SDLActivity.mSingleton)
                 .setTitle(title)
                 .setSingleChoiceItems(items, initial, (dialog, which) -> result.set(which))
-                .setPositiveButton("OK", (dialog, which) -> latch.countDown())
-                .setNegativeButton("Cancel", (dialog, which) -> { result.set(-1); latch.countDown(); })
+                .setPositiveButton(okay, (dialog, which) -> latch.countDown())
+                .setNegativeButton(cancel, (dialog, which) -> { result.set(-1); latch.countDown(); })
                 .setOnCancelListener(dialog -> latch.countDown());
             builder.show();
         });
@@ -164,18 +177,18 @@ public final class KestrelNativeUI {
         SDLActivity.mSingleton.runOnUiThread(() -> {
             com.google.android.material.materialswitch.MaterialSwitch toggle =
                 new com.google.android.material.materialswitch.MaterialSwitch(SDLActivity.mSingleton);
-            toggle.setText("Enabled");
+            toggle.setText(enabled);
             toggle.setChecked(checked[0]);
             int padding = (int)(24 * SDLActivity.mSingleton.getResources().getDisplayMetrics().density);
             toggle.setPadding(padding, padding, padding, padding);
             MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(SDLActivity.mSingleton)
                 .setTitle(title).setMessage(message)
                 .setView(toggle)
-                .setPositiveButton("OK", (dialog, which) -> {
+                .setPositiveButton(okay, (dialog, which) -> {
                     result.set(toggle.isChecked() ? 1 : 0);
                     latch.countDown();
                 })
-                .setNegativeButton("Cancel", (dialog, which) -> latch.countDown())
+                .setNegativeButton(cancel, (dialog, which) -> latch.countDown())
                 .setOnCancelListener(dialog -> latch.countDown());
             builder.show();
         });

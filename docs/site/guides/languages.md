@@ -19,14 +19,33 @@ six; a form that you leave out gives `other`.
 
 To add a language, write one more value, add its tag to `among` and give it a line in the `match`.
 
-## Arabic and Hebrew
+## The words that Kestrel UI writes
 
-Arabic, Hebrew, Persian and Urdu run from right to left, and so does a window made for them. One line turns
-it around:
+Some words come from Kestrel UI: Copy and Paste in the menu of a field, the question about unsaved work, the
+buttons of a system dialog, the menus of a Mac app, and the labels that a screen reader says. One line gives
+them the language of your texts:
 
 ```kestrel
-ui.mirror(l.rightToLeft())
+ui.language(l)
 ```
+
+They come in German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Japanese, Korean, Chinese
+in simplified characters, Hebrew and Arabic. For another language, or for a word that you would choose
+differently, pass your own by the English text:
+
+```kestrel
+ui.language(l, words = [("Paste", "Klistra in"), ("Copy", "Kopiera")].toMap())
+```
+
+What you leave out stays in English. `frameworkWords()` of `kui.words` lists every text, so a test can tell you
+which ones are missing, and `frameworkWords("de").get("Cancel")` gives your own dialog the same word.
+
+!!! note
+    No native speaker has reviewed these translations yet. If one reads wrong to you, please open an issue.
+
+## Arabic and Hebrew
+
+Arabic, Hebrew, Persian and Urdu run from right to left, and `ui.language(l)` turns the window around for them.
 
 ![The window in Hebrew, with its calendar open](../assets/shots/right-to-left.png){ width="840" }
 
@@ -67,5 +86,7 @@ window in another language, start the app with `KUI_LANGUAGES`:
 ```sh
 KUI_LANGUAGES=de kestrel run --root . trips.kes
 ```
+
+Call `ui.mirror(true)` to turn a window without giving it a language.
 
 To see how your own app looks from right to left before you have a translation, start it with `KUI_MIRROR=1`.

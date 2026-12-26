@@ -2,6 +2,7 @@
 // server, GitHub Releases included, with an update.json that tools/package/release.py signs. The
 // app reads that file, compares versions, and replaces itself when the person using it agrees.
 // engine/src/update.c does the parts that touch the system.
+import kui.words.{said}
 import kui.appinfo.{appInfo, member, field}
 import kui.session as host
 import kui.preferences as preferences
@@ -236,7 +237,7 @@ public class Updates {
         when target.os == "windows" { if !windowsMenu { return } }
         host.menu(app, "About", "Check for Updates…", 0, 0, CHECK)?
         when target.os == "windows" {
-            if this.title != "" { host.menu(app, "About", f"About {this.title}", 0, 0, ABOUT)? }
+            if this.title != "" { host.menu(app, "About", "About {app}", 0, 0, ABOUT)? }
         }
     }
 
@@ -299,7 +300,7 @@ public class Updates {
         if message == FOUND { this.found(app)?; return true }
         if message == FETCHED { this.fetched(app)?; return true }
         if message == PREPARED { this.prepared(app)?; return true }
-        if message == ABOUT { let _ := dialogs.alert(app, this.title, f"Version {this.version}", ["OK"])?; return true }
+        if message == ABOUT { let _ := dialogs.alert(app, this.title, said("Version {version}").replace("{version}", this.version), [said("OK")])?; return true }
         false
     }
 
@@ -347,7 +348,7 @@ public class Updates {
     private mut function fail(app : host.AppRef, problem : String) : void or Error with Effects {
         this.status = UpdateStatus.Failed
         this.problem = problem
-        if this.asked && this.source.prompt { let _ := dialogs.alert(app, "The app could not update", problem, ["OK"])? }
+        if this.asked && this.source.prompt { let _ := dialogs.alert(app, said("The app could not update"), problem, [said("OK")])? }
     }
 
     private mut function found(app : host.AppRef) : void or Error with Effects {
@@ -355,18 +356,18 @@ public class Updates {
         let text := host.httpText(app, this.request) ?? ""
         host.httpFree(app, this.request)?
         this.request = 0
-        if code == 0 { this.fail(app, "The update server did not answer. Check your connection and try again.")?; return }
-        if code != 200 { this.fail(app, f"The update server answered with an error ({code}).")?; return }
+        if code == 0 { this.fail(app, said("The update server did not answer. Check your connection and try again."))?; return }
+        if code != 200 { this.fail(app, said("The update server answered with an error ({code}).").replace("{code}", f"{code}"))?; return }
         let release := match readRelease(text, this.source, this.id, packageName(this.kind)) {
             RuntimeError.Message(problem) => { this.fail(app, problem)?; return },
-            Error(_) => { this.fail(app, "The update information could not be read.")?; return },
+            Error(_) => { this.fail(app, said("The update information could not be read."))?; return },
             value => value,
         }
         let manual := this.kind == host.UPDATE_MANUAL || this.kind == host.UPDATE_NONE
         if !newer(release.version, this.version) || (release.file == "" && !manual) {
             this.status = UpdateStatus.Current
             if this.asked && this.source.prompt {
-                let _ := dialogs.alert(app, "You’re up to date", f"{this.title} {this.version} is the newest version.", ["OK"])?
+                let _ := dialogs.alert(app, said("You’re up to date"), said("{app} {version} is the newest version.").replace("{app}", this.title).replace("{version}", this.version), [said("OK")])?
             }
             return
         }
@@ -377,9 +378,9 @@ public class Updates {
         if !this.source.prompt { return }
         let skipped := match preferences.read("kui.updates.skipped") { JString(name) => name, _ => "" }
         if !this.asked && skipped == release.version { return }
-        let about := f"You have {this.version}." + (if release.notes == "" then "" else "\n\n" + release.notes)
-        let choice := dialogs.alert(app, f"{this.title} {release.version} is available", about,
-            [if manual then "Download" else "Install Update", "Skip This Version", "Later"])?
+        let about := said("You have {version}.").replace("{version}", this.version) + (if release.notes == "" then "" else "\n\n" + release.notes)
+        let choice := dialogs.alert(app, said("{app} {version} is available").replace("{app}", this.title).replace("{version}", release.version), about,
+            [if manual then said("Download") else said("Install Update"), said("Skip This Version"), said("Later")])?
         if choice == 0 { this.pressedInstall(app)? }
         if choice == 1 { let _ := preferences.write("kui.updates.skipped", Json.JString(release.version)) }
     }
@@ -389,9 +390,9 @@ public class Updates {
         host.httpFree(app, this.request)?
         this.request = 0
         this.progress = 1.0
-        if code != 200 { this.fail(app, "The download did not finish. Check your connection and try again.")?; return }
+        if code != 200 { this.fail(app, said("The download did not finish. Check your connection and try again."))?; return }
         if !host.updatePrepare(app, this.file, this.release.sha512, PREPARED)? {
-            this.fail(app, "The new version could not be unpacked.")?
+            this.fail(app, said("The new version could not be unpacked."))?
         }
     }
 
@@ -402,14 +403,14 @@ public class Updates {
             if this.source.prompt { this.offerRelaunch(app)? }
             return
         }
-        this.fail(app, if state == host.UPDATE_DAMAGED then "The download was damaged. Try again."
-            else if state == host.UPDATE_OLD_SYSTEM then f"{this.title} {this.newVersion} needs a newer version of macOS."
-            else "The new version could not be unpacked.")?
+        this.fail(app, if state == host.UPDATE_DAMAGED then said("The download was damaged. Try again.")
+            else if state == host.UPDATE_OLD_SYSTEM then said("{app} {version} needs a newer version of macOS.").replace("{app}", this.title).replace("{version}", this.newVersion)
+            else said("The new version could not be unpacked."))?
     }
 
     private mut function offerRelaunch(app : host.AppRef) : void or Error with Effects {
-        let choice := dialogs.alert(app, f"{this.title} {this.newVersion} is ready",
-            "Relaunch to use it now, or keep working and it installs when you quit.", ["Relaunch Now", "When I Quit"])?
+        let choice := dialogs.alert(app, said("{app} {version} is ready").replace("{app}", this.title).replace("{version}", this.newVersion),
+            said("Relaunch to use it now, or keep working and it installs when you quit."), [said("Relaunch Now"), said("When I Quit")])?
         if choice == 0 { this.pressedInstall(app)? }
     }
 }

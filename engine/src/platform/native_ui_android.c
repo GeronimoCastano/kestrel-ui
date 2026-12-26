@@ -54,6 +54,19 @@ static int call_single_choice(const char *title, const char *items, int initial,
     return (*env)->ExceptionCheck(env) ? -1 : result;
 }
 
+void kui_android_words(void) {
+    JNIEnv *env = android_env();
+    jclass cls = env != NULL ? native_ui_class(env) : NULL;
+    jmethodID call = cls == NULL ? NULL : (*env)->GetStaticMethodID(env, cls, "words",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    if (call == NULL) return;
+    char okay[64], cancel[64], enabled[64];
+    kui_say(okay, sizeof(okay), "OK", NULL);
+    kui_say(cancel, sizeof(cancel), "Cancel", NULL);
+    kui_say(enabled, sizeof(enabled), "Enabled", NULL);
+    (*env)->CallStaticVoidMethod(env, cls, call, utf(env, okay), utf(env, cancel), utf(env, enabled));
+}
+
 bool kui_native_platform_available(KuiAppRec *app, int control) {
     (void)app;
     return control == KUI_NATIVE_ALERT || control == KUI_NATIVE_PICKER ||

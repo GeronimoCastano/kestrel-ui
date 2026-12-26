@@ -3,13 +3,18 @@
 __asm__(".linker_option \"-framework\", \"AppKit\"");
 
 #include "../internal.h"
+#include "words_apple.h"
 #include <limits.h>
 
 static NSMutableArray *g_menu_targets;
+/* The name that SDL wrote into About, Hide and Quit. */
+static NSString *g_app_name;
 
 @interface KuiMenuItemTarget : NSObject
 @property(nonatomic) KuiApp handle;
 @property(nonatomic) int message;
+/* The English title of an item that the framework adds, which follows the app's language. */
+@property(nonatomic, copy) NSString *english;
 - (void)invoke:(id)sender;
 @end
 
@@ -39,8 +44,9 @@ static NSMenu *menu_named(NSString *title) {
     /* An app's own menus go before Window and Help, which macOS keeps last. */
     NSInteger at = main.numberOfItems;
     for (NSInteger i = 0; i < main.numberOfItems; i++) {
-        NSString *existing = [main itemAtIndex:i].title;
-        if ([existing isEqualToString:@"Window"] || [existing isEqualToString:@"Help"]) { at = i; break; }
+        NSMenuItem *existing = [main itemAtIndex:i];
+        if (existing.submenu == NSApp.windowsMenu || [existing.title isEqualToString:@"Window"] ||
+            [existing.title isEqualToString:@"Help"]) { at = i; break; }
     }
     [main insertItem:holder atIndex:at];
     return submenu;
@@ -77,13 +83,14 @@ bool kui_native_menu_platform_add(KuiApp handle, const char *menu, const char *i
         KuiMenuItemTarget *target = [KuiMenuItemTarget new];
         target.handle = handle;
         target.message = msg;
+        if (named) target.english = itemTitle;
         if (g_menu_targets == nil) g_menu_targets = [NSMutableArray new];
         [g_menu_targets addObject:target];
         NSString *equivalent = @"";
         if (key > 0 && key < 128) {
             equivalent = [[NSString stringWithFormat:@"%c", (char)key] lowercaseString];
         }
-        NSMenuItem *entry = [[NSMenuItem alloc] initWithTitle:itemTitle
+        NSMenuItem *entry = [[NSMenuItem alloc] initWithTitle:named ? kui_said(itemTitle, nil) : itemTitle
                                                        action:@selector(invoke:)
                                                 keyEquivalent:equivalent];
         entry.target = target;
@@ -109,6 +116,42 @@ bool kui_native_menu_platform_add(KuiApp handle, const char *menu, const char *i
             [submenu addItem:entry];
         }
         return true;
+    }
+}
+
+static NSString *english_title(NSMenuItem *item) {
+    if ([item.target isKindOfClass:KuiMenuItemTarget.class]) return ((KuiMenuItemTarget *)item.target).english;
+    if (item.submenu != nil && item.submenu == NSApp.servicesMenu) return @"Services";
+    if (item.submenu != nil && item.submenu == NSApp.windowsMenu) return @"Window";
+    static const struct { const char *action; const char *english; } known[] = {
+        {"orderFrontStandardAboutPanel:", "About {app}"}, {"hide:", "Hide {app}"},
+        {"hideOtherApplications:", "Hide Others"}, {"unhideAllApplications:", "Show All"},
+        {"terminate:", "Quit {app}"}, {"performClose:", "Close"}, {"performMiniaturize:", "Minimize"},
+        {"performZoom:", "Zoom"}, {"toggleFullScreen:", "Toggle Full Screen"},
+    };
+    NSString *action = item.action != NULL ? NSStringFromSelector(item.action) : @"";
+    for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++)
+        if ([action isEqualToString:@(known[i].action)]) return @(known[i].english);
+    return nil;
+}
+
+static void rename_items(NSMenu *menu) {
+    for (NSMenuItem *item in menu.itemArray) {
+        NSString *english = english_title(item);
+        if (english == nil || ([english containsString:@"{app}"] && g_app_name == nil)) continue;
+        item.title = kui_said(english, g_app_name);
+        if (item.submenu != nil) item.submenu.title = item.title;
+    }
+}
+
+void kui_native_menu_platform_words(void) {
+    @autoreleasepool {
+        NSMenu *main = NSApp.mainMenu, *first = main.itemArray.firstObject.submenu;
+        NSString *about = first.itemArray.firstObject.title;
+        if (g_app_name == nil && [about hasPrefix:@"About "]) g_app_name = [[about substringFromIndex:6] copy];
+        rename_items(first);
+        rename_items(main);
+        rename_items(NSApp.windowsMenu);
     }
 }
 
@@ -191,10 +234,9 @@ int kui_native_platform_color(KuiAppRec *app, unsigned int initial) {
                                       blue:(initial & 0xFF) / 255.0
                                      alpha:1.0];
     NSAlert *alert = [[NSAlert alloc] init];
-    alert.messageText = @"Choose a color";
-    alert.informativeText = @"Select a native color for the application.";
-    [alert addButtonWithTitle:@"Use Color"];
-    [alert addButtonWithTitle:@"Cancel"];
+    alert.messageText = kui_said(@"Choose a color", nil);
+    [alert addButtonWithTitle:kui_said(@"Use Color", nil)];
+    [alert addButtonWithTitle:kui_said(@"Cancel", nil)];
     alert.accessoryView = well;
     if ([alert runModal] != NSAlertFirstButtonReturn) return -1;
     NSColor *color = [well.color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
@@ -260,8 +302,8 @@ int kui_native_platform_picker(KuiAppRec *app, const char *title, const char *it
         }
         if (initial >= 0 && initial < (int)picker.numberOfItems) [picker selectItemAtIndex:initial];
         alert.accessoryView = picker;
-        [alert addButtonWithTitle:@"OK"];
-        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:kui_said(@"OK", nil)];
+        [alert addButtonWithTitle:kui_said(@"Cancel", nil)];
         NSModalResponse response = [alert runModal];
         return response == NSAlertFirstButtonReturn ? (int)picker.indexOfSelectedItem : -1;
     }
@@ -275,14 +317,14 @@ int kui_native_platform_toggle(KuiAppRec *app, const char *title, const char *me
         alert.informativeText = message != NULL ? [NSString stringWithUTF8String:message] : @"";
         NSSwitch *toggle = [[NSSwitch alloc] initWithFrame:NSZeroRect];
         toggle.state = initial != 0 ? NSControlStateValueOn : NSControlStateValueOff;
-        NSTextField *label = [NSTextField labelWithString:@"Enabled"];
+        NSTextField *label = [NSTextField labelWithString:kui_said(@"Enabled", nil)];
         NSStackView *row = [NSStackView stackViewWithViews:@[label, toggle]];
         row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
         row.spacing = 12.0;
         row.edgeInsets = NSEdgeInsetsMake(4.0, 4.0, 4.0, 4.0);
         alert.accessoryView = row;
-        [alert addButtonWithTitle:@"OK"];
-        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:kui_said(@"OK", nil)];
+        [alert addButtonWithTitle:kui_said(@"Cancel", nil)];
         NSModalResponse response = [alert runModal];
         return response == NSAlertFirstButtonReturn ? (toggle.state == NSControlStateValueOn) : -1;
     }
@@ -299,8 +341,8 @@ int kui_native_platform_tabs(KuiAppRec *app, const char *title, const char *item
         tabs.frame = NSMakeRect(0, 0, 300, 28);
         if (initial >= 0 && initial < (NSInteger)labels.count) tabs.selectedSegment = initial;
         alert.accessoryView = tabs;
-        [alert addButtonWithTitle:@"OK"];
-        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:kui_said(@"OK", nil)];
+        [alert addButtonWithTitle:kui_said(@"Cancel", nil)];
         NSModalResponse response = [alert runModal];
         return response == NSAlertFirstButtonReturn ? (int)tabs.selectedSegment : -1;
     }
@@ -329,8 +371,8 @@ int kui_native_platform_list(KuiAppRec *app, const char *title, const char *item
         scroll.documentView = table;
         scroll.hasVerticalScroller = YES;
         alert.accessoryView = scroll;
-        [alert addButtonWithTitle:@"OK"];
-        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:kui_said(@"OK", nil)];
+        [alert addButtonWithTitle:kui_said(@"Cancel", nil)];
         NSModalResponse response = [alert runModal];
         return response == NSAlertFirstButtonReturn ? (int)table.selectedRow : -1;
     }

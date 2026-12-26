@@ -78,7 +78,14 @@ static bool copy(const char *text, const char *files) {
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     /* A mail link carries text only. */
     bool mail = files[0] == '\0';
-    int choice = kui_message_box(app, "Share", text[0] != '\0' ? text : files, mail ? "Copy|Email|Cancel" : "Copy|Cancel");
+    char title[64], copied_as[64], sent[64], cancel[64], buttons[256];
+    kui_say(title, sizeof(title), "Share", NULL);
+    kui_say(copied_as, sizeof(copied_as), "Copy", NULL);
+    kui_say(sent, sizeof(sent), "Email", NULL);
+    kui_say(cancel, sizeof(cancel), "Cancel", NULL);
+    if (mail) SDL_snprintf(buttons, sizeof(buttons), "%s|%s|%s", copied_as, sent, cancel);
+    else SDL_snprintf(buttons, sizeof(buttons), "%s|%s", copied_as, cancel);
+    int choice = kui_message_box(app, title, text[0] != '\0' ? text : files, buttons);
     if (choice == 0) return copy(text, files);
     if (choice == 1 && mail) {
         char *body = escaped(text, strlen(text), "-_.~"), *link = NULL;

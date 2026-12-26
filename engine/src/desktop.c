@@ -245,7 +245,7 @@ bool kui_desktop_tray(KuiAppRec *app, const char *icon, const char *items) {
     const SDL_TrayEntry **old = menu != NULL ? SDL_GetTrayEntries(menu, &count) : NULL;
     for (int i = count - 1; i >= 0; i--) SDL_RemoveTrayEntry((SDL_TrayEntry *)old[i]);
     char name[256];
-    snprintf(name, sizeof(name), "Open %s", title);
+    kui_say(name, sizeof(name), "Open {app}", title);
     item(menu, name, -1);
     if (items[0] != '\0') SDL_InsertTrayEntryAt(menu, -1, NULL, 0);
     for (int index = 0; *items != '\0'; index++) {
@@ -255,7 +255,7 @@ bool kui_desktop_tray(KuiAppRec *app, const char *icon, const char *items) {
         items += length + (items[length] == '\n');
     }
     SDL_InsertTrayEntryAt(menu, -1, NULL, 0);
-    snprintf(name, sizeof(name), "Quit %s", title);
+    kui_say(name, sizeof(name), "Quit {app}", title);
     item(menu, name, -2);
     return true;
 }

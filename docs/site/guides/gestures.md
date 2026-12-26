@@ -14,7 +14,7 @@ For a drag use pointer-down, pointer-move and pointer-up. They come from a mouse
 Inside a list, say as the finger lands that the drag is yours, or the list scrolls with it and you get a
 pointer-cancel:
 
-```kestrel ignore
+```kestrel
 ui.events.on("knob", Kind.PointerDown, (_s, e) => { e.capturePointer() })
 ui.events.on("knob", Kind.PointerMove, (s, e) => { s.turnTo(e.x, e.y) })
 ```

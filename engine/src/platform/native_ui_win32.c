@@ -110,7 +110,11 @@ int kui_native_platform_toggle(KuiAppRec *app, const char *title, const char *me
     config.pszMainInstruction = wide_title;
     config.pszContent = wide_message;
     config.dwCommonButtons = TDCBF_OK_BUTTON | TDCBF_CANCEL_BUTTON;
-    config.pszVerificationText = L"Enabled";
+    char enabled[64];
+    wchar_t wide_enabled[64] = L"";
+    kui_say(enabled, sizeof(enabled), "Enabled", NULL);
+    MultiByteToWideChar(CP_UTF8, 0, enabled, -1, wide_enabled, 64);
+    config.pszVerificationText = wide_enabled;
     if (checked) config.dwFlags |= TDF_VERIFICATION_FLAG_CHECKED;
     int pressed = 0;
     BOOL verification = checked;

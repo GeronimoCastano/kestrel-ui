@@ -1,6 +1,7 @@
 // Maps from picture tiles, in the way that OpenStreetMap and most map services give them. A square of the
 // world is one tile at zoom 0, and each zoom cuts every tile into four. The tiles are images of the scene, so
 // a map takes corners, layers and pins that are nodes like any other.
+import kui.words.{Said, said, say}
 import std.encoding.{sha256}
 import std.fs as fs
 import std.math.{PI, atan, exp, log, log2, sin, sqrt}
@@ -133,6 +134,8 @@ public class MapView {
     public var problem : String
     private final source : TileSource
     private final key : String
+    // The framework's words, in the language that the app spoke at the last event.
+    private var words : Map[String, String] = Map()
     private var app : host.AppRef
     // The middle of the view, with the whole world from 0 to 1 on both axes.
     private var x : double
@@ -220,6 +223,7 @@ public class MapView {
     /// | --- | --- | --- | --- |
     /// | `app` | `host.AppRef` | Required | The open window. |
     public mut function open(app : host.AppRef) : void with Effects {
+        this.words = Said.words
         this.app = app
         this.sharp = host.pixelScale(app)
         // A test does not touch the person's files, and has no network either.
@@ -308,6 +312,7 @@ public class MapView {
     /// ## Return value
     /// `true` when the event was for this map and the app has nothing left to do with it.
     public mut function handle(app : host.AppRef) : Bool with Effects {
+        this.words = Said.words
         this.pressed = None
         let message := host.eventMsg(app)
         if host.eventIs(app, host.EventKind.Worker) && message == NEWS { return this.arrived(host.eventHttp(app)) }
@@ -621,7 +626,7 @@ public class MapView {
             let none := status == 404 || status == 204
             this.resting.put(file, if none then 1.0e300 else host.frameTimeMs(this.app) + RETRY_MS)
             if !none && !this.keptOlder.contains(file) {
-                this.problem = if status >= 400 then f"The map server answered {status}" else "The map cannot be reached"
+                this.problem = if status >= 400 then said("The map server answered {status}").replace("{status}", f"{status}") else said("The map cannot be reached")
                 this.look(RETRY_MS)
             }
         }
@@ -696,8 +701,8 @@ public class MapView {
             box(width = 0.0, height = 0.0, position = 1, left = width / 2.0, top = height / 2.0, children = pins),
             if controls {
                 column(position = 1, right = 12.0, top = 12.0, pointerEventsAuto = true, radius = 10.0, clip = true, gap = 1.0, fillColor = theme.border, children = [
-                    zoomButton(this.key, "M12 18H24M18 12V24", "Zoom in", CLOSER, theme),
-                    zoomButton(this.key, "M12 18H24", "Zoom out", FARTHER, theme),
+                    zoomButton(this.key, "M12 18H24M18 12V24", "Zoom in", say(this.words, "Zoom in"), CLOSER, theme),
+                    zoomButton(this.key, "M12 18H24", "Zoom out", say(this.words, "Zoom out"), FARTHER, theme),
                 ])
             },
             box(key = f"{this.key}-credit", position = 1, right = 8.0, bottom = 8.0, radius = 6.0, paddingLeft = 6.0, paddingRight = 6.0,
@@ -707,7 +712,7 @@ public class MapView {
         ])
         // The scroll view around it keeps the wheel from the page. Its own offset never changes.
         scroll([
-            box(key = this.key, width = width, height = height, position = 3, clip = true, mirror = 1, msg = PRESS, role = "region", label = label, cursor = 8, fillColor = theme.raised,
+            box(key = this.key, width = width, height = height, position = 3, clip = true, mirror = 1, msg = PRESS, role = "region", label = say(this.words, label), cursor = 8, fillColor = theme.raised,
                 children = [
                     ..tiles,
                     if tiles.isEmpty() && this.problem != "" {
@@ -773,8 +778,8 @@ public class MapView {
     }
 }
 
-function zoomButton(key : String, sign : String, name : String, message : Int, theme : WidgetTheme) : Node =
-    box(key = f"{key}-{name}", width = 36.0, height = 36.0, msg = message, role = "button", label = name, cursor = 1, fillColor = theme.surface,
+function zoomButton(key : String, sign : String, name : String, label : String, message : Int, theme : WidgetTheme) : Node =
+    box(key = f"{key}-{name}", width = 36.0, height = 36.0, msg = message, role = "button", label = label, cursor = 1, fillColor = theme.surface,
         hoverFillColor = theme.hover, activeFillColor = theme.press, children = [
             shape(sign, width = 36.0, height = 36.0, stroke = theme.text, strokeWidth = 1.8),
         ])

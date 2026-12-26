@@ -1,3 +1,4 @@
+import kui.words.{said}
 import kui.session.{AppRef}
 import kui.session as host
 
@@ -119,7 +120,7 @@ public class Recorder {
         this.path = path
         let _ := host.recordStart(app, path, sampleRate)
         match this.state() {
-            Refused => Error("This app may not use the microphone. Allow it in the privacy settings of the computer"),
+            Refused => Error(said("This app may not use the microphone. Allow it in the privacy settings of the computer")),
             Failed(why) => Error(why),
             _ => {},
         }

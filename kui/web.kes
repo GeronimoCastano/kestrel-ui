@@ -1,5 +1,6 @@
 // A page of the web in a box of the app, for what other people publish: a video of a site, a map, a form, a
 // help page. The app itself stays Kestrel: nothing here draws controls or talks to the page's scripts.
+import kui.words.{Said, say}
 import kui.session as host
 import kui.ui.{Node, box, button, column, image, text}
 
@@ -65,6 +66,8 @@ public class WebPage {
     private final key : String
     private final remembers : Bool
     private final scripts : Bool
+    // The framework's words, in the language that the app spoke at the last event.
+    private var words : Map[String, String] = Map()
     private var id : Int
 
     /// Creates a box that has not opened anything.
@@ -97,6 +100,7 @@ public class WebPage {
     /// | `app` | `host.AppRef` | Required | The open window. |
     /// | `address` | `String` | Required | Starts with `https://`. `http://localhost` works while you develop. |
     public mut function open(app : host.AppRef, address : String) : void with Effects {
+        this.words = Said.words
         if !this.start(app, if this.sites == [] then siteOf(address) else this.sites.join("\n")) { return }
         host.webGo(this.id, address)
         this.read()
@@ -116,6 +120,7 @@ public class WebPage {
     /// | `app` | `host.AppRef` | Required | The open window. |
     /// | `html` | `String` | Required | A whole document or a part of one. |
     public mut function show(app : host.AppRef, html : String) : void with Effects {
+        this.words = Said.words
         if !this.start(app, this.sites.join("\n")) { return }
         host.webShow(this.id, html)
         this.read()
@@ -151,6 +156,7 @@ public class WebPage {
     /// ## Return value
     /// `true` when the event was for this page and the app has nothing left to do with it.
     public mut function handle(app : host.AppRef) : Bool with Effects {
+        this.words = Said.words
         if this.id == 0 { return false }
         let message := host.eventMsg(app)
         if host.eventIs(app, host.EventKind.Worker) && message == NEWS {
@@ -181,12 +187,12 @@ public class WebPage {
             Failed(why) => [
                 column(key = f"{this.key}-problem", width = width, height = height, align = 2, justify = 2, gap = 12.0, padding = 24.0, children = [
                     text(why, key = f"{this.key}-why", textAlign = 1),
-                    if this.address.startsWith("https://") { button("Open in browser", LEAVE, key = f"{this.key}-leave") },
+                    if this.address.startsWith("https://") { button(say(this.words, "Open in browser"), LEAVE, key = f"{this.key}-leave") },
                 ]),
             ],
             _ => [image(f"{this.key}-page", f"web:{this.id}", width = width, height = height, fit = 1)],
         }
-        box(key = this.key, width = width, height = height, radius = radius, clip = true, role = "region", label = label, children = inside)
+        box(key = this.key, width = width, height = height, radius = radius, clip = true, role = "region", label = say(this.words, label), children = inside)
     }
 
     // Makes sure that a page exists, and says whether one does.

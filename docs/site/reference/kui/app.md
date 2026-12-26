@@ -407,6 +407,7 @@ public class Ui[S] {
     public mut function keepRunning() : void
     public mut function trayIcon(file : String) : void
     public mut function mirror(on : Bool) : void
+    public mut function language(l : Locale, words : Map[String, String] = Map()) : void
     public function refusedShortcuts() : List[String]
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
@@ -1233,6 +1234,47 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `languages`
 - `kui.app.MIRROR`
+
+### `language`
+
+```kestrel
+public mut function language(l : Locale, words : Map[String, String] = Map()) : void
+```
+
+Shows Kestrel UI's own words in a language, and runs the window in the direction of its script.
+
+## Example
+```kestrel
+let l := chooseLocale(ui.languages, among = ["en", "de", "he"])
+ui.language(l)
+```
+
+## Discussion
+Kestrel UI writes a few words itself: Copy and Paste in the menu of a field, the question about unsaved
+work, the buttons of system dialogs, the labels that screen readers say and the menus of a Mac app. Call
+this in the view with the locale that the app uses for its own texts, and they follow it. The call also does
+the work of `mirror`, so an app that has both languages needs no second line.
+
+The words come in German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Japanese, Korean,
+Chinese in simplified characters, Hebrew and Arabic. In any other language they stay in English until `words`
+has them. `frameworkWords` lists every text.
+
+A text that you pass yourself, such as the `label` of a control, stays as you wrote it, unless it is one of
+those English texts.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `l` | `Locale` | Required | The language, from `std.locale`. A scene that does not call this speaks English. |
+| `words` | `Map[String, String]` | None | Your own words by their English text, as in `[("Paste", "Klistra in")].toMap()`. They go before the built-in ones. Keep a part in braces, such as `{app}`. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `mirror`
+- `languages`
+- `kui.words.frameworkWords`
 
 ### `refusedShortcuts`
 

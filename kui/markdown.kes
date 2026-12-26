@@ -120,7 +120,7 @@ class Page {
                      whiteSpace = KEEP_SPACES, selectable = true),
             ]),
             column(position = ABSOLUTE, top = 7.0, right = 7.0, opacity = rest, hoverScope = name, hoverOpacity = 1.0, children = [
-                button("Copy", ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?, key = f"{name}-copy",
+                button(ui.say("Copy"), ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?, key = f"{name}-copy",
                        width = 52.0, height = 26.0, radius = 6.0, fontSize = 12.0, textColor = this.theme.muted, hoverTextColor = this.theme.text,
                        fillColor = this.theme.raised, cursor = POINTER),
             ]),
@@ -134,7 +134,7 @@ class Page {
         let mut drawn : List[Node] := []
         for ((i, item) in items.enumerate()) {
             let sign := match item.done {
-                Some(done) => this.tick(done),
+                Some(done) => this.tick(done, ui.say(if done then "Done" else "Not done")),
                 None => text(match start { Some(first) => f"{first + i}.", None => "•" }, key = this.name(), size = this.size,
                              lineHeight = 1.55, textColor = this.theme.muted, tabularNums = true),
             }
@@ -147,12 +147,12 @@ class Page {
     }
 
     // The box of a task. A press does nothing: the text belongs to the app.
-    mut function tick(done : Bool) : Node {
+    mut function tick(done : Bool, label : String) : Node {
         let name := this.name()
         let side := this.size.round()
         column(key = name, width = side, height = side, marginTop = this.size * 0.28, radius = 4.0, align = CENTER, justify = CENTER,
                borderWidth = if done then 0.0 else 1.5, borderColor = this.theme.control, fillColor = if done then this.theme.accent else 0,
-               role = "checkbox", label = if done then "Done" else "Not done", selected = done,
+               role = "checkbox", label = label, selected = done,
                children = [if done { mark([5.0, 12.5, 10.0, 17.5, 10.0, 17.5, 19.0, 7.0], f"{name}-tick", side - 3.0, this.theme.onAccent) }])
     }
 

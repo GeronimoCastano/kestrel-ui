@@ -1,3 +1,4 @@
+#include "platform/words_apple.h"
 #import <Cocoa/Cocoa.h>
 
 #include "internal.h"
@@ -137,7 +138,7 @@ bool kui_native_platform_glass_styled(KuiAppRec *app, const char *title, const c
             NSColor.labelColor, @"kestrel.native.glass.title");
         NSTextField *detail = kui_glass_label(body, [NSFont systemFontOfSize:14.0],
             NSColor.secondaryLabelColor, @"kestrel.native.glass.body");
-        NSButton *button = [NSButton buttonWithTitle:@"Dismiss" target:overlay action:@selector(dismiss)];
+        NSButton *button = [NSButton buttonWithTitle:kui_said(@"Dismiss", nil) target:overlay action:@selector(dismiss)];
         button.bezelStyle = NSBezelStyleGlass;
         button.accessibilityIdentifier = @"kestrel.native.glass.dismiss";
 

@@ -2223,6 +2223,13 @@ bool kui_biometry_platform_request(KuiApp app, const char *reason);
 bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item,
                                   int key, int mods, int msg);
 void kui_native_menu_platform_clear(KuiApp app);
+/* Gives the framework's own menu items the words of kui_app_words. */
+void kui_native_menu_platform_words(void);
+/* Writes the engine's word for an English one, with {app} filled in when `app` is given. */
+void kui_say(char *out, size_t capacity, const char *english, const char *app);
+#ifdef __ANDROID__
+void kui_android_words(void);
+#endif
 /* macOS: takes SDL's dead Preferences item out of the application menu. */
 void kui_native_menu_platform_prepare(void);
 bool kui_gpu_begin(KuiAppRec *app, SDL_GPUCommandBuffer **out_command);

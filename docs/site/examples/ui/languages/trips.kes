@@ -38,7 +38,7 @@ class Trip {
 public function view(s : Trip, mut ui : Ui[Trip]) : Node or Error {
     let l := chooseLocale(ui.languages, among = ["en", "de", "he"])
     let t := match l.language { "de" => GERMAN, "he" => HEBREW, _ => ENGLISH }
-    ui.mirror(l.rightToLeft())
+    ui.language(l)
     column(width = ui.width, height = ui.height, padding = 24.0, gap = 14.0, fillColor = W_DARK.canvas, children = [
         text(t.title, size = 24.0, fontWeight = 700.0, textColor = W_DARK.text),
         datePicker(ui, "day", s.day, move (trip, day) => { trip.day = Some(day) }, label = t.leave, placeholder = t.choose, locale = l),

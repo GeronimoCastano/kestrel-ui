@@ -3,6 +3,7 @@
 #import <Carbon/Carbon.h>
 #import <ServiceManagement/ServiceManagement.h>
 #include "../desktop.h"
+#include "words_apple.h"
 __asm__(".linker_option \"-framework\", \"Carbon\"");
 __asm__(".linker_option \"-framework\", \"ServiceManagement\"");
 
@@ -116,7 +117,7 @@ bool kui_desktop_tray(KuiAppRec *app, const char *icon, const char *items) {
         target.icon.button.toolTip = title;
         target.icon.button.accessibilityLabel = title;
         NSMenu *menu = [NSMenu new];
-        [menu addItemWithTitle:[@"Open " stringByAppendingString:title] action:@selector(open:) keyEquivalent:@""];
+        [menu addItemWithTitle:kui_said(@"Open {app}", title) action:@selector(open:) keyEquivalent:@""];
         [menu addItem:NSMenuItem.separatorItem];
         int index = 0;
         for (NSString *name in [@(items) componentsSeparatedByString:@"\n"]) {
@@ -124,7 +125,7 @@ bool kui_desktop_tray(KuiAppRec *app, const char *icon, const char *items) {
             [menu addItemWithTitle:name action:@selector(choose:) keyEquivalent:@""].tag = index++;
         }
         if (index > 0) [menu addItem:NSMenuItem.separatorItem];
-        [menu addItemWithTitle:[@"Quit " stringByAppendingString:title] action:@selector(quit:) keyEquivalent:@""];
+        [menu addItemWithTitle:kui_said(@"Quit {app}", title) action:@selector(quit:) keyEquivalent:@""];
         for (NSMenuItem *item in menu.itemArray) item.target = target;
         target.icon.menu = menu;
         return true;

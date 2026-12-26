@@ -1,5 +1,6 @@
 // Crash reports. The engine notes why an app stopped (engine/src/crash.c). The next launch shows the
 // person what happened and asks before anything leaves their computer.
+import kui.words.{said}
 import kui.appinfo.{AppInfo}
 import kui.dialogs as dialogs
 import kui.session as host
@@ -101,12 +102,12 @@ package class Crashes {
         if this.file == "" { return }
         let text := match fs.readFile(this.file) { Error(_) => "", saved => tidy(saved, home()) }
         if text == "" { return }
-        let title := f"{this.info.title} closed unexpectedly last time"
+        let title := said("{app} closed unexpectedly last time").replace("{app}", this.info.title)
         let mut answer := dialogs.alert(app, title,
-            "Do you want to send a report to the developer? It holds the version of the app and of your system, and the app's last messages.",
-            ["Send Report", "Show Report", "Don't Send"])?
+            said("Do you want to send a report to the developer? It holds the version of the app and of your system, and the app's last messages."),
+            [said("Send Report"), said("Show Report"), said("Don't Send")])?
         if answer == 1 {
-            answer = if dialogs.alert(app, "Report", text.slice(0, text.length().min(1500)), ["Send Report", "Don't Send"])? == 0 then 0 else 2
+            answer = if dialogs.alert(app, said("Report"), text.slice(0, text.length().min(1500)), [said("Send Report"), said("Don't Send")])? == 0 then 0 else 2
         }
         if answer != 0 { let _ := fs.remove(this.file); return }
         if this.target.byHand {

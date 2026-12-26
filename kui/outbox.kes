@@ -1,5 +1,6 @@
 // A queue of changes for a server. It is a table in the app's own database, so a change made without a
 // network, or just before the app stops, still arrives.
+import kui.words.{said}
 import std.datetime
 import std.random
 import std.sql
@@ -259,15 +260,15 @@ public class Outbox {
             this.count()?
             this.next()?
         } else if status == 401 {
-            this.problem = "Sign in again to send your changes."
+            this.problem = said("Sign in again to send your changes.")
         } else if passing(status) {
-            this.problem = if status == 0 then "No connection. Your changes leave later." else "The server is busy. Your changes leave later."
+            this.problem = if status == 0 then said("No connection. Your changes leave later.") else said("The server is busy. Your changes leave later.")
             // Each app waits a little less or more, so a server that comes back is not met by all of them at once.
             let part := 0.75 + host.secureRandomByte().max(0).toDouble() / 512.0
             this.timer = host.every(app, this.wait * part, AGAIN)?
             this.wait = (this.wait * 2.0).min(LATEST)
         } else {
-            let reason := if answer.trim() != "" && answer.length() <= 300 then answer.trim() else f"The server answered with status {status}."
+            let reason := if answer.trim() != "" && answer.length() <= 300 then answer.trim() else said("The server answered with status {status}.").replace("{status}", f"{status}")
             this.db.execute("UPDATE kui_outbox SET problem = ? WHERE key = ?", [SqlValue.Text(reason), SqlValue.Text(change.key)])?
             this.problem = ""
             this.count()?

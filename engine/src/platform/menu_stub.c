@@ -10,3 +10,5 @@ void kui_native_menu_platform_clear(KuiApp app) {
     (void)app;
 }
 
+
+void kui_native_menu_platform_words(void) {}

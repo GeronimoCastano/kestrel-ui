@@ -88,9 +88,9 @@ package function layer(key : String, safe : Spot, width : double, height : doubl
     box(key = f"{key}-layer", position = FIXED, left = -safe.left, top = -safe.top, width = width, height = height, zIndex = FIRST_Z + index)
 
 // What a press beside the content lands on. A dialog dims the scene with it.
-package function shade(key : String, width : double, height : double, dismiss : Int, color : Int) : Node =
+package function shade(key : String, close : String, width : double, height : double, dismiss : Int, color : Int) : Node =
     box(key = f"{key}-shade", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, msg = dismiss,
-        label = "Close", fillColor = color, startOpacity = 0.0, transitionMs = 160.0)
+        label = close, fillColor = color, startOpacity = 0.0, transitionMs = 160.0)
 
 // The space of a popover, at its place.
 package function panel(key : String, at : Placed) : Node =
@@ -130,7 +130,7 @@ package function tray(key : String, width : double, index : Int) : Node =
 package const PAGE_BAR : double = 48.0
 
 // A window of the app on a phone, which has room for one: a page over the whole scene, under a bar with its title.
-package function page(key : String, title : String, width : double, height : double, safe : Spot, close : Int, fill : Int) : Node {
+package function page(key : String, title : String, closeLabel : String, width : double, height : double, safe : Spot, close : Int, fill : Int) : Node {
     let ink := inkOn(fill)
     column(key = f"{key}-page", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, paddingTop = safe.top,
            paddingBottom = height - safe.top - safe.height, paddingLeft = safe.left, paddingRight = width - safe.left - safe.width, fillColor = fill, pointerEventsAuto = true, startOffsetY = 24.0, startOpacity = 0.0, transitionMs = 220.0,
@@ -138,7 +138,7 @@ package function page(key : String, title : String, width : double, height : dou
         row(height = PAGE_BAR, shrink = 0.0, align = CENTER, paddingLeft = 16.0, paddingRight = 4.0, children = [
             text(title, size = 17.0, fontWeight = 600.0, textColor = ink, shrink = 1.0, whiteSpace = 1, textOverflow = 1),
             box(grow = 1.0),
-            box(key = f"{key}-close", width = 44.0, height = 44.0, align = CENTER, justify = CENTER, msg = close, role = "button", label = "Close",
+            box(key = f"{key}-close", width = 44.0, height = 44.0, align = CENTER, justify = CENTER, msg = close, role = "button", label = closeLabel,
                 children = [text("\u2715", size = 17.0, textColor = ink)]),
         ]),
     ])

@@ -1,0 +1,170 @@
+// The framework's own words in other languages: the tables, and what a person sees in an app that uses them.
+import kui.app.{Ui}
+import kui.controls.{Column, datePicker, select, table, textInput}
+import kui.player.{Player}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column, text}
+import kui.words.{frameworkWords}
+import std.fs
+import std.locale.{chooseLocale}
+import std.test.{assertEq, assertTrue}
+
+function holds(right : Bool, why : String) : void or Error { if !right { return Error(why) } }
+
+const LANGUAGES : List[String] = ["de", "es", "fr", "it", "pt", "nl", "pl", "ru", "ja", "ko", "zh", "he", "ar"]
+
+// The parts in braces, in order.
+function parts(line : String) : List[String] = [piece.split("}")[0] for piece in line.split("{")[1:] if piece.contains("}")].sorted()
+
+@test
+function everyLanguageHasEveryText() : void or Error {
+    let english := frameworkWords()
+    for (language in LANGUAGES) {
+        let words := frameworkWords(language)
+        assertEq((language, words.length()), (language, english.length()))
+        for ((text, _same) in english) {
+            let said := words.get(text) ?? ""
+            holds(said.trim() != "", f"{language} has nothing for: {text}")?
+            holds(parts(said) == parts(text), f"{language} has other braces in: {text}")?
+            holds(!said.contains("\n") && !said.contains("\t") && !said.contains("|"), f"{language}: {said}")?
+        }
+    }
+}
+
+@test
+function aLanguageWithoutWordsHasNone() : void or Error {
+    assertEq(frameworkWords().get("Paste"), Some("Paste"))
+    assertEq(frameworkWords("de").get("Paste"), Some("Einfügen"))
+    for (language in ["sv", "zh-Hant", ""]) { assertTrue(frameworkWords(language).isEmpty()) }
+}
+
+// A text that a module says and no table has would show in English to everyone.
+@test
+function everyTextOfTheModulesIsInTheTables() : void or Error with Effects {
+    let known := frameworkWords()
+    let mut seen := 0
+    for (name in fs.listDir("kui")?) {
+        if !name.endsWith(".kes") { continue }
+        let source := fs.readFile(f"kui/{name}")?
+        for (opening in ["said(\"", "ui.say(\"", "this.say(\"", "say(words, \"", "say(this.words, \""]) {
+            for (piece in source.split(opening)[1:]) {
+                let text := piece.split("\")")[0]
+                holds(known.contains(text), f"kui/{name} says a text that kui/words.kes lacks: {text}")?
+                seen += 1
+            }
+        }
+    }
+    holds(seen > 60, f"found only {seen}")?
+}
+
+class Trip {
+    public var chosen : Int = -1
+    public var tag : String = "de"
+    public var open : Bool = false
+    public var saves : Int = 0
+    public var own : Bool = false
+    public var name : String = "Anna Berg"
+    public var film : Player = Player("missing.mp4", key = "film")
+}
+
+function view(s : Trip, mut ui : Ui[Trip]) : Node or Error {
+    if s.tag != "" {
+        ui.language(chooseLocale([s.tag]), words = if s.own then [("Choose", "Such dir was aus")].toMap() else Map())
+    }
+    ui.unsaved((mut trip, _app) => { trip.saves += 1; true })
+    if s.open { ui.dialog("more", text("Mehr", key = "more-text"), trip => { trip.open = false })? }
+    column(width = ui.width, height = ui.height, gap = 8.0, children = [
+        select(ui, "place", ["Rom", "Oslo"], s.chosen, (mut trip, i) => { trip.chosen = i }),
+        datePicker(ui, "day", None, (_trip, _day) => {}, label = "Abreise"),
+        textInput(ui, "name", s.name, (mut trip, name) => { trip.name = name }, width = 200.0),
+        button("Mehr", ui.on(trip => { trip.open = true })?, key = "open"),
+        s.film.view(300.0, 100.0),
+        table(ui, "list", [Column("Ort")], 0, (_r, _c) => "", height = 100.0)?,
+    ])
+}
+
+function trip(tag : String, own : Bool = false) : TestApp[Trip, Int] or Error with Effects {
+    let start := Trip()
+    start.tag = tag
+    start.own = own
+    let mut app := testApp(start, view, width = 420, height = 700, onEvent = (mut s, app) => s.film.handle(app)?)?
+    app.wait(32.0)?
+    app
+}
+
+function names(app : TestApp[Trip, Int]) : List[String] with Effects = [item.label for item in app.all()]
+
+@test
+function controlsSpeakTheLanguageOfTheApp() : void or Error with Effects {
+    let mut app := trip("de")?
+    holds(app.shows("Auswählen"), app.outline())?
+    assertTrue(app.shows("Tag wählen"))
+    assertTrue(app.shows("Noch nichts hier"))
+    let all := names(app)
+    for (label in ["Auswahl", "Tabelle", "Abreise", "Abspielen", "Ton ausschalten"]) { holds(all.contains(label), f"{label}: {all}")? }
+    app.click("open")?
+    holds(names(app).contains("Schließen"), app.outline())?
+    app.back()?
+    assertEq(app.state.open, false)
+}
+
+@test
+function theEditMenuSpeaksIt() : void or Error with Effects {
+    let mut app := trip("fr")?
+    app.rightClick("name")?
+    let offered := [item.label for item in app.all() if item.role == "menuitem"]
+    holds(offered.contains("Tout sélectionner"), f"{offered}")?
+    app.click("Tout sélectionner")?
+}
+
+@test
+function theQuestionAboutUnsavedWorkSpeaksIt() : void or Error with Effects {
+    let mut app := trip("de")?
+    app.answer("Abbrechen")
+    app.close()?
+    assertTrue(app.isOpen())
+    assertEq(app.state.saves, 0)
+    app.answer("Sichern")
+    app.close()?
+    assertEq(app.state.saves, 1)
+    assertEq(app.isOpen(), false)
+}
+
+@test
+function aChangeOfLanguageReachesEverything() : void or Error with Effects {
+    let mut app := trip("")?
+    assertTrue(app.shows("Choose"))
+    assertTrue(names(app).contains("Play"))
+    app.state.tag = "es"
+    app.wait(64.0)?
+    holds(app.shows("Elegir"), app.outline())?
+    holds(names(app).contains("Reproducir"), app.outline())?
+    // A language that has no words, and the way back to English.
+    app.state.tag = "sv"
+    app.wait(64.0)?
+    assertTrue(app.shows("Choose"))
+    holds(names(app).contains("Play"), app.outline())?
+}
+
+@test
+function hebrewAlsoTurnsTheWindow() : void or Error with Effects {
+    let mut app := trip("he")?
+    holds(app.shows("יש לבחור"), app.outline())?
+    match app.find("place")? {
+        Some(field) => assertTrue(field.x > 150.0),
+        None => { return Error("There is no choice") },
+    }
+}
+
+@test
+function ownWordsGoFirst() : void or Error with Effects {
+    let mut app := trip("de", own = true)?
+    assertTrue(app.shows("Such dir was aus"))
+    assertTrue(app.shows("Tag wählen"))
+    app.state.own = false
+    app.wait(64.0)?
+    assertTrue(app.shows("Auswählen"))
+    let mut other := trip("sv", own = true)?
+    assertTrue(other.shows("Such dir was aus"))
+    assertTrue(other.shows("Choose a day"))
+}

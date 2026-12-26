@@ -1,5 +1,6 @@
 // Live connections: the server and the app send each other messages at any time. The other side is
 // http.serve(..., live = room) of Kestrel, or any server that speaks WebSocket.
+import kui.words.{said}
 import kui.session as host
 
 /// Where a live connection stands.
@@ -192,11 +193,11 @@ public class Live {
         this.id = 0
         if this.code == 1000 || !passing(this.code) {
             this.status = LiveStatus.Closed
-            this.problem = if this.code == 1000 then reason else if reason != "" then reason else "The server closed the connection."
+            this.problem = if this.code == 1000 then reason else if reason != "" then reason else said("The server closed the connection.")
             return
         }
         this.status = LiveStatus.Connecting
-        this.problem = "The connection was lost. Trying again."
+        this.problem = said("The connection was lost. Trying again.")
         // Each app waits a little less or more, so a server that comes back is not met by all of them at once.
         let part := 0.75 + host.secureRandomByte().max(0).toDouble() / 512.0
         this.timer = host.every(app, this.wait * part, AGAIN)?

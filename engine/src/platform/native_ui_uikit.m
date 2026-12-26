@@ -7,6 +7,7 @@
 #define KUI_UIKIT_HAS_GLASS 0
 #endif
 #include "../internal.h"
+#include "words_apple.h"
 
 void kui_uikit_mirror(bool on) {
     UIView.appearance.semanticContentAttribute = on ? UISemanticContentAttributeForceRightToLeft
@@ -104,7 +105,7 @@ static int present_action_list(KuiAppRec *app, const char *title, const char *it
                 dispatch_semaphore_signal(done);
             }]];
     }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel
+    [sheet addAction:[UIAlertAction actionWithTitle:kui_said(@"Cancel", nil) style:UIAlertActionStyleCancel
         handler:^(__unused UIAlertAction *action) {
             selected = -1;
             dispatch_semaphore_signal(done);
@@ -154,7 +155,7 @@ bool kui_native_platform_sheet(KuiAppRec *app, const char *title, const char *bo
     [sheet.view addSubview:copy];
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     close.frame = CGRectMake(24, 154, 120, 44);
-    [close setTitle:@"Close" forState:UIControlStateNormal];
+    [close setTitle:kui_said(@"Close", nil) forState:UIControlStateNormal];
     close.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
     [close addTarget:sheet action:@selector(closeSheet)
               forControlEvents:UIControlEventTouchUpInside];
@@ -220,12 +221,12 @@ int kui_native_platform_picker(KuiAppRec *app, const char *title, const char *it
     [alert setValue:content forKey:@"contentViewController"];
     NSInteger row = initial >= 0 && initial < (NSInteger)labels.count ? initial : 0;
     [picker selectRow:row inComponent:0 animated:NO];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault
+    [alert addAction:[UIAlertAction actionWithTitle:kui_said(@"OK", nil) style:UIAlertActionStyleDefault
         handler:^(__unused UIAlertAction *action) {
             result = (int)[picker selectedRowInComponent:0];
             dispatch_semaphore_signal(done);
         }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel
+    [alert addAction:[UIAlertAction actionWithTitle:kui_said(@"Cancel", nil) style:UIAlertActionStyleCancel
         handler:^(__unused UIAlertAction *action) {
             result = -1;
             dispatch_semaphore_signal(done);
@@ -295,12 +296,12 @@ int kui_native_platform_list(KuiAppRec *app, const char *title, const char *item
         [table.bottomAnchor constraintEqualToAnchor:content.view.bottomAnchor],
     ]];
     [alert setValue:content forKey:@"contentViewController"];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault
+    [alert addAction:[UIAlertAction actionWithTitle:kui_said(@"OK", nil) style:UIAlertActionStyleDefault
         handler:^(__unused UIAlertAction *action) {
             result = (int)delegate.selected;
             dispatch_semaphore_signal(done);
         }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel
+    [alert addAction:[UIAlertAction actionWithTitle:kui_said(@"Cancel", nil) style:UIAlertActionStyleCancel
         handler:^(__unused UIAlertAction *action) {
             result = -1;
             dispatch_semaphore_signal(done);
@@ -330,12 +331,14 @@ int kui_native_platform_alert(KuiAppRec *app, const char *title, const char *mes
         preferredStyle:UIAlertControllerStyleAlert];
     NSString *source = buttons != NULL ? [NSString stringWithUTF8String:buttons] : @"OK";
     NSArray<NSString *> *labels = [source componentsSeparatedByString:@"|"];
+    NSInteger last = (NSInteger)labels.count - 1;
     for (NSInteger index = 0; index < (NSInteger)labels.count; index++) {
         NSString *label = labels[index];
         if (label.length == 0) continue;
         NSInteger captured = index;
         [alert addAction:[UIAlertAction actionWithTitle:label
-            style:index == 0 ? UIAlertActionStyleDefault : UIAlertActionStyleCancel
+            /* An alert takes one button of the cancel kind, and another one raises. */
+            style:index > 0 && index == last ? UIAlertActionStyleCancel : UIAlertActionStyleDefault
             handler:^(__unused UIAlertAction *action) {
                 selected = (int)captured;
                 dispatch_semaphore_signal(done);
@@ -370,12 +373,12 @@ int kui_native_platform_toggle(KuiAppRec *app, const char *title, const char *me
         [toggle.centerYAnchor constraintEqualToAnchor:content.view.centerYAnchor],
     ]];
     [alert setValue:content forKey:@"contentViewController"];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault
+    [alert addAction:[UIAlertAction actionWithTitle:kui_said(@"OK", nil) style:UIAlertActionStyleDefault
         handler:^(__unused UIAlertAction *action) {
             result = toggle.isOn ? 1 : 0;
             dispatch_semaphore_signal(done);
         }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel
+    [alert addAction:[UIAlertAction actionWithTitle:kui_said(@"Cancel", nil) style:UIAlertActionStyleCancel
         handler:^(__unused UIAlertAction *action) {
             result = -1;
             dispatch_semaphore_signal(done);
@@ -951,7 +954,7 @@ bool kui_native_platform_glass_styled(KuiAppRec *app, const char *title, const c
         detail.accessibilityIdentifier = @"kestrel.native.glass.body";
 
         UIButtonConfiguration *configuration = [UIButtonConfiguration filledButtonConfiguration];
-        configuration.title = @"Dismiss";
+        configuration.title = kui_said(@"Dismiss", nil);
         configuration.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
         UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
         button.translatesAutoresizingMaskIntoConstraints = NO;

@@ -137,17 +137,17 @@ public function select[S](mut ui : Ui[S], key : String, options : List[String], 
     let picked := chosen >= 0 && chosen < options.length()
     let toggle := opener(ui, key, opened, state, if picked then chosen else 0)
     if isOpen && search != "" {
-        let content := finder(ui, key, opened, options, chosen, label, search, noMatch, width, theme, onChoose)
+        let content := finder(ui, key, opened, options, chosen, ui.say(label), search, ui.say(noMatch), width, theme, onChoose)
         ui.ownPopover(key, content, opened, key, first = f"{key}-text", width = width, height = listHeight(options.length()) + SEARCH_HEIGHT)
     } else if isOpen && options.length() > 0 {
-        ui.ownPopover(key, rows(ui, key, opened, options, chosen, "option", label, theme, onChoose), opened, key,
+        ui.ownPopover(key, rows(ui, key, opened, options, chosen, "option", ui.say(label), theme, onChoose), opened, key,
                       first = f"{key}-row-{if picked then chosen else 0}", width = width, height = listHeight(options.length()))
     }
-    let value := if picked then options.at(chosen) else placeholder
+    let value := if picked then options.at(chosen) else ui.say(placeholder)
     row(key = key, width = width, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
         align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
         borderWidth = 1.0, borderColor = if isOpen then theme.accent else edge(state, theme), transitionMs = 150.0, ease = EASE,
-        cursor = hand(state), opacity = dim(state), role = "combobox", label = label, valueText = value,
+        cursor = hand(state), opacity = dim(state), role = "combobox", label = ui.say(label), valueText = value,
         disabled = state == W_DISABLED, msg = toggle, children = [
         text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked then ink(state, theme) else theme.muted),
         chevronDown(f"{key}-arrow", theme),
@@ -321,7 +321,7 @@ public function contextMenu[S](mut ui : Ui[S], target : String, items : List[Str
     })
     if place != "" && items.length() > 0 {
         let at := place.split(" ")
-        ui.ownPopover(key, rows(ui, key, opened, items, -1, "menuitem", "Menu", theme, onChoose), opened, "",
+        ui.ownPopover(key, rows(ui, key, opened, items, -1, "menuitem", ui.say("Menu"), theme, onChoose), opened, "",
                       first = f"{key}-row-0", left = points(at.at(0)), top = points(at.at(1)), width = width, height = listHeight(items.length()))
     }
 }
@@ -446,7 +446,7 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
     let found := matching([command.name for command in commands], query)
     let at := rowFor(ui.components.state(kept, ""), query, found.length())
     let width := PALETTE_WIDTH.min(ui.width - 16.0)
-    let field := ui.input(f"{name}-text", query, (mut _s, _t) => {}, label = placeholder, placeholder = placeholder,
+    let field := ui.input(f"{name}-text", query, (mut _s, _t) => {}, label = ui.say(placeholder), placeholder = ui.say(placeholder),
         width = width - 2.0, height = 52.0, fillColor = theme.surface, textColor = theme.text,
         placeholderColor = theme.muted, fontSize = 16.0, radius = 0.0, paddingX = 18.0)
     ui.keepText(f"{name}-text", typed)
@@ -484,11 +484,11 @@ public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder
             ])]
     }
     ui.ownPopover(name, column(key = name, width = width, radius = 14.0, clip = true, fillColor = theme.surface, borderWidth = 1.0,
-        borderColor = theme.border, shadowColor = 0x00000055, shadowY = 20.0, shadowBlur = 60.0, role = "dialog", label = "Commands", children = [
+        borderColor = theme.border, shadowColor = 0x00000055, shadowY = 20.0, shadowBlur = 60.0, role = "dialog", label = ui.say("Commands"), children = [
             field,
             box(height = 1.0, fillColor = theme.border),
-            column(padding = 6.0, role = "listbox", label = "Commands", children = if drawn.length() > 0 then drawn else [
-                text("No command has that name", size = 14.0, textColor = theme.muted, marginLeft = 12.0, marginTop = 10.0, marginBottom = 10.0)]),
+            column(padding = 6.0, role = "listbox", label = ui.say("Commands"), children = if drawn.length() > 0 then drawn else [
+                text(ui.say("No command has that name"), size = 14.0, textColor = theme.muted, marginLeft = 12.0, marginTop = 10.0, marginBottom = 10.0)]),
         ]), opened, "", first = f"{name}-text", left = (ui.width - width) / 2.0, top = ui.height * 0.16, width = width)
 }
 
@@ -538,7 +538,7 @@ public function toast[S](mut ui : Ui[S], message : String, move onClose : (mut s
         shadowY = 12.0, shadowBlur = 32.0, pointerEventsAuto = true, role = "status", label = message, children = [
             text(message, key = f"{key}-text", size = 14.0, lineHeight = 1.45, shrink = 1.0, textColor = theme.text),
             if action != "" { small(action, act, f"{key}-action", theme.accent, theme) },
-            small("Close", close, f"{key}-close", theme.muted, theme),
+            small(ui.say("Close"), close, f"{key}-close", theme.muted, theme),
         ]))
 }
 
@@ -650,7 +650,7 @@ public function table[S](mut ui : Ui[S], key : String, columns : List[Column], c
         }
     })
     let body := if count == 0 {
-        column(padding = 24.0, align = CENTER, grow = 1.0, children = [text(empty, key = f"{key}-empty", size = 14.0, textColor = theme.muted)])
+        column(padding = 24.0, align = CENTER, grow = 1.0, children = [text(ui.say(empty), key = f"{key}-empty", size = 14.0, textColor = theme.muted)])
     } else {
         ui.list(f"{key}-rows", count, TABLE_ROW, (mut inner, i) => {
             let name := f"{key}-row-{i}"
@@ -659,10 +659,10 @@ public function table[S](mut ui : Ui[S], key : String, columns : List[Column], c
             row(key = name, height = TABLE_ROW, align = CENTER, role = "row", label = cell(i, 0), selected = i == chosen,
                 fillColor = if i == chosen then theme.press else clear(theme), hoverFillColor = if i == chosen then 0 else theme.hover,
                 children = [cellOf(cell(i, c), columns.at(c), widths.at(c), f"{name}-{c}", theme) for c in range(columns.length())])
-        }, reveal = chosen, label = label, role = "rowgroup")?
+        }, reveal = chosen, label = ui.say(label), role = "rowgroup")?
     }
     column(key = key, msg = focus, width = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
-           radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "table", label = label,
+           radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "table", label = ui.say(label),
            valueText = if chosen >= 0 && chosen < count then [cell(chosen, c) for c in range(columns.length())].join(", ") else "", children = [
         row(key = f"{key}-head", height = TABLE_ROW, shrink = 0.0, fillColor = theme.raised, role = "row", children = titles),
         box(height = 1.0, shrink = 0.0, fillColor = theme.border),
@@ -797,7 +797,7 @@ public function split[S](mut ui : Ui[S], key : String, move left : Node, move ri
     row(key = key, grow = 1.0, shrink = 1.0, minWidth = 0.0, minHeight = 0.0, children = [
         paneOf(f"{key}-left", if sizesRight then 0.0 else width, least, left),
         box(key = edge, msg = focus, width = 1.0, shrink = 0.0, position = RELATIVE, zIndex = 1, fillColor = theme.border,
-            focusVisibleFillColor = theme.accent, noFocusRing = true, cursor = RESIZE, role = "separator", label = label,
+            focusVisibleFillColor = theme.accent, noFocusRing = true, cursor = RESIZE, role = "separator", label = ui.say(label),
             valueText = f"{width.round()}", children = [
                 // More room for the pointer and a finger than the line shows.
                 box(position = ABSOLUTE, left = -5.0, top = 0.0, bottom = 0.0, width = 11.0, cursor = RESIZE),
@@ -918,9 +918,9 @@ public function tree[S](mut ui : Ui[S], key : String, roots : List[String], chil
                     children = [if item.parent { if item.open then chevronDown(f"{place}-mark", theme) else chevronRight(f"{place}-mark", theme) }]),
                 text(name(item.id), key = f"{place}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
             ])
-    }, reveal = at, padding = 6.0, label = label, role = "group")?
+    }, reveal = at, padding = 6.0, label = ui.say(label), role = "group")?
     column(key = key, msg = focus, width = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
-           radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "tree", label = label,
+           radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "tree", label = ui.say(label),
            valueText = if at >= 0 then name(chosen) else "", children = [rows])
 }
 
@@ -993,11 +993,11 @@ public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTi
         ui.ownPopover(key, calendar(ui, key, opened, day, marked, picked, now, first, last, locale, theme, onChoose), opened, key,
                       first = f"{key}-days", width = 7.0 * DAY + 26.0, height = 7.0 * DAY + 80.0)
     }
-    let value := match date { Some(at) => locale.date(at), None => placeholder }
+    let value := match date { Some(at) => locale.date(at), None => ui.say(placeholder) }
     row(key = key, width = width, height = 40.0, paddingLeft = 12.0, paddingRight = 10.0, radius = 8.0,
         align = CENTER, justify = SPACE_BETWEEN, fillColor = theme.raised, hoverFillColor = live(state, theme.hover),
         borderWidth = 1.0, borderColor = if isOpen then theme.accent else edge(state, theme), transitionMs = 150.0, ease = EASE,
-        cursor = hand(state), opacity = dim(state), role = "combobox", label = label, valueText = value,
+        cursor = hand(state), opacity = dim(state), role = "combobox", label = ui.say(label), valueText = value,
         disabled = state == W_DISABLED, msg = toggle, children = [
         text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked != "" then ink(state, theme) else theme.muted),
         chevronDown(f"{key}-arrow", theme),

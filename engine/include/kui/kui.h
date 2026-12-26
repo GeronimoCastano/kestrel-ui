@@ -1417,6 +1417,11 @@ void kui_node_keyframes_color(KuiApp app, KuiNode node, int prop, const double *
  * box moves to the other side, and the coordinates and arrow keys that the app reads stay as if it had not. */
 void kui_app_mirror(KuiApp app, bool on);
 
+/* The words that the engine shows itself, such as Cancel in a system dialog and the items of a Mac app's menus.
+ * Each line of `words` is the English text, a tab and what to say instead. An empty string goes back to
+ * English. Call it when the language changes, not in every frame. */
+void kui_app_words(KuiApp app, const char *words);
+
 /* CSS-timed keyframes. `timing` is read by index; a missing entry takes the value in brackets:
  *   KUI_TIMING_DELAY              delay in ms, negative starts part-way through [0]
  *   KUI_TIMING_ITERATIONS         iteration count, negative for infinite [1]

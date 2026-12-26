@@ -103,7 +103,7 @@ Text with `selectable = true` offers Copy. A field with `secure = true` never of
 
 A menu of your own on a field takes the place of this one. To have none, keep the event:
 
-```kestrel ignore
+```kestrel
 ui.events.on("field", Kind.ContextMenu, (_s, e) => { e.preventDefault() })
 ```
 

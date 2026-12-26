@@ -74,6 +74,9 @@ def compile_all(env: dict[str, str], command: str, work: list[tuple[str, Path | 
 def check_pages(env: dict[str, str]) -> int:
     work = []
     for page in [ROOT / "README.md", *sorted((ROOT / "docs/site").rglob("*.md"))]:
+        # MkDocs prints a block with a second word, such as "kestrel ignore", as text and hides the code after it.
+        if (odd := re.search(r"^```kestrel +\w+$", page.read_text(), re.M)) is not None:
+            raise SystemExit(f"{page.relative_to(ROOT)}: write ```kestrel without {odd.group().split()[-1]!r}")
         found, fragments = programs(page)
         # The reference pages are generated from the source, so their signatures are current.
         if ROOT / "docs/site/reference" not in page.parents:

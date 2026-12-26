@@ -1,3 +1,5 @@
+import std.locale.{Locale}
+import kui.words.{Said, say, wordsOf}
 import std.process
 import std.io
 import kui.components.{Components}
@@ -16,7 +18,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, backReady, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
+import kui.session.{TRAY_FIRST, backReady, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -502,6 +504,14 @@ public class Ui[S] {
     var trayPicture : String = ""
     // Whether this scene, and the one around its window, runs from right to left.
     package var mirrored : Bool = false
+    // The framework's words in the language of this scene, and a name for that language and the app's own words.
+    package var words : Map[String, String] = Map()
+    package var tongue : String = ""
+    // The last table that `language` built, which a scene in the same language takes again.
+    private var spoken : String = ""
+    private var ownWords : Map[String, String] = Map()
+    private var table : Map[String, String] = Map()
+    private var tables : Int = 0
     var hotkeys : String = ""
     var refused : List[String] = []
     var trayAsked : String = ""
@@ -1203,7 +1213,7 @@ public class Ui[S] {
                     let silent := match this.asked[i].wish { Wish.Share(_, _) => true, _ => false }
                     if silent {
                         this.drop(i)
-                        let _ := alert(app, "This could not be shared", e.message(), ["OK"])?
+                        let _ := alert(app, this.say("This could not be shared"), e.message(), [this.say("OK")])?
                     } else { this.settle(i, state, e)? }
                 },
                 number => { if number == 0 { this.drop(i) } else { this.asked[i].number = number } },
@@ -1441,6 +1451,57 @@ public class Ui[S] {
     /// - `kui.app.MIRROR`
     public mut function mirror(on : Bool) : void { this.mirrored = on }
 
+    /// Shows Kestrel UI's own words in a language, and runs the window in the direction of its script.
+    ///
+    /// ## Example
+    /// ```kestrel ignore
+    /// let l := chooseLocale(ui.languages, among = ["en", "de", "he"])
+    /// ui.language(l)
+    /// ```
+    ///
+    /// ## Discussion
+    /// Kestrel UI writes a few words itself: Copy and Paste in the menu of a field, the question about unsaved
+    /// work, the buttons of system dialogs, the labels that screen readers say and the menus of a Mac app. Call
+    /// this in the view with the locale that the app uses for its own texts, and they follow it. The call also does
+    /// the work of `mirror`, so an app that has both languages needs no second line.
+    ///
+    /// The words come in German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Japanese, Korean,
+    /// Chinese in simplified characters, Hebrew and Arabic. In any other language they stay in English until `words`
+    /// has them. `frameworkWords` lists every text.
+    ///
+    /// A text that you pass yourself, such as the `label` of a control, stays as you wrote it, unless it is one of
+    /// those English texts.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `l` | `Locale` | Required | The language, from `std.locale`. A scene that does not call this speaks English. |
+    /// | `words` | `Map[String, String]` | None | Your own words by their English text, as in `[("Paste", "Klistra in")].toMap()`. They go before the built-in ones. Keep a part in braces, such as `{app}`. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `mirror`
+    /// - `languages`
+    /// - `kui.words.frameworkWords`
+    public mut function language(l : Locale, words : Map[String, String] = Map()) : void {
+        this.mirrored = l.rightToLeft()
+        if this.spoken != l.language || this.ownWords != words {
+            let mut table := wordsOf(l.language)
+            for ((english, said) in words) { table = table.put(english, said) }
+            this.spoken = l.language
+            this.ownWords = words
+            this.table = table
+            this.tables += 1
+        }
+        this.words = this.table
+        this.tongue = if this.table.isEmpty() then "" else f"{l.language} {this.tables}"
+    }
+
+    // One of the framework's own texts in the language of the scene.
+    package function say(english : String) : String = say(this.words, english)
+
     /// The commands whose `everywhere` shortcut the system did not give, by name.
     ///
     /// ## Discussion
@@ -1466,7 +1527,7 @@ public class Ui[S] {
         keepRunning(app, this.keeps)
         let items := [oneLine(command.name) for command in this.commands if command.tray]
         let shown := !items.isEmpty() || (this.keeps && !hasDock())
-        let tray := if shown then f"{this.trayPicture}\n{items.join("\n")}" else ""
+        let tray := if shown then f"{this.tongue}\n{this.trayPicture}\n{items.join("\n")}" else ""
         if tray != this.trayAsked {
             this.trayAsked = tray
             this.trayShown = setTray(app, shown, this.trayPicture, items.join("\n"))
@@ -1707,6 +1768,8 @@ public class Ui[S] {
             if !moving && !headless(app) && !this.windows[i].redraw { continue }
             this.windows[i].ui.beginScene(app)
             this.windows[i].ui.mirrored = this.mirrored
+            this.windows[i].ui.words = this.words
+            this.windows[i].ui.tongue = this.tongue
             this.windows[i].draw(state)?
         }
     }
@@ -1741,11 +1804,11 @@ public class Ui[S] {
             if this.layers[i].page {
                 // Without a colour of its own it has the dark one of an empty window, which the usual light text is for.
                 let fill := if this.contents[i].fillColor % 256 != 0 then this.contents[i].fillColor else BACKDROP
-                let space := emitNode(app, page(key, this.layers[i].title, this.width, this.height, free, this.layers[i].dismiss, fill), above)?
+                let space := emitNode(app, page(key, this.layers[i].title, this.say("Close"), this.width, this.height, free, this.layers[i].dismiss, fill), above)?
                 fillNode(app, emitNode(app, this.contents[i], space)?)
                 continue
             }
-            let _ := emitNode(app, shade(key, this.width, this.height, this.layers[i].dismiss, this.layers[i].dim), above)?
+            let _ := emitNode(app, shade(key, this.say("Close"), this.width, this.height, this.layers[i].dismiss, this.layers[i].dim), above)?
             let space := if this.layers[i].modal {
                 let window := emitNode(app, stage(key, this.width, this.height), above)?
                 emitNode(app, sheet(key, this.width, this.height, role = if this.contents[i].role == "dialog" then "" else "dialog"), window)?
@@ -1766,7 +1829,7 @@ public class Ui[S] {
     }
 
     function drawEditing(app : AppRef, space : NodeRef, corner : Spot) : void or Error with Effects {
-        match this.editing.shown(app, this.free(), corner, this.width, this.height, this.layers.length() + 1) {
+        match this.editing.shown(app, this.free(), corner, this.width, this.height, this.layers.length() + 1, this.words) {
             Some(menu) => { let _ := emitNode(app, menu, space)? },
             None => {},
         }
@@ -1995,6 +2058,8 @@ public class Ui[S] {
         this.keeps = false
         this.trayPicture = ""
         this.mirrored = false
+        this.words = Map()
+        this.tongue = ""
         this.contents = Array.empty()
         this.floats = Array.empty()
         this.floatKeys = []
@@ -2029,8 +2094,10 @@ public class Ui[S] {
             if !this.windows[i].ui.mayClose(this.windows[i].app, state)? { return false }
         }
         if this.savers.length() == 0 { return true }
-        let question := if this.workName == "" then "Do you want to save your changes?" else f"Do you want to save the changes to “{this.workName}”?"
-        let answer := alert(app, question, "Your changes will be lost if you don't save them.", ["Save", "Don't Save", "Cancel"])?
+        let question := if this.workName == "" then this.say("Do you want to save your changes?")
+            else this.say("Do you want to save the changes to “{name}”?").replace("{name}", this.workName)
+        let answer := alert(app, question, this.say("Your changes will be lost if you don't save them."),
+            [this.say("Save"), this.say("Don't Save"), this.say("Cancel")])?
         if answer == 0 { return this.savers[0](state, app)? }
         answer == 1
     }
@@ -2531,6 +2598,11 @@ function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error w
     let places := ui.placeLayers(app)
     beginFrame(app)
     mirrorWindow(app, ui.mirrored)
+    if ui.tongue != Said.tongue {
+        Said.tongue = ui.tongue
+        Said.words = ui.words
+        setWords(app, [f"{english}\t{said}" for (english, said) in ui.words].join("\n"))
+    }
     let drawn := drawScene(app, scene, ui, places)
     endFrame(app)
     let moved := ui.focusLayers(app)

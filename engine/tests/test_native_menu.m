@@ -48,6 +48,42 @@ static void test_order(void) {
     CHECK([menu itemAtIndex:settings + 1].separatorItem);
 }
 
+static NSString *title_of(NSMenu *menu, SEL action) {
+    for (NSMenuItem *item in menu.itemArray) if (item.action == action) return item.title;
+    return nil;
+}
+
+/* The framework's items follow the language, the app's own stay, and English comes back. */
+static void test_words(KuiApp app) {
+    NSMenu *first = NSApp.mainMenu.itemArray.firstObject.submenu;
+    NSString *english = title_of(first, @selector(terminate:));
+    CHECK([english hasPrefix:@"Quit "]);
+    CHECK(kui_native_menu_add(app, "View", "Zoom", 0, 0, 90));
+    kui_app_words(app, "Quit {app}\t{app} beenden\nHide Others\tAndere ausblenden\nWindow\tFenster\nMinimize\tIm Dock ablegen\n"
+                       "Zoom\tZoomen\nSettings…\tEinstellungen …\nCheck for Updates…\tNach Updates suchen …\nServices\tDienste");
+    NSString *name = [english substringFromIndex:5];
+    CHECK([title_of(first, @selector(terminate:)) isEqualToString:[name stringByAppendingString:@" beenden"]]);
+    CHECK([title_of(first, @selector(hideOtherApplications:)) isEqualToString:@"Andere ausblenden"]);
+    CHECK([title_of(NSApp.windowsMenu, @selector(performMiniaturize:)) isEqualToString:@"Im Dock ablegen"]);
+    CHECK([comma_item().title isEqualToString:@"Einstellungen …"]);
+    CHECK([first indexOfItemWithTitle:@"Nach Updates suchen …"] == 1);
+    CHECK([first indexOfItemWithTitle:@"Dienste"] >= 0);
+    bool window = false, own = false;
+    for (NSMenuItem *item in NSApp.mainMenu.itemArray) {
+        if (item.submenu == NSApp.windowsMenu) window = [item.title isEqualToString:@"Fenster"];
+        if ([item.title isEqualToString:@"View"]) own = [item.submenu.itemArray.firstObject.title isEqualToString:@"Zoom"];
+    }
+    CHECK(window);
+    CHECK(own);
+    /* An app's menu still goes before Window. */
+    CHECK(kui_native_menu_add(app, "Go", "Back", 0, 0, 91));
+    CHECK(NSApp.mainMenu.itemArray.lastObject.submenu == NSApp.windowsMenu);
+    kui_app_words(app, "");
+    CHECK([title_of(first, @selector(terminate:)) isEqualToString:english]);
+    CHECK([comma_item().title isEqualToString:@"Settings…"]);
+    while (kui_event_poll(app, 0.0)) {}
+}
+
 int main(void) {
     @autoreleasepool {
         setenv("KUI_HEADLESS", "1", 1);
@@ -56,6 +92,7 @@ int main(void) {
         test_updates(app);
         test_settings(app);
         test_order();
+        test_words(app);
         CHECK(kui_native_menu_add(app, "Kestrel", "Save", 's', KUI_MOD_GUI, 77));
         NSMenu *main = [NSApp mainMenu];
         CHECK(main != nil);

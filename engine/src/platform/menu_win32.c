@@ -12,6 +12,9 @@ typedef struct {
     int id;
     int message;
     int hotkey;
+    /* The English title of an item that the framework adds, or empty, and its shortcut. */
+    char english[64];
+    wchar_t shortcut[32];
 } KuiWinMenuCommand;
 
 static HWND g_window;
@@ -20,6 +23,10 @@ static KuiApp g_app;
 static HMENU g_menu_bar;
 static HMENU g_popups[KUI_MENU_TOP];
 static wchar_t g_titles[KUI_MENU_TOP][64];
+/* The English title of a menu that the framework opened. */
+static const char *g_own[KUI_MENU_TOP];
+/* The title that the window opened with, for About. */
+static char g_name[128];
 static int g_popup_count;
 static KuiWinMenuCommand g_commands[KUI_MENU_MAX];
 static int g_command_count;
@@ -96,13 +103,27 @@ static HWND window_for(KuiApp handle) {
                                         SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
 }
 
+static const char *name_of(KuiApp handle) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (g_name[0] == '\0' && app != NULL && app->window != NULL)
+        snprintf(g_name, sizeof(g_name), "%s", SDL_GetWindowTitle(app->window));
+    return g_name;
+}
+
 bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item,
                                   int key, int mods, int msg) {
     (void)key; (void)mods;
     /* "App" is the macOS application menu; Windows apps keep Settings and Quit under File, and
      * the items around About under Help. */
-    if (menu != NULL && strcmp(menu, "App") == 0) menu = "File";
-    if (menu != NULL && strcmp(menu, "About") == 0) menu = "Help";
+    const char *own = menu == NULL ? NULL : strcmp(menu, "App") == 0 ? "File" : strcmp(menu, "About") == 0 ? "Help" : NULL;
+    const char *english = item;
+    char said_menu[64], said_item[192];
+    if (own != NULL && item != NULL) {
+        kui_say(said_menu, sizeof(said_menu), own, NULL);
+        kui_say(said_item, sizeof(said_item), item, name_of(app));
+        menu = said_menu;
+        item = said_item;
+    }
     HWND window = window_for(app);
     if (window == NULL || menu == NULL || item == NULL || g_command_count >= KUI_MENU_MAX) {
         return false;
@@ -133,6 +154,7 @@ bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item
         if (popup == NULL) return false;
         g_popups[g_popup_count] = popup;
         wcscpy(g_titles[g_popup_count], wide_menu);
+        g_own[g_popup_count] = own;
         g_popup_count++;
         AppendMenuW(g_menu_bar, MF_POPUP, (UINT_PTR)popup, wide_menu);
     }
@@ -141,11 +163,15 @@ bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item
     int id = g_next_id++;
     int vk = virtual_key(key);
     UINT hotkey_flags = hotkey_modifiers(mods);
+    KuiWinMenuCommand *command = &g_commands[g_command_count];
+    snprintf(command->english, sizeof(command->english), "%s", own != NULL ? english : "");
+    command->shortcut[0] = L'\0';
     if (vk != 0 && hotkey_flags != 0) {
         char label[32];
         shortcut_label(label, sizeof(label), key, mods);
         wchar_t wide_label[32];
         wide(label, wide_label, 32);
+        wcscpy(command->shortcut, wide_label);
         wcscat(wide_item, wide_label);
     }
     if (!AppendMenuW(popup, MF_STRING, (UINT_PTR)id, wide_item)) return false;
@@ -157,6 +183,33 @@ bool kui_native_menu_platform_add(KuiApp app, const char *menu, const char *item
     SetMenu(window, g_menu_bar);
     DrawMenuBar(window);
     return true;
+}
+
+/* Gives an entry of a menu a new title, and leaves the rest of it alone. */
+static void rename_entry(HMENU menu, UINT entry, BOOL by_position, wchar_t *title) {
+    MENUITEMINFOW info = {.cbSize = sizeof(info), .fMask = MIIM_STRING, .dwTypeData = title};
+    SetMenuItemInfoW(menu, entry, by_position, &info);
+}
+
+void kui_native_menu_platform_words(void) {
+    if (g_window == NULL) return;
+    char said[192];
+    wchar_t title[224];
+    for (int i = 0; i < g_popup_count; i++) {
+        if (g_own[i] == NULL) continue;
+        kui_say(said, sizeof(said), g_own[i], NULL);
+        wide(said, g_titles[i], 64);
+        for (int at = 0; at < GetMenuItemCount(g_menu_bar); at++)
+            if (GetSubMenu(g_menu_bar, at) == g_popups[i]) rename_entry(g_menu_bar, (UINT)at, TRUE, g_titles[i]);
+    }
+    for (int i = 0; i < g_command_count; i++) {
+        if (g_commands[i].english[0] == '\0') continue;
+        kui_say(said, sizeof(said), g_commands[i].english, g_name);
+        wide(said, title, 192);
+        wcscat(title, g_commands[i].shortcut);
+        rename_entry(g_menu_bar, (UINT)g_commands[i].id, FALSE, title);
+    }
+    DrawMenuBar(g_window);
 }
 
 void kui_native_menu_platform_clear(KuiApp app) {

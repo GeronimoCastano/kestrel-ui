@@ -1,3 +1,4 @@
+import kui.words.{say}
 import kui.app.{Ui}
 import kui.ui.{Node, Ease, EASE, box, text, svg, cssColor}
 import kui.events.{Kind}
@@ -997,25 +998,29 @@ function dashOf(j : Int) : String = match j % 3 {
 }
 
 // Builds the text summary that a screen reader announces for a chart.
-function chartSummary(kind : Int, categories : List[String], series : List[ChartSeries], n : Int, style : ChartStyle) : String {
-    let kindName := if kind == KIND_BARS then "Bar chart" else if kind == KIND_LINES then "Line chart" else "Area chart"
+function chartSummary(kind : Int, categories : List[String], series : List[ChartSeries], n : Int, style : ChartStyle, words : Map[String, String]) : String {
+    let kindName := say(words, if kind == KIND_BARS then "Bar chart" else if kind == KIND_LINES then "Line chart" else "Area chart")
     let head := if style.label == "" then kindName else style.label
-    let span := if n <= 0 then "no points" else if n == 1 then f"1 point, at {categoryName(categories, 0)}" else f"{n} points, from {categoryName(categories, 0)} to {categoryName(categories, n - 1)}"
-    let parts := series.map(s => seriesSummary(s, style)).toList()
+    let span := if n <= 0 then say(words, "no points")
+        else if n == 1 then say(words, "1 point, at {place}").replace("{place}", categoryName(categories, 0))
+        else say(words, "{count} points, from {first} to {last}").replace("{count}", f"{n}")
+            .replace("{first}", categoryName(categories, 0)).replace("{last}", categoryName(categories, n - 1))
+    let parts := series.map(s => seriesSummary(s, style, words)).toList()
     let body := if parts.length() > 0 then ". " + parts.join("; ") else ""
     head + ", " + span + body + "."
 }
 
 // The summary of one series: its range and its last value, or that it has no values.
-function seriesSummary(s : ChartSeries, style : ChartStyle) : String {
+function seriesSummary(s : ChartSeries, style : ChartStyle, words : Map[String, String]) : String {
     let present := s.values.filter(v => v.isFinite()).toList()
     if present.length() == 0 {
-        return f"{s.name} has no values"
+        return say(words, "{series} has no values").replace("{series}", s.name)
     }
     let low := present.fold(present.at(0), (a, b) => min(a, b))
     let high := present.fold(present.at(0), (a, b) => max(a, b))
     let last := present.at(present.length() - 1)
-    f"{s.name} from {style.valueFormat(low)} to {style.valueFormat(high)}, last {style.valueFormat(last)}"
+    say(words, "{series} from {low} to {high}, last {last}").replace("{low}", style.valueFormat(low))
+        .replace("{high}", style.valueFormat(high)).replace("{last}", style.valueFormat(last)).replace("{series}", s.name)
 }
 
 // Draws any of the three chart kinds into one keyed box. Geometry is one SVG; labels, the legend, pointer
@@ -1155,7 +1160,7 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
 
     let mut kids : List[Node] = [svg(markup, key = f"{key}/art", width = w, height = h, position = 1, left = 0.0, top = 0.0, pointerEvents = false)]
     if n == 0 {
-        kids = kids + [text("No data", key = f"{key}/nodata", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = (h - lineH) / 2.0, width = w, height = lineH, textAlign = 1, pointerEvents = false)]
+        kids = kids + [text(ui.say("No data"), key = f"{key}/nodata", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = (h - lineH) / 2.0, width = w, height = lineH, textAlign = 1, pointerEvents = false)]
     }
 
     // Legend: a colour swatch and the series name for each series, shown with two or more series.
@@ -1268,7 +1273,7 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
         })
     }
 
-    let summary := chartSummary(kind, categories, series, n, style)
+    let summary := chartSummary(kind, categories, series, n, style, ui.words)
     // Relative positioning makes this box the containing block for the labels, legend and hit strips, which
     // use offsets in chart coordinates. The box still takes its place in the parent's flow.
     // Its lines are drawn at places of their own, so it keeps its direction.

@@ -184,6 +184,7 @@ nav:
           - updates: reference/kui/updates.md
           - web: reference/kui/web.md
           - widgets: reference/kui/widgets.md
+          - words: reference/kui/words.md
       - C ABI: reference/c-abi.md
       - C functions: reference/c-functions.md
       - Environment variables: reference/environment.md

@@ -1,4 +1,5 @@
 // Puts a view on paper: `savePdf` writes a PDF file, and `printView` opens the system's print dialog.
+import kui.words.{said}
 import kui.app.{Ui}
 import kui.dialogs.{alert}
 import kui.session as host
@@ -186,7 +187,7 @@ public function savePdf[S](app : host.AppRef, state : S, view : (state : S, mut 
 public function printView[S](app : host.AppRef, state : S, view : (state : S, mut ui : Ui[S]) -> Node or Error,
                              page : Page = Page()) : void or Error with Effects {
     let _ := onPaper(app, state, view, page, sheet => if !host.sheetPrint(sheet, app) {
-        let _ := alert(app, "This could not be printed", host.nativeProblem(app)?, ["OK"])?
+        let _ := alert(app, said("This could not be printed"), host.nativeProblem(app)?, [said("OK")])?
     })?
 }
 
