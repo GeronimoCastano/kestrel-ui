@@ -24,7 +24,7 @@ Each function returns a node, so the chart fits any container. Keep the key
 stable from frame to frame. The key holds the hover state and the animation of
 every point.
 
-```
+```kestrel
 barChart(ui, "sales", ["Jan", "Feb", "Mar"],
     [chartSeries("Online", [12.0, 18.0, 15.0]), chartSeries("Store", [9.0, 14.0, 11.0])],
     width = 320.0, height = 220.0)?
@@ -47,7 +47,8 @@ input.
 
 The value axis uses nice ticks: steps of 1, 2 or 5 times a power of ten. Bars
 and areas always include zero. A line axis fits its data, so a line can sit far
-above zero.
+above zero. When every value is a whole number, as in a count, every tick is one
+too.
 
 To fix the value axis, set `yLimits = [low, high]` in the style. Values beyond
 the limits draw at the top or bottom edge of the chart.
@@ -60,7 +61,7 @@ rather than an even slot. Category labels thin out when they would overlap.
 `chartStyle` returns a `ChartStyle` with a default for every field. Name only
 the fields you change:
 
-```
+```kestrel
 chartStyle(label = "Monthly sales", legend = false, yLimits = [0.0, 100.0])
 ```
 
@@ -104,7 +105,7 @@ Reduced motion turns the animation off. The view receives the state and the
 scene builder, not the app, so read the system setting in `onStart` and keep it
 in your state. `reducedMotion` comes from `kui.session`:
 
-```
+```kestrel
 run("Dashboard", 480, 720, Dashboard(), view,
     onStart = (mut s : Dashboard, a : AppRef) => { s.reduce = reducedMotion(a) })?
 ```

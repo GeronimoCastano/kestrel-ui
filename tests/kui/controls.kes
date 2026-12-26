@@ -5,7 +5,7 @@ import kui.keyboard.{Key}
 import kui.testing.{Item, TestApp, testApp}
 import kui.textedit.buffer.{TextBuffer}
 import kui.textedit.input.{textEditor}
-import kui.ui.{InputKind, Node, box, column, inputKindCode}
+import kui.ui.{InputKind, Node, box, column, inputKindCode, row, text}
 import kui.widgets.{button, tabs}
 import std.test.{assertEq, assertTrue}
 
@@ -299,7 +299,7 @@ function panes(s : Panes, mut ui : Ui[Panes]) : Node or Error =
               onResize = move (p, size) => { p.size = size }),
     ])
 
-function wide(app : TestApp[Panes, Int], key : String) : double or Error with Effects =
+function wide[S](app : TestApp[S, Int], key : String) : double or Error with Effects =
     match app.find(key)? { Some(item) => item.width, None => -1.0 }
 
 @test
@@ -391,4 +391,45 @@ function aLabelNamesItsField() : void or Error with Effects {
     app.click("Room")?
     app.click("Garden")?
     assertEq(app.state.room, 0)
+}
+
+function shares(s : Booking, mut ui : Ui[Booking]) : Node or Error =
+    column(width = 500.0, height = 600.0, gap = 10.0, children = [
+        row(gap = 10.0, children = [
+            textInput(ui, "guest", s.guest, move (b, words) => { b.guest = words }, label = "Guest", grow = 2.0,
+                      problem = if s.guest == "x" then "Write the whole name of the guest who sleeps here" else ""),
+            select(ui, "room", ["Garden", "Sea"], s.room, move (b, i) => { b.room = i }, grow = 1.0),
+            textInput(ui, "beds", "2", (_b, _words) => {}, label = "Beds", width = 80.0),
+        ]),
+        row(gap = 10.0, children = [
+            datePicker(ui, "night", None, (_b, _day) => {}, grow = 1.0),
+            select(ui, "view", ["Any", "Harbour"], 0, (_b, _i) => {}, label = "View", grow = 1.0, search = "Find"),
+        ]),
+        textInput(ui, "whole", "", (_b, _words) => {}, label = "Notes", width = 0.0),
+        row(children = [
+            text("A room with a view of the harbour, breakfast, a late departure and a parking space for two cars", key = "long", grow = 1.0),
+            text("€120.00", key = "price"),
+        ]),
+    ])
+
+@test
+function controlsShareTheSpaceOfARow() : void or Error with Effects {
+    let mut app := testApp(Booking(), shares, width = 500, height = 600)?
+    // 80 for the beds and two gaps leave 400, two parts and one.
+    assertEq((wide(app, "guest")?.round(), wide(app, "room")?.round(), wide(app, "beds")?), (267.0, 133.0, 80.0))
+    assertEq((wide(app, "night")?, wide(app, "view")?, wide(app, "whole")?), (245.0, 245.0, 500.0))
+    // A long problem wraps below its field and moves nothing aside.
+    app.click("guest")?
+    app.type("x")?
+    assertEq((app.state.guest, wide(app, "guest")?.round(), wide(app, "beds")?), ("x", 267.0, 80.0))
+    app.click("room")?
+    assertEq(wide(app, "room-list")?.round(), 133.0)
+    app.click("Sea")?
+    assertEq(app.state.room, 1)
+    app.click("view")?
+    assertEq(wide(app, "view-list")?, 245.0)
+    app.type("harb")?
+    app.press(Key.Enter)?
+    let Some(price) := app.find("price")? otherwise { return Error("no price") }
+    assertTrue(price.x + price.width <= 500.5)
 }

@@ -401,6 +401,7 @@ public class Ui[S] {
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
     public mut function saveFile(name : String, move write : (mut state : S, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
+    public mut function saveFile(name : String, move write : (mut state : S, app : AppRef, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
     public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
     public mut function unlock(reason : String, move run : (mut state : S, opened : Bool or Error) -> void or Error with Effects) : Int or Error
     public mut function share(text : String = "", files : List[String] = []) : Int or Error
@@ -862,7 +863,7 @@ Use `textField` with a `TextBinding` when the app itself needs the selection.
 | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs when someone presses Enter in a field of one line. |
 | `secure` | `Bool` | `false` | Hides the text. The kinds `Password`, `NewPassword` and `Pin` hide it anyway. |
 | `multiline` | `Bool` | `false` | Allows line breaks. |
-| `width` | `double` | `280.0` | Width in points. |
+| `width` | `double` | `280.0` | Width in points. `0` takes the width of the parent. |
 | `height` | `double` | `44.0` | Height in points. |
 | `fillColor` | `Int` | `0x383A40FF` | Background as `0xRRGGBBAA`. |
 | `textColor` | `Int` | `0xDBDEE1FF` | Text as `0xRRGGBBAA`. |
@@ -1037,6 +1038,42 @@ macOS, Windows, iOS and Android, and Linux with a desktop portal or zenity.
 - `Ui.files`
 - `Ui.share`
 - `kui.dialogs.saveFile`
+
+### `saveFile`
+
+```kestrel
+public mut function saveFile(name : String, move write : (mut state : S, app : AppRef, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
+```
+
+Lets someone save a file whose handler also needs the app, as a PDF does.
+
+## Example
+```kestrel
+button("Save as PDF", ui.saveFile("Invoice.pdf", move (bill, app, path) => { let _ := savePdf(app, bill, invoice, path)? })?)
+```
+
+## Discussion
+The other form of `saveFile` says how the file reaches its place.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | Required | The suggested file name with its extension, such as `"Invoice.pdf"`. An empty name, or one with `/`, `\` or `:` or a dot at its start, is an error. |
+| `write` | `(mut state : S, app : AppRef, path : String) -> void or Error with Effects` | Required | Writes the file. It runs when the button is pressed. |
+| `saved` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs after the file was saved, even when the view changed since. |
+
+## Return value
+The message that saves, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, iOS and Android, and Linux with a desktop portal or zenity.
+
+## See also
+- `kui.print.savePdf`
+- `Ui.on`
 
 ### `location`
 

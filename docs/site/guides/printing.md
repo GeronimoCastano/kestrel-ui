@@ -38,8 +38,8 @@ starts a page at a place of your choice, and takes no room on a screen.
 
 ## On a phone
 
-Phones have a print dialog, which can also save a PDF. They have no dialog that asks for a path, so the
-example writes the file into the app's own folder and shares it.
+`ui.saveFile` asks where the file goes on a phone too, on the device or in a cloud app. Phones also have a
+print dialog, which can save a PDF.
 
 ## On Windows
 

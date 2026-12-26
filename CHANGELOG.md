@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A chart of counts has whole numbers on its axis. Before, bars of 0 and 1 had ticks at 0.2 and 0.4, and bars that
+  were all zero had an axis from -1 to 1.
+- `textInput`, `select`, `datePicker` and `text` take `grow`, for a share of the space that is left in a row. A long
+  text with `grow` wraps there.
+- The handler of `ui.saveFile` can also take the app, as `savePdf` needs:
+  `ui.saveFile("Invoice.pdf", move (bill, app, path) => { let _ := savePdf(app, bill, invoice, path)? })`. One button then
+  saves a PDF on computers and phones.
 - `scroll` with `grow` takes the space that is left and scrolls. Before, it became as tall as its content and pushed
   what stood below it out of the window.
 - A field keeps the focus, and a list its place, when a line or a banner appears above it. Before, someone who was

@@ -1,9 +1,6 @@
 // An invoice on the screen, as a PDF file and on paper, from one view.
 import kui.app.{run, Ui}
-import kui.dialogs.{alert, saveFile}
 import kui.print.{Page, printView, savePdf}
-import kui.session.{AppRef, dataDirectory}
-import kui.system.{share}
 import kui.ui.{Node, box, column, row, text}
 import kui.widgets.{W_LIGHT, button}
 
@@ -46,25 +43,11 @@ function invoice(s : Invoice, mut _ui : Ui[Invoice]) : Node or Error {
 function paper(s : Invoice) : Page =
     Page(title = f"Invoice {s.number}", footer = (page, pages) => text(f"Page {page} of {pages}", size = 11.0, textColor = SOFT))
 
-// A computer asks where the file goes. A phone has no such dialog, so it offers the file to other apps.
-function saved(s : Invoice, app : AppRef) : void or Error with Effects {
-    let name := f"Invoice {s.number}.pdf"
-    when target.os == "ios" || target.os == "android" {
-        let copy := dataDirectory("com.example.invoice")? + name
-        let _ := savePdf(app, s, invoice, copy, paper(s))?
-        share(app, files = [copy])?
-        return
-    }
-    let path := saveFile(app, name, ["pdf"])?
-    if path != "" { let _ := savePdf(app, s, invoice, path, paper(s))? }
-}
-
 function view(s : Invoice, mut ui : Ui[Invoice]) : Node or Error =
     column(width = ui.width, height = ui.height, padding = 32.0, gap = 24.0, fillColor = 0xFFFFFFFF, children = [
         row(gap = 8.0, children = [
-            button("Save as PDF", ui.on(move (bill, app) => match saved(bill, app) {
-                Error(e) => { let _ := alert(app, "The file was not saved", e.message(), ["OK"])? },
-                _ => {},
+            button("Save as PDF", ui.saveFile(f"Invoice {s.number}.pdf", move (bill, app, path) => {
+                let _ := savePdf(app, bill, invoice, path, paper(bill))?
             })?, theme = W_LIGHT),
             button("Print", ui.on(move (bill, app) => { printView(app, bill, invoice, paper(bill))? })?, theme = W_LIGHT),
         ]),

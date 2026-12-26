@@ -31,7 +31,18 @@ reason below, and a screen reader says it. An empty reason means that all is wel
 --8<-- "examples/ui/form/account.kes"
 ```
 
-`select` and `datePicker` take the same `label` and `problem`, so the controls of a form line up. Without
+A field is 280 points wide. In a row, `grow = 1.0` gives it a share of the space that is left. `width = 0.0`
+takes the width of the parent, as a form on a phone does:
+
+```kestrel
+row(gap = 12.0, children = [
+    textInput(ui, "street", s.street, move (a, words) => { a.street = words }, label = "Street", grow = 1.0),
+    textInput(ui, "number", s.number, move (a, words) => { a.number = words }, label = "Number", width = 90.0),
+]),
+textInput(ui, "city", s.city, move (a, words) => { a.city = words }, label = "City", width = 0.0),
+```
+
+`select` and `datePicker` take the same `label`, `problem` and `grow`, so the controls of a form line up. Without
 a `label` they show none, and a screen reader says `Select` or `Date`.
 
 The form waits for the first try before it complains. Nobody wants to read that an address is
@@ -42,6 +53,9 @@ the `@` key and your address for `InputKind.Email`, a number pad and the code of
 `InputKind.OneTimeCode`, saved passwords for `InputKind.Password`. The password kinds and `Pin` hide
 the text. Only plain text gets spelling correction, and a field of several lines starts its
 sentences with a capital.
+
+Read an amount with [`parseNumber`](languages.md#numbers-that-people-type), since half of the world writes
+`12,50`.
 
 `kind` checks nothing. People can still paste any text, so keep the `problem`.
 

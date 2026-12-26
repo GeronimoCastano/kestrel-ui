@@ -69,6 +69,19 @@ The calendar of `datePicker` follows `ui.language(l)`: its months, its digits an
 with. A chart writes its numbers as you tell it, with `valueFormat = move v => l.number(v)` in its style.
 [The page of `std.locale`](https://geronimocastano.github.io/kestrel/std/locale/) lists everything that a `Locale` writes.
 
+## Numbers that people type
+
+The number pad of a German or French phone has a comma and no point, so `parseDouble` refuses what people type
+there. `parseNumber` reads a number the way the person's language writes it:
+
+```kestrel
+let l := chooseLocale(ui.languages)
+textInput(ui, "price", s.price, move (a, typed) => { a.price = typed }, label = "Price", kind = InputKind.Number,
+          problem = match l.parseNumber(s.price) { Error(_) => "Write a number", _ => "" }),
+```
+
+Keep the text in your state while someone types, and read the number where you use it.
+
 ## A choice inside the app
 
 Keep the choice in your state and put it before the system's languages:

@@ -10,7 +10,7 @@ import kui.db.{databaseAddress}
 
 let db := sql.connect(databaseAddress("notes")?)?
 db.migrate(["CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"])?
-db.execute("INSERT INTO notes (body) VALUES (?)", [SqlValue.Text(body)])?
+db.execute("INSERT INTO notes (body) VALUES (?)", body)?
 for (row in db.query("SELECT body FROM notes ORDER BY id")?) {
     print(row.text("body")?)
 }

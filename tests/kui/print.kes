@@ -36,6 +36,7 @@ function view(_s : Report, mut ui : Ui[Report]) : Node or Error =
             Error(e) => { s.problem = e.message() },
             count => { s.pages = count },
         })?),
+        button("Save as", ui.saveFile("Report.pdf", move (s, app, path) => { s.pages = savePdf(app, s, rows, path, s.page)? })?),
         button("Print", ui.on(move (s, app) => { printView(app, s, rows, Page(title = "The report"))? })?),
     ])
 
@@ -57,6 +58,17 @@ function pagesTakeWholeRows() : void or Error with Effects {
     // On its side, 650 units are left.
     assertEq(saved(Report(9, page = Page(landscape = true)))?, (2, ""))
     assertEq(saved(Report(9, page = Page(paper = Paper.Size(300.0, 244.0))))?, (9, ""))
+}
+
+@test
+function aPdfGoesWhereThePersonWants() : void or Error with Effects {
+    let window := testApp(Report(10), view)?
+    let place := fs.tempDir()? + "/mine.pdf"
+    window.answer(place)
+    window.click("Save as")?
+    window.wait(50.0)?
+    assertEq(window.state.pages, 2)
+    assertTrue(fs.readBytes(place)?.length() > 500)
 }
 
 @test

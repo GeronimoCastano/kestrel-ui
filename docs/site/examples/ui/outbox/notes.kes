@@ -30,7 +30,7 @@ function keep(mut s : Notes) : void or Error with Effects {
     let body := s.draft.trim()
     if body == "" { return }
     s.outbox.add("POST", SERVER, json.encode(Note(body)), save = tx => {
-        let _ := tx.execute("INSERT INTO notes (body) VALUES (?)", [SqlValue.Text(body)])?
+        let _ := tx.execute("INSERT INTO notes (body) VALUES (?)", body)?
     })?
     s.draft = ""
     s.load()?

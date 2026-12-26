@@ -135,8 +135,7 @@ lines and shapes stay sharp at any size.
 A page ends between two lines, rows, cards or pictures, and never cuts through one that fits on a page.
 A node with the role `"heading"` stays with what follows it. `pageBreak` starts a page where you want one.
 
-On a computer, ask for the path with `saveFile`. Phones have no such dialog, so write into
-`dataDirectory` there and hand the file to `share` from `kui.system`.
+`Ui.saveFile` asks where the file goes, on a computer and on a phone, and hands `path` and `app` to its handler.
 
 Paper is white. The view gets the light theme, so give widgets `W_LIGHT` and take colours that read well
 on white. Buttons and fields are drawn as they look at rest, and what moves stands still.
