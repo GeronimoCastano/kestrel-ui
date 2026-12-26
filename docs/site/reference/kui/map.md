@@ -142,7 +142,7 @@ public class MapView {
     public mut function fit(places : List[Place]) : void with Effects
     public mut function zoomBy(steps : double) : void with Effects
     public mut function handle(app : host.AppRef) : Bool with Effects
-    public function view(width : double, height : double, move pins : List[Node] = [], routes : List[Route] = [], radius : double = 0.0, controls : Bool = true, label : String = "Map", theme : WidgetTheme = W_DARK) : Node
+    public function view(width : double, height : double, move pins : List[Node] = [], routes : List[Route] = [], radius : double = 0.0, controls : Bool = true, label : String = "Map", theme : WidgetTheme = W_APP) : Node
     public function pin(key : String, place : Place, move node : Node) : Node
 }
 ```
@@ -300,7 +300,7 @@ click is such a click too.
 ### `view`
 
 ```kestrel
-public function view(width : double, height : double, move pins : List[Node] = [], routes : List[Route] = [], radius : double = 0.0, controls : Bool = true, label : String = "Map", theme : WidgetTheme = W_DARK) : Node
+public function view(width : double, height : double, move pins : List[Node] = [], routes : List[Route] = [], radius : double = 0.0, controls : Bool = true, label : String = "Map", theme : WidgetTheme = W_APP) : Node
 ```
 
 The map in a box, with its pins, routes, zoom buttons and credit.
@@ -315,7 +315,7 @@ The map in a box, with its pins, routes, zoom buttons and credit.
 | `radius` | `double` | `0.0` | Corner radius in points. |
 | `controls` | `Bool` | `true` | Whether two buttons zoom the map. Without them a person with a screen reader needs buttons of yours that call `zoomBy`. |
 | `label` | `String` | `"Map"` | What a screen reader says for the box around the map. |
-| `theme` | `WidgetTheme` | `W_DARK` | The colors of the buttons, of the credit and of the ground where no tile is yet. |
+| `theme` | `WidgetTheme` | The app's | The colors of the buttons, of the credit and of the ground where no tile is yet. |
 
 ## Return value
 A box with the map.

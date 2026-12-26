@@ -4,7 +4,7 @@ import kui.app.{Ui}
 import kui.look.{look}
 import kui.session as host
 import kui.ui.{Node, SPAN_ITALIC, SPAN_STRIKE, SPAN_UNDERLINE, TextSpan, box, button, column, image, row, scroll, text, textSpan}
-import kui.widgets.{W_DARK, WidgetTheme, mark}
+import kui.widgets.{W_APP, WidgetTheme, mark}
 
 const START : Int = 1
 const CENTER : Int = 2
@@ -247,7 +247,7 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 /// | `key` | `String` | required | Name of the view, one for each. |
 /// | `value` | `String` | required | The Markdown source. Every text is valid. |
 /// | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the text and the boxes. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 /// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
 /// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
 ///
@@ -263,7 +263,7 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 /// ## See also
 /// - `kui.ui.text`
 /// - `kui.ui.scroll`
-public function markdown[S](mut ui : Ui[S], key : String, value : String, size : double = 15.0, theme : WidgetTheme = W_DARK,
+public function markdown[S](mut ui : Ui[S], key : String, value : String, size : double = 15.0, theme : WidgetTheme = W_APP,
                             move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
                             move picture : (url : String) -> Option[String] = move _url => None) : Node or Error =
     markdown(ui, key, parse(value), size, theme, onLink, picture)
@@ -283,7 +283,7 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
 /// | `key` | `String` | required | Name of the view, one for each. |
 /// | `blocks` | `List[Block]` | required | The blocks from top to bottom. |
 /// | `size` | `double` | `15.0` | Size of plain text in points. Headings and code follow it. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the text and the boxes. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 /// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
 /// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file of a picture that stands alone in its paragraph. For `None` the view shows a link with the picture's words. |
 ///
@@ -299,7 +299,7 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
 /// ## See also
 /// - `kui.ui.text`
 /// - `kui.ui.scroll`
-public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], size : double = 15.0, theme : WidgetTheme = W_DARK,
+public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], size : double = 15.0, theme : WidgetTheme = W_APP,
                             move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
                             move picture : (url : String) -> Option[String] = move _url => None) : Node or Error {
     let mut links : Map[String, Int] := Map()

@@ -10,7 +10,7 @@ import std.time as clock
 import kui.session as host
 import kui.system.{Place}
 import kui.ui.{Node, box, column, image, scroll, shape, text}
-import kui.widgets.{WidgetTheme, W_DARK}
+import kui.widgets.{WidgetTheme, W_APP}
 
 /// Where a map gets its pictures.
 ///
@@ -684,12 +684,12 @@ public class MapView {
     /// | `radius` | `double` | `0.0` | Corner radius in points. |
     /// | `controls` | `Bool` | `true` | Whether two buttons zoom the map. Without them a person with a screen reader needs buttons of yours that call `zoomBy`. |
     /// | `label` | `String` | `"Map"` | What a screen reader says for the box around the map. |
-    /// | `theme` | `WidgetTheme` | `W_DARK` | The colors of the buttons, of the credit and of the ground where no tile is yet. |
+    /// | `theme` | `WidgetTheme` | The app's | The colors of the buttons, of the credit and of the ground where no tile is yet. |
     ///
     /// ## Return value
     /// A box with the map.
     public function view(width : double, height : double, move pins : List[Node] = [], routes : List[Route] = [], radius : double = 0.0,
-        controls : Bool = true, label : String = "Map", theme : WidgetTheme = W_DARK) : Node {
+        controls : Bool = true, label : String = "Map", theme : WidgetTheme = W_APP) : Node {
         let scale := world(this.level)
         let (left, top) := (this.x * scale - width / 2.0, this.y * scale - height / 2.0)
         let snapped := (at : double) => (at * this.sharp).round() / this.sharp

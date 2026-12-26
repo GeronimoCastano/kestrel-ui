@@ -20,14 +20,15 @@ import kui.keyboard.{Key, physical, scan}
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
 import kui.session.{TRAY_FIRST, backReady, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
-    waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
+    waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance}
 import kui.editmenu.{EditMenu}
 import kui.layers.{Placed, Spot, beside, PAGE_BAR, hint, inkOn, label, layer, page, panel, shade, sheet, stage, tray}
 import kui.look.{look}
+import kui.widgets.{WidgetTheme, W_DARK, themed}
 import kui.list.{visibleRows}
-import kui.bindings.{TextBinding}
+import kui.bindings.{TextBinding, FIELD_FILL, FIELD_INK, FIELD_FOCUS}
 import kui.actions.{Actions}
 import kui.ui.{InputKind, inputKindSecret, Node, Ease, EASE, KIND_SCROLL, column, spacer}
 import kui.updates.{Updates, UpdateSource, fromUrl}
@@ -442,7 +443,7 @@ package class OpenWindow[S] {
         let scenes : Array[Node] = Array.empty()
         scenes.append(built(state, this.view, this.ui)?)
         // Its title bar has the colour of the scene below it.
-        let fill := scenes[0].fillColor
+        let fill := this.ui.ground(scenes[0])
         if fill % 256 == 255 && fill != this.bar {
             this.bar = fill
             colorTitle(this.app, fill, inkOn(fill))?
@@ -566,10 +567,16 @@ public class Ui[S] {
     /// The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
     /// the best of the ones that the app has. The app draws again when the system's setting changes.
     public var languages : List[String] = []
-    /// Whether the person's system shows dark windows. Pass `theme = if ui.dark then W_DARK else W_LIGHT` to the
-    /// controls and choose the app's own colours the same way. The app draws again when the setting changes, and paper
+    /// Whether the person's system shows dark windows. Write `ui.theme = if ui.dark then W_DARK else W_LIGHT`
+    /// at the top of the view, and the app follows. The app draws again when the setting changes, and paper
     /// is never dark. A system that has no such setting counts as dark.
     public var dark : Bool = true
+
+    /// The colours of the app. Set it at the top of the view, as in `ui.theme = W_LIGHT`, and every control, field, icon
+    /// and text without colours of its own uses it, in every window, and so does the window behind them. Take the app's
+    /// other colours from it too, as in `text(note, textColor = ui.theme.muted)`. A control with its own `theme` keeps
+    /// that one. Each scene starts with `W_DARK`, and paper with `W_LIGHT`.
+    public var theme : WidgetTheme = W_DARK
 
     /// Creates an empty scene builder with zeroed time and size fields.
     new() {
@@ -632,8 +639,8 @@ public class Ui[S] {
     /// | `width` | `double` | `280.0` | Logical points; passed to `binding.input`, values at or below zero are not validated here. |
     /// | `height` | `double` | `44.0` | Logical points; passed to `binding.input`, values at or below zero are not validated here. |
     /// | `multiline` | `Bool` | `false` | `true` allows line breaks; `false` is a single-line field. |
-    /// | `fillColor` | `Int` | `0x383A40FF` | Colour in `0xRRGGBBAA`; `0` leaves the fill unset. |
-    /// | `textColor` | `Int` | `0xDBDEE1FF` | Colour in `0xRRGGBBAA`; `0` keeps the state colour. |
+    /// | `fillColor` | `Int` | `0x383A40FF`, or `raised` of the app's theme | Colour in `0xRRGGBBAA`; `0` leaves the fill unset. |
+    /// | `textColor` | `Int` | `0xDBDEE1FF`, or `text` of the app's theme | Colour in `0xRRGGBBAA`; `0` keeps the state colour. |
     /// | `fontSize` | `double` | `16.0` | Logical points; zero or negative values are not validated here. |
     /// | `borderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the border colour unset. |
     /// | `borderWidth` | `double` | `0.0` | Logical points; `0.0` draws no border and negative values are not validated here. |
@@ -642,7 +649,7 @@ public class Ui[S] {
     /// | `placeholderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the placeholder colour unset. |
     /// | `focusRing` | `Bool` | `true` | `true` shows focus: a field with a border recolours it and draws a soft glow, and a field without one gets the engine's ring. `false` shows neither. |
     /// | `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points; a negative value keeps the default inset of `10.0`. |
-    /// | `focusColor` | `Int` | `0x2E6BFFFF` | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
+    /// | `focusColor` | `Int` | `0x2E6BFFFF`, or `accent` of the app's theme | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
     ///
     /// ## Return value
     /// A new text input `Node` for the binding.
@@ -651,11 +658,11 @@ public class Ui[S] {
     /// macOS, Windows, Linux, iOS and Android.
     public mut function textField(move binding : TextBinding, width : double = 280.0,
             height : double = 44.0, multiline : Bool = false,
-            fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF,
+            fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK,
             fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
             radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0,
             focusRing : Bool = true, paddingX : double = -1.0,
-            focusColor : Int = 0x2E6BFFFF) : Node {
+            focusColor : Int = FIELD_FOCUS) : Node {
         let node := binding.input(width = width, height = height, multiline = multiline,
             fillColor = fillColor, textColor = textColor, fontSize = fontSize,
             borderColor = borderColor, borderWidth = borderWidth, radius = radius,
@@ -983,13 +990,13 @@ public class Ui[S] {
     /// | `multiline` | `Bool` | `false` | Allows line breaks. |
     /// | `width` | `double` | `280.0` | Width in points. `0` takes the width of the parent. |
     /// | `height` | `double` | `44.0` | Height in points. |
-    /// | `fillColor` | `Int` | `0x383A40FF` | Background as `0xRRGGBBAA`. |
-    /// | `textColor` | `Int` | `0xDBDEE1FF` | Text as `0xRRGGBBAA`. |
+    /// | `fillColor` | `Int` | `0x383A40FF`, or `raised` of the app's theme | Background as `0xRRGGBBAA`. |
+    /// | `textColor` | `Int` | `0xDBDEE1FF`, or `text` of the app's theme | Text as `0xRRGGBBAA`. |
     /// | `placeholderColor` | `Int` | `0` | Placeholder as `0xRRGGBBAA`. `0` takes the default. |
     /// | `fontSize` | `double` | `16.0` | Text size in points. |
     /// | `borderColor` | `Int` | `0` | Border as `0xRRGGBBAA`. |
     /// | `borderWidth` | `double` | `0.0` | Border in points. |
-    /// | `focusColor` | `Int` | `0x2E6BFFFF` | Border and glow while the field has the focus. |
+    /// | `focusColor` | `Int` | `0x2E6BFFFF`, or `accent` of the app's theme | Border and glow while the field has the focus. |
     /// | `radius` | `double` | `8.0` | Corner radius in points. |
     /// | `paddingX` | `double` | `-1.0` | Room beside the text in points. Below zero takes the default. |
     /// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
@@ -1004,9 +1011,9 @@ public class Ui[S] {
             label : String = "", placeholder : String = "",
             move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
             secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0,
-            fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0,
+            fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0,
             fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
-            focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0,
+            focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0,
             kind : InputKind = InputKind.Text) : Node {
         let hides := secure || inputKindSecret(kind)
         let mut at := 0
@@ -1915,6 +1922,7 @@ public class Ui[S] {
             if !moving && !headless(app) && !this.windows[i].redraw { continue }
             this.windows[i].ui.beginScene(app)
             this.windows[i].ui.mirrored = this.mirrored
+            this.windows[i].ui.theme = this.theme
             this.windows[i].ui.words = this.words
             this.windows[i].ui.tongue = this.tongue
             this.windows[i].ui.locale = this.locale
@@ -1943,42 +1951,50 @@ public class Ui[S] {
         places
     }
 
+    // What is behind a scene: its own colour, or the one of a theme that the app set.
+    package function ground(scene : Node) : Int =
+        if scene.fillColor % 256 != 0 then themed(this.theme)(scene.fillColor)
+        else if scene.fill != "" || this.theme == W_DARK then 0
+        else this.theme.canvas
+
     // Draws the open layers after the scene, inside its root.
     package function drawLayers(app : AppRef, root : NodeRef, places : List[Placed]) : void or Error with Effects {
         let free := this.free()
+        let paint := themed(this.theme)
         for (i in range(this.layers.length())) {
             let key := this.layers[i].key
-            let above := emitNode(app, layer(key, free, this.width, this.height, i), root)?
+            let above := emitNode(app, layer(key, free, this.width, this.height, i), root, paint)?
             if this.layers[i].page {
                 // Without a colour of its own it has the dark one of an empty window, which the usual light text is for.
-                let fill := if this.contents[i].fillColor % 256 != 0 then this.contents[i].fillColor else BACKDROP
-                let space := emitNode(app, page(key, this.layers[i].title, this.say("Close"), this.width, this.height, free, this.layers[i].dismiss, fill), above)?
-                fillNode(app, emitNode(app, this.contents[i], space)?)
+                let own := this.ground(this.contents[i])
+                let fill := if own % 256 != 0 then own else BACKDROP
+                let space := emitNode(app, page(key, this.layers[i].title, this.say("Close"), this.width, this.height, free, this.layers[i].dismiss, fill), above, paint)?
+                fillNode(app, emitNode(app, this.contents[i], space, paint)?)
                 continue
             }
-            let _ := emitNode(app, shade(key, this.say("Close"), this.width, this.height, this.layers[i].dismiss, this.layers[i].dim), above)?
+            let _ := emitNode(app, shade(key, this.say("Close"), this.width, this.height, this.layers[i].dismiss, this.layers[i].dim), above, paint)?
             let space := if this.layers[i].modal {
-                let window := emitNode(app, stage(key, this.width, this.height), above)?
-                emitNode(app, sheet(key, this.width, this.height, role = if this.contents[i].role == "dialog" then "" else "dialog"), window)?
-            } else { emitNode(app, panel(key, places.at(i)), above)? }
-            let _ := emitNode(app, this.contents[i], space)?
+                let window := emitNode(app, stage(key, this.width, this.height), above, paint)?
+                emitNode(app, sheet(key, this.width, this.height, role = if this.contents[i].role == "dialog" then "" else "dialog"), window, paint)?
+            } else { emitNode(app, panel(key, places.at(i)), above, paint)? }
+            let _ := emitNode(app, this.contents[i], space, paint)?
             // The keyboard and the pointer stay in the layer on top, and so does the menu.
             if i == this.layers.length() - 1 { this.drawEditing(app, above, Spot(0.0, 0.0, 0.0, 0.0))? }
         }
         if this.layers.length() == 0 { this.drawEditing(app, root, free)? }
         for (i in range(this.floats.length())) {
-            let space := emitNode(app, tray(this.floatKeys.at(i), free.width, this.layers.length() + i), root)?
-            let _ := emitNode(app, this.floats[i], space)?
+            let space := emitNode(app, tray(this.floatKeys.at(i), free.width, this.layers.length() + i), root, paint)?
+            let _ := emitNode(app, this.floats[i], space, paint)?
         }
         if this.tipShown {
-            let space := emitNode(app, hint("kui-tooltip", this.tipAt, free, this.height, this.layers.length() + this.floats.length()), root)?
-            let _ := emitNode(app, label(this.tip), space)?
+            let space := emitNode(app, hint("kui-tooltip", this.tipAt, free, this.height, this.layers.length() + this.floats.length()), root, paint)?
+            let _ := emitNode(app, label(this.tip), space, paint)?
         }
     }
 
     function drawEditing(app : AppRef, space : NodeRef, corner : Spot) : void or Error with Effects {
         match this.editing.shown(app, this.free(), corner, this.width, this.height, this.layers.length() + 1, this.words) {
-            Some(menu) => { let _ := emitNode(app, menu, space)? },
+            Some(menu) => { let _ := emitNode(app, menu, space, themed(this.theme))? },
             None => {},
         }
     }
@@ -2224,6 +2240,7 @@ public class Ui[S] {
         this.safeBottom = safeBottom(app)
         this.languages = languages(app)
         this.dark = darkSystem(app)
+        this.theme = W_DARK
     }
 
     package function moving() : Bool = this.inFlight
@@ -2708,8 +2725,12 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     return
 }
 
-function drawScene[S](app : AppRef, scene : Node, ui : Ui[S], places : List[Placed]) : void or Error with Effects =
-    ui.drawLayers(app, emitRoot(app, scene)?, places)
+function drawScene[S](app : AppRef, scene : Node, ui : Ui[S], places : List[Placed]) : void or Error with Effects {
+    let root := emitRoot(app, scene, themed(ui.theme))?
+    let ground := ui.ground(scene)
+    if scene.fillColor % 256 == 0 && ground != scene.fillColor { paintNode(app, root, ground)? }
+    ui.drawLayers(app, root, places)
+}
 
 function draw[S, M : Equals + Copy](app : AppRef,state : S,
                  view : (state : S, mut ui : Ui[S], mut messages : Actions[M]) -> Node or Error,

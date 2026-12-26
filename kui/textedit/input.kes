@@ -2,6 +2,10 @@ import kui.ui.{InputKind, inputKindCode, Node, ShadowLayer, SHADOW_FOCUS}
 import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
     backspace, deleteForward, undo, redo, cancelPreedit, insert}
 
+// The colours of `FIELD_FILL` and `FIELD_INK` in `kui.bindings`, which this folder does not see.
+const FILL : Int = 0x03383A40FF
+const INK : Int = 0x06DBDEE1FF
+
 // The border, radius, placeholder and font are optional, and the defaults keep the field
 // as it was. The placeholder is placeholderText when one is given, and the label otherwise.
 /// `textEditor` builds a single-line or multiline text input node from a `TextBuffer` snapshot.
@@ -29,8 +33,8 @@ import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
 /// | `height` | `double` | `44.0` | Field height in logical points. `0.0` leaves sizing to layout auto-size; negative values are passed through without validation. |
 /// | `multiline` | `Bool` | `false` | When true sets the input's multiline flag (and `handleKey` accepts Return as a line break); false keeps single-line behaviour. |
 /// | `focusRing` | `Bool` | `true` | When true draws the platform focus ring when focused; false suppresses it. |
-/// | `fillColor` | `Int` | `0x383A40FF` | Background fill in `0xRRGGBBAA` order; default opaque dark grey. `0` means unset and falls back to the token/default fill. |
-/// | `textColor` | `Int` | `0xDBDEE1FF` | Text colour in `0xRRGGBBAA` order; default opaque light grey. `0` means unset and keeps the default colour. |
+/// | `fillColor` | `Int` | `0x383A40FF`, or `raised` of the app's theme | Background fill in `0xRRGGBBAA` order; default opaque dark grey. `0` means unset and falls back to the token/default fill. |
+/// | `textColor` | `Int` | `0xDBDEE1FF`, or `text` of the app's theme | Text colour in `0xRRGGBBAA` order; default opaque light grey. `0` means unset and keeps the default colour. |
 /// | `fontSize` | `double` | `16.0` | Font size in logical points; `0.0` uses the engine default size. |
 /// | `borderColor` | `Int` | `0` | Border colour in `0xRRGGBBAA` order; `0` means unset/no custom border colour. Visible only when a border is drawn. |
 /// | `borderWidth` | `double` | `0.0` | Border width in logical points; `0.0` draws no border and negative values are not validated here. |
@@ -62,7 +66,7 @@ import kui.textedit.buffer.{TextBuffer, select, moveLeft, moveRight,
 public function textEditor(buffer : TextBuffer, key : String, label : String,
                            focused : Bool = true, width : double = 280.0,
                            height : double = 44.0, multiline : Bool = false, focusRing : Bool = true,
-                           fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF,
+                           fillColor : Int = FILL, textColor : Int = INK,
                            fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0,
                            radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0,
                            showPlaceholder : Bool = true, fontFamily : Int = 0,

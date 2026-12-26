@@ -20,7 +20,8 @@ select(ui, "country", COUNTRIES, s.country, move (a, i) => { a.country = i }, la
        search = "Find a country"),
 ```
 
-Pass `theme = W_LIGHT`, or your own `WidgetTheme`, to change the colours.
+`ui.theme = W_LIGHT` at the top of the view changes the colours of every control. [Styling](styling.md#one-theme-for-the-app)
+says more.
 
 ## Forms
 

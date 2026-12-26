@@ -8,7 +8,7 @@ import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
 import kui.session as host
 import kui.ui.{InputKind, Node, EASE, box, button, column, row, scroll, text}
-import kui.widgets.{W_DARK, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, chevronRight, quietButton}
+import kui.widgets.{W_APP, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, chevronRight, quietButton}
 
 const START : Int = 1
 const CENTER : Int = 2
@@ -134,7 +134,7 @@ function labelled(key : String, label : String, problem : String, width : double
 /// | `placeholder` | `String` | `"Choose"` | Shown while there is no choice. |
 /// | `width` | `double` | `240.0` | Width in points. `0` takes the width of the parent. |
 /// | `state` | `Int` | `W_DEFAULT` | One of the `W_*` states. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the control. |
 /// | `search` | `String` | `""` | Placeholder of a field that searches the options. An empty one shows no field. |
 /// | `noMatch` | `String` | `"No match"` | Shown when no option fits the search. |
 /// | `problem` | `String` | `""` | Why the choice cannot be used, or nothing. |
@@ -148,7 +148,7 @@ function labelled(key : String, label : String, problem : String, width : double
 public function select[S](mut ui : Ui[S], key : String, options : List[String], chosen : Int,
                           move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
                           label : String = "", placeholder : String = "Choose", width : double = 240.0,
-                          state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK,
+                          state : Int = W_DEFAULT, theme : WidgetTheme = W_APP,
                           search : String = "", noMatch : String = "No match", problem : String = "",
                           grow : double = 0.0) : Node {
     let name := if label != "" then label else ui.say("Select")
@@ -289,7 +289,7 @@ function openList(mut e : Event, key : String, opened : String, start : Int) : v
 /// | `width` | `double` | `150.0` | Width of the button in points. |
 /// | `menuWidth` | `double` | `220.0` | Width of the menu in points. |
 /// | `state` | `Int` | `W_DEFAULT` | One of the `W_*` states. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the control. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -299,7 +299,7 @@ function openList(mut e : Event, key : String, opened : String, start : Int) : v
 public function menuButton[S](mut ui : Ui[S], key : String, label : String, items : List[String],
                               move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
                               width : double = 150.0, menuWidth : double = 220.0,
-                              state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK) : Node {
+                              state : Int = W_DEFAULT, theme : WidgetTheme = W_APP) : Node {
     let opened := f"{key}/open"
     let isOpen := ui.components.state(opened, "") != ""
     let toggle := opener(ui, key, opened, state)
@@ -328,7 +328,7 @@ function points(text : String) : double = parseDouble(text) ?? 0.0
 /// | `items` | `List[String]` | required | Names of the actions. |
 /// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the action. |
 /// | `width` | `double` | `220.0` | Width of the menu in points. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the menu. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the menu. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -337,7 +337,7 @@ function points(text : String) : double = parseDouble(text) ?? 0.0
 /// - `kui.controls.menuButton`
 public function contextMenu[S](mut ui : Ui[S], target : String, items : List[String],
                                move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
-                               width : double = 220.0, theme : WidgetTheme = W_DARK) : void {
+                               width : double = 220.0, theme : WidgetTheme = W_APP) : void {
     let key := f"{target}-menu"
     let opened := f"{key}/open"
     let place := ui.components.state(opened, "")
@@ -374,7 +374,7 @@ public function contextMenu[S](mut ui : Ui[S], target : String, items : List[Str
 /// | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs on Enter. |
 /// | `secure` | `Bool` | `false` | Hides the text. The kinds `Password`, `NewPassword` and `Pin` hide it anyway. |
 /// | `width` | `double` | `280.0` | Width in points. `0` takes the width of the parent. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the field. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the field. |
 /// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
 /// | `grow` | `double` | `0.0` | Share of the space that is left in a row. Above zero it replaces `width`. |
 ///
@@ -387,7 +387,7 @@ public function textInput[S](mut ui : Ui[S], key : String, value : String,
                              move onChange : (mut state : S, text : String) -> void or Error with Effects,
                              label : String = "", placeholder : String = "", problem : String = "",
                              move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
-                             secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_DARK,
+                             secure : Bool = false, width : double = 280.0, theme : WidgetTheme = W_APP,
                              kind : InputKind = InputKind.Text, grow : double = 0.0) : Node {
     let bad := problem != ""
     let wide := if grow > 0.0 then 0.0 else width
@@ -442,7 +442,7 @@ const PALETTE_WIDTH : double = 520.0
 /// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
 /// | `key` | `Key` | `Key.K` | Key of the shortcut that opens it. |
 /// | `placeholder` | `String` | `"Type a command"` | Shown while nothing is typed. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the palette. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the palette. |
 ///
 /// ## Errors
 /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
@@ -453,7 +453,7 @@ const PALETTE_WIDTH : double = 520.0
 /// ## See also
 /// - `kui.app.Ui.command`
 public function commandPalette[S](mut ui : Ui[S], key : Key = Key.K, placeholder : String = "Type a command",
-                                  theme : WidgetTheme = W_DARK) : void or Error {
+                                  theme : WidgetTheme = W_APP) : void or Error {
     let (name, opened, typed, kept) := ("palette", "palette/open", typedIn("palette"), rowIn("palette"))
     ui.events.on("", Kind.KeyDown, move (_s, e) => {
         if e.primary && !e.shift && !e.alt && e.code == key {
@@ -538,7 +538,7 @@ function hint(key : Key, shift : Bool, alt : Bool) : String = shortcutLabel(fall
 /// | `action` | `String` | `""` | Name of the button. An empty name leaves it out. |
 /// | `onAction` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs before `onClose` when someone presses the button. |
 /// | `ms` | `double` | `5000.0` | How long it stays, in milliseconds. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the message. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the message. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -547,7 +547,7 @@ function hint(key : Key, shift : Bool, alt : Bool) : String = shortcutLabel(fall
 /// - `kui.app.Ui.after`
 public function toast[S](mut ui : Ui[S], message : String, move onClose : (mut state : S) -> void or Error with Effects,
                          action : String = "", move onAction : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
-                         ms : double = 5000.0, theme : WidgetTheme = W_DARK) : void {
+                         ms : double = 5000.0, theme : WidgetTheme = W_APP) : void {
     if message == "" { return }
     let key := "toast"
     let act := ui.events.action(f"{key}-action", move (s, _e) => {
@@ -643,7 +643,7 @@ function moved(code : Key, at : Int, count : Int) : Int {
 /// | `height` | `double` | `0.0` | Height in points. `0` takes the free room of the parent. |
 /// | `label` | `String` | `"Table"` | Name for screen readers. |
 /// | `empty` | `String` | `"Nothing here yet"` | Shown when there are no rows. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the table. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the table. |
 ///
 /// ## Errors
 /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
@@ -658,7 +658,7 @@ public function table[S](mut ui : Ui[S], key : String, columns : List[Column], c
                          move onOpen : (mut state : S, row : Int) -> void or Error with Effects = (mut _s : S, _i) => {},
                          sort : Sort = Sort(), move onSort : (mut state : S, sort : Sort) -> void or Error with Effects = (mut _s : S, _o) => {},
                          width : double = 0.0, height : double = 0.0, label : String = "Table", empty : String = "Nothing here yet",
-                         theme : WidgetTheme = W_DARK) : Node or Error {
+                         theme : WidgetTheme = W_APP) : Node or Error {
     let widths := [points(ui.components.state(f"{key}/width-{c}", f"{columns.at(c).width}")) for c in range(columns.length())]
     let titles := [title(ui, key, c, columns.at(c), widths.at(c), sort, onSort, theme) for c in range(columns.length())]
     let focus := ui.events.action(key, (mut _s, _e) => {})
@@ -766,7 +766,7 @@ function title[S](mut ui : Ui[S], key : String, at : Int, column : Column, width
 /// | `sizesRight` | `Bool` | `false` | Whether `size` belongs to the right pane, as beside an inspector. The other pane takes the rest. |
 /// | `onResize` | `(mut state : S, size : double) -> void or Error with Effects` | does nothing | Runs with the new width after a change. |
 /// | `label` | `String` | `"Edge between the panes"` | Name of the edge for screen readers. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the edge. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the edge. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -776,7 +776,7 @@ function title[S](mut ui : Ui[S], key : String, at : Int, column : Column, width
 public function split[S](mut ui : Ui[S], key : String, move left : Node, move right : Node, size : double = 240.0,
                          least : double = 160.0, most : double = 480.0, sizesRight : Bool = false,
                          move onResize : (mut state : S, size : double) -> void or Error with Effects = (mut _s : S, _size) => {},
-                         label : String = "Edge between the panes", theme : WidgetTheme = W_DARK) : Node {
+                         label : String = "Edge between the panes", theme : WidgetTheme = W_APP) : Node {
     let (edge, saved, drag) := (f"{key}-edge", f"{key}/size", f"{key}/drag")
     let _ := ui.components.state(drag, "")
     let width := points(ui.components.state(saved, f"{size}")).min(most).max(least)
@@ -879,7 +879,7 @@ function branches[S](mut ui : Ui[S], key : String, ids : List[String], children 
 /// | `width` | `double` | `0.0` | Width in points. `0` takes the width of the parent. |
 /// | `height` | `double` | `0.0` | Height in points. `0` takes the free room of the parent. |
 /// | `label` | `String` | `"Tree"` | Name for screen readers. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the tree. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the tree. |
 ///
 /// ## Errors
 /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
@@ -891,7 +891,7 @@ public function tree[S](mut ui : Ui[S], key : String, roots : List[String], chil
                         move onChoose : (mut state : S, id : String) -> void or Error with Effects = (mut _s : S, _i) => {},
                         move onOpen : (mut state : S, id : String) -> void or Error with Effects = (mut _s : S, _i) => {},
                         open : List[String] = [], width : double = 0.0, height : double = 0.0, label : String = "Tree",
-                        theme : WidgetTheme = W_DARK) : Node or Error {
+                        theme : WidgetTheme = W_APP) : Node or Error {
     let shown := branches(ui, key, roots, children, open, 0, "")
     let at := [item.id for item in shown].index(chosen) ?? -1
     let focus := ui.events.action(key, (mut _s, _e) => {})
@@ -989,7 +989,7 @@ package function monthsAway(date : DateTime, step : Int) : DateTime {
 /// | `latest` | `Option[DateTime]` | `None` | Last day that can be picked. |
 /// | `width` | `double` | `240.0` | Width in points. `0` takes the width of the parent. |
 /// | `state` | `Int` | `W_DEFAULT` | One of the `W_` states. |
-/// | `theme` | `WidgetTheme` | `W_DARK` | Colours of the control. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the control. |
 /// | `problem` | `String` | `""` | Why the day cannot be used, or nothing. |
 /// | `grow` | `double` | `0.0` | Share of the space that is left in a row. Above zero it replaces `width`. |
 ///
@@ -999,7 +999,7 @@ public function datePicker[S](mut ui : Ui[S], key : String, date : Option[DateTi
                               move onChoose : (mut state : S, date : DateTime) -> void or Error with Effects,
                               label : String = "", placeholder : String = "Choose a day",
                               earliest : Option[DateTime] = None, latest : Option[DateTime] = None,
-                              width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_DARK,
+                              width : double = 240.0, state : Int = W_DEFAULT, theme : WidgetTheme = W_APP,
                               problem : String = "", grow : double = 0.0) : Node {
     let wide := if grow > 0.0 then 0.0 else width
     let locale := ui.locale ?? chooseLocale(["en-GB"])

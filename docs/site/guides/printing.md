@@ -28,7 +28,8 @@ Page(
 
 A unit is 1/96 inch, so text of size 14 is about 10 points high. `Paper.Size(302.0, 800.0)` is a receipt.
 
-Paper is white. The view gets the light theme there, so give widgets `W_LIGHT` and take dark text.
+Paper is white. There `ui.dark` is `false` and `ui.theme` starts as `W_LIGHT`, so text and controls without
+colours of their own are dark.
 
 ## Where a page ends
 

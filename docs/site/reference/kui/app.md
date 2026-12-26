@@ -387,8 +387,9 @@ public class Ui[S] {
     public var safeBottom : double
     public var languages : List[String] := []
     public var dark : Bool := true
+    public var theme : WidgetTheme := W_DARK
     new()
-    public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
+    public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = FIELD_FOCUS) : Node
     public mut function on(move handler : (mut state : S) -> void or Error with Effects) : Int or Error
     public mut function on(move handler : (mut state : S, app : AppRef) -> void or Error with Effects) : Int or Error
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
@@ -396,7 +397,7 @@ public class Ui[S] {
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
-    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
+    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
@@ -532,9 +533,20 @@ the best of the ones that the app has. The app draws again when the system's set
 public var dark : Bool := true
 ```
 
-Whether the person's system shows dark windows. Pass `theme = if ui.dark then W_DARK else W_LIGHT` to the
-controls and choose the app's own colours the same way. The app draws again when the setting changes, and paper
+Whether the person's system shows dark windows. Write `ui.theme = if ui.dark then W_DARK else W_LIGHT`
+at the top of the view, and the app follows. The app draws again when the setting changes, and paper
 is never dark. A system that has no such setting counts as dark.
+
+### `theme`
+
+```kestrel
+public var theme : WidgetTheme := W_DARK
+```
+
+The colours of the app. Set it at the top of the view, as in `ui.theme = W_LIGHT`, and every control, field, icon
+and text without colours of its own uses it, in every window, and so does the window behind them. Take the app's
+other colours from it too, as in `text(note, textColor = ui.theme.muted)`. A control with its own `theme` keeps
+that one. Each scene starts with `W_DARK`, and paper with `W_LIGHT`.
 
 ### `new`
 
@@ -547,7 +559,7 @@ Creates an empty scene builder with zeroed time and size fields.
 ### `textField`
 
 ```kestrel
-public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = 0x2E6BFFFF) : Node
+public mut function textField(move binding : TextBinding, width : double = 280.0, height : double = 44.0, multiline : Bool = false, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "", placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0, focusColor : Int = FIELD_FOCUS) : Node
 ```
 
 Builds a text editor node from a durable binding and registers the binding for this scene.
@@ -564,8 +576,8 @@ so the run loop can apply editing events, and returns the node.
 | `width` | `double` | `280.0` | Logical points; passed to `binding.input`, values at or below zero are not validated here. |
 | `height` | `double` | `44.0` | Logical points; passed to `binding.input`, values at or below zero are not validated here. |
 | `multiline` | `Bool` | `false` | `true` allows line breaks; `false` is a single-line field. |
-| `fillColor` | `Int` | `0x383A40FF` | Colour in `0xRRGGBBAA`; `0` leaves the fill unset. |
-| `textColor` | `Int` | `0xDBDEE1FF` | Colour in `0xRRGGBBAA`; `0` keeps the state colour. |
+| `fillColor` | `Int` | `0x383A40FF`, or `raised` of the app's theme | Colour in `0xRRGGBBAA`; `0` leaves the fill unset. |
+| `textColor` | `Int` | `0xDBDEE1FF`, or `text` of the app's theme | Colour in `0xRRGGBBAA`; `0` keeps the state colour. |
 | `fontSize` | `double` | `16.0` | Logical points; zero or negative values are not validated here. |
 | `borderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the border colour unset. |
 | `borderWidth` | `double` | `0.0` | Logical points; `0.0` draws no border and negative values are not validated here. |
@@ -574,7 +586,7 @@ so the run loop can apply editing events, and returns the node.
 | `placeholderColor` | `Int` | `0` | Colour in `0xRRGGBBAA`; `0` leaves the placeholder colour unset. |
 | `focusRing` | `Bool` | `true` | `true` shows focus: a field with a border recolours it and draws a soft glow, and a field without one gets the engine's ring. `false` shows neither. |
 | `paddingX` | `double` | `-1.0` | Space between the border and the text on the left and right, in logical points; a negative value keeps the default inset of `10.0`. |
-| `focusColor` | `Int` | `0x2E6BFFFF` | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
+| `focusColor` | `Int` | `0x2E6BFFFF`, or `accent` of the app's theme | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
 
 ## Return value
 A new text input `Node` for the binding.
@@ -837,7 +849,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `input`
 
 ```kestrel
-public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = 0x383A40FF, textColor : Int = 0xDBDEE1FF, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = 0x2E6BFFFF, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
+public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
 ```
 
 Creates a text field for text that your state holds.
@@ -865,13 +877,13 @@ Use `textField` with a `TextBinding` when the app itself needs the selection.
 | `multiline` | `Bool` | `false` | Allows line breaks. |
 | `width` | `double` | `280.0` | Width in points. `0` takes the width of the parent. |
 | `height` | `double` | `44.0` | Height in points. |
-| `fillColor` | `Int` | `0x383A40FF` | Background as `0xRRGGBBAA`. |
-| `textColor` | `Int` | `0xDBDEE1FF` | Text as `0xRRGGBBAA`. |
+| `fillColor` | `Int` | `0x383A40FF`, or `raised` of the app's theme | Background as `0xRRGGBBAA`. |
+| `textColor` | `Int` | `0xDBDEE1FF`, or `text` of the app's theme | Text as `0xRRGGBBAA`. |
 | `placeholderColor` | `Int` | `0` | Placeholder as `0xRRGGBBAA`. `0` takes the default. |
 | `fontSize` | `double` | `16.0` | Text size in points. |
 | `borderColor` | `Int` | `0` | Border as `0xRRGGBBAA`. |
 | `borderWidth` | `double` | `0.0` | Border in points. |
-| `focusColor` | `Int` | `0x2E6BFFFF` | Border and glow while the field has the focus. |
+| `focusColor` | `Int` | `0x2E6BFFFF`, or `accent` of the app's theme | Border and glow while the field has the focus. |
 | `radius` | `double` | `8.0` | Corner radius in points. |
 | `paddingX` | `double` | `-1.0` | Room beside the text in points. Below zero takes the default. |
 | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |

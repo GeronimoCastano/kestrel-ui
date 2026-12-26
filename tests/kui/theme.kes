@@ -1,0 +1,99 @@
+// One theme for the app: what follows it, what keeps its own colors and what an app without one looks like.
+import kui.app.{Ui}
+import kui.controls.{select}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, column, text}
+import kui.widgets.{W_DARK, W_LIGHT, WidgetTheme, button, toggle}
+import std.fs as fs
+import std.image as image
+import std.test.{assertEq, assertTrue}
+
+class Page {
+    public final theme : Option[WidgetTheme]
+    public final fillColor : Int
+    public var other : Bool = false
+    new(theme : Option[WidgetTheme] = None, fillColor : Int = 0) {
+        this.theme = theme
+        this.fillColor = fillColor
+    }
+}
+
+const BRAND : WidgetTheme = W_LIGHT.update(accent = 0x0A7D4FFF, canvas = 0xFFF8E7FF, raised = 0xEADFC8FF)
+
+function view(s : Page, mut ui : Ui[Page]) : Node or Error {
+    if let Some(theme) := s.theme { ui.theme = theme }
+    if s.other { ui.window("other", "Other", 200, 100, (_s, mut _ui) => column([button("Close", 0, width = 180.0)], padding = 10.0), move t => { t.other = false })? }
+    column(width = ui.width, height = ui.height, fillColor = s.fillColor, children = [
+        button("Save", 0, key = "save", width = 100.0),
+        button("Own", 0, key = "own", width = 100.0, theme = W_DARK),
+        ui.input("field", "", move (_s, _t) => {}, label = "Field", width = 100.0),
+        select(ui, "city", ["Berlin"], 0, move (_s, _i) => {}, width = 100.0),
+        box(key = "named", width = 100.0, height = 40.0, fill = "surface"),
+        text("Plain"),
+    ])
+}
+
+// The color of a point, by default one between the left edge of a control and its text.
+function seen(path : String, y : Int, x : Int = 6) : Int or Error with Effects {
+    let color := image.read(path)?.pixel(x, y)
+    color.at(0) * 0x1000000 + color.at(1) * 0x10000 + color.at(2) * 0x100 + 0xFF
+}
+
+// The darkest and the lightest green of a line of text, and the green beside it.
+function shades(path : String, top : Int, bottom : Int) : (Int, Int, Int) or Error with Effects {
+    let picture := image.read(path)?
+    let greens := [picture.pixel(x, y).at(1) for y in top..bottom for x in 0..60].toList()
+    (greens.min() ?? 0, greens.max() ?? 0, picture.pixel(150, top).at(1))
+}
+
+let at := fs.tempDir()?
+
+function drawn(move s : Page, name : String) : String or Error with Effects {
+    let app := testApp(s, view, width = 200, height = 300)?
+    app.wait(300.0)?
+    let path := f"{at}/{name}.png"
+    app.snapshot(path)?
+    app.close()?
+    path
+}
+
+@test
+function everythingFollowsTheTheme() : void or Error with Effects {
+    for (theme in [W_LIGHT, BRAND]) {
+        let path := drawn(Page(Some(theme)), "light")?
+        assertEq(seen(path, 20)?, theme.accent)
+        assertEq(seen(path, 64)?, W_DARK.accent)
+        assertEq(seen(path, 110)?, theme.raised)
+        assertEq(seen(path, 152)?, theme.raised)
+        assertEq(seen(path, 192)?, theme.surface)
+        assertEq(seen(path, 20, x = 150)?, theme.canvas)
+        let (darkest, lightest, beside) := shades(path, 212, 232)?
+        assertTrue(darkest < 60 && lightest == beside && beside > 200)
+    }
+}
+
+@test
+function anAppWithoutAThemeLooksAsBefore() : void or Error with Effects {
+    let plain := drawn(Page(), "plain")?
+    assertEq(seen(plain, 110)?, 0x383A40FF)
+    assertEq(seen(plain, 192)?, 0x1B2230FF)
+    let (darkest, lightest, beside) := shades(plain, 212, 232)?
+    assertTrue(lightest > 200 && darkest == beside && beside < 60)
+    assertEq(fs.readBytes(plain)?, fs.readBytes(drawn(Page(Some(W_DARK)), "dark")?)?)
+}
+
+@test
+function theColorOfTheViewWins() : void or Error with Effects {
+    assertEq(seen(drawn(Page(Some(W_LIGHT), fillColor = 0x336699FF), "own")?, 20, x = 150)?, 0x336699FF)
+}
+
+@test
+function anotherWindowHasTheThemeOfTheApp() : void or Error with Effects {
+    let mut app := testApp(Page(Some(BRAND)), view, width = 200, height = 300)?
+    app.state.other = true
+    app.wait(300.0)?
+    app.useWindow("other")?
+    app.snapshot(f"{at}/other.png")?
+    assertEq(seen(f"{at}/other.png", 95)?, BRAND.canvas)
+    assertEq(seen(f"{at}/other.png", 25, x = 20)?, BRAND.accent)
+}

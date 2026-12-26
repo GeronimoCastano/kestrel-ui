@@ -4,6 +4,10 @@
 
 - A chart of counts has whole numbers on its axis. Before, bars of 0 and 1 had ticks at 0.2 and 0.4, and bars that
   were all zero had an axis from -1 to 1.
+- `ui.theme = W_LIGHT` at the top of a view gives the whole app one theme: controls, fields, icons, text without a color
+  of its own, the window behind them, other windows and popovers. `ui.theme = if ui.dark then W_DARK else W_LIGHT`
+  follows the system. The `theme` argument of a control still wins, and an app that sets no theme looks as before.
+- On paper, text and controls without colors of their own are dark. They were drawn for a dark window.
 - `textInput`, `select`, `datePicker` and `text` take `grow`, for a share of the space that is left in a row. A long
   text with `grow` wraps there.
 - The handler of `ui.saveFile` can also take the app, as `savePdf` needs:

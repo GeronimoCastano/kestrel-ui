@@ -32,7 +32,7 @@ This release targets Kestrel 0.10.0.
   [numbered schema steps](guides/persistence.md).
 - `ui.list` and `visibleRows` show [long lists](guides/lists-and-scrolling.md) by building
   only the rows on screen.
-- The controls in `kui.widgets` take a [theme](guides/styling.md#themes-for-controls).
+- The controls in `kui.widgets` take a [theme](guides/styling.md#one-theme-for-the-app).
 - Preferences, instrument notes and keyboard layouts work on Windows and Linux.
 - A frame holds 8,192 elements, a text can have any length, and views take less time
   to build and draw.

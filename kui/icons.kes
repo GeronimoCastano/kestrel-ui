@@ -1,5 +1,8 @@
 import kui.ui.{Node, image}
 
+// An icon that chooses no colour: `muted` of a theme that the app sets.
+const ICON_INK : Int = 0x07B5BAC1FF
+
 // Local 24-unit paths remain vector strokes at every backing density.
 function points(name : String) : List[double] =
     if name == "hash" then [10.0,3.0,8.0,21.0, 17.0,3.0,15.0,21.0, 4.0,9.0,21.0,9.0, 3.0,16.0,20.0,16.0]
@@ -95,7 +98,7 @@ function points(name : String) : List[double] =
 /// | `name` | `String` | required | Built-in glyph name from the list above. An unknown name, including an empty string, selects the fallback path without failing. |
 /// | `key` | `String` | required | Stable node key for tests, preview lookup and the source map; empty means the node has no public identity. |
 /// | `size` | `double` | `20.0` | Width and height in logical points; also scales every path coordinate and the stroke. `0.0` produces a zero-size, zero-stroke node; negative values are not validated. |
-/// | `color` | `Int` | `0xB5BAC1FF` | Stroke/fill colour in `0xRRGGBBAA` order. Default is opaque light grey-blue; `0` is passed as unset/transparent rather than the default. |
+/// | `color` | `Int` | `0xB5BAC1FF`, or `muted` of the app's theme | Stroke/fill colour in `0xRRGGBBAA` order. Default is opaque light grey-blue; `0` is passed as unset/transparent rather than the default. |
 ///
 /// ## Return value
 /// A `Node` of kind `12` containing the scaled vector path.
@@ -108,7 +111,7 @@ function points(name : String) : List[double] =
 /// - `kui.icons.iconButton`
 /// - `kui.icons.svgIcon`
 /// - `kui.ui.polygon`
-public function icon(name : String, key : String, size : double = 20.0, color : Int = 0xB5BAC1FF) : Node =
+public function icon(name : String, key : String, size : double = 20.0, color : Int = ICON_INK) : Node =
     Node(12, key = key, width = size, height = size, fillColor = color,
          path = points(name).map(value => value * size / 24.0).toList(), strokeWidth = 1.8 * size / 24.0)
 
@@ -147,7 +150,7 @@ public function iconButton(name : String, label : String, message : Int, key : S
                            size : double = 32.0) : Node =
     Node(3, key = key, width = size, height = size, align = 2, justify = 2,
          msg = message, role = "button", label = label, radius = 4.0,
-         hoverFillColor = 0x404249FF, activeFillColor = 0x45474EFF,
+         hoverFillColor = 0x04404249FF, activeFillColor = 0x0545474EFF,
          children = [icon(name, f"{key}-icon")])
 
 
@@ -167,7 +170,7 @@ public function iconButton(name : String, label : String, message : Int, key : S
 /// | `name` | `String` | required | Base file name, without extension, of the SVG under `assets/icons/`. Missing or empty names are not validated here. |
 /// | `key` | `String` | required | Stable node key for tests, preview lookup and the source map; empty means the node has no public identity. |
 /// | `size` | `double` | `20.0` | Width and height in logical points. `0.0` uses the image's intrinsic size; negative values are passed through without validation. |
-/// | `tint` | `Int` | `0xB5BAC1FF` | Tint colour in `0xRRGGBBAA` order applied to the SVG image. Default is opaque light grey-blue; `0` leaves the image untinted (opaque white). |
+/// | `tint` | `Int` | `0xB5BAC1FF`, or `muted` of the app's theme | Tint colour in `0xRRGGBBAA` order applied to the SVG image. Default is opaque light grey-blue; `0` leaves the image untinted (opaque white). |
 ///
 /// ## Return value
 /// A `Node` of the image kind configured to load the named SVG with the given size and tint.
@@ -180,7 +183,7 @@ public function iconButton(name : String, label : String, message : Int, key : S
 /// - `kui.icons.icon`
 /// - `kui.icons.svgIconButton`
 /// - `kui.ui.image`
-public function svgIcon(name : String, key : String, size : double = 20.0, tint : Int = 0xB5BAC1FF) : Node =
+public function svgIcon(name : String, key : String, size : double = 20.0, tint : Int = ICON_INK) : Node =
     image(key, f"assets/icons/{name}.svg", width = size, height = size, tint = tint)
 
 /// `svgIconButton` builds an accessible square button containing a tinted SVG icon.
@@ -200,7 +203,7 @@ public function svgIcon(name : String, key : String, size : double = 20.0, tint 
 /// | `message` | `Int` | required | Integer message posted when activated; `0` means no message. |
 /// | `key` | `String` | required | Stable node key for the button, and prefix for the child icon key `"{key}-icon"`. Empty gives no public identity. |
 /// | `size` | `double` | `32.0` | Button width and height in logical points; the inner SVG icon is `0.62 * size`. `0.0` yields a zero-size button and icon; negative is not validated. |
-/// | `tint` | `Int` | `0xB5BAC1FF` | SVG tint colour in `0xRRGGBBAA` order forwarded to `svgIcon`; default is opaque light grey-blue and `0` leaves the image untinted. |
+/// | `tint` | `Int` | `0xB5BAC1FF`, or `muted` of the app's theme | SVG tint colour in `0xRRGGBBAA` order forwarded to `svgIcon`; default is opaque light grey-blue and `0` leaves the image untinted. |
 ///
 /// ## Return value
 /// A `Node` representing the button with its child tinted SVG icon.
@@ -215,8 +218,8 @@ public function svgIcon(name : String, key : String, size : double = 20.0, tint 
 /// - `kui.actions.actionButton`
 /// - `kui.ui.button`
 public function svgIconButton(name : String, label : String, message : Int, key : String,
-                              size : double = 32.0, tint : Int = 0xB5BAC1FF) : Node =
+                              size : double = 32.0, tint : Int = ICON_INK) : Node =
     Node(3, key = key, width = size, height = size, align = 2, justify = 2,
          msg = message, role = "button", label = label, radius = 4.0,
-         hoverFillColor = 0x404249FF, activeFillColor = 0x45474EFF,
+         hoverFillColor = 0x04404249FF, activeFillColor = 0x0545474EFF,
          children = [svgIcon(name, f"{key}-icon", size * 0.62, tint)])

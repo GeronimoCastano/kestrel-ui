@@ -1,7 +1,7 @@
 boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
 import std.math.{PI}
-import kui.ui.{Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
+import kui.ui.{plainColor, Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
 
 import kui.layers.{Spot}
 import kui.textedit.input.{handleKey, handlePointer}
@@ -1942,12 +1942,17 @@ public function render(app : AppRef, scene : Node, selectable : Bool = false, de
 }
 
 // Draws the scene and returns the handle of its root, so that layers can go inside it.
-package function emitRoot(app : AppRef, scene : Node) : NodeRef or Error with Effects =
-    emitPalette(app, scene, NodeRef(0.0), false, 1, unchanged)
+package function emitRoot(app : AppRef, scene : Node, palette : (Int) -> Int) : NodeRef or Error with Effects =
+    emitPalette(app, scene, NodeRef(0.0), false, 1, palette)
 
 // Adds a node to the frame and returns its handle, so that the caller can put more inside it.
-package function emitNode(app : AppRef, node : Node, parent : NodeRef) : NodeRef or Error with Effects =
-    emitPalette(app, node, parent, false, 1, unchanged)
+package function emitNode(app : AppRef, node : Node, parent : NodeRef, palette : (Int) -> Int) : NodeRef or Error with Effects =
+    emitPalette(app, node, parent, false, 1, palette)
+
+// Fills a node that has no colour of its own.
+package function paintNode(app : AppRef, node : NodeRef, color : Int) : void or Error with Effects =
+    kk_node_color(app.toDouble(), node.toDouble(), 40, nativeUInt(color)?)
+
 // The root of a scene fills its window. This has a node inside another one take all its height.
 package function fillNode(app : AppRef, node : NodeRef) : void with Effects {
     kk_node_f32(app.toDouble(), node.toDouble(), 16.0, 1.0)
@@ -3671,22 +3676,18 @@ public function lightAdapt(app : AppRef, enabled : Bool) : void with Effects {
 ///
 /// ## See also
 /// - `stylevalues.color`
-public function fillColor(name : String) : Int {
-    if name == "canvas" {
-        0x10141CFF
-    } else if name == "surface" {
-        0x1B2230FF
-    } else if name == "surface-alt" {
-        0x232C3CFF
-    } else if name == "accent" {
-        0x2F6BFFFF
-    } else if name == "accent-soft" {
-        0x24406FFF
-    } else if name == "scrim" {
-        0x000000AA
-    } else {
-        0x00000000
-    }
+public function fillColor(name : String) : Int = plainColor(namedFill(name))
+
+// The first four are the ones of a theme that the app sets.
+function namedFill(name : String) : Int {
+    if name == "" { 0 }
+    else if name == "canvas" { 0x0110141CFF }
+    else if name == "surface" { 0x021B2230FF }
+    else if name == "surface-alt" { 0x03232C3CFF }
+    else if name == "accent" { 0x0D2F6BFFFF }
+    else if name == "accent-soft" { 0x24406FFF }
+    else if name == "scrim" { 0x000000AA }
+    else { 0 }
 }
 
 /// Emits a `Node` tree directly into the engine as part of the current frame.
@@ -3715,13 +3716,8 @@ public function fillColor(name : String) : Int {
 /// - `frame`
 /// - `beginFrame`
 public function emitRaw(appRef : AppRef, node : Node, parent : NodeRef, selectable : Bool = false, defaultEasing : Int = 1) : void or Error with Effects {
-    let _ := emitPalette(appRef, node, parent, selectable, defaultEasing, unchanged)?
+    let _ := emitPalette(appRef, node, parent, selectable, defaultEasing, plainColor)?
 }
-
-package function emitInside(app : AppRef, node : Node, parent : NodeRef) : NodeRef or Error with Effects =
-    emitPalette(app, node, parent, false, 1, unchanged)
-
-function unchanged(color : Int) : Int = color
 
 /// Renders a scene with a colour mapping for this frame.
 ///
@@ -3746,7 +3742,7 @@ function unchanged(color : Int) : Int = color
 /// - `render`
 /// - `systemTheme`
 public function renderWithPalette(app : AppRef, scene : Node, palette : (Int) -> Int) : Bool or Error with Effects {
-    let _ := emitPalette(app, scene, NodeRef(0.0), false, 1, palette)?
+    let _ := emitPalette(app, scene, NodeRef(0.0), false, 1, color => palette(plainColor(color)))?
     true
 }
 
@@ -4005,10 +4001,10 @@ function emitLetters(app : double, handle : double, node : Node, letters : NodeL
     if node.kind == 4 || node.kind == 5 || node.kind == 8 {
         for (let part : TextSpan in letters.textSpans) {
             kk_node_text_span(app, handle, part.startAt.toDouble(), part.endAt.toDouble(),
-                              part.family.toDouble(), part.fontSize, part.color.toDouble(), part.background.toDouble(),
-                              part.borderColor.toDouble(), part.radius, part.padX, part.padY, part.border,
+                              part.family.toDouble(), part.fontSize, palette(part.color).toDouble(), palette(part.background).toDouble(),
+                              palette(part.borderColor).toDouble(), part.radius, part.padX, part.padY, part.border,
                               part.weight.toDouble(), part.flags.toDouble(), part.shift, part.message.toDouble(),
-                              part.hoverColor.toDouble(), part.activeColor.toDouble(),
+                              palette(part.hoverColor).toDouble(), palette(part.activeColor).toDouble(),
                               part.marginLeft, part.marginRight)
         }
         if letters.strutSize > 0.0 {
@@ -4353,7 +4349,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.tooltip != "" {  kk_node_tooltip(app, handle, node.tooltip)  }
     if node.hoverScope != "" {  kk_node_hover_scope(app, handle, node.hoverScope)  }
     if !node.focusRing {  kk_node_flag(app, handle, 8, true)  }
-    let tokenFill := fillColor(node.fill)
+    let tokenFill := namedFill(node.fill)
     if node.fillColor != 0 {
         let argb := nativeUInt(palette(node.fillColor))?
          kk_node_color(app, handle, 40, argb) 
@@ -4508,7 +4504,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         if node.textAlign != 0 {
              kk_node_i32(app, handle, 70, nativeInt(node.textAlign)?) 
         }
-        let ink := if node.textColor != 0 then nativeUInt(palette(node.textColor))? else nativeUInt(palette(0xE8EAF0FF))?
+        let ink := if node.textColor != 0 then nativeUInt(palette(node.textColor))? else nativeUInt(palette(0x06E8EAF0FF))?
          kk_node_color(app, handle, 41, ink) 
         if node.role == "" {
             if node.kind == 5 {

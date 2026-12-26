@@ -4582,6 +4582,12 @@ public function image(key : String, path : String, width : double = 0.0, height 
          transitionTransform = transitionTransform, mirror = mirror)
 
 // An 0xRRGGBBAA colour as #rrggbb, for markup that needs an SVG colour.
+// A colour of the app's theme has its place in the theme above its 32 bits. This leaves the dark colour.
+package function plainColor(color : Int) : Int = if color > 0xFFFFFFFF && color < THEME_END then color % 0x100000000 else color
+
+// One past the last colour of a theme.
+const THEME_END : Int = 0x1800000000
+
 /// Formats an `0xRRGGBBAA` colour as `#rrggbb` for markup that needs an SVG colour.
 ///
 /// ## Discussion

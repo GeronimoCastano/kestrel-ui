@@ -137,7 +137,7 @@ A node with the role `"heading"` stays with what follows it. `pageBreak` starts 
 
 `Ui.saveFile` asks where the file goes, on a computer and on a phone, and hands `path` and `app` to its handler.
 
-Paper is white. The view gets the light theme, so give widgets `W_LIGHT` and take colours that read well
+Paper is white. `ui.dark` is `false` there and `ui.theme` starts as `W_LIGHT`. Take colours that read well
 on white. Buttons and fields are drawn as they look at rest, and what moves stands still.
 
 ## Parameters

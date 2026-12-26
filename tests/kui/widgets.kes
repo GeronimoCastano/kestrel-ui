@@ -63,7 +63,8 @@ assertEq(own.fillColor, 0x0A7D4FFF)
 assertEq(own.width, widgets.button("Save", 1, key = "b").width)
 assertEq(widgets.button("Save", 1, key = "b", state = widgets.W_DISABLED, theme = brand).fillColor, 0x10203040)
 assertEq(part(widgets.tree(["a", "b"], key = "r", theme = brand), "r-node-0").fillColor, 0x10203000)
-assertEq(widgets.menu(["a"], 1, key = "m").fillColor, widgets.W_DARK.surface)
+// A control without a theme keeps the place of each color, so that the scene can fill in the ones of the app.
+assertEq(widgets.menu(["a"], 1, key = "m").fillColor % 0x100000000, widgets.W_DARK.surface)
 assertEq(widgets.menu(["a"], 1, key = "m", theme = widgets.W_LIGHT).fillColor, widgets.W_LIGHT.surface)
 assertEq(part(widgets.dialog("Title", "Body", key = "d", theme = widgets.W_LIGHT), "d-title").textColor, widgets.W_LIGHT.text)
 
@@ -72,7 +73,7 @@ let field := TextBinding("note", "Note").input(paddingX = 14.0, borderWidth = 1.
 assertEq(near(field.paddingLeft, 14.0), true)
 assertEq(near(field.paddingRight, 14.0), true)
 function focusBorder(node : Node) : Int = match node.states { Some(set) => set.focusBorderColor, None => 0 }
-assertEq(focusBorder(field), 0x2E6BFFFF)
+assertEq(focusBorder(field) % 0x100000000, 0x2E6BFFFF)
 assertEq(focusBorder(TextBinding("note", "Note").input(borderWidth = 1.0, focusColor = 0xFF0000FF)), 0xFF0000FF)
 assertEq(CheckboxBinding("c", "Mail").input(1, fontSize = 15.0).key, "c")
 assertEq(SliderBinding("v", "Volume", 0.5).input(1).key, "v")

@@ -8,22 +8,16 @@ class Settings {
     public var badges : Bool = false
 }
 
-record Colors(page : Int, card : Int, ink : Int, quiet : Int)
-
-const DAY : Colors = Colors(0xF4F5F7FF, 0xFFFFFFFF, 0x16181DFF, 0x5B616EFF)
-const NIGHT : Colors = Colors(0x0F1013FF, 0x1A1C21FF, 0xF2F3F5FF, 0x9BA1ADFF)
-
 function view(s : Settings, mut ui : Ui[Settings]) : Node or Error {
-    let look := if ui.dark then NIGHT else DAY
-    let theme := if ui.dark then W_DARK else W_LIGHT
+    ui.theme = if ui.dark then W_DARK else W_LIGHT
     let sounds := ui.on(t => { t.sounds = !t.sounds })?
     let badges := ui.on(t => { t.badges = !t.badges })?
-    column(width = ui.safeWidth, height = ui.safeHeight, padding = 24.0, gap = 16.0, fillColor = look.page, children = [
-        text("Settings", size = 24.0, fontWeight = 600.0, textColor = look.ink),
-        column(padding = 16.0, gap = 12.0, radius = 12.0, fillColor = look.card, children = [
-            toggle("Sounds", s.sounds, sounds, key = "sounds", theme = theme),
-            toggle("Badges", s.badges, badges, key = "badges", theme = theme),
-            text(if ui.dark then "Your system is dark." else "Your system is light.", size = 13.0, textColor = look.quiet),
+    column(width = ui.safeWidth, height = ui.safeHeight, padding = 24.0, gap = 16.0, children = [
+        text("Settings", size = 24.0, fontWeight = 600.0),
+        column(padding = 16.0, gap = 12.0, radius = 12.0, fillColor = ui.theme.surface, children = [
+            toggle("Sounds", s.sounds, sounds, key = "sounds"),
+            toggle("Badges", s.badges, badges, key = "badges"),
+            text(if ui.dark then "Your system is dark." else "Your system is light.", size = 13.0, textColor = ui.theme.muted),
         ]),
     ])
 }

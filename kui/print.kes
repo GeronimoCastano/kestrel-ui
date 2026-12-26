@@ -1,4 +1,5 @@
 // Puts a view on paper: `savePdf` writes a PDF file, and `printView` opens the system's print dialog.
+import kui.widgets.{WidgetTheme, W_LIGHT, themed}
 import kui.words.{said}
 import kui.app.{Ui}
 import kui.dialogs.{alert}
@@ -98,12 +99,13 @@ function measures(paper : Paper) : (double, double) = match paper {
 record Frame(width : double, height : double, margin : double, top : double, bottom : double)
 
 // Lays a node out at the width between the margins, and returns its height.
-function laidOut(sheet : host.AppRef, node : Node, width : double) : double or Error with Effects {
+function laidOut(sheet : host.AppRef, node : Node, width : double, theme : WidgetTheme) : double or Error with Effects {
     host.beginFrame(sheet)
     // The first node of a scene fills the window, so the content gets one inside it.
-    let page := host.emitRoot(sheet, column([]))?
-    let part := host.emitInside(sheet, column([], width = width), page)?
-    host.emitRaw(sheet, node, part)?
+    let paint := themed(theme)
+    let page := host.emitRoot(sheet, column([]), paint)?
+    let part := host.emitNode(sheet, column([], width = width), page, paint)?
+    let _ := host.emitNode(sheet, node, part, paint)?
     host.endFrame(sheet)
     host.nodeHeight(sheet, part)
 }
@@ -123,7 +125,7 @@ function laidOut(sheet : host.AppRef, node : Node, width : double) : double or E
 ///
 /// `Ui.saveFile` asks where the file goes, on a computer and on a phone, and hands `path` and `app` to its handler.
 ///
-/// Paper is white. The view gets the light theme, so give widgets `W_LIGHT` and take colours that read well
+/// Paper is white. `ui.dark` is `false` there and `ui.theme` starts as `W_LIGHT`. Take colours that read well
 /// on white. Buttons and fields are drawn as they look at rest, and what moves stands still.
 ///
 /// ## Parameters
@@ -221,8 +223,8 @@ function drawn[S](body : host.AppRef, edge : host.AppRef, state : S, view : (sta
     let room := width - 2.0 * page.margin
     let header := page.header
     let footer := page.footer
-    let above := laidOut(edge, header(1, 1), room)?
-    let below := laidOut(edge, footer(1, 1), room)?
+    let above := laidOut(edge, header(1, 1), room, W_LIGHT)?
+    let below := laidOut(edge, footer(1, 1), room, W_LIGHT)?
     let frame := Frame(width, height, page.margin,
         page.margin + (if above > 0.0 then above + GAP else 0.0),
         height - page.margin - (if below > 0.0 then below + GAP else 0.0))
@@ -239,9 +241,9 @@ function drawn[S](body : host.AppRef, edge : host.AppRef, state : S, view : (sta
     for (i in 0..pages) {
         host.sheetPage(body, width, height)
         host.sheetDraw(body, cuts[i], cuts[i + 1], frame.margin, frame.top)
-        if above > 0.0 { host.sheetDraw(edge, 0.0, laidOut(edge, header(i + 1, pages), room)?, frame.margin, frame.margin) }
+        if above > 0.0 { host.sheetDraw(edge, 0.0, laidOut(edge, header(i + 1, pages), room, W_LIGHT)?, frame.margin, frame.margin) }
         if below > 0.0 {
-            let deep := laidOut(edge, footer(i + 1, pages), room)?
+            let deep := laidOut(edge, footer(i + 1, pages), room, W_LIGHT)?
             host.sheetDraw(edge, 0.0, deep, frame.margin, height - frame.margin - deep)
         }
     }
@@ -255,9 +257,10 @@ function settled[S](body : host.AppRef, state : S, view : (state : S, mut ui : U
     let mut long := 0.0
     for (_frame in 0..FRAMES) {
         ui.beginScene(body)
+        ui.theme = W_LIGHT
         let scene : Array[Node] = Array.empty()
         scene.append(view(state, ui)?)
-        long = laidOut(body, scene[0], room)?
+        long = laidOut(body, scene[0], room, ui.theme)?
         ui.components.dispose(false)
         if !ui.unsettled { break }
     }
