@@ -1,0 +1,230 @@
+// Rows that people move: with the mouse, with a finger, with the keyboard, and between lists.
+import kui.app.{Ui}
+import kui.controls.{sortable}
+import kui.keyboard.{Key}
+import kui.layers.{Spot}
+import kui.sorting.{aside, nearest}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column, input, row, scroll, text}
+import std.test.{assertEq, assertTrue}
+
+class Board {
+    public var todo : List[String] = ["a", "b", "c", "d"]
+    public var done : List[String] = ["x", "y"]
+    public var pressed : String = ""
+    public var moves : List[String] = []
+}
+
+function without(ids : List[String], id : String) : List[String] = ids.filter(other => other != id).toList()
+
+function view(s : Board, mut ui : Ui[Board]) : Node or Error {
+    row(width = ui.width, height = ui.height, gap = 20.0, children = [
+        sortable(ui, "todo", s.todo, (mut item, i) =>
+            button(s.todo.at(i), item.on(move b => { b.pressed = b.todo.at(i) })?, key = s.todo.at(i), height = 40.0),
+            move (mut b, id, to) => {
+                let (todo, done) := (without(b.todo, id), without(b.done, id))
+                b.todo = todo[:to] + [id] + todo[to:]
+                b.done = done
+                b.moves = b.moves + [f"todo {id} {to}"]
+            }, group = "cards", gap = 10.0, width = 200.0, minHeight = 60.0)?,
+        sortable(ui, "done", s.done, (mut item, i) =>
+            button(s.done.at(i), item.on(move b => { b.pressed = b.done.at(i) })?, key = s.done.at(i), height = 40.0),
+            move (mut b, id, to) => {
+                let (todo, done) := (without(b.todo, id), without(b.done, id))
+                b.todo = todo
+                b.done = done[:to] + [id] + done[to:]
+                b.moves = b.moves + [f"done {id} {to}"]
+            }, group = "cards", gap = 10.0, width = 200.0, minHeight = 60.0, empty = [text("Nothing is done")])?,
+    ])
+}
+
+function board() : TestApp[Board, Int] or Error with Effects = testApp(Board(), view, width = 440, height = 400)
+
+@test
+function aRowMovesDown() : void or Error with Effects {
+    let mut app := board()?
+    app.drag("a", down = 100.0)?
+    assertEq(app.state.todo, ["b", "c", "a", "d"])
+    // The button under the pointer was carried, and not pressed.
+    assertEq(app.state.pressed, "")
+    app.wait(400)?
+    app.click("a")?
+    assertEq(app.state.pressed, "a")
+    assertEq([app.find(id)?.map(item => item.y) ?? -1.0 for id in ["b", "c", "a"]], [0.0, 50.0, 100.0])
+}
+
+@test
+function aRowMovesUp() : void or Error with Effects {
+    let mut app := board()?
+    app.drag("d", down = -160.0)?
+    assertEq(app.state.todo, ["d", "a", "b", "c"])
+}
+
+@test
+function aSmallMoveIsAClick() : void or Error with Effects {
+    let mut app := board()?
+    app.drag("b", right = 2.0, down = 2.0)?
+    assertEq((app.state.pressed, app.state.moves), ("b", []))
+    // A row that comes back to its place has not moved.
+    app.drag("b", down = 12.0)?
+    assertEq(app.state.moves, [])
+}
+
+@test
+function aRowGoesToAnotherList() : void or Error with Effects {
+    let mut app := board()?
+    app.drag("b", right = 220.0)?
+    assertEq((app.state.todo, app.state.done), (["a", "c", "d"], ["x", "b", "y"]))
+    app.wait(400)?
+    app.drag("x", right = -220.0, down = 300.0)?
+    assertEq((app.state.todo, app.state.done), (["a", "c", "d", "x"], ["b", "y"]))
+}
+
+@test
+function anEmptyListTakesARow() : void or Error with Effects {
+    let mut app := board()?
+    app.state.done = []
+    app.wait(20)?
+    assertTrue(app.shows("Nothing is done"))
+    app.drag("c", right = 220.0)?
+    assertEq((app.state.todo, app.state.done), (["a", "b", "d"], ["c"]))
+    assertTrue(!app.shows("Nothing is done"))
+}
+
+@test
+function aFingerRestsFirst() : void or Error with Effects {
+    let mut app := board()?
+    app.swipe("a", down = 100.0)?
+    assertEq(app.state.moves, [])
+    app.swipe("a", down = 100.0, hold = true)?
+    assertEq((app.state.todo, app.state.pressed), (["b", "c", "a", "d"], ""))
+}
+
+@test
+function theKeyboardMovesTheRowWithTheFocus() : void or Error with Effects {
+    let mut app := board()?
+    app.press(Key.Tab)?
+    app.press(Key.Down, alt = true)?
+    assertEq(app.state.todo, ["b", "a", "c", "d"])
+    app.press(Key.Down, alt = true)?
+    app.press(Key.Up, alt = true)?
+    assertEq(app.state.todo, ["b", "a", "c", "d"])
+    app.press(Key.Right, alt = true)?
+    assertEq((app.state.todo, app.state.done), (["b", "c", "d"], ["x", "a", "y"]))
+    app.press(Key.Left, alt = true)?
+    assertEq((app.state.todo, app.state.done), (["b", "a", "c", "d"], ["x", "y"]))
+}
+
+class Plain {
+    public var left : List[String] = ["a", "b"]
+    public var right : List[String] = ["c"]
+}
+
+function plain(s : Plain, mut ui : Ui[Plain]) : Node or Error =
+    row(width = ui.width, height = ui.height, children = [
+        sortable(ui, "left", s.left, (mut _item, i) => text(s.left.at(i)), move (mut p, id, to) => {
+            let rest := without(p.left, id)
+            p.right = without(p.right, id)
+            p.left = rest[:to] + [id] + rest[to:]
+        }, group = "all")?,
+        sortable(ui, "right", s.right, (mut _item, i) => text(s.right.at(i)), move (mut p, id, to) => {
+            let rest := without(p.right, id)
+            p.left = without(p.left, id)
+            p.right = rest[:to] + [id] + rest[to:]
+        }, group = "all")?,
+    ])
+
+@test
+function aRowWithoutAButtonTakesTheFocus() : void or Error with Effects {
+    let mut app := testApp(Plain(), plain, width = 440, height = 400)?
+    app.press(Key.Tab)?
+    app.press(Key.Right, alt = true)?
+    assertEq((app.state.left, app.state.right), (["b"], ["a", "c"]))
+    app.press(Key.Down, alt = true)?
+    assertEq(app.state.right, ["c", "a"])
+}
+
+class Long {
+    public var ids : List[String] = [f"row {i}" for i in range(40)]
+    public var note : String = "words to select"
+    public var moved : Int = -1
+}
+
+function longList(s : Long, mut ui : Ui[Long]) : Node or Error =
+    scroll(key = "page", width = ui.width, height = ui.height, children = [
+        ui.input("note", s.note, move (mut l, said) => { l.note = said }),
+        sortable(ui, "rows", s.ids, (mut _item, i) => text(s.ids.at(i), height = 40.0), move (mut l, id, to) => {
+            let rest := without(l.ids, id)
+            l.ids = rest[:to] + [id] + rest[to:]
+            l.moved = to
+        })?,
+    ])
+
+@test
+function theListScrollsAtItsEdge() : void or Error with Effects {
+    let mut app := testApp(Long(), longList, width = 300, height = 300)?
+    app.drag("note", right = 40.0)?
+    assertEq(app.state.moved, -1)
+    app.drag("row 1", down = 190.0, rest = 1500.0)?
+    assertTrue(app.state.moved > 20)
+}
+
+class Grid {
+    public var ids : List[String] = ["a", "b", "c", "d", "e"]
+}
+
+// The rows that make room may not change where the row in the air goes.
+@test
+function theTargetStaysWhileThePointerRests() : void or Error with Effects {
+    let mut app := testApp(Grid(), (s, mut ui) => column(width = ui.width, height = ui.height, children = [
+        sortable(ui, "grid", s.ids, (mut _item, i) => text(s.ids.at(i), width = 90.0, height = 40.0), move (mut g, id, to) => {
+            let rest := without(g.ids, id)
+            g.ids = rest[:to] + [id] + rest[to:]
+        }, across = true, wrap = true, gap = 10.0, width = 300.0)?,
+    ]), width = 400, height = 300)?
+    for (rest in [100.0, 130.0, 160.0, 190.0, 220.0]) {
+        app.state.ids = ["a", "b", "c", "d", "e"]
+        app.wait(300)?
+        app.drag("a", right = 220.0, down = 45.0, rest = rest)?
+        assertEq(app.state.ids, ["b", "c", "a", "d", "e"])
+    }
+}
+
+@test
+function theOthersMakeRoom() : void {
+    let slots : Array[Spot] := Array.empty()
+    for (i in range(4)) { slots.append(Spot(0.0, i.toDouble() * 50.0, 200.0, 40.0)) }
+    assertEq([aside(slots, k, 0, 2, 200.0, 40.0, 10.0, false) for k in [1, 2, 3]], [(0.0, -50.0), (0.0, -50.0), (0.0, 0.0)])
+    assertEq([aside(slots, k, 3, 1, 200.0, 40.0, 10.0, false) for k in [0, 1, 2]], [(0.0, 0.0), (0.0, 50.0), (0.0, 50.0)])
+    // A row that leaves for another list, and one that comes from there.
+    assertEq([aside(slots, k, 1, -1, 200.0, 40.0, 10.0, false) for k in [0, 2, 3]], [(0.0, 0.0), (0.0, -50.0), (0.0, -50.0)])
+    assertEq([aside(slots, k, -1, 2, 200.0, 40.0, 10.0, false) for k in [1, 2, 3]], [(0.0, 0.0), (0.0, 50.0), (0.0, 50.0)])
+    assertEq((nearest(slots, 100.0, 130.0), nearest(Array.empty(), 0.0, 0.0)), (2, -1))
+}
+
+@test
+function aGridWraps() : void {
+    let slots : Array[Spot] := Array.empty()
+    for (i in range(4)) { slots.append(Spot((i % 2).toDouble() * 110.0, (i / 2).toDouble() * 60.0, 100.0, 50.0)) }
+    assertEq([aside(slots, k, 0, 3, 100.0, 50.0, 10.0, true) for k in [1, 2, 3]], [(-110.0, 0.0), (110.0, -60.0), (-110.0, 0.0)])
+}
+
+function boards(s : Board, mut ui : Ui[Board]) : Node or Error {
+    ui.window("board", "Board", 440, 400, view, move _b => {})?
+    text("Tasks")
+}
+
+// Each window carries its own rows.
+@test
+function aRowMovesInAnotherWindow() : void or Error with Effects {
+    let mut app := testApp(Board(), boards, width = 300, height = 200)?
+    app.useWindow("board")?
+    app.drag("a", down = 100.0)?
+    assertEq(app.state.todo, ["b", "c", "a", "d"])
+    app.wait(400)?
+    app.drag("a", right = 220.0, down = -100.0)?
+    assertEq((app.state.todo, app.state.done), (["b", "c", "d"], ["a", "x", "y"]))
+    app.wait(400)?
+    app.swipe("b", down = 60.0, hold = true)?
+    assertEq(app.state.todo, ["c", "b", "d"])
+}

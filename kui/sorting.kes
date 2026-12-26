@@ -1,0 +1,351 @@
+// Rows that people move with the pointer, a finger or the keyboard. `sortable` in `kui.controls` builds the
+// lists, and `kui.app` owns one `Sorting` for each window. Each row is a slot inside a place. The places stay
+// still until the row is dropped, so this module measures them, and the slots move aside in them.
+import kui.events.{Event, Kind}
+import kui.keyboard.{Key}
+import kui.layers.{Spot}
+import kui.session.{AppRef, EventKind, NodeRef, dragScroll, eventIs, eventPointX, eventPointY, eventPointerId,
+    focusKey, focusedNode, frameTimeMs, holdTouch, nativeHaptic, nodeFind, nodeHeight, nodeIsNull, nodeKey, nodeKeyIs, nodeKind, nodeLeft, nodeParent,
+    nodeUnder, nodeViewportY, nodeWidth, reducedMotion, resolveEvent, revealNode}
+import kui.ui.{KIND_INPUT}
+
+// A list of this scene whose rows move. Rows go between lists of the same group.
+package record Sorted(key : String, group : String, ids : List[String], gap : double, across : Bool)
+
+// Where a row goes: the list, its place there, and the id of the row.
+package record Move(list : String, id : String, to : Int)
+
+// A press wobbles less than this, in points.
+const SLACK : double = 4.0
+// How long the others take to make room, and the row to reach its place.
+package const GLIDE_MS : double = 180.0
+
+const RESTS : Int = 0
+const PRESSED : Int = 1
+const DRAGS : Int = 2
+const LANDS : Int = 3
+
+package function placeKey(list : String, id : String) : String = f"{list}-place-{id}"
+package function slotKey(list : String, id : String) : String = f"{list}-slot-{id}"
+
+// The slot whose middle is nearest to a point, or -1 without slots.
+package function nearest(slots : Array[Spot], x : double, y : double) : Int {
+    let mut best := -1
+    let mut least := 0.0
+    for (i in range(slots.length())) {
+        let (dx, dy) := (slots[i].left + slots[i].width / 2.0 - x, slots[i].top + slots[i].height / 2.0 - y)
+        let far := dx * dx + dy * dy
+        if best < 0 || far < least { best = i; least = far }
+    }
+    best
+}
+
+// How far row `k` moves aside when a row of this size leaves the place `from` and comes to `to`. -1 stands for another list.
+package function aside(slots : Array[Spot], k : Int, from : Int, to : Int, width : double, height : double, gap : double,
+                       across : Bool) : (double, double) {
+    let left := if from >= 0 && k > from then k - 1 else k
+    let at := if to >= 0 && left >= to then left + 1 else left
+    if at == k || k >= slots.length() { return (0.0, 0.0) }
+    let step := (at - k).toDouble()
+    let own := slots[k]
+    if at >= 0 && at < slots.length() {
+        let next := slots[at]
+        // Rows below each other can differ in height, so the one that moves counts and not the neighbour.
+        if (next.left - own.left).abs() < 0.5 { return (0.0, step * (height + gap)) }
+        if (next.top - own.top).abs() >= 0.5 { return (next.left - own.left, next.top - own.top) }
+        return (step * (width + gap), 0.0)
+    }
+    if across then (step * (width + gap), 0.0) else (0.0, step * (height + gap))
+}
+
+// How far a point is from a box, squared. 0 inside.
+function away(box : Spot, x : double, y : double) : double {
+    let dx := (box.left - x).max(x - box.left - box.width).max(0.0)
+    let dy := (box.top - y).max(y - box.top - box.height).max(0.0)
+    dx * dx + dy * dy
+}
+
+function spotOf(app : AppRef, key : String) : Option[Spot] with Effects {
+    let node := nodeFind(app, key)
+    if nodeIsNull(node) { return None }
+    Some(Spot(nodeLeft(app, node), nodeViewportY(app, node), nodeWidth(app, node), nodeHeight(app, node)))
+}
+
+package class Sorting {
+    // The lists of the scene on screen, or of the one that is being built.
+    package var lists : List[Sorted] = []
+    var stage : Int = RESTS
+    // The finger, or 0 for the mouse.
+    var pointer : Int = 0
+    var id : String = ""
+    var group : String = ""
+    // Where the row came from and goes to.
+    var home : String = ""
+    var start : Int = 0
+    var there : String = ""
+    var to : Int = 0
+    var homeSlots : Array[Spot] = Array.empty()
+    var thereSlots : Array[Spot] = Array.empty()
+    // Its size, where the press took hold of it, and the pointer.
+    var width : double = 0.0
+    var height : double = 0.0
+    var gripX : double = 0.0
+    var gripY : double = 0.0
+    var x : double = 0.0
+    var y : double = 0.0
+    // The way to its place: since when, and where that is.
+    var landed : double = -1.0
+    var place : Option[Spot] = None
+    // The order of the rows when it was dropped.
+    var before : List[Sorted] = []
+    // A row that the keyboard moved, which has to stay in view, and what had the focus in it.
+    var follow : String = ""
+    var focus : String = ""
+    var framed : double = 0.0
+
+    package mut function beginScene() : void { this.lists = [] }
+
+    package mut function add(list : Sorted) : void { this.lists = this.lists + [list] }
+
+    package function dragging() : Bool = this.stage == DRAGS
+    package function active() : Bool = this.stage >= DRAGS
+
+    // Whether this row is in the air, so that its list leaves its place free.
+    package function lifts(group : String, id : String) : Bool = this.active() && id == this.id && group == this.group
+
+    package function size() : (double, double) = (this.width, this.height)
+
+    // The room that a list needs for a row from another one.
+    package function room(list : String) : Bool = this.stage == DRAGS && list == this.there && list != this.home
+
+    package function offset(list : Sorted, k : Int) : (double, double) {
+        if this.stage != DRAGS || list.group != this.group { return (0.0, 0.0) }
+        let to := if list.key == this.there then this.to else -1
+        if list.key == this.home { return aside(this.homeSlots, k, this.start, to, this.width, this.height, list.gap, list.across) }
+        if to < 0 { return (0.0, 0.0) }
+        aside(this.thereSlots, k, -1, to, this.width, this.height, list.gap, list.across)
+    }
+
+    // How long the rows of a list take to move. A new order is where the rows already seem to be, so it takes effect at once.
+    package function glide(list : Sorted) : double {
+        if this.stage == DRAGS { return GLIDE_MS }
+        if this.stage == LANDS && this.before.any(old => old.key == list.key && old.ids == list.ids) { return GLIDE_MS }
+        0.0
+    }
+
+    // The corner of the row in the air, from the corner of the window.
+    package function corner(part : (since : double) -> double) : (double, double) {
+        let (left, top) := (this.x - this.gripX, this.y - this.gripY)
+        if this.stage != LANDS || this.landed < 0.0 { return (left, top) }
+        let Some(place) := this.place otherwise { return (left, top) }
+        let way := part(this.landed)
+        (left + (place.left - left) * way, top + (place.top - top) * way)
+    }
+
+    // The list and the row around a node, or nothing.
+    function rowAround(app : AppRef, node : NodeRef) : Option[(Sorted, Int)] or Error with Effects {
+        let mut at := node
+        while !nodeIsNull(at) {
+            let key := nodeKey(app, at)?
+            for (list in this.lists) {
+                let name := slotKey(list.key, "")
+                if key.startsWith(name) {
+                    if let Some(i) := list.ids.index(key[name.length():]) { return Some((list, i)) }
+                }
+                // The engine shortens a long key.
+                if key.contains("~") {
+                    for ((i, id) in list.ids.enumerate()) { if nodeKeyIs(app, at, slotKey(list.key, id)) { return Some((list, i)) } }
+                }
+            }
+            at = nodeParent(app, at)
+        }
+        None
+    }
+
+    mut function forget() : void {
+        this.stage = RESTS
+        this.id = ""
+        this.place = None
+        this.landed = -1.0
+    }
+
+    // Whether the event was for the row in the air, and ends there. The answer is a move for the app, once it is dropped.
+    package mut function takes(app : AppRef, held : Bool) : (Bool, Option[Move]) with Effects {
+        if this.stage != PRESSED && this.stage != DRAGS { return (false, None) }
+        let moves := eventIs(app, EventKind.PointerMove)
+        let ends := eventIs(app, EventKind.PointerUp)
+        let breaks := eventIs(app, EventKind.PointerCancel) || eventIs(app, EventKind.Blur)
+        let mine := eventPointerId(app) == this.pointer
+        let (x, y) := (eventPointX(app), eventPointY(app))
+        if this.stage == PRESSED {
+            // A finger that moves scrolls the list, and a control that keeps the pointer has it.
+            if held || ends || breaks || (moves && this.pointer != 0) { this.stage = RESTS; return (false, None) }
+            if !moves || (x - this.x).abs().max((y - this.y).abs()) < SLACK { return (false, None) }
+            this.lift(app)
+            this.point(app, x, y)
+            resolveEvent(app, true)
+            return (true, None)
+        }
+        // Another finger does nothing meanwhile, and the button under this one was not pressed.
+        if moves || ends { resolveEvent(app, true) }
+        if (moves || ends) && !mine { return (true, None) }
+        if moves { this.point(app, x, y); return (true, None) }
+        if ends {
+            this.point(app, x, y)
+            let wanted := if this.there != this.home || this.to != this.start then Some(Move(this.there, this.id, this.to)) else None
+            this.land()
+            return (true, wanted)
+        }
+        let escape := eventIs(app, EventKind.KeyDown) && Event(app, Kind.KeyDown, "", Map()).code == Key.Escape
+        if escape || breaks || eventIs(app, EventKind.Back) { this.land() }
+        // The rest of the app hears that the window or the finger is gone, and nothing else.
+        (!breaks, None)
+    }
+
+    mut function land() : void {
+        this.before = this.lists
+        this.stage = LANDS
+        this.landed = -1.0
+        this.place = None
+    }
+
+    mut function lift(app : AppRef) : void with Effects {
+        let Some(slot) := spotOf(app, placeKey(this.home, this.id)) otherwise { this.forget(); return }
+        this.stage = DRAGS
+        this.gripX = this.x - slot.left
+        this.gripY = this.y - slot.top
+        this.width = slot.width
+        this.height = slot.height
+        this.there = this.home
+        this.to = this.start
+        this.framed = frameTimeMs(app)
+    }
+
+    // The slots of a list, from the corner of the list.
+    function slotsOf(app : AppRef, list : Sorted, box : Spot) : Array[Spot] with Effects {
+        let found : Array[Spot] = Array.empty()
+        for (id in list.ids) {
+            if let Some(slot) := spotOf(app, placeKey(list.key, id)) {
+                found.append(Spot(slot.left - box.left, slot.top - box.top, slot.width, slot.height))
+            }
+        }
+        found
+    }
+
+    // Finds the place under the row. The nearest list takes it, so there is always one.
+    mut function point(app : AppRef, x : double, y : double) : void with Effects {
+        this.x = x
+        this.y = y
+        let mut best : Option[(Sorted, Spot)] := None
+        let mut least := 0.0
+        for (list in this.lists) {
+            if list.group != this.group { continue }
+            let Some(box) := spotOf(app, list.key) otherwise { continue }
+            let far := away(box, x, y)
+            if best.isNone() || far < least || (far == least && list.key == this.there) { best = Some((list, box)); least = far }
+        }
+        let Some((list, box)) := best otherwise { return }
+        let slots := this.slotsOf(app, list, box)
+        let (middleX, middleY) := (x - this.gripX + this.width / 2.0 - box.left, y - this.gripY + this.height / 2.0 - box.top)
+        let at := nearest(slots, middleX, middleY)
+        this.there = list.key
+        if list.key == this.home {
+            this.to = at.max(0)
+            this.homeSlots = slots
+            return
+        }
+        if at < 0 { this.to = 0 }
+        else {
+            let past := if list.across then middleX > slots[at].left + slots[at].width / 2.0
+                else middleY > slots[at].top + slots[at].height / 2.0
+            this.to = if past then at + 1 else at
+        }
+        this.thereSlots = slots
+    }
+
+    // A press on a row that no control kept, and a finger that rests on one.
+    package mut function offer(app : AppRef, held : Bool) : Bool or Error with Effects {
+        let long := eventIs(app, EventKind.LongPress)
+        if this.lists.length() == 0 || held || (!long && !eventIs(app, EventKind.PointerDown)) { return false }
+        let (x, y) := (eventPointX(app), eventPointY(app))
+        let under := nodeUnder(app, x, y)
+        // A drag inside a field selects its text.
+        if nodeKind(app, under) == KIND_INPUT { return false }
+        let Some((list, i)) := this.rowAround(app, under)? otherwise { return false }
+        this.forget()
+        this.pointer = eventPointerId(app)
+        this.id = list.ids.at(i)
+        this.group = list.group
+        this.home = list.key
+        this.start = i
+        this.x = x
+        this.y = y
+        this.stage = PRESSED
+        if !long { return false }
+        this.lift(app)
+        this.point(app, x, y)
+        let _ := holdTouch(app)
+        resolveEvent(app, true)
+        let _ := nativeHaptic(app, 2)?
+        true
+    }
+
+    // Alt and an arrow move the row with the focus: along its list, or to the next list of the group.
+    package mut function key(app : AppRef) : (Bool, Option[Move]) or Error with Effects {
+        if this.lists.length() == 0 || !eventIs(app, EventKind.KeyDown) { return (false, None) }
+        let e := Event(app, Kind.KeyDown, "", Map())
+        if !e.alt || e.primary || e.shift { return (false, None) }
+        let focus := focusedNode(app)
+        if nodeIsNull(focus) || nodeKind(app, focus) == KIND_INPUT { return (false, None) }
+        let Some((list, i)) := this.rowAround(app, focus)? otherwise { return (false, None) }
+        let (back, on, last, next) := if list.across then (Key.Left, Key.Right, Key.Up, Key.Down) else (Key.Up, Key.Down, Key.Left, Key.Right)
+        let id := list.ids.at(i)
+        this.focus = nodeKey(app, focus)?
+        if e.code == back || e.code == on {
+            let to := if e.code == back then i - 1 else i + 1
+            if to < 0 || to >= list.ids.length() { return (true, None) }
+            this.follow = id
+            return (true, Some(Move(list.key, id, to)))
+        }
+        if e.code != last && e.code != next { return (false, None) }
+        let group := [other for other in this.lists if other.group == list.group]
+        // Alt and the left arrow go a page back where there is no other list.
+        if group.length() < 2 { return (false, None) }
+        let at := ([other.key for other in group].index(list.key) ?? 0) + (if e.code == last then -1 else 1)
+        if at < 0 || at >= group.length() { return (true, None) }
+        this.follow = id
+        (true, Some(Move(group.at(at).key, id, i.min(group.at(at).ids.length()))))
+    }
+
+    // Runs after each frame, with the positions of the scene on screen. Returns whether the next one has to change.
+    package mut function settle(app : AppRef) : Bool with Effects {
+        let now := frameTimeMs(app)
+        if this.follow != "" {
+            for (list in this.lists) {
+                if !list.ids.contains(this.follow) { continue }
+                let slot := slotKey(list.key, this.follow)
+                // Another list draws the row anew, so the focus was lost on the way.
+                if nodeIsNull(focusedNode(app)) && !focusKey(app, this.focus) { let _ := focusKey(app, slot) }
+                revealNode(app, placeKey(list.key, this.follow))
+            }
+            this.follow = ""
+            return true
+        }
+        if this.stage < DRAGS { return false }
+        // The row can leave the list while it is in the air, because the app deleted it.
+        let mut list := ""
+        for (one in this.lists) { if one.group == this.group && one.ids.contains(this.id) { list = one.key } }
+        if list == "" { this.forget(); return true }
+        if this.stage == DRAGS {
+            let (there, to) := (this.there, this.to)
+            let scrolls := dragScroll(app, this.there, this.x, this.y, now - this.framed)
+            this.framed = now
+            this.point(app, this.x, this.y)
+            return scrolls || there != this.there || to != this.to
+        }
+        if this.landed < 0.0 { this.landed = if reducedMotion(app) then now - GLIDE_MS else now }
+        this.place = spotOf(app, placeKey(list, this.id))
+        if now - this.landed >= GLIDE_MS { this.forget() }
+        true
+    }
+}

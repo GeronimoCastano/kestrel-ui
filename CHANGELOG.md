@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `sortable(ui, "tasks", s.ids, row, onMove)` is a list whose rows people drag into another order, with the mouse, a
+  finger or the keyboard. Lists with the same `group` exchange rows, as on a board. `across` and `wrap` make a grid.
+- `app.swipe(name, hold = true)` rests the finger before it moves, and `app.drag(name, rest = 500.0)` stays at the end
+  before it lets go.
 - `ui.load(key, url, move (s, reply) => s.show(reply))` asks a server while the view needs the answer. It runs once for
   each key and address, drops the answer when the person has gone elsewhere, and gives the handler a `Response` or an
   Error with a message to show. `method`, `body` and `headers` send something along.

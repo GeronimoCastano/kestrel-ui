@@ -401,3 +401,44 @@ bool kui_finger_coasts(KuiAppRec *app) {
     scrolled(app, moved, 0, done ? 3 : 2);
     return true;
 }
+
+/* ---- Something dragged to the edge of a list ---- */
+
+/* The list scrolls while the pointer is this near its edge, in points, and at most a quarter of its size. */
+#define KUI_DRAG_EDGE 48.0
+/* Points a millisecond at the edge itself. */
+#define KUI_DRAG_SPEED 0.9
+
+/* From -1 at the low edge and before it to 1 at the high one, and 0 between the two. */
+static double edge_pull(double at, double low, double size) {
+    double room = fmin(KUI_DRAG_EDGE, size * 0.25);
+    if (room < 1.0) return 0.0;
+    if (at < low + room) return -fmin(1.0, (low + room - at) / room);
+    return at > low + size - room ? fmin(1.0, (at - (low + size - room)) / room) : 0.0;
+}
+
+bool kui_drag_scroll(KuiApp handle, const char *key, double x, double y, double elapsed_ms) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL) return false;
+    int start = kui_node_index(app, key);
+    x = kui_mirror_to_window(app, NULL, x);
+    bool moves = false;
+    for (int across = 0; across < 2; across++) {
+        for (int index = start; index >= 0; index = app->nodes[index].parent) {
+            Axis axis;
+            if (!axis_of(app, index, across != 0, &axis) || !axis.own || axis.range < 0.5) continue;
+            const KuiNodeRec *view = &app->nodes[index];
+            double pull = across ? edge_pull(x, view->x, view->w) : edge_pull(y, view->y, view->h);
+            double next = *axis.at + pull * axis.sign * KUI_DRAG_SPEED * fmax(0.0, fmin(elapsed_ms, 50.0));
+            next = fmin(fmax(next, 0.0), axis.range);
+            bool more = pull * axis.sign < 0.0 ? *axis.at > 0.0 : pull != 0.0 && *axis.at < axis.range;
+            if (!more) continue;
+            axis.glide->active = false;
+            *axis.fling = (KuiFling){0};
+            *axis.at = next;
+            moves = true;
+            break;
+        }
+    }
+    return moves;
+}

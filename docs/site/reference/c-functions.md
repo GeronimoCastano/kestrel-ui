@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 627 functions in the public headers, with the comments from the source.
+The 629 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -999,6 +999,16 @@ Declared in `kui.h`.
 ```c
 bool kui_node_reparent(KuiApp app, KuiNode child, KuiNode new_parent);
 ```
+
+Declared in `kui.h`.
+
+### `kui_node_reveal`
+
+```c
+void kui_node_reveal(KuiApp app, const char *key);
+```
+
+Scrolls the containers around the node with this key as little as shows it, as Tab does for the focus.
 
 Declared in `kui.h`.
 
@@ -3545,6 +3555,16 @@ int kui_data_dir_byte(const char *app_name, int index);
 ```
 
 Persistent per-app data folder ending in a slash, with a documents subfolder. KUI\_DATA\_DIR replaces the platform preference path, and `kestrel test` gives each test an empty one. -1 past the path end.
+
+Declared in `kui.h`.
+
+### `kui_drag_scroll`
+
+```c
+bool kui_drag_scroll(KuiApp app, const char *key, double x, double y, double elapsed_ms);
+```
+
+Scrolls the containers around the node with this key while something is dragged at a point near their edges, faster the nearer it is. Call it once a frame. True while there is more to show on that side.
 
 Declared in `kui.h`.
 

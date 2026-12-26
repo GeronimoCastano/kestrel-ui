@@ -6,8 +6,9 @@ import std.locale.{DateStyle, Locale, chooseLocale}
 import kui.app.{Ui}
 import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
+import kui.sorting.{Sorted, placeKey, slotKey}
 import kui.session as host
-import kui.ui.{InputKind, Node, EASE, box, button, column, row, scroll, shape, text}
+import kui.ui.{InputKind, KIND_COLUMN, KIND_INPUT, Node, EASE, box, button, column, row, scroll, shape, text}
 import kui.widgets.{W_APP, W_DEFAULT, W_DISABLED, W_LOADING, WidgetTheme, ink, edge, shown, dim, hand, clear, live, mark, chevronDown, chevronRight, quietButton}
 
 const START : Int = 1
@@ -16,6 +17,8 @@ const END : Int = 3
 const SPACE_BETWEEN : Int = 4
 const ABSOLUTE : Int = 1
 const RELATIVE : Int = 3
+const FIXED : Int = 4
+const GRAB : Int = 8
 const POINTER : Int = 1
 const RESIZE : Int = 6
 const NO_WRAP : Int = 2
@@ -913,6 +916,108 @@ const EDGE_STEP : double = 16.0
 function paneOf(key : String, width : double, least : double, move content : Node) : Node =
     column(key = key, width = width, minWidth = least, minHeight = 0.0, clip = true, shrink = 1.0,
            grow = if width > 0.0 then 0.0 else 1.0, flexBasis = if width > 0.0 then -1.0 else 0.0, children = [content])
+
+/// Creates a list whose rows people drag into another order, or into another list of the same group.
+///
+/// ## Example
+/// [A to-do list](../../examples/ui/sortable/tasks.kes)
+///
+/// [A board with three lists](../../examples/ui/sortable/board.kes)
+///
+/// ## Discussion
+/// Every row has an id of its own, and `row` builds the one at an index of `ids`. While a row is in the
+/// air the others make room for it. `onMove` runs once when it is dropped, with its id and the place it
+/// has now, so put it there in your state:
+///
+/// ```kestrel ignore
+/// sortable(ui, "tasks", s.tasks, (mut item, i) => text(s.tasks.at(i)), move (s, id, to) => {
+///     let rest := s.tasks.filter(task => task != id).toList()
+///     s.tasks = rest[:to] + [id] + rest[to:]
+/// })?
+/// ```
+///
+/// Lists with the same `group` exchange rows. The list that receives a row runs its own `onMove`, so
+/// take the row out of the list it came from there too. No two rows of a group may share an id. A list
+/// without rows takes one as well: give it a `minHeight`, and in `empty` something that says so.
+///
+/// A mouse picks a row up as soon as it moves, and buttons in the row still work. A finger rests on the
+/// row first, since a finger that moves scrolls the page. A drag inside a text field selects its text.
+/// Near the edge of a `scroll` around the list, the list scrolls. Escape puts the row back.
+///
+/// With the keyboard, Alt and an arrow move the row that has the focus, or that has the button with the
+/// focus. The arrows across go to the next list of the group. A row without a button takes the focus itself.
+///
+/// The list builds all its rows. It suits lists that people sort by hand, up to a few hundred rows.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the list, one for each. |
+/// | `ids` | `List[String]` | required | The ids of the rows, in order. |
+/// | `row` | `(mut ui : Ui[S], index : Int) -> Node or Error` | required | Builds the row at an index of `ids`. |
+/// | `onMove` | `(mut state : S, id : String, to : Int) -> void or Error with Effects` | required | Runs with the id of a dropped row and its new index. |
+/// | `group` | `String` | `""` | Name that lists which exchange rows share. |
+/// | `across` | `Bool` | `false` | Whether the rows stand beside each other. |
+/// | `wrap` | `Bool` | `false` | Whether rows beside each other continue on the next line, as in a grid of pictures. |
+/// | `gap` | `double` | `0.0` | Space between the rows in points. |
+/// | `padding` | `double` | `0.0` | Space around the rows in points. |
+/// | `width` | `double` | `0.0` | Width in points. `0` takes the width of the parent. |
+/// | `minHeight` | `double` | `0.0` | Least height in points, so that an empty list has room for a row. |
+/// | `grow` | `double` | `0.0` | Share of the free room of the parent. |
+/// | `radius` | `double` | `8.0` | Corners of a row while it is in the air and while it has the focus. |
+/// | `empty` | `List[Node]` | `[]` | What the list shows while it has no rows. |
+/// | `label` | `String` | `""` | Name for screen readers. |
+/// | `theme` | `WidgetTheme` | The app's | Colour behind the row in the air. |
+///
+/// ## Errors
+/// The error of `row`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.app.Ui.list`
+public function sortable[S](mut ui : Ui[S], key : String, ids : List[String], row : (mut ui : Ui[S], index : Int) -> Node or Error,
+                            move onMove : (mut state : S, id : String, to : Int) -> void or Error with Effects,
+                            group : String = "", across : Bool = false, wrap : Bool = false, gap : double = 0.0, padding : double = 0.0,
+                            width : double = 0.0, minHeight : double = 0.0, grow : double = 0.0, radius : double = 8.0,
+                            empty : List[Node] = [], label : String = "", theme : WidgetTheme = W_APP) : Node or Error {
+    let list := Sorted(key, if group == "" then key else group, ids, gap, across)
+    ui.sorts(list, onMove)
+    let (width1, height1) := ui.sorting.size()
+    let glide := ui.sorting.glide(list)
+    let mut rows : List[Node] := []
+    for ((i, id) in ids.enumerate()) {
+        let slot := slotKey(key, id)
+        let made : List[Node] := [row(ui, i)?]
+        let focus := if made.any(node => pressable(node)) then 0 else ui.events.action(slot, (mut _s, _e) => {})
+        if ui.sorting.lifts(list.group, id) {
+            // The list keeps its place and the focus, and the row itself goes over everything else.
+            rows = rows + [box(key = placeKey(key, id), height = height1, width = if across then width1 else 0.0, shrink = 0.0, children = [
+                box(key = slot, msg = focus, role = "listitem", noFocusRing = true)])]
+            let (left, top) := ui.carriedTo()
+            ui.carry(column(key = f"{slot}-air", position = FIXED, left = left, top = top, width = width1, height = height1, radius = radius,
+                            zIndex = LAYER_Z + ui.topmost(), fillColor = theme.surface, shadowColor = 0x00000059, shadowBlur = 24.0, shadowY = 8.0,
+                            cursor = GRAB, children = made))
+            continue
+        }
+        let (right, down) := ui.sorting.offset(list, i)
+        rows = rows + [column(key = placeKey(key, id), shrink = 0.0, children = [
+            column(key = slot, msg = focus, role = "listitem", radius = radius, offsetX = right, offsetY = down, transitionMs = glide,
+                   transitionLayout = false, ease = EASE, children = made)])]
+    }
+    if ui.sorting.room(key) { rows = rows + [box(key = f"{key}-room", width = if across then width1 else 0.0, height = height1, shrink = 0.0)] }
+    else if ids.length() == 0 { rows = empty }
+    // `row` is the parameter here.
+    Node(KIND_COLUMN, key = key, children = rows, gap = gap, padding = padding, width = width, minHeight = minHeight, grow = grow,
+         flexDirection = if across then 1 else 2, flexWrap = if across && wrap then 1 else 0, role = "list", label = label)
+}
+
+// Whether something in a row takes the focus.
+function pressable(node : Node) : Bool = node.msg != 0 || node.kind == KIND_INPUT || node.children.any(child => pressable(child))
+
+const LAYER_Z : Int = 1000
 
 // A visible row of a `tree`.
 record Branch(id : String, depth : Int, parent : Bool, open : Bool, above : String)

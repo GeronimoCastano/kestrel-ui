@@ -78,8 +78,8 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function click(name : String, clicks : Int = 1) : void or Error with Effects
     public mut function rightClick(name : String) : void or Error with Effects
     public mut function hover(name : String) : void or Error with Effects
-    public mut function drag(name : String, right : double = 0.0, down : double = 0.0) : void or Error with Effects
-    public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false) : void or Error with Effects
+    public mut function drag(name : String, right : double = 0.0, down : double = 0.0, rest : double = 0.0) : void or Error with Effects
+    public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false, hold : Bool = false) : void or Error with Effects
     public mut function longPress(name : String) : void or Error with Effects
     public mut function back() : void or Error with Effects
     public mut function type(text : String) : void or Error with Effects
@@ -248,7 +248,7 @@ An Error when the thing is not there or cannot be reached.
 ### `drag`
 
 ```kestrel
-public mut function drag(name : String, right : double = 0.0, down : double = 0.0) : void or Error with Effects
+public mut function drag(name : String, right : double = 0.0, down : double = 0.0, rest : double = 0.0) : void or Error with Effects
 ```
 
 Presses the middle of the thing with this name, moves the pointer and lets go.
@@ -259,6 +259,7 @@ Presses the middle of the thing with this name, moves the pointer and lets go.
 | `name` | `String` | Required | A node's key, or else a label or text on screen. |
 | `right` | `double` | `0.0` | Logical points; a negative value moves left. |
 | `down` | `double` | `0.0` | Logical points; a negative value moves up. |
+| `rest` | `double` | `0.0` | Milliseconds to stay there before letting go, as at the edge of a list that scrolls. |
 
 ## Errors
 An Error when the thing is not there or cannot be reached.
@@ -266,7 +267,7 @@ An Error when the thing is not there or cannot be reached.
 ### `swipe`
 
 ```kestrel
-public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false) : void or Error with Effects
+public mut function swipe(name : String, right : double = 0.0, down : double = 0.0, flick : Bool = false, hold : Bool = false) : void or Error with Effects
 ```
 
 Puts a finger on the middle of the thing with this name, slides it and lets go, as on a phone.
@@ -274,7 +275,8 @@ Puts a finger on the middle of the thing with this name, slides it and lets go, 
 ## Discussion
 A list scrolls with the finger after the first eight points, and a slider under the finger moves
 instead. The finger rests before it leaves, so nothing glides on; with `flick` it leaves while it
-moves, and `wait` lets the glide run.
+moves, and `wait` lets the glide run. With `hold` it rests first until it counts as a long press, which
+picks up a row of `sortable`.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -283,6 +285,7 @@ moves, and `wait` lets the glide run.
 | `right` | `double` | `0.0` | Logical points; a negative value moves left. |
 | `down` | `double` | `0.0` | Logical points; a negative value moves up, which shows what is further down. |
 | `flick` | `Bool` | `false` | Leave while the finger still moves. |
+| `hold` | `Bool` | `false` | Rest for a long press before the finger moves. |
 
 ## Errors
 An Error when the thing is not there or cannot be reached.

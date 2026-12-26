@@ -922,6 +922,13 @@ public function holdTouch(app : AppRef, sideways : Bool = true, upDown : Bool = 
     true
 }
 
+// Scrolls the lists around a node while something is dragged near their edges. Returns whether they still move.
+package function dragScroll(app : AppRef, key : String, x : double, y : double, elapsedMs : double) : Bool with Effects =
+    kk_drag_scroll(app.toDouble(), key, x, y, elapsedMs)
+
+// Scrolls as little as shows the node, as Tab does for the focus.
+package function revealNode(app : AppRef, key : String) : void with Effects { kk_node_reveal(app.toDouble(), key) }
+
 // Whether a swipe from the edge on iOS goes back. `kui.app` says so after each frame.
 package function backReady(app : AppRef, ready : Bool) : void with Effects { kk_back_ready(app.toDouble(), ready) }
 

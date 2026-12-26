@@ -40,10 +40,10 @@ An app that uses `runMessages` opens with `testMessages`, which also takes its
 | `type(text)` | Types into the field that has the focus. |
 | `press(key)` | Presses a key. `primary = true` holds Command on a Mac and Control elsewhere. |
 | `hover(name)`, `rightClick(name)` | Moves the pointer there, or presses the right button. |
-| `drag(name, right, down)` | Presses, moves by that many points and lets go. |
+| `drag(name, right, down)` | Presses, moves by that many points and lets go. `rest = 500.0` waits there first. |
 | `back()` | Goes back, as the Back key of Android does. |
 | `longPress(name)` | Rests a finger there until it counts as a long press, and lets go. |
-| `swipe(name, right, down)` | Slides a finger that far, as on a phone. `flick = true` lets a list glide on. |
+| `swipe(name, right, down)` | Slides a finger that far, as on a phone. `flick = true` lets a list glide on, and `hold = true` rests first, as to pick up a row. |
 | `scroll(name, down)` | Turns the wheel over a list, in points. |
 | `wait(milliseconds)` | Lets timers, animations and background jobs run, and brings the answers of `server`. |
 | `find(name)`, `all()`, `shows(text)` | Read what is on screen. |

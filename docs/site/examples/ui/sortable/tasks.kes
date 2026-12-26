@@ -1,0 +1,31 @@
+// A to-do list in the order that people want. Drag a task, or press Tab and then Alt with an arrow.
+import kui.app.{run, Ui}
+import kui.controls.{sortable}
+import kui.ui.{Node, column, row, text}
+import kui.widgets.{W_DARK, checkbox}
+
+class Tasks {
+    public var ids : List[String] = ["Water the plants", "Call the dentist", "Book the train", "Buy coffee", "Write to Ada"]
+    public var done : List[String] = ["Buy coffee"]
+}
+
+function view(s : Tasks, mut ui : Ui[Tasks]) : Node or Error {
+    let list := sortable(ui, "tasks", s.ids, (mut item, i) => {
+        let task := s.ids.at(i)
+        let ready := s.done.contains(task)
+        row(height = 44.0, padding = 12.0, radius = 8.0, align = 2, fillColor = W_DARK.raised, children = [
+            checkbox(task, ready, item.on(move t => {
+                t.done = if ready then t.done.filter(other => other != task).toList() else t.done + [task]
+            })?, key = task),
+        ])
+    }, move (mut t, id, to) => {
+        let rest := t.ids.filter(other => other != id).toList()
+        t.ids = rest[:to] + [id] + rest[to:]
+    }, gap = 8.0, label = "Tasks")?
+    column(width = ui.width, height = ui.height, padding = 20.0, gap = 14.0, fillColor = W_DARK.canvas, children = [
+        text("Today", size = 20.0, fontWeight = 600.0, textColor = W_DARK.text),
+        list,
+    ])
+}
+
+run("Tasks", 360, 340, Tasks(), view)?

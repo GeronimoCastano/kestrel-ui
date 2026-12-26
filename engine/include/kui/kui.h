@@ -965,6 +965,11 @@ double kui_node_scroll_y(KuiApp app, KuiNode node);
 /* Scrolls the containers above a node so that the node's bottom edge meets their visible bottom,
  * as a browser's scrollIntoView(false) does. The next layout clamps the offset to the range. */
 void kui_scroll_into_view(KuiApp app, KuiNode node);
+/* Scrolls the containers around the node with this key while something is dragged at a point near their edges,
+ * faster the nearer it is. Call it once a frame. True while there is more to show on that side. */
+bool kui_drag_scroll(KuiApp app, const char *key, double x, double y, double elapsed_ms);
+/* Scrolls the containers around the node with this key as little as shows it, as Tab does for the focus. */
+void kui_node_reveal(KuiApp app, const char *key);
 void kui_frame_end(KuiApp app);
 
 /* Events. Poll returns false when the timeout expires with no event. A negative

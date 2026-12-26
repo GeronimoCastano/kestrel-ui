@@ -90,6 +90,45 @@ The first eight points of a drag decide who gets it, and that stays so until the
 
 A control of your own keeps the finger with `capturePointer`, as [Gestures and input](gestures.md) shows.
 
+## Let people sort a list
+
+`sortable` of `kui.controls` builds a list whose rows people drag into the order they want:
+
+```kestrel title="tasks.kes"
+--8<-- "examples/ui/sortable/tasks.kes"
+```
+
+<video class="kui-clip" controls muted loop playsinline preload="metadata" poster="../../assets/clips/ui-sortable-tasks.png">
+<source src="../../assets/clips/ui-sortable-tasks.mp4" type="video/mp4">
+A task that is dragged to another place in the list.
+</video>
+
+`onMove` gets the id of the row and its new place. Put the row there in your state and save the order if it has to
+last. The others make room while the row is in the air, and Escape puts it back.
+
+A mouse picks a row up as soon as it moves, and a click still reaches the button or the checkbox in the row. A finger
+rests on the row first, since a finger that moves scrolls the page. The keyboard moves the row that has the focus
+with Alt and an arrow.
+
+Lists with the same `group` exchange rows. The list that receives the row runs its `onMove`, so take the row out of
+the old list there too:
+
+```kestrel title="board.kes"
+--8<-- "examples/ui/sortable/board.kes"
+```
+
+<video class="kui-clip" controls muted loop playsinline preload="metadata" poster="../../assets/clips/ui-sortable-board.png">
+<source src="../../assets/clips/ui-sortable-board.mp4" type="video/mp4">
+A card that is dragged from one list to another.
+</video>
+
+`across = true` puts the rows beside each other, and `wrap = true` continues on the next line, as in a grid of
+pictures. Around a long list, use a `scroll`: it moves when the row comes near its edge. `sortable` builds all its
+rows, so use `ui.list` for thousands of them.
+
+In a test, `app.drag("Buy coffee", down = -100.0)` moves a row with the mouse and
+`app.swipe("Buy coffee", down = -100.0, hold = true)` with a finger.
+
 ## Rows that move
 
 The engine knows a node again by its key, or by its place among nodes of its kind. So a field keeps the focus and

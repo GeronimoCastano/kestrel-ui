@@ -434,6 +434,74 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.router.Router`
 
+## `sortable`
+
+```kestrel
+public function sortable[S](mut ui : Ui[S], key : String, ids : List[String], row : (mut ui : Ui[S], index : Int) -> Node or Error, move onMove : (mut state : S, id : String, to : Int) -> void or Error with Effects, group : String = "", across : Bool = false, wrap : Bool = false, gap : double = 0.0, padding : double = 0.0, width : double = 0.0, minHeight : double = 0.0, grow : double = 0.0, radius : double = 8.0, empty : List[Node] = [], label : String = "", theme : WidgetTheme = W_APP) : Node or Error
+```
+
+Creates a list whose rows people drag into another order, or into another list of the same group.
+
+## Example
+[A to-do list](../../examples/ui/sortable/tasks.kes)
+
+[A board with three lists](../../examples/ui/sortable/board.kes)
+
+## Discussion
+Every row has an id of its own, and `row` builds the one at an index of `ids`. While a row is in the
+air the others make room for it. `onMove` runs once when it is dropped, with its id and the place it
+has now, so put it there in your state:
+
+```kestrel
+sortable(ui, "tasks", s.tasks, (mut item, i) => text(s.tasks.at(i)), move (s, id, to) => {
+    let rest := s.tasks.filter(task => task != id).toList()
+    s.tasks = rest[:to] + [id] + rest[to:]
+})?
+```
+
+Lists with the same `group` exchange rows. The list that receives a row runs its own `onMove`, so
+take the row out of the list it came from there too. No two rows of a group may share an id. A list
+without rows takes one as well: give it a `minHeight`, and in `empty` something that says so.
+
+A mouse picks a row up as soon as it moves, and buttons in the row still work. A finger rests on the
+row first, since a finger that moves scrolls the page. A drag inside a text field selects its text.
+Near the edge of a `scroll` around the list, the list scrolls. Escape puts the row back.
+
+With the keyboard, Alt and an arrow move the row that has the focus, or that has the button with the
+focus. The arrows across go to the next list of the group. A row without a button takes the focus itself.
+
+The list builds all its rows. It suits lists that people sort by hand, up to a few hundred rows.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Name of the list, one for each. |
+| `ids` | `List[String]` | required | The ids of the rows, in order. |
+| `row` | `(mut ui : Ui[S], index : Int) -> Node or Error` | required | Builds the row at an index of `ids`. |
+| `onMove` | `(mut state : S, id : String, to : Int) -> void or Error with Effects` | required | Runs with the id of a dropped row and its new index. |
+| `group` | `String` | `""` | Name that lists which exchange rows share. |
+| `across` | `Bool` | `false` | Whether the rows stand beside each other. |
+| `wrap` | `Bool` | `false` | Whether rows beside each other continue on the next line, as in a grid of pictures. |
+| `gap` | `double` | `0.0` | Space between the rows in points. |
+| `padding` | `double` | `0.0` | Space around the rows in points. |
+| `width` | `double` | `0.0` | Width in points. `0` takes the width of the parent. |
+| `minHeight` | `double` | `0.0` | Least height in points, so that an empty list has room for a row. |
+| `grow` | `double` | `0.0` | Share of the free room of the parent. |
+| `radius` | `double` | `8.0` | Corners of a row while it is in the air and while it has the focus. |
+| `empty` | `List[Node]` | `[]` | What the list shows while it has no rows. |
+| `label` | `String` | `""` | Name for screen readers. |
+| `theme` | `WidgetTheme` | The app's | Colour behind the row in the air. |
+
+## Errors
+The error of `row`.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.list`
+
 ## `tree`
 
 ```kestrel

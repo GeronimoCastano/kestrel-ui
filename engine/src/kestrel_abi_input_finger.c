@@ -13,6 +13,11 @@ void kk_back_ready(double app, bool ready) {
     kui_back_ready(c_app, ready);
 }
 
+bool kk_drag_scroll(double app, const char *key, double x, double y, double elapsed_ms) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_drag_scroll(c_app, key, x, y, elapsed_ms);
+}
+
 void kk_touch_hold(double app, bool sideways, bool up_down) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_touch_hold(c_app, sideways, up_down);

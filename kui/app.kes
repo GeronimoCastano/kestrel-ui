@@ -19,13 +19,14 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, backReady, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg,
+import kui.session.{TRAY_FIRST, backReady, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance,
     eventHttp, httpFree, httpHeader, httpRequest, httpStatus, httpText}
 import kui.editmenu.{EditMenu}
+import kui.sorting.{GLIDE_MS, Move, Sorted, Sorting}
 import kui.layers.{Placed, Spot, beside, PAGE_BAR, hint, inkOn, label, layer, page, panel, shade, sheet, stage, tray}
 import kui.look.{look}
 import kui.widgets.{WidgetTheme, W_DARK, themed}
@@ -555,6 +556,10 @@ public class Ui[S] {
     private var tip : String = ""
     // Cut, Copy, Paste and Select all, over the text of this window.
     package var editing : EditMenu = EditMenu()
+    // The lists whose rows move, what each does with a move, and the row in the air.
+    package var sorting : Sorting = Sorting()
+    private var movers : Array[(mut state : S, id : String, to : Int) -> void or Error with Effects] = Array.empty()
+    private var carried : Array[Node] = Array.empty()
     private var safeLeft : double
     private var tipAt : Spot = Spot(0.0, 0.0, 0.0, 0.0)
     private var tipDue : double = 0.0
@@ -889,6 +894,43 @@ public class Ui[S] {
                 if this.now - motion.start < motion.ms { this.inFlight = true }
                 valueAt(motion, this.now)
             },
+        }
+    }
+
+    // Adds a list whose rows move.
+    package mut function sorts(list : Sorted, move onMove : (mut state : S, id : String, to : Int) -> void or Error with Effects) : void {
+        this.sorting.add(list)
+        this.movers.append(onMove)
+    }
+
+    // The corner of the row in the air, which goes to its place once it is dropped.
+    package function carriedTo() : (double, double) =
+        this.sorting.corner(landed => valueAt(Motion(0.0, 1.0, landed, GLIDE_MS, EASE), this.now))
+
+    // Draws the row in the air over everything else.
+    package mut function carry(move row : Node) : void { this.carried.append(row) }
+
+    package function topmost() : Int = this.layers.length() + this.floats.length() + 1
+
+    // Whether the event was for a row in the air, before the scene hears of it.
+    package mut function carries(app : AppRef, mut state : S) : Bool or Error with Effects {
+        let (taken, wanted) := this.sorting.takes(app, this.events.holds(eventPointerId(app)))
+        this.moveRow(state, wanted)?
+        taken
+    }
+
+    // Whether the event moves a row, or picks one up, after the scene had no use for it.
+    package mut function lifts(app : AppRef, mut state : S) : Bool or Error with Effects {
+        if this.sorting.offer(app, this.events.holds(eventPointerId(app)))? { return true }
+        let (taken, wanted) := this.sorting.key(app)?
+        this.moveRow(state, wanted)?
+        taken
+    }
+
+    function moveRow(mut state : S, asked : Option[Move]) : void or Error with Effects {
+        let Some(wanted) := asked otherwise { return }
+        for ((i, list) in this.sorting.lists.enumerate()) {
+            if list.key == wanted.list { return this.movers[i](state, wanted.id, wanted.to) }
         }
     }
 
@@ -1503,7 +1545,9 @@ public class Ui[S] {
             if this.windows[i].ui.mayClose(app, state)? { let _ := this.dispatch(this.windows[i].close, state)? }
             return
         }
+        if this.windows[i].ui.carries(app, state)? { return }
         if this.windows[i].ui.events.active() && this.windows[i].ui.routeEvent(app, state)? { return }
+        if this.windows[i].ui.lifts(app, state)? { return }
         if this.windows[i].ui.escape(app, state)? || this.windows[i].ui.shortcut(app, state)? { return }
         if this.windows[i].ui.layers.length() == 0 && this.shortcut(app, state)? { return }
         if this.windows[i].ui.goBack(app, state)? { return }
@@ -2089,6 +2133,7 @@ public class Ui[S] {
             let space := emitNode(app, tray(this.floatKeys.at(i), free.width, this.layers.length() + i), root, paint)?
             let _ := emitNode(app, this.floats[i], space, paint)?
         }
+        for (i in range(this.carried.length())) { let _ := emitNode(app, this.carried[i], root, paint)? }
         if this.tipShown {
             let space := emitNode(app, hint("kui-tooltip", this.tipAt, free, this.height, this.layers.length() + this.floats.length()), root, paint)?
             let _ := emitNode(app, label(this.tip), space, paint)?
@@ -2332,6 +2377,9 @@ public class Ui[S] {
         this.savers = Array.empty()
         this.wanted = Array.empty()
         this.layers = Array.empty()
+        this.sorting.beginScene()
+        this.movers = Array.empty()
+        this.carried = Array.empty()
         this.commands = []
         this.keeps = false
         this.trayPicture = ""
@@ -2813,7 +2861,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     let mut wait := if ui.moving() || clock.moving || animating(app) || headless(app) || ui.windowsMove() then 0.0 else if busy || ui.pendingJobs() || ui.desk.busy() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
     let sleep := ui.sleep(app)
     if sleep >= 0.0 && (wait < 0.0 || sleep < wait) { wait = sleep }
-    let routed := ui.events.active() || ui.editing.open()
+    let routed := ui.events.active() || ui.editing.open() || ui.sorting.lists.length() > 0
     routeEvents(app,routed)
     while poll(app, wait) {
         wait = 0.0
@@ -2839,7 +2887,9 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         if eventIs(app, EventKind.Close) && running(app) {
             if ui.mayClose(app, state)? { stopRuntime(app) } else { ui.updates.stay() }
         }
+        if ui.carries(app, state)? { continue }
         if routed && ui.routeEvent(app, state)? { continue }
+        if ui.lifts(app, state)? { continue }
         if ui.escape(app, state)? { continue }
         if ui.shortcut(app, state)? { continue }
         if ui.goBack(app, state)? { continue }
@@ -2917,6 +2967,7 @@ function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error w
     endFrame(app)
     let moved := ui.focusLayers(app)
     let offered := ui.editing.settle(app)
+    if ui.sorting.settle(app) { ui.keepMoving() }
     backReady(app, ui.hasBack())
     let left := (ui.simulated || drawsTooltips()) && ui.watchTooltip(app, jobTime(app, ui.simulated))
     ui.components.dispose(false)

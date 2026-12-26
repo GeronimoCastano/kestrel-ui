@@ -1184,6 +1184,11 @@ bool kk_node_reparent(double app, double child, double new_parent) {
     return kui_node_reparent(c_app, c_child, c_new_parent);
 }
 
+void kk_node_reveal(double app, const char *key) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_node_reveal(c_app, key);
+}
+
 void kk_node_role(double app, double node, const char *role) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);

@@ -1,0 +1,36 @@
+// A board with three lists. Drag a card to another place or to another list.
+import kui.app.{run, Ui}
+import kui.controls.{sortable}
+import kui.ui.{Node, column, row, text}
+import kui.widgets.{W_DARK}
+
+const NAMES : List[String] = ["To do", "Doing", "Done"]
+
+class Board {
+    public var lists : List[List[String]] = [["Design the logo", "Write the guide", "Ask for feedback"], ["Build the app"], []]
+}
+
+// Every list without the card, and the card in its new place.
+function moved(lists : List[List[String]], card : String, list : Int, to : Int) : List[List[String]] =
+    [{
+        let rest := cards.filter(other => other != card).toList()
+        if i == list then rest[:to] + [card] + rest[to:] else rest
+    } for (i, cards) in lists.enumerate()]
+
+function view(s : Board, mut ui : Ui[Board]) : Node or Error {
+    let mut columns : List[Node] := []
+    for ((i, name) in NAMES.enumerate()) {
+        let cards := s.lists.at(i)
+        columns = columns + [column(width = 176.0, padding = 10.0, gap = 10.0, radius = 12.0, fillColor = W_DARK.surface, children = [
+            text(f"{name}  {cards.length()}", size = 13.0, fontWeight = 600.0, textColor = W_DARK.muted),
+            sortable(ui, name, cards, (mut _item, at) =>
+                column(padding = 12.0, radius = 8.0, fillColor = W_DARK.raised, children = [text(cards.at(at), size = 14.0, textColor = W_DARK.text)]),
+                move (mut b, card, to) => { b.lists = moved(b.lists, card, i, to) },
+                group = "cards", gap = 8.0, minHeight = 120.0, label = name,
+                empty = [text("Drop a card here", size = 13.0, textColor = W_DARK.muted)])?,
+        ])]
+    }
+    row(width = ui.width, height = ui.height, padding = 20.0, gap = 12.0, align = 1, fillColor = W_DARK.canvas, children = columns)
+}
+
+run("Board", 592, 260, Board(), view)?

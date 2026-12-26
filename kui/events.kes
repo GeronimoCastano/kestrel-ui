@@ -274,6 +274,8 @@ public class Router[S] {
         1
     }
     package function active() : Bool = this.handlers.length()>0 || this.trace
+    // Whether an element keeps the pointer, as a slider does while it is dragged.
+    package function holds(pointer : Int) : Bool = (this.captured.get(pointer) ?? "")!=""
     private function deliver(mut state : S,mut e : Event,key : String,capture : Bool) : void or Error with Effects {
         e.currentTarget=key
         for (i in range(this.handlers.length())) {

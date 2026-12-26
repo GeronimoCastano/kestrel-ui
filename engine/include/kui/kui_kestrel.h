@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 590 functions. Not exposed: 31.
+ * Exposed: 592 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -246,6 +246,7 @@ bool kk_dom_state(double node, const char *state);
 bool kk_dom_sync_focus(double app, double dom);
 bool kk_dom_sync_native(double app, double dom);
 double kk_dom_text(double dom, const char *text);
+bool kk_drag_scroll(double app, const char *key, double x, double y, double elapsed_ms);
 double kk_draw_call_count(double app);
 double kk_edit_actions(double app);
 bool kk_edit_at(double app, double x, double y, bool finger);
@@ -464,6 +465,7 @@ double kk_node_parent(double app, double node);
 bool kk_node_path_line(double app, double node, double x0, double y0, double x1, double y1, double radius);
 void kk_node_preedit(double app, double node, const char *text, double caret);
 bool kk_node_reparent(double app, double child, double new_parent);
+void kk_node_reveal(double app, const char *key);
 void kk_node_role(double app, double node, const char *role);
 double kk_node_scroll_y(double app, double node);
 void kk_node_secure(double app, double node, bool secure);

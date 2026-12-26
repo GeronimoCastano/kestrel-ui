@@ -5168,6 +5168,11 @@ void kui_focus_reveal(KuiAppRec *app, int index) {
     }
 }
 
+void kui_node_reveal(KuiApp handle, const char *key) {
+    KuiAppRec *app = app_from(handle);
+    if (app != NULL) kui_focus_reveal(app, kui_node_index(app, key));
+}
+
 uint32_t kui_oklch(double lightness, double chroma, double hue, double alpha) {
     double radians = hue * 3.14159265358979323846 / 180.0;
     double a = chroma * cos(radians);
