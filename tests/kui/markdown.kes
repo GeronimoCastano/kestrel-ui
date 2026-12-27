@@ -118,3 +118,33 @@ function anyTextShowsSomething() : void or Error with Effects {
         app.press(Key.Tab)?
     }
 }
+
+// A text from a stranger can hold more than a scene does. All of it shows, and the app stays open.
+@test
+function aHugeTextShowsToItsEnd() : void or Error with Effects {
+    let rows := [f"| r{i} | x |" for i in 0..4000].join("\n")
+    for ((text, last) in [
+        ([f"- item {i}" for i in 0..5000].join("\n"), "• item 4999"),
+        (f"| a | b |\n|---|---|\n{rows}", "r3999 | x"),
+        (["```\ncode\n```" for _i in 0..4000].join("\n\n") + "\n\nthe end", "the end"),
+        ("![a](cat.png) " * 9000 + "after", "after"),
+        ([f"> {i}. deep\n> - more" for i in 0..3000].join("\n\n") + "\n\n## Last *words*", "Last words"),
+    ]) {
+        let mut app := testApp(Page(text), view)?
+        app.wait(50.0)?
+        assertTrue(app.isOpen())
+        assertTrue(app.all().any(item => item.text.endsWith(last)))
+        app.close()?
+    }
+}
+
+// Two such texts in one scene share its room.
+@test
+function hugeTextsShareTheScene() : void or Error with Effects {
+    let list := "- a\n" * 3000
+    let mut app := testApp(Page(list), (page, mut ui) => column([
+        markdown(ui, "one", page.text)?, markdown(ui, "two", page.text)?, markdown(ui, "three", "**end**")?]))?
+    app.wait(50.0)?
+    assertTrue(app.shows("end"))
+    app.close()?
+}

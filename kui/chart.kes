@@ -326,10 +326,12 @@ public function clampInside(position : double, size : double, limit : double) : 
     max(0.0, min(position, room))
 }
 
-/// Formats a number for axis ticks, tooltips and the text summary, with at most two decimals and no trailing zeros.
+/// Formats a number for axis ticks, tooltips and the text summary, with few decimals and no trailing zeros.
 ///
 /// ## Discussion
-/// Whole numbers print without a decimal point. Other numbers print with one or two decimals, whichever is needed.
+/// Whole numbers print without a decimal point. Other numbers print with one or two decimals, whichever is needed,
+/// and numbers below 0.1 with up to four. A chart whose grid lines lie closer together than 0.01, such as an
+/// exchange rate from 1.081 to 1.085, adds the decimals that tell its lines apart.
 /// Very small and very large magnitudes print in scientific notation. NaN and the infinities print as a dash,
 /// because a missing value has no number to show.
 ///
@@ -357,6 +359,9 @@ public function chartNumber(value : double) : String {
     if size != 0.0 && (size < 0.001 || size >= 1.0e12) {
         return f"{value:.2e}"
     }
+    if size < 0.1 {
+        return shortNumber(value, 4)
+    }
     let rounded := round(value * 100.0) / 100.0
     if rounded == 0.0 {
         return "0"
@@ -368,6 +373,35 @@ public function chartNumber(value : double) : String {
         return f"{rounded:.1f}"
     }
     f"{rounded:.2f}"
+}
+
+// A number with this many decimals, from 3 to 9.
+function fixedNumber(value : double, places : Int) : String = match places {
+    3 => f"{value:.3f}",
+    4 => f"{value:.4f}",
+    5 => f"{value:.5f}",
+    6 => f"{value:.6f}",
+    7 => f"{value:.7f}",
+    8 => f"{value:.8f}",
+    _ => f"{value:.9f}",
+}
+
+// The same without the zeros at its end.
+function shortNumber(value : double, places : Int) : String {
+    let mut written := fixedNumber(value, places)
+    while written.endsWith("0") { written = written[:-1] }
+    if written.endsWith(".") { written = written[:-1] }
+    if written == "-0" then "0" else written
+}
+
+// The decimals that tell grid lines apart, or 0 where the format of the style does. A chart whose app gives a format
+// of its own keeps it. Lines closer than a
+// billionth, or closer than a double can tell apart, keep the usual format.
+function finerPlaces(ticks : List[double], format : (value : double) -> String) : Int {
+    if ticks.length() < 2 || ticks.any(t => format(t) != chartNumber(t)) { return 0 }
+    let step := ticks.at(1) - ticks.at(0)
+    if step >= 0.00999 || step < 0.99e-9 || ticks.any(t => t.abs() > step * 1.0e15) { return 0 }
+    max(3, wholeIndex(ceil(0.0 - log10(step) - 0.001)))
 }
 
 // The slope between two points, or zero when x does not increase.
@@ -1006,20 +1040,20 @@ function dashOf(j : Int) : String = match j % 3 {
 }
 
 // Builds the text summary that a screen reader announces for a chart.
-function chartSummary(kind : Int, categories : List[String], series : List[ChartSeries], n : Int, style : ChartStyle, words : Map[String, String]) : String {
+function chartSummary(kind : Int, categories : List[String], series : List[ChartSeries], n : Int, style : ChartStyle, number : (value : double) -> String, words : Map[String, String]) : String {
     let kindName := say(words, if kind == KIND_BARS then "Bar chart" else if kind == KIND_LINES then "Line chart" else "Area chart")
     let head := if style.label == "" then kindName else style.label
     let span := if n <= 0 then say(words, "no points")
         else if n == 1 then say(words, "1 point, at {place}").replace("{place}", categoryName(categories, 0))
         else say(words, "{count} points, from {first} to {last}").replace("{count}", f"{n}")
             .replace("{first}", categoryName(categories, 0)).replace("{last}", categoryName(categories, n - 1))
-    let parts := series.map(s => seriesSummary(s, style, words)).toList()
+    let parts := series.map(s => seriesSummary(s, number, words)).toList()
     let body := if parts.length() > 0 then ". " + parts.join("; ") else ""
     head + ", " + span + body + "."
 }
 
 // The summary of one series: its range and its last value, or that it has no values.
-function seriesSummary(s : ChartSeries, style : ChartStyle, words : Map[String, String]) : String {
+function seriesSummary(s : ChartSeries, number : (value : double) -> String, words : Map[String, String]) : String {
     let present := s.values.filter(v => v.isFinite()).toList()
     if present.length() == 0 {
         return say(words, "{series} has no values").replace("{series}", s.name)
@@ -1027,8 +1061,8 @@ function seriesSummary(s : ChartSeries, style : ChartStyle, words : Map[String, 
     let low := present.fold(present.at(0), (a, b) => min(a, b))
     let high := present.fold(present.at(0), (a, b) => max(a, b))
     let last := present.at(present.length() - 1)
-    say(words, "{series} from {low} to {high}, last {last}").replace("{low}", style.valueFormat(low))
-        .replace("{high}", style.valueFormat(high)).replace("{last}", style.valueFormat(last)).replace("{series}", s.name)
+    say(words, "{series} from {low} to {high}, last {last}").replace("{low}", number(low))
+        .replace("{high}", number(high)).replace("{last}", number(last)).replace("{series}", s.name)
 }
 
 // Draws any of the three chart kinds into one keyed box. Geometry is one SVG; labels, the legend, pointer
@@ -1064,7 +1098,10 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     let baseValue := if yLo > 0.0 then yLo else if yHi < 0.0 then yHi else 0.0
 
     // The plot sits inside margins that hold the tick labels, the category labels and the legend.
-    let tickLabels := ticks.map(t => style.valueFormat(t)).toList()
+    let places := finerPlaces(ticks, style.valueFormat)
+    let tickLabels := ticks.map(t => if places == 0 || t == 0.0 then style.valueFormat(t) else fixedNumber(t, places)).toList()
+    // A value lies between two lines, so it gets one decimal more than they have.
+    let number := (value : double) => if places == 0 || !value.isFinite() then style.valueFormat(value) else shortNumber(value, places + 1)
     let yLabelW := widestLabel(tickLabels, fs)
     let left := min(w * 0.5, yLabelW + 16.0)
     let top := legendH + 8.0
@@ -1186,14 +1223,17 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
         // Value-axis labels, right-aligned against the plot.
         for (k in range(ticks.length())) {
             let t := ticks.at(k)
-            kids = kids + [text(style.valueFormat(t), key = f"{key}/y/{k}", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = axisY(ax, t) - lineH / 2.0, width = max(0.0, left - 8.0), height = lineH, textAlign = 2, pointerEvents = false)]
+            kids = kids + [text(tickLabels.at(k), key = f"{key}/y/{k}", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = axisY(ax, t) - lineH / 2.0, width = max(0.0, left - 8.0), height = lineH, textAlign = 2, pointerEvents = false)]
         }
         // Category labels, thinned so that neighbours do not overlap; or numeric x labels.
         if numericOk {
-            for (t in niceTicks(xLow, xHigh, 4).filter(t => t >= xLow && t <= xHigh).toList()) {
-                let lw := estimateTextWidth(style.valueFormat(t), fs) + 8.0
+            let marks := niceTicks(xLow, xHigh, 4)
+            let xPlaces := finerPlaces(marks, style.valueFormat)
+            for (t in marks.filter(t => t >= xLow && t <= xHigh).toList()) {
+                let mark := if xPlaces == 0 || t == 0.0 then style.valueFormat(t) else fixedNumber(t, xPlaces)
+                let lw := estimateTextWidth(mark, fs) + 8.0
                 let lx := clampInside(linearMap(t, xLow, xHigh, left, right) - lw / 2.0, lw, w)
-                kids = kids + [text(style.valueFormat(t), key = f"{key}/x/{t}", size = fs, textColor = style.textColor, position = 1, left = lx, top = bottom + 6.0, width = lw, height = lineH, textAlign = 1, pointerEvents = false)]
+                kids = kids + [text(mark, key = f"{key}/x/{t}", size = fs, textColor = style.textColor, position = 1, left = lx, top = bottom + 6.0, width = lw, height = lineH, textAlign = 1, pointerEvents = false)]
             }
         } else {
             let names := range(n).map(i => categoryName(categories, i)).toList()
@@ -1245,7 +1285,7 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
             for (j in range(m)) {
                 if hover.series < 0 || hover.series == j {
                     let s := series.at(j)
-                    let shown := if isPresent(s.values, hi) then style.valueFormat(targetAt(s.values, hi)) else "-"
+                    let shown := if isPresent(s.values, hi) then number(targetAt(s.values, hi)) else "-"
                     rows = rows + [f"{s.name}: {shown}"]
                 }
             }
@@ -1283,7 +1323,7 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
         })
     }
 
-    let summary := chartSummary(kind, categories, series, n, style, ui.words)
+    let summary := chartSummary(kind, categories, series, n, style, number, ui.words)
     // Relative positioning makes this box the containing block for the labels, legend and hit strips, which
     // use offsets in chart coordinates. The box still takes its place in the parent's flow.
     // Its lines are drawn at places of their own, so it keeps its direction.

@@ -1,0 +1,37 @@
+// A folder with a link to itself, or two that hold each other, opens like any other.
+import kui.app.{Ui}
+import kui.controls.{tree}
+import kui.keyboard.{Key}
+import kui.testing.{testApp}
+import kui.ui.{Node}
+import std.test.{assertEq}
+
+class Files {
+    public var chosen : String = ""
+    new() {}
+}
+
+function inside(id : String) : List[String] = match id {
+    "a" => ["a", "b"],
+    "b" => ["a", "c"],
+    _ => [],
+}
+
+function view(s : Files, mut ui : Ui[Files]) : Node or Error =
+    tree(ui, "files", ["a"], inside, id => id, chosen = s.chosen, onChoose = (mut files, id) => { files.chosen = id }, height = 300.0)
+
+@test
+function aTreeThatHoldsItselfOpens() : void or Error with Effects {
+    let mut app := testApp(Files(), view, width = 400, height = 300)?
+    app.click("files-item-a")?
+    for (_i in 0..4) {
+        app.press(Key.Right)?
+        app.wait(50.0)?
+    }
+    assertEq(app.state.chosen, "c")
+    let rows := app.all().filter(item => item.role == "treeitem").map(item => item.key).toList()
+    assertEq(rows, ["files-item-a", "files-item-b", "files-item-c"])
+    app.press(Key.Left)?
+    app.wait(50.0)?
+    assertEq(app.state.chosen, "b")
+}

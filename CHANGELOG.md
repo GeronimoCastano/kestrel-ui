@@ -9,6 +9,11 @@
 - An emoji in a text with `textStrokeWidth` shows as the font draws it. Its outline took colours from other letters.
 - `app.close()` of `kui.testing` gives back what the app held, so one test can open more than 16 apps.
 - In a `sortable`, a row that you put back in its place stays there when other rows arrived meanwhile.
+- The lines of a chart whose numbers lie close together have different labels: 1.081, 1.082, 1.083 for an exchange rate.
+  Each said 1.08. The tooltip and the screen reader give the same decimals, and `chartNumber(0.002)` is `0.002`, not `0`.
+- A `tree` opens a folder that holds itself, as a link can make one. It closed the app.
+- `markdown` shows a text of any length. A message with 2,730 list items closed the app. After some 6000 elements the rest
+  of a text shows without its looks.
 - `virtualRows` shows the end of a list that got shorter than its offset. It showed nothing.
 - `tools/package/app.sh` makes the files that stores take: `ios-store`, `macos-store`, `android-store` and
   `windows-store`. The guide App stores shows what each store wants from you.

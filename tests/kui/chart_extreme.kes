@@ -1,0 +1,93 @@
+// Charts with any numbers draw, and no two lines of an axis read the same.
+import kui.app.{Ui}
+import kui.chart.{ChartSeries, areaChart, barChart, chartSeries, chartStyle, lineChart}
+import kui.testing.{testApp}
+import kui.ui.{Node}
+import std.test.{assertEq, assertTrue}
+
+const ODD : List[double] = [0.0, -0.0, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 1.0e308, -1.0e308, 5.0e-324, 1.0e-12, 1.0e15, -1.0, 100.0]
+const CENTERS : List[double] = [0.0, 1.08, -1.08, 0.004, 55.0, 99999.0, 3.0e9]
+const SPREADS : List[double] = [0.00005, 0.0004, 0.003, 0.02, 0.7, 12.0, 4500.0, 8.0e6]
+
+class Empty { new() {} }
+
+// The next number of a fixed sequence, from 0 up to `sides`.
+class Dice {
+    private var x : Int
+    new(seed : Int) { this.x = seed * 7919 + 12345 }
+    public mut function roll(sides : Int) : Int {
+        this.x = (this.x * 48271 + 11) % 2147483647
+        (this.x / 7) % sides
+    }
+}
+
+function values(mut d : Dice, odd : Bool) : List[double] {
+    let center := CENTERS[d.roll(CENTERS.length())]
+    let spread := SPREADS[d.roll(SPREADS.length())]
+    let mut out : List[double] := []
+    for (_i in 0..d.roll(9)) {
+        out = out + [if odd && d.roll(3) == 0 then ODD[d.roll(ODD.length())] else center + spread * (d.roll(1000).toDouble() / 1000.0 - 0.5)]
+    }
+    out
+}
+
+function chart(s : Empty, mut ui : Ui[Empty], seed : Int, odd : Bool) : Node or Error {
+    let mut d := Dice(seed)
+    let mut series : List[ChartSeries] := []
+    for (i in 0..1 + d.roll(3)) { series = series + [chartSeries(f"S{i}", values(d, odd))] }
+    let names := ["a", "b", "c", "d", "", "f", "g", "h"][:d.roll(9)]
+    let width := if odd then [0.0, 1.0, 30.0, 300.0][d.roll(4)] else 300.0
+    let height := if odd then [0.0, 1.0, 40.0, 200.0][d.roll(4)] else 200.0
+    let style := if odd && d.roll(3) == 0 then chartStyle(yLimits = [values(d, true)[0:1], values(d, true)[0:1]].flatMap(v => v).toList()) else chartStyle()
+    match d.roll(4) {
+        0 => barChart(ui, "c", names, series, width, height, stacked = d.roll(2) == 0, style = style),
+        1 => lineChart(ui, "c", names, series, width, height, smooth = d.roll(2) == 0, style = style),
+        2 => lineChart(ui, "c", names, series, width, height, xValues = values(d, odd), style = style),
+        _ => areaChart(ui, "c", names, series, width, height, stacked = d.roll(2) == 0, smooth = d.roll(2) == 0, style = style),
+    }
+}
+
+// What the axis says when this seed's chart is drawn, or a sentence about what is wrong with the screen.
+function drawn(seed : Int, odd : Bool) : List[String] or Error with Effects {
+    let mut app := testApp(Empty(), move (s, mut ui) => chart(s, ui, seed, odd)?, width = 320, height = 220)?
+    app.wait(500.0)?
+    let items := app.all()
+    app.close()?
+    let wrong := items.filter(item => !(item.x + item.y + item.width + item.height).isFinite()).toList()
+    if !wrong.isEmpty() { return [f"{seed}: {wrong[0]}"] }
+    items.filter(item => item.key.startsWith("c/y/")).map(item => item.text).toList()
+}
+
+@test
+function anyNumbersDraw() : void or Error with Effects {
+    for (seed in 0..300) {
+        for (label in drawn(seed, true)?) { assertTrue(!label.contains(":")) }
+    }
+}
+
+@test
+function twoLinesNeverReadTheSame() : void or Error with Effects {
+    let mut same : List[(Int, List[String])] := []
+    for (seed in 0..300) {
+        let labels := drawn(seed, false)?
+        if labels.toSet().length() != labels.length() { same = same + [(seed, labels)] }
+    }
+    assertEq(same, [])
+}
+
+class Rates { new() {} }
+
+@test
+function closeNumbersKeepTheirDecimals() : void or Error with Effects {
+    let app := testApp(Rates(), (s, mut ui) => lineChart(ui, "c", ["Mon", "Tue", "Wed"], [chartSeries("EUR", [1.0812, 1.0853, 1.083])], 300.0, 240.0)?, width = 320, height = 260)?
+    let axis := app.all().filter(item => item.key.startsWith("c/y/")).map(item => item.text).toList()
+    assertEq(axis, ["1.081", "1.082", "1.083", "1.084", "1.085", "1.086"])
+    assertTrue(app.outline().contains("EUR from 1.0812 to 1.0853, last 1.083."))
+}
+
+@test
+function anAppKeepsItsOwnFormat() : void or Error with Effects {
+    let style := chartStyle(valueFormat = v => f"€{v:.2f}")
+    let app := testApp(Rates(), move (s, mut ui) => lineChart(ui, "c", ["Mon", "Tue"], [chartSeries("EUR", [1.0812, 1.0853])], 300.0, 240.0, style = style)?, width = 320, height = 260)?
+    assertEq(app.all().filter(item => item.key == "c/y/0").map(item => item.text).toList(), ["€1.08"])
+}

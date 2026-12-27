@@ -551,6 +551,8 @@ public class Ui[S] {
     var trayPicture : String = ""
     // Whether this scene, and the one around its window, runs from right to left.
     package var mirrored : Bool = false
+    // The elements that the Markdown of this scene takes.
+    package var written : Int = 0
     // The framework's words in the language of this scene, and a name for that language and the app's own words.
     package var words : Map[String, String] = Map()
     package var tongue : String = ""
@@ -2496,6 +2498,7 @@ public class Ui[S] {
         this.commands = []
         this.keeps = false
         this.trayPicture = ""
+        this.written = 0
         this.mirrored = false
         this.words = Map()
         this.tongue = ""

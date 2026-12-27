@@ -273,10 +273,12 @@ All supported platforms: macOS, Windows, Linux, iOS and Android.
 public function chartNumber(value : double) : String
 ```
 
-Formats a number for axis ticks, tooltips and the text summary, with at most two decimals and no trailing zeros.
+Formats a number for axis ticks, tooltips and the text summary, with few decimals and no trailing zeros.
 
 ## Discussion
-Whole numbers print without a decimal point. Other numbers print with one or two decimals, whichever is needed.
+Whole numbers print without a decimal point. Other numbers print with one or two decimals, whichever is needed,
+and numbers below 0.1 with up to four. A chart whose grid lines lie closer together than 0.01, such as an
+exchange rate from 1.081 to 1.085, adds the decimals that tell its lines apart.
 Very small and very large magnitudes print in scientific notation. NaN and the infinities print as a dash,
 because a missing value has no number to show.
 

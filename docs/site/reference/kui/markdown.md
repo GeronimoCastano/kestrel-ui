@@ -16,7 +16,8 @@ Shows Markdown text: headings, lists, tasks, tables, quotes, code and links.
 ## Discussion
 The text may come from a file, a server or an AI model, and it may arrive piece by piece: pass what
 you have on every scene. Text from a stranger is safe. HTML shows as text, and an address that
-would run a script opens nothing.
+would run a script opens nothing. After some 6000 elements, such as 800 items of a list, the rest of
+the text shows without its looks.
 
 A press on a link opens web, mail and phone addresses in the system's own app. Give `onLink` to open
 a page of your app in place of that. A button copies the text of a code block. People can select

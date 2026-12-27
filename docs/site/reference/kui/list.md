@@ -107,7 +107,7 @@ than one line of text, use `visibleRows`.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `rows` | `List[String]` | required | Full row labels in display order. Out-of-range indices are never read; an empty list produces only the spacer. |
-| `offset` | `double` | required | Current vertical scroll offset in logical points; negative values floor to a negative first row, which is clamped to start at `0`. |
+| `offset` | `double` | required | Current vertical scroll offset in logical points; negative values floor to a negative first row, which is clamped to start at `0`. An offset past the end shows the end. |
 | `viewport` | `double` | required | Visible viewport height in logical points; divided by `rowHeight` and rounded up. Non-positive values are not rejected: zero gives a visible count of `0` but overscan rows can still mount, and negative counts shrink the slice. |
 | `rowHeight` | `double` | required | Height of each row in logical points. Must be positive; zero gives a non-finite quotient and the fallback counts `0`, and negative values are not validated. |
 | `overscan` | `Int` | required | Extra rows mounted above and below the visible range; positive values add rows, zero mounts exactly the visible range, and negative values shrink it without validation. |

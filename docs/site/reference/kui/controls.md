@@ -515,7 +515,8 @@ Creates a tree whose parents open and close.
 
 ## Discussion
 Every item has an id of its own, such as a path. The tree asks `children` only for items that it
-shows, so a large tree costs what is open. It remembers what is open while it stays in the view.
+shows, so a large tree costs what is open. It remembers what is open while it stays in the view. An item that
+`children` gives inside itself stays out there.
 
 Up and Down move the choice. Right opens a parent or goes to its first child, and Left closes it or
 goes to the parent. A double click opens and closes too.

@@ -22,6 +22,10 @@ const HEADINGS : List[(double, Int, double)] =
 // How the text around a part looks. `link` is the message that a press sends.
 record Style(weight : Int, flags : Int, link : Int)
 
+// A scene holds 8192 elements, and a text from a stranger can ask for more. Its texts share this many. What comes
+// after them shows as one plain text, so all of it stays readable and the app has room for its own.
+const MOST_ELEMENTS : Int = 6000
+
 const PLAIN : Style = Style(0, 0, 0)
 
 // A paragraph in the pieces that it is drawn in. `url` is where a press on a picture leads, or "".
@@ -60,6 +64,22 @@ function spoken(words : List[Inline]) : List[Piece] {
     if first == last then [] else [Piece.Words(words[first:last])]
 }
 
+// The words of blocks without their looks.
+function plain(blocks : List[Block]) : String = blocks.map(block => match block {
+    Block.Heading(_, parts) => plainText(parts),
+    Block.Paragraph(parts) => plainText(parts),
+    Block.CodeBlock(_, code) => code,
+    Block.Quote(inner) => plain(inner),
+    Block.Items(start, _, items) => plainItems(start, items),
+    Block.Table(_, header, rows) => plainRows([header, ..rows]),
+    Block.Rule => "",
+}).filter(words => words != "").toList().join("\n\n")
+
+function plainItems(start : Option[Int], items : List[Item]) : String =
+    [(match start { Some(first) => f"{first + i}. ", None => "• " }) + plain(item.blocks) for (i, item) in items.enumerate()].join("\n")
+
+function plainRows(rows : List[List[List[Inline]]]) : String = rows.map(cells => cells.map(plainText).toList().join(" | ")).toList().join("\n")
+
 // Draws the blocks. It numbers the nodes, because each one needs a name of its own.
 class Page {
     final key : String
@@ -68,13 +88,22 @@ class Page {
     // The message that opens each address.
     final links : Map[String, Int]
     var count : Int = 0
+    // The elements that the texts of this scene take so far.
+    package var used : Int
 
-    new(key : String, theme : WidgetTheme, size : double, links : Map[String, Int]) {
+    new(key : String, theme : WidgetTheme, size : double, links : Map[String, Int], used : Int) {
         this.key = key
         this.theme = theme
         this.size = size
         this.links = links
+        this.used = used
     }
+
+    function isFull() : Bool = this.used >= MOST_ELEMENTS
+
+    // What did not fit, as one text.
+    mut function rest(words : String, color : Int, above : double) : Node =
+        text(words, key = this.name(), size = this.size, textColor = color, lineHeight = 1.55, overflowWrap = 1, marginTop = above, selectable = true)
 
     mut function name() : String {
         this.count += 1
@@ -121,13 +150,16 @@ class Page {
         for ((i, block) in list.enumerate()) {
             // The first block starts at the top, and the others leave room above.
             let above := if i == 0 then 0.0 else gap
+            if this.isFull() { return drawn + [this.rest(plain(list[i:]), color, above)] }
+            // A block is at most five elements, and its items and cells count for themselves.
+            this.used += match block { Block.CodeBlock(_, _) => 5, _ => 2 }
             drawn = drawn + [match block {
                 Block.Heading(level, parts) => {
                     let (scale, weight, room) := HEADINGS.at(level - 1)
                     column([this.line(parts, this.size * scale, color, weight = weight, role = "heading")],
                            marginTop = if i == 0 then 0.0 else this.size * room)
                 },
-                Block.Paragraph(parts) => this.paragraph(cut(parts, picture), color, gap, above),
+                Block.Paragraph(parts) => this.paragraph(parts, picture, color, gap, above),
                 Block.CodeBlock(language, code) => this.code(ui, language, code, above)?,
                 Block.Quote(inner) => column(this.blocks(ui, picture, inner, this.theme.muted, gap)?, marginTop = above, paddingLeft = 16.0,
                                              borderSideLeft = 3.0, borderLeftColor = this.theme.border, role = "blockquote"),
@@ -140,11 +172,14 @@ class Page {
     }
 
     // A picture stands on its own between the words around it.
-    mut function paragraph(pieces : List[Piece], color : Int, gap : double, above : double) : Node {
+    mut function paragraph(parts : List[Inline], picture : (url : String) -> Option[String], color : Int, gap : double, above : double) : Node {
+        let found := cut(parts, picture)
+        let pieces := if this.used + 2 * found.length() > MOST_ELEMENTS + 2 then [Piece.Words(parts)] else found
+        this.used += 2 * pieces.length()
         let mut drawn : List[Node] := []
         for (piece in pieces) {
             drawn = drawn + [match piece {
-                Piece.Words(parts) => this.line(parts, this.size, color),
+                Piece.Words(words) => this.line(words, this.size, color),
                 Piece.Picture(file, alt, url) => {
                     let shown := image(this.name(), file, maxWidthPercent = 100.0, radius = 6.0, label = alt, role = "image")
                     let msg := this.links.get(url) ?? 0
@@ -186,6 +221,11 @@ class Page {
         let room := if digits == 0 then this.size * 1.5 else this.size * (0.62 * digits.toDouble() + 0.95)
         let mut drawn : List[Node] := []
         for ((i, item) in items.enumerate()) {
+            if this.isFull() {
+                drawn = drawn + [this.rest(plainItems(match start { Some(first) => Some(first + i), None => None }, items[i:]), color, this.size * 0.3)]
+                break
+            }
+            this.used += 5
             let sign := match item.done {
                 Some(done) => this.tick(done, ui.say(if done then "Done" else "Not done")),
                 None => text(match start { Some(first) => f"{first + i}.", None => "•" }, key = this.name(), size = this.size,
@@ -220,6 +260,11 @@ class Page {
         let mut drawn : List[Node] := []
         for ((r, cells) in rows.enumerate()) {
             let title := r == 0
+            if this.isFull() {
+                drawn = drawn + [this.rest(plainRows(rows[r:]), color, 0.0)]
+                break
+            }
+            this.used += 1 + 2 * cells.length()
             let mut line : List[Node] := []
             for ((at, cell) in cells.enumerate()) {
                 let align := match columns.at(at) { Align.Center => 1, Align.End => 2, _ => 0 }
@@ -283,7 +328,8 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 /// ## Discussion
 /// The text may come from a file, a server or an AI model, and it may arrive piece by piece: pass what
 /// you have on every scene. Text from a stranger is safe. HTML shows as text, and an address that
-/// would run a script opens nothing.
+/// would run a script opens nothing. After some 6000 elements, such as 800 items of a list, the rest of
+/// the text shows without its looks.
 ///
 /// A press on a link opens web, mail and phone addresses in the system's own app. Give `onLink` to open
 /// a page of your app in place of that. A button copies the text of a code block. People can select
@@ -361,5 +407,8 @@ public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], 
     for (url in addresses(blocks)) {
         if url != "" { links = links.put(url, ui.on(move (s, app) => { onLink(s, app, url)? })?) }
     }
-    column(Page(key, theme, size, links).blocks(ui, picture, blocks, theme.text, size * 0.95)?, key = key)
+    let page := Page(key, theme, size, links, ui.written)
+    let drawn := page.blocks(ui, picture, blocks, theme.text, size * 0.95)?
+    ui.written = page.used
+    column(drawn, key = key)
 }

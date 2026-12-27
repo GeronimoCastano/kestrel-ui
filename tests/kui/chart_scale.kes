@@ -52,6 +52,7 @@ function chartNumberFormatsCompactly() : void {
     assertEq(chartNumber(12.0), "12")
     assertEq(chartNumber(2.5), "2.5")
     assertEq(chartNumber(2.25), "2.25")
+    assertEq([0.05, 0.002, -0.0045, 0.0999].map(chartNumber).toList(), ["0.05", "0.002", "-0.0045", "0.0999"])
     assertEq(chartNumber(1.0e308 * 10.0), "-")
 }
 
