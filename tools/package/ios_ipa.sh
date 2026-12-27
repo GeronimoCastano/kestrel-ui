@@ -6,28 +6,34 @@ KESTREL=${KESTREL:-../kestrel/target/release/kestrel}
 IOS_PLATFORM=${IOS_PLATFORM:-simulator}
 case "$IOS_PLATFORM" in
     simulator)
-        DEFAULT_VCPKG="${VCPKG_ROOT:-$HOME/vcpkg}/installed/arm64-ios-simulator"
+        TRIPLET=arm64-ios-simulator
         IOS_SDK=iphonesimulator
         IOS_VERSION_FLAG="-mios-simulator-version-min=16.0"
         ;;
     device)
-        DEFAULT_VCPKG="${VCPKG_ROOT:-$HOME/vcpkg}/installed/arm64-ios"
+        TRIPLET=arm64-ios
         IOS_SDK=iphoneos
         IOS_VERSION_FLAG="-miphoneos-version-min=16.0"
         ;;
     *) echo "unsupported IOS_PLATFORM=$IOS_PLATFORM (use simulator or device)" >&2; exit 2 ;;
 esac
+# The triplets of this folder build for iOS 16. vcpkg's own build for the newest iOS alone.
+LIBRARIES=${VCPKG_ROOT:-$HOME/vcpkg}/installed
+if [ -d "$LIBRARIES/kui-$TRIPLET" ]; then TRIPLET=kui-$TRIPLET; else
+    echo "warning: the libraries need the newest iOS. Install them with --overlay-triplets=tools/package/triplets for kui-$TRIPLET." >&2
+fi
+DEFAULT_VCPKG=$LIBRARIES/$TRIPLET
 IOS_ENGINE_BUILD=${IOS_ENGINE_BUILD:-build/ios-engine-$IOS_SDK}
 V=${VCPKG_PREFIX:-$DEFAULT_VCPKG}
 SDL=${SDL_PREFIX:-$V/lib}
 SOURCE=${IOS_SOURCE:-apps/tempo/tempo.kes}
 NAME=${IOS_NAME:-KestrelMusic}
 BUNDLE=${IOS_BUNDLE:-com.geronimocastano.kestrelui.music}
-ICON_SOURCE=${IOS_ICON_SOURCE:-}
+ICON_SOURCE=${IOS_ICON_SOURCE:-${APP_ICON:-}}
 OUT=${IOS_OUT:-build/ios}
 APP="$OUT/$NAME.app"
 mkdir -p "$OUT"
-IOS_ENGINE_BUILD="$IOS_ENGINE_BUILD" tools/package/ios_engine.sh
+IOS_ENGINE_BUILD="$IOS_ENGINE_BUILD" IOS_TRIPLET="$TRIPLET" tools/package/ios_engine.sh
 
 if [ -n "${IOS_OBJC_SOURCE:-}" ]; then
     COMPILE_SOURCE="$OUT/$NAME-ios.m"
@@ -51,37 +57,9 @@ if [ -n "${IOS_OBJC_SOURCE:-}" ]; then
 else
     tools/package/copy_assets.sh "$SOURCE" "$APP" "$OUT/$NAME.json"
 fi
-ICON_PLIST=""
-if [ -n "$ICON_SOURCE" ] && [ -f "$ICON_SOURCE" ]; then
-    for spec in 120:Icon-60@2x 152:Icon-76@2x 167:Icon-83.5@2x 180:Icon-60@3x 1024:Icon-1024; do
-        size=${spec%%:*}; name=${spec#*:}
-        sips -z "$size" "$size" "$ICON_SOURCE" --out "$APP/$name.png" >/dev/null 2>&1
-    done
-    ICON_PLIST='<key>CFBundleIconFiles</key><array><string>Icon-60</string><string>Icon-76</string><string>Icon-83.5</string><string>Icon-1024</string></array>'
-fi
-cat > "$APP/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>$NAME</string>
-<key>CFBundleIdentifier</key><string>$BUNDLE</string>
-<key>CFBundleName</key><string>$NAME</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>MinimumOSVersion</key><string>16.0</string>
-$ICON_PLIST
-<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-<key>UIApplicationSupportsIndirectInputEvents</key><true/>
-<key>UIViewControllerBasedStatusBarAppearance</key><false/>
-<key>CADisableMinimumFrameDurationOnPhone</key><true/>
-<key>UILaunchScreen</key><dict/>
-<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-<key>UIRequiresFullScreen</key><true/>
-<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
-<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string></array>
-</dict></plist>
-PLIST
+IOS_NAME="$NAME" IOS_BUNDLE="$BUNDLE" python3 tools/package/ios_bundle.py plist "$APP" "$IOS_SDK"
+if [ -n "$ICON_SOURCE" ] && [ -f "$ICON_SOURCE" ]; then python3 tools/package/ios_bundle.py icon "$APP" "$ICON_SOURCE" "$IOS_SDK"; fi
+tools/package/library_licenses.sh "$V" "$APP/licenses"
 # An app that shows its sound on the lock screen plays on behind other apps.
 if grep -q 'kk_player_show(' "$COMPILE_SOURCE"; then APP_PLAYS_ON=1; export APP_PLAYS_ON; fi
 # iOS ends an app that asks for a face without a reason.
@@ -130,7 +108,10 @@ xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
     -framework GameController -framework CoreHaptics -framework CoreMotion -framework OpenGLES \
     -framework CoreVideo -framework UniformTypeIdentifiers -framework CoreMedia \
     -framework AudioToolbox -framework CoreFoundation -framework CoreBluetooth \
-    $STORE_FLAGS $ENTITLEMENTS -o "$APP/$NAME"
+    $STORE_FLAGS $ENTITLEMENTS -Wl,-dead_strip -o "$APP/$NAME"
+strip -x "$APP/$NAME"
+# Apple refuses an app that does not say why it calls some functions.
+python3 tools/package/ios_bundle.py privacy "$APP"
 
 rm -rf "$OUT/Payload" "$OUT/$NAME.ipa"
 mkdir -p "$OUT/Payload"

@@ -55,6 +55,10 @@ if [[ -n $opens ]]; then opens+=$'\n' open_words=' %U'; fi
 desktop "$name$open_words" "$name" > "$app/$name.desktop"
 printf '%s\n' '#!/bin/sh' "exec \"\$(dirname \"\$(readlink -f \"\$0\")\")/$name\" \"\$@\"" > "$app/AppRun"
 chmod +x "$app/AppRun"
+# App stores show this description, and an AppImage carries it at the same place.
+metainfo="usr/share/metainfo/${APP_ID:-org.example.$name}.metainfo.xml"
+mkdir -p "$app/usr/share/metainfo"
+APP_NAME=${APP_NAME:-$name} python3 tools/package/linux_metainfo.py > "$app/$metainfo"
 
 package="$out/dist/$name-$version-linux-$arch"
 rm -f "$package".*
@@ -75,6 +79,8 @@ if command -v dpkg-deb >/dev/null; then
     mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/lib" "$root/usr/share/applications" "$root/usr/share/pixmaps"
     cp -R "$app" "$root/usr/lib/$name"
     rm "$root/usr/lib/$name/AppRun" "$root/usr/lib/$name/$name.desktop"
+    mv "$root/usr/lib/$name/usr/share/metainfo" "$root/usr/share/metainfo"
+    rm -r "$root/usr/lib/$name/usr"
     # The app shows the picture beside it as its tray icon.
     cp "$root/usr/lib/$name/$name.png" "$root/usr/share/pixmaps/$name.png"
     ln -s "../lib/$name/$name" "$root/usr/bin/$name"

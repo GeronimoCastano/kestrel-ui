@@ -6,6 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -192,6 +196,12 @@ void kui_child_stop(KuiApp app_handle) {
 /* Starts `words` and returns the process id, or 0 when the program could not start. The pipe closes when
  * the new program begins, so a byte on it means that it never did. */
 static int start(KuiAppRec *app, char **words) {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    /* iOS lets no app start another program, and an app in its store must not ask for it. */
+    (void)app;
+    (void)words;
+    return 0;
+#else
     int report[2];
     if (pipe(report) != 0) return 0;
     fcntl(report[0], F_SETFD, FD_CLOEXEC);
@@ -220,6 +230,7 @@ static int start(KuiAppRec *app, char **words) {
     }
     app->child_pid = (int)pid;
     return app->child_pid;
+#endif
 }
 
 int kui_child_run(KuiApp app_handle) {

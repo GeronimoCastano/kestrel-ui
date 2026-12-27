@@ -1,6 +1,6 @@
 ; Installer for one packaged app. windows_cross.sh runs it inside build/windows/dist with
 ; NAME (folder and program), TITLE, VERSION, ASSOCIATIONS (the macros associations.py wrote) and
-; optionally ICON.
+; optionally ICON and SIGN, a command that signs the file named last.
 Unicode true
 ; Sharp text on high-resolution displays, where Windows would otherwise stretch the window.
 ManifestDPIAware true
@@ -13,6 +13,10 @@ RequestExecutionLevel user
 ; The folder is fixed, so removing it whole on uninstall takes nothing of the user's.
 InstallDir "$LOCALAPPDATA\Programs\${TITLE}"
 SetCompressor /SOLID lzma
+!ifdef SIGN
+!uninstfinalize '${SIGN} "%1"'
+!finalize '${SIGN} "%1"'
+!endif
 !ifdef ICON
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"

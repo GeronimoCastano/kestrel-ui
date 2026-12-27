@@ -86,6 +86,8 @@ set_key CFBundleShortVersionString string "$version"
 set_key CFBundleVersion string "${APP_BUILD:-1}"
 set_key LSMinimumSystemVersion string "$minimum"
 set_key NSHighResolutionCapable bool true
+[[ -z ${APP_CATEGORY:-} ]] || set_key LSApplicationCategoryType string "$APP_CATEGORY"
+python3 tools/package/ios_bundle.py sdk "$plist" macosx
 if [[ -n ${APP_ICON:-} ]]; then
     cp "$APP_ICON" "$app/Contents/Resources/AppIcon.icns"
     set_key CFBundleIconFile string AppIcon
@@ -95,4 +97,8 @@ if grep -q 'kk_camera_open(\|kk_camera_start(' "$work/$arch.c"; then
     export APP_CAMERA="${APP_CAMERA:-Shows what your camera sees}"
 fi
 python3 tools/package/associations.py plist "$plist"
-tools/package/macos_sign.sh "$app" "$out/dist/$name-$version-macos"
+if [[ ${MACOS_STORE:-} == 1 ]]; then
+    tools/package/macos_store.sh "$app" "$out/dist/$name-$version-macos-store"
+else
+    tools/package/macos_sign.sh "$app" "$out/dist/$name-$version-macos"
+fi

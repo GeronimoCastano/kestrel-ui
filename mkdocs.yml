@@ -112,6 +112,7 @@ nav:
       - Testing: guides/testing.md
       - Performance: guides/performance.md
       - What each platform ships: guides/platform-shipping.md
+      - App stores: guides/stores.md
       - Updating your app: guides/updates.md
       - Crash reports: guides/crash-reports.md
   - Coming from:

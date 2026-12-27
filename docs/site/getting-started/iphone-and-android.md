@@ -35,7 +35,7 @@ For physical devices, see [packaging](../reference/packaging.md).
 ## Android emulator
 
 Use an ARM64 emulator running Android 12 or later. Set `ANDROID_HOME`,
-`ANDROID_NDK_HOME` and `JAVA_HOME` for SDK 35, NDK 28.2.13676358 and JDK 21.
+`ANDROID_NDK_HOME` and `JAVA_HOME` for SDK 36, NDK 28.2.13676358 and JDK 21.
 Install the `arm64-android` libraries. Gradle also builds SDL3 from source.
 On a new checkout, download the source once and link it to the project.
 Skip this step if `platform/android/app/jni/SDL` already points to SDL3.

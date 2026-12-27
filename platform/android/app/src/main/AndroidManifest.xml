@@ -6,11 +6,13 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Android 16 stops calling onBackPressed, which SDLActivity uses, unless enableOnBackInvokedCallback is false. -->
     <application
         android:label="${kuiAppName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
+        android:enableOnBackInvokedCallback="false"
         android:networkSecurityConfig="@xml/kestrel_network"
         android:theme="@style/Theme.Kestrel">
         <activity
