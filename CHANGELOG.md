@@ -3,6 +3,8 @@
 ## Unreleased
 
 - A page that scrolls stays where it is when a menu, a list, a calendar or a dialog opens over it. It jumped to the top.
+- A list, a menu, a calendar or a second dialog that opens in the content of a `ui.dialog` is on top. It opened behind the
+  dialog, where nobody could use it.
 - Enter starts a new line in `ui.input(..., multiline = true)` and in a `TextBinding` drawn with `multiline = true`. It did
   nothing.
 - `ui.list`, `table` and `tree` keep the `width` you give them inside a row. They took a share of the free space beside them.

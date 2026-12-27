@@ -2173,8 +2173,27 @@ public class Ui[S] {
         this.contents.append(content)
     }
 
+    // Puts the layers in the order in which they opened, so a new one is on top. The content of a dialog is an argument
+    // of `dialog`, so a list or a question that opens in it comes first in the view.
+    mut function orderLayers() : void {
+        let mut placed := 0
+        for (key in this.trapped) {
+            let mut at := placed
+            while at < this.layers.length() && this.layers[at].key != key { at += 1 }
+            if at < this.layers.length() {
+                while at > placed {
+                    this.layers.swap(at, at - 1)
+                    this.contents.swap(at, at - 1)
+                    at -= 1
+                }
+                placed += 1
+            }
+        }
+    }
+
     // Where the open layers go, by the geometry of the last frame.
-    package function placeLayers(app : AppRef) : List[Placed] with Effects {
+    package mut function placeLayers(app : AppRef) : List[Placed] with Effects {
+        this.orderLayers()
         let free := this.free()
         let mut places : List[Placed] := []
         for (i in range(this.layers.length())) {
