@@ -1,0 +1,112 @@
+// Someone clicks, types, drags and presses keys at random in an app that has most controls, and nothing breaks.
+import kui.app.{Ui}
+import kui.controls.{Column, Sort, commandPalette, contextMenu, datePicker, menuButton, select, sortable, split, table, textInput, toast, tree}
+import kui.keyboard.{Key}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, column, row, scroll, text}
+import kui.widgets.{W_APP, button, checkbox}
+import std.datetime
+import std.test.{assertEq}
+
+class S {
+    public var a : String = ""
+    public var b : String = "x\ny"
+    public var pick : Int = 1
+    public var on : Bool = false
+    public var day : Option[DateTime] = None
+    public var ids : List[String] = ["i1", "i2", "i3", "i4"]
+    public var sort : Sort = Sort()
+    public var rowAt : Int = -1
+    public var file : String = ""
+    public var ask : Bool = false
+    public var second : Bool = false
+    public var note : String = ""
+    public var tab : Int = 0
+    new() {}
+}
+
+const OPTIONS : List[String] = ["Alpha", "Beta", "Gamma ray", "Delta", "سلام"]
+
+function controls(s : S, mut ui : Ui[S], pre : String) : Node or Error = column(gap = 6.0, padding = 8.0, children = [
+    textInput(ui, f"{pre}a", s.a, (mut p, t) => { p.a = t }, label = "Name"),
+    ui.input(f"{pre}b", s.b, (mut p, t) => { p.b = t }, multiline = true, height = 60.0),
+    select(ui, f"{pre}sel", OPTIONS, s.pick, (mut p, i) => { p.pick = i }),
+    select(ui, f"{pre}find", OPTIONS, s.pick, (mut p, i) => { p.pick = i }, search = "Find"),
+    menuButton(ui, f"{pre}menu", "Menu", ["Ask", "Window", "Note"], (mut p, i) => { if i == 0 { p.ask = true } else if i == 1 { p.second = true } else { p.note = "Hi" } }),
+    datePicker(ui, f"{pre}day", s.day, (mut p, d) => { p.day = Some(d) }),
+    checkbox("Check", s.on, ui.on(p => { p.on = !p.on })?, key = f"{pre}check"),
+])
+
+function view(s : S, mut ui : Ui[S]) : Node or Error {
+    let _ := ui.command("Ask", p => { p.ask = true }, key = Key.J)?
+    let _ := ui.undoable("s", p => (p.a, p.ids), move (mut p, v) => { (p.a, p.ids) = v })?
+    commandPalette(ui)?
+    toast(ui, s.note, p => { p.note = "" }, action = "Undo", onAction = p => { p.a = "" })
+    if s.ask { ui.dialog("ask", scroll([controls(s, ui, "d-")?, button("Close", ui.on(p => { p.ask = false })?, key = "d-close")], height = 300.0, width = 320.0, fillColor = W_APP.surface), p => { p.ask = false })? }
+    if s.second { ui.window("w", "W", 300, 300, (p, mut inner) => controls(p, inner, "w-")?, p => { p.second = false })? }
+    let tabs := row([button(["Form", "Table", "Tree", "Sort"][i], ui.on(move p => { p.tab = i })?, key = f"tab{i}", width = 70.0) for i in 0..4], gap = 4.0, shrink = 0.0)
+    let body := match s.tab {
+        0 => controls(s, ui, "")?,
+        1 => table(ui, "t", [Column("Name", sorts = true), Column("N", sorts = true, numeric = true)], 60, (r, c) => f"{if s.sort.descending then 60 - r else r}{c}", chosen = s.rowAt, onChoose = (mut p, r) => { p.rowAt = r }, sort = s.sort, onSort = (mut p, o) => { p.sort = o }, height = 260.0)?,
+        2 => { let left := tree(ui, "tr", ["d1", "d2", "d3"], id => if id.length() < 4 then [f"{id}{k}" for k in 0..3] else [], id => id, chosen = s.file, onChoose = (mut p, id) => { p.file = id }, height = 260.0)?
+            split(ui, "sp", left, box(height = 260.0, grow = 1.0)) },
+        _ => { contextMenu(ui, "i2", ["One", "Two"], (mut p, i) => { p.note = f"{i}" })
+            sortable(ui, "so", s.ids, (mut _u, i) => row([text(s.ids[i])], key = s.ids[i], height = 36.0), (mut p, id, to) => { p.ids = p.ids.filter(x => x != id).toList().inserted(to, id) })? },
+    }
+    scroll([tabs, body, box(height = 500.0)], key = "page", width = ui.width, height = ui.height)
+}
+
+class Rng {
+    public var x : Int
+    new(x : Int) { this.x = x }
+    public mut function next(n : Int) : Int {
+        this.x = (this.x * 48271 + 11) % 2147483647
+        (this.x / 7) % n
+    }
+}
+
+const KEYS : List[Key] = [Key.Tab, Key.Enter, Key.Escape, Key.Down, Key.Up, Key.Left, Key.Right, Key.Space, Key.Backspace, Key.Home, Key.End, Key.PageDown]
+
+function step(mut app : TestApp[S, Int], mut r : Rng) : void or Error with Effects {
+    if app.windows().length() > 0 && r.next(4) == 0 { app.useWindow(if r.next(2) == 0 then "w" else "")? }
+    let items := app.all().filter(i => i.reachable && i.key != "").toList()
+    match r.next(9) {
+        0 | 1 | 2 => if items.length() > 0 { let k := items[r.next(items.length())].key
+            match app.click(k) { Error(_) => {}, _ => {} } },
+        3 | 4 => { let k := KEYS[r.next(KEYS.length())]
+            let (sh, pr) := (r.next(4) == 0, r.next(8) == 0)
+            app.press(k, shift = sh, primary = pr)? },
+        5 => { let t := ["a", "Be", "é", "سل", "👩‍👩‍👧", " ", "zz"][r.next(7)]
+            match app.type(t) { Error(_) => {}, _ => {} } },
+        6 => if items.length() > 0 { let k := items[r.next(items.length())].key
+            let (x, y) := (r.next(200).toDouble() - 100.0, r.next(200).toDouble() - 100.0)
+            match app.drag(k, right = x, down = y) { Error(_) => {}, _ => {} } },
+        7 => { let k := [Key.Z, Key.K, Key.J, Key.A, Key.V][r.next(5)]
+            app.press(k, primary = true, shift = r.next(3) == 0)? },
+        _ => { let n := r.next(3)
+            if n == 0 { app.wait(r.next(400).toDouble())? }
+            else if n == 1 { match app.scroll("page", r.next(400).toDouble() - 200.0) { Error(_) => {}, _ => {} } }
+            else if items.length() > 0 { match app.rightClick(items[r.next(items.length())].key) { Error(_) => {}, _ => {} } } },
+    }
+}
+
+@test
+function randomUseLeavesNothingBehind() : void or Error with Effects {
+    for (seed in 0..6) {
+        let mut r := Rng(seed * 7919 + 13)
+        let app := testApp(S(), view, width = 380 + seed % 3 * 200, height = 560)?
+        for (_ in 0..150) { step(app, r)? }
+        app.useWindow("")?
+        for (_ in 0..6) {
+            app.press(Key.Escape)?
+            app.wait(300.0)?
+        }
+        // Everything that opened is closed, and the first screen answers.
+        assertEq((seed, app.all().filter(i => i.key.endsWith("-layer")).map(i => i.key).toList()), (seed, []))
+        app.scroll("page", -9000.0)?
+        app.wait(400.0)?
+        app.click("tab1")?
+        assertEq((seed, app.state.tab), (seed, 1))
+        app.close()?
+    }
+}

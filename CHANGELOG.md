@@ -5,9 +5,11 @@
 - A page that scrolls stays where it is when a menu, a list, a calendar or a dialog opens over it. It jumped to the top.
 - A list, a menu, a calendar or a second dialog that opens in the content of a `ui.dialog` is on top. It opened behind the
   dialog, where nobody could use it.
+- On a phone, the long title of a second window stays on one line and ends in `…`. It ran out of its bar.
 - Enter starts a new line in `ui.input(..., multiline = true)` and in a `TextBinding` drawn with `multiline = true`. It did
   nothing.
 - `ui.list`, `table` and `tree` keep the `width` you give them inside a row. They took a share of the free space beside them.
+- A `checkbox`, `radio` or `toggle` without a label takes only its own width. It kept the gap for a label.
 - The tick of a `checkbox` keeps its shape in a window that runs from right to left.
 - A long option of a `select`, a `menuButton` or a `contextMenu` stays on one line and ends in `…`. It ran over the next one.
 - A chart in a box without room draws nothing and reports nothing. It printed a message about a missing picture.

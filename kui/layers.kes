@@ -12,6 +12,8 @@ const FIXED : Int = 4
 const START : Int = 1
 const CENTER : Int = 2
 const END : Int = 3
+const NO_WRAP : Int = 2
+const ELLIPSIS : Int = 1
 const HINT_WIDTH : double = 280.0
 const HINT_HEIGHT : double = 32.0
 const FIRST_Z : Int = 1000
@@ -136,7 +138,7 @@ package function page(key : String, title : String, closeLabel : String, width :
            paddingBottom = height - safe.top - safe.height, paddingLeft = safe.left, paddingRight = width - safe.left - safe.width, fillColor = fill, pointerEventsAuto = true, startOffsetY = 24.0, startOpacity = 0.0, transitionMs = 220.0,
            ease = SETTLE, children = [
         row(height = PAGE_BAR, shrink = 0.0, align = CENTER, paddingLeft = 16.0, paddingRight = 4.0, children = [
-            text(title, size = 17.0, fontWeight = 600.0, textColor = ink, shrink = 1.0, whiteSpace = 1, textOverflow = 1),
+            text(title, size = 17.0, fontWeight = 600.0, textColor = ink, shrink = 1.0, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS),
             box(grow = 1.0),
             box(key = f"{key}-close", width = 44.0, height = 44.0, align = CENTER, justify = CENTER, msg = close, role = "button", label = closeLabel,
                 children = [text("\u2715", size = 17.0, textColor = ink)]),

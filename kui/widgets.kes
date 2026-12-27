@@ -428,8 +428,9 @@ public function toggle(label : String, on : Bool, msg : Int, key : String = "", 
     row(key = key, gap = 12.0, align = CENTER, role = "switch", label = label, selected = on,
         disabled = state == W_DISABLED, msg = msg, cursor = hand(state), opacity = dim(state),
         noFocusRing = key != "", children = [
-        text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6,
-             textColor = ink(state, theme)),
+        if shown(label, state) != "" {
+            text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6, textColor = ink(state, theme))
+        },
         box(key = f"{key}-track", position = RELATIVE, width = 43.0, height = 24.0, radius = 12.0, shrink = 0.0,
             fillColor = if on then theme.accent else theme.control, transitionMs = 200.0, ease = EASE,
             shadowColor = if state == W_ERROR then theme.danger else 0,
@@ -488,8 +489,9 @@ public function checkbox(label : String, checked : Bool, msg : Int, key : String
                 borderColor = theme.onAccent, offsetY = -1.0, rotate = -45.0, mirror = NEVER,
                 visualScale = if checked then 1.0 else 0.0, transitionMs = 120.0, ease = W_GLIDE),
         ]),
-        text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6,
-             textColor = ink(state, theme)),
+        if shown(label, state) != "" {
+            text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6, textColor = ink(state, theme))
+        },
     ])
 
 /// `radio` builds a labelled radio button with a 20-point circle and a white dot when
@@ -537,8 +539,9 @@ public function radio(label : String, selected : Bool, msg : Int, key : String =
             box(key = f"{key}-dot", width = 8.0, height = 8.0, radius = 4.0, fillColor = theme.onAccent,
                 visualScale = if selected then 1.0 else 0.0, transitionMs = 120.0, ease = W_GLIDE),
         ]),
-        text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6,
-             textColor = ink(state, theme)),
+        if shown(label, state) != "" {
+            text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6, textColor = ink(state, theme))
+        },
     ])
 
 /// `slider` builds a labelled value read-out and a 220-point bar filled to the `value`

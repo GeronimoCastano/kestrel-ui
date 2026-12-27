@@ -2,7 +2,8 @@
 import kui.app.{Ui}
 import kui.controls.{Column, table, tree}
 import kui.testing.{testApp}
-import kui.ui.{Node, box, row, text}
+import kui.ui.{Node, box, column, row, text}
+import kui.widgets.{checkbox, radio, toggle}
 import std.test.{assertEq}
 
 function view(_s : Int, mut ui : Ui[Int]) : Node or Error = row(width = 900.0, height = 300.0, children = [
@@ -19,5 +20,14 @@ function aGivenWidthHoldsInARow() : void or Error with Effects {
         let item := app.find(name)?
         assertEq((name, item?.width), (name, Some(width)))
         assertEq((name, item?.height), (name, Some(300.0)))
+    }
+}
+
+@test
+function aControlWithoutALabelKeepsNoRoomForOne() : void or Error with Effects {
+    let app := testApp(0, (_s, mut _ui) => column(align = 1, children = [
+        checkbox("", true, 0, key = "check"), radio("", true, 0, key = "radio"), toggle("", true, 0, key = "toggle")]))?
+    for ((name, width) in [("check", 20.0), ("radio", 20.0), ("toggle", 43.0)]) {
+        assertEq((name, app.find(name)?.map(item => item.width)), (name, Some(width)))
     }
 }
