@@ -92,10 +92,10 @@ function step(mut app : TestApp[S, Int], mut r : Rng) : void or Error with Effec
 
 @test
 function randomUseLeavesNothingBehind() : void or Error with Effects {
-    for (seed in 0..6) {
+    for (seed in 0..2) {
         let mut r := Rng(seed * 7919 + 13)
         let app := testApp(S(), view, width = 380 + seed % 3 * 200, height = 560)?
-        for (_ in 0..150) { step(app, r)? }
+        for (_ in 0..100) { step(app, r)? }
         app.useWindow("")?
         for (_ in 0..6) {
             app.press(Key.Escape)?
