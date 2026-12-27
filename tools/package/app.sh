@@ -2,7 +2,7 @@
 # Package one project. Platform-specific batch scripts remain usable directly.
 set -euo pipefail
 usage() {
-    echo 'usage: app.sh macos|windows|linux|ios|ios-simulator|android SOURCE NAME [BUNDLE_ID] [PROJECT_ROOT]' >&2
+    echo 'usage: app.sh macos|macos-store|windows|windows-store|linux|ios|ios-simulator|ios-store|android|android-store SOURCE NAME [BUNDLE_ID] [PROJECT_ROOT]' >&2
     exit 2
 }
 (( $# >= 3 && $# <= 5 )) || usage
@@ -20,16 +20,20 @@ export KUI_PROJECT="$project" KUI_SOURCE="$source"
 export APP_NAME="$name" APP_ID="$bundle"
 export KESTREL=${KESTREL:-../kestrel/target/release/kestrel}
 case "$target" in
-    macos)
+    macos|macos-store)
+        if [[ $target == macos-store ]]; then export MACOS_STORE=1; fi
         tools/package/macos_app.sh "$name" "$bundle" ;;
-    windows)
+    windows|windows-store)
+        if [[ $target == windows-store ]]; then export WINDOWS_STORE=1; fi
         WINDOWS_APPS="$name:single" tools/package/windows_cross.sh ;;
-    android)
+    android|android-store)
+        if [[ $target == android-store ]]; then export ANDROID_RELEASE=1; fi
         ANDROID_BUNDLE="$bundle" ANDROID_APPS="$name:single" tools/package/android_apps.sh ;;
-    ios|ios-simulator)
+    ios|ios-simulator|ios-store)
         export IOS_PLATFORM=device
         if [[ $target == ios-simulator ]]; then export IOS_PLATFORM=simulator; fi
-        IOS_SOURCE="$source" IOS_NAME="$name" IOS_BUNDLE="$bundle" IOS_OUT="build/$target" tools/package/ios_ipa.sh ;;
+        IOS_SOURCE="$source" IOS_NAME="$name" IOS_BUNDLE="$bundle" IOS_OUT="build/$target" tools/package/ios_ipa.sh
+        if [[ $target == ios-store ]]; then tools/package/ios_store.sh "build/$target/$name.app"; fi ;;
     linux)
         [[ $(uname -s) == Linux ]] || { echo 'Run the Linux target on Linux.' >&2; exit 2; }
         arch=$(uname -m)

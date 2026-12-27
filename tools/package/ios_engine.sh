@@ -2,8 +2,8 @@
 set -eu
 cd "$(dirname "$0")/../.."
 case "${IOS_PLATFORM:-simulator}" in
-    simulator) sdk=iphonesimulator; triplet=arm64-ios-simulator ;;
-    device) sdk=iphoneos; triplet=arm64-ios ;;
+    simulator) sdk=iphonesimulator; triplet=${IOS_TRIPLET:-arm64-ios-simulator} ;;
+    device) sdk=iphoneos; triplet=${IOS_TRIPLET:-arm64-ios} ;;
     *) echo "Use simulator or device" >&2; exit 2 ;;
 esac
 out=${IOS_ENGINE_BUILD:-build/ios-engine-$sdk}

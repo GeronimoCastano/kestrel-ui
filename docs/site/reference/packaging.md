@@ -24,12 +24,18 @@ entry points are:
 | `copy_assets.sh` | copy only those assets into a package |
 | `release_sums.sh` | write `SHA256SUMS` for the files in a folder |
 | `release.py` | sign a folder of packages, and publish it as a GitHub release, for [app updates](../guides/updates.md) |
+| `ios_bundle.py` | write `Info.plist`, the privacy manifest and the icon of an iPhone app, and check it for the App Store |
+| `ios_store.sh` | sign an iPhone and iPad app for the App Store and send it |
+| `macos_store.sh` | sign a Mac app in a sandbox for the Mac App Store and send it |
+| `windows_msix.py` | pack a Windows app for Microsoft Store |
+| `android_check.py` | refuse an Android bundle that Google Play would refuse |
+| `linux_metainfo.py` | write the description that Linux app stores show |
 | `app_info.py` | write `app.json`, which tells a packaged app its name and version |
 
 The macOS script includes the Chat helper when available. Other platform
 scripts build the UI without that helper. See [Chat setup](../samples/chat.md)
 and [Music setup](../samples/kmusic.md) for account and playback requirements.
-The iOS build defaults to the simulator. Use `ios_sign_device.sh` separately for a device. The Android script produces debug APKs.
+The iOS build defaults to the simulator. Use `ios_sign_device.sh` separately for a device. The Android script produces debug APKs unless `ANDROID_RELEASE` is `1`.
 
 ## Package one app
 
@@ -75,8 +81,11 @@ tools/package/app.sh android "$src" counter org.example.counter .
   output `build/ios/counter.ipa` is unsigned. Sign and provision before use.
   Build dependencies for the intended minimum OS version.
 - **Android arm64** produces `build/android/dist/counter.apk` for debugging.
-  Use JDK 21, SDK 35, NDK 28.2.13676358 and vcpkg arm64-android. Link the
+  Use JDK 21, SDK 36, NDK 28.2.13676358 and vcpkg arm64-android. Link the
   SDL 3.4.20 source directory at `platform/android/app/jni/SDL` before building.
+
+The targets `ios-store`, `macos-store`, `android-store` and `windows-store` make the file that a store takes.
+See [App stores](../guides/stores.md).
 
 These commands package the UI and files declared with `fs.resource`.
 Use the resource API for project-owned files. Arbitrary computed paths and
@@ -139,6 +148,23 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `APP_LICENSES` | macOS, Windows, Linux | Folder with the app's own licence and those of its fonts and data |
 | `APP_SUMMARY`, `APP_CATEGORIES`, `APP_MAINTAINER` | `linux_app.sh` | Desktop entry and `.deb` fields |
 | `APP_BUILD`, `MACOS_ARCHS`, `MACOS_MINIMUM`, `MACOS_IDENTITY` | `macos_app.sh` | Build number, architectures, oldest macOS and signing identity |
+| `APP_CATEGORY` | macOS, iOS | Place in Apple's stores, such as `public.app-category.utilities` |
+| `APP_ORIENTATION` | iOS | `portrait`, `landscape` or `any` on a phone. Default: `portrait` |
+| `APP_PRIVACY` | iOS | Property list that joins the privacy manifest, with what the app collects |
+| `APP_PICTURE` | `windows_msix.py` | Square PNG for the tiles |
+| `APP_LICENSE`, `APP_DEVELOPER`, `APP_HOMEPAGE`, `APP_DESCRIPTION`, `APP_SCREENSHOTS` | Linux | SPDX licence, maker, web page, a text file and addresses of pictures for Linux app stores |
+| `SOURCE_DATE_EPOCH` | `linux_metainfo.py` | Day of the release, in seconds since 1970. Default: today |
+| `IOS_IDENTITY`, `IOS_PROFILE` | `ios_store.sh` | Apple Distribution certificate and App Store profile |
+| `IOS_TRIPLET` | `ios_engine.sh` | vcpkg triplet of the libraries. Default: `arm64-ios` or its simulator form. `ios_ipa.sh` prefers `kui-arm64-ios` when it is installed |
+| `MACOS_STORE` | `macos_app.sh` | `1` signs for the Mac App Store. `app.sh macos-store` sets it |
+| `MACOS_INSTALLER` | `macos_store.sh` | Certificate that signs the package for the store |
+| `STORE_KEY`, `STORE_KEY_ID`, `STORE_ISSUER` | `ios_store.sh`, `macos_store.sh` | App Store Connect API key, with which Apple checks the app |
+| `STORE_UPLOAD` | `ios_store.sh`, `macos_store.sh` | `1` also sends the app |
+| `ANDROID_RELEASE` | `android_apps.sh` | `1` makes a release bundle and APK. `app.sh android-store` sets it |
+| `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `android_apps.sh` | Your upload key for Google Play |
+| `WINDOWS_STORE` | `windows_cross.sh` | `1` also makes an MSIX. `app.sh windows-store` sets it |
+| `WINDOWS_STORE_NAME`, `WINDOWS_STORE_PUBLISHER`, `WINDOWS_STORE_PUBLISHER_NAME` | `windows_msix.py` | The names under Product identity in Partner Center |
+| `WINDOWS_SIGN` | `windows_cross.sh` | Command that signs the file named after it |
 | `KUI_APK` | resource staging | Stage resources in the APK asset tree |
 | `KESTREL_LIBRARY_PATH` | single-app builds | Includes this checkout for external projects |
 | `KESTREL_BIN` | macOS Makefile | Compiler path for app bundles |

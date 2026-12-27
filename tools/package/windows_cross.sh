@@ -12,6 +12,9 @@ case "$(uname -s)-$(uname -m)" in
     *) HOST=x64-linux ;;
 esac
 OUT=build/windows
+# WINDOWS_SIGN is a command that signs the file named last, for example osslsigncode or signtool with your
+# certificate. It gets each program, the uninstaller and the installer.
+sign() { [ -z "${WINDOWS_SIGN:-}" ] || sh -c "$WINDOWS_SIGN \"\$1\"" sign "$1"; }
 mkdir -p "$OUT"
 
 cmake -S platform/windows -B "$OUT/engine" -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -97,6 +100,9 @@ XML
         cp "$OUT/engine/webview2/WebView2Loader.dll" "$OUT/dist/$name/"
         cp "$OUT/engine/webview2/webview2-license.txt" "$OUT/dist/$name/licenses/webview2.txt"
     fi
+    for program in "$OUT/dist/$name"/*.exe "$OUT/dist/$name"/*.dll; do
+        [ ! -f "$program" ] || sign "$program"
+    done
     echo "built $OUT/dist/$name/$name.exe"
 done
 
@@ -110,7 +116,11 @@ done
 if [ -n "${KUI_SOURCE:-}" ] && command -v makensis >/dev/null 2>&1; then
     python3 "$ROOT/tools/package/associations.py" nsis > "../$name.nsh"
     makensis -V2 -NOCD -DNAME="$name" -DTITLE="$title" -DVERSION="$version" -DASSOCIATIONS="$ROOT/$OUT/$name.nsh" ${APP_ICON:+-DICON="$APP_ICON"} \
-        "$ROOT/tools/package/windows_installer.nsi"
+        ${WINDOWS_SIGN:+-DSIGN="$WINDOWS_SIGN"} "$ROOT/tools/package/windows_installer.nsi"
+fi
+# Microsoft Store takes an app as MSIX and signs it.
+if [ "${WINDOWS_STORE:-}" = 1 ]; then
+    python3 "$ROOT/tools/package/windows_msix.py" "$name" "$name" "$name-windows-x64.msix"
 fi
 # An incremental build can leave other apps here. Only sign off this invocation's outputs.
 set --

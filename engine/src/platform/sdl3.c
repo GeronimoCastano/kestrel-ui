@@ -813,7 +813,7 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
         if (node->preedit[0] != '\0') kui_text_node_preedit_geometry(app, node, &rect[0], &rect[1], &rect[3]);
         else kui_text_node_caret(app, node, node->caret_index, &rect[0], &rect[1], &rect[3]);
         rect[2] = 2.0;
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
         /* The whole field of one line stays above the keyboard, with its border. */
         if (!node->multiline) { rect[1] = node->y; rect[3] = node->h; }
 #endif

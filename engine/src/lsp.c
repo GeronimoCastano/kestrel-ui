@@ -6,7 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__linux__) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
 #define KUI_HAVE_LSP 1
 #include <errno.h>
 #include <fcntl.h>

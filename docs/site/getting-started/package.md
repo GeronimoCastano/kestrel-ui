@@ -16,6 +16,8 @@ The [packaging reference](../reference/packaging.md) lists the variables each sc
 lists app assets by following the app's imports; `copy_assets.sh` copies them.
 The build does not ship other apps' art or fonts.
 
+To publish in the App Store, on Google Play or in Microsoft Store, follow [App stores](../guides/stores.md).
+
 To let installed copies update themselves to your next version, follow
 [Updating your app](../guides/updates.md).
 

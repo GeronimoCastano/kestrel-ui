@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `tools/package/app.sh` makes the files that stores take: `ios-store`, `macos-store`, `android-store` and
+  `windows-store`. The guide App stores shows what each store wants from you.
+- An iPhone app carries a privacy manifest, an icon of 1024 pixels and what Xcode built it with. It no longer names the
+  functions that start other programs, which App Store review refuses.
+- The triplets `kui-arm64-ios` and `kui-arm64-ios-simulator` build the libraries for iOS 16. vcpkg's own triplets built
+  them for the iOS of your Xcode.
+- Android apps target Android 16 (API 36), which Google Play requires. Building one needs Android SDK Platform 36.
+- On an iPhone the keyboard no longer covers the bottom of the field that you type in.
+- A Linux package describes the app for GNOME Software and Discover.
 - A text with a NUL character shows as `�`, and an `image` whose path starts with `<` shows nothing. Each of them closed the
   app, so a server or a message could do it.
 - `gitRun` gets a folder whole, whatever its name. A quote in the name ran the rest of it as a command.
