@@ -10,6 +10,7 @@
   nothing.
 - `ui.list`, `table` and `tree` keep the `width` you give them inside a row. They took a share of the free space beside them.
 - A `checkbox`, `radio` or `toggle` without a label takes only its own width. It kept the gap for a label.
+- `navigate` of `kui.router` opens a page however many are behind it. It ignored the seventeenth.
 - The tick of a `checkbox` keeps its shape in a window that runs from right to left.
 - A long option of a `select`, a `menuButton` or a `contextMenu` stays on one line and ends in `…`. It ran over the next one.
 - A chart in a box without room draws nothing and reports nothing. It printed a message about a missing picture.

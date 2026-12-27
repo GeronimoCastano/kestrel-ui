@@ -15,13 +15,13 @@ public class Router {
 ```
 
 `Router` holds mutable navigation state for an app: the selected tab, an optional modal
-route, and a bounded stack of pushed routes.
+route, and a stack of pushed routes.
 
 ## Discussion
 A router is plain framework state with no native handle. `tab` stores the current top-level
 tab, `modal` stores a modal route (initially `0` for none), and `routes` together with
-`depth` form a 16-entry history stack. Use `switchTab`, `openModal`, `closeModal`, `navigate`,
-`back` and `current` to update or read it. The functions keep `depth` between `1` and `16`
+`depth` form a history stack that grows as needed. Use `switchTab`, `openModal`, `closeModal`, `navigate`,
+`back` and `current` to update or read it. The functions keep `depth` at `1` or above
 while the fields are not modified directly; the class itself performs no validation and has
 no platform-specific behaviour.
 
@@ -73,10 +73,10 @@ All supported platforms: macOS, Windows, Linux, iOS, and Android.
 public var depth : Int
 ```
 
-`depth` is the number of active entries in the route history stack, from `1` to `16`.
+`depth` is the number of active entries in the route history stack, from `1`.
 
 ## Discussion
-Starts at `1` for the root route. `navigate` increments it while below `16` and `back`
+Starts at `1` for the root route. `navigate` increments it and `back`
 decrements it while above `1`. `current` reads `routes[depth - 1]`. The field is public
 for inspection; assign out-of-range values only at the risk of invalid stack indexing.
 
@@ -89,11 +89,11 @@ All supported platforms: macOS, Windows, Linux, iOS, and Android.
 public var routes : Array[Int]
 ```
 
-`routes` is the fixed 16-slot history stack of pushed route identifiers.
+`routes` is the history stack of pushed route identifiers.
 
 ## Discussion
-The constructor creates 16 elements all initialized to `initial`. Active entries occupy
-indices `0` through `depth - 1`; `navigate` writes at the current `depth` before
+The constructor creates 16 elements all initialized to `initial`, and `navigate` adds more when they are in use.
+Active entries occupy indices `0` through `depth - 1`; `navigate` writes at the current `depth` before
 incrementing it and `back` decrements before reading the top.
 
 ## Availability
@@ -163,19 +163,18 @@ All supported platforms: macOS, Windows, Linux, iOS, and Android.
 public function navigate(mut router : Router, route : Int) : void
 ```
 
-`navigate` pushes a route onto the router's history stack when there is room.
+`navigate` pushes a route onto the router's history stack.
 
 ## Discussion
-When `depth` is less than `16`, writes `route` into `routes[depth]` and increments `depth`, so
-the new route becomes the value returned by `current`. When the stack is full at depth `16`,
-the call is ignored and the state is unchanged. The selected tab, modal route and existing
+Writes `route` into `routes[depth]` and increments `depth`, so the new route becomes the value
+returned by `current`. The selected tab, modal route and existing
 stack entries are untouched.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `router` | `Router` | required | Mutable router receiver whose history stack is pushed. |
-| `route` | `Int` | required | Route identifier to push. Any `Int`, including `0` or negative values, is stored unchanged; ignored when the stack is full. |
+| `route` | `Int` | required | Route identifier to push. Any `Int`, including `0` or negative values, is stored unchanged. |
 
 ## Return value
 `void`; the updated route is read with `current`.

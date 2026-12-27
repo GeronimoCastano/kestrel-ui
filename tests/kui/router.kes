@@ -1,0 +1,14 @@
+// The pages behind the open one.
+import kui.router.{Router, back, current, navigate}
+import std.test.{assertEq}
+
+@test
+function everyPageOpensAndComesBack() : void {
+    let router := Router(0)
+    for (page in 1..100) { navigate(router, page) }
+    assertEq(current(router), 99)
+    assertEq([back(router) for _ in 0..99], (0..99).reversed())
+    assertEq(back(router), 0)
+    navigate(router, 7)
+    assertEq((current(router), router.depth), (7, 2))
+}
