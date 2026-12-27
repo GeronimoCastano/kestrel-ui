@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A call of an agent or of `--call` no longer runs the handler of `ui.onBack`. Both events had the same number, so a call
+  could close the page or stop the work that the page showed.
 - A screen that changed looks the same as that screen built new. Text that moved by part of a pixel stayed blurred, and a
   text whose padding changed stayed where it was. `rowGap` and `columnGap` held on after a screen took them away.
 - A button is as wide as its own label. Next to a text in another font it took that font's width.
