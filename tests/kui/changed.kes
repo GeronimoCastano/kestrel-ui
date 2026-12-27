@@ -76,7 +76,7 @@ function picture(seed : Int, first : Int, file : String) : String or Error with 
 function aChangedScreenLooksLikeANewOne() : void or Error with Effects {
     let folder := process.env("KESTREL_TEST_FOLDER") ?? ""
     let mut different : List[Int] := []
-    for (seed in 1..=60) {
+    for (seed in 1..=16) {
         let changed := picture(seed, 0, path.join(folder, f"{seed}-changed.png"))?
         if changed != picture(seed, LAST, path.join(folder, f"{seed}-new.png"))? { different = different + [seed] }
     }

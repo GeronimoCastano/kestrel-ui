@@ -1,0 +1,60 @@
+// A page that scrolls stays where it is while a menu, a list, a calendar or a dialog opens over it.
+import kui.app.{Ui}
+import kui.controls.{datePicker, menuButton, select}
+import kui.keyboard.{Key}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, column, scroll, text}
+import kui.widgets.{button}
+import std.test.{assertEq}
+
+class Page {
+    public var asks : Bool = false
+    public var name : String = ""
+    new() {}
+}
+
+const LETTERS : List[String] = ["A", "B", "C", "D"]
+
+function view(page : Page, mut ui : Ui[Page], rest : double) : Node or Error {
+    let ask := ui.on(p => { p.asks = true })?
+    if page.asks {
+        let name := ui.input("name", page.name, (mut p, words) => { p.name = words }, width = 200.0)
+        ui.dialog("sure", column([text("Sure?"), name], padding = 20.0), p => { p.asks = false })?
+    }
+    scroll([
+        box(height = 900.0, width = 50.0),
+        menuButton(ui, "menu", "Menu", LETTERS, (mut _p, _i) => {}),
+        select(ui, "list", LETTERS, 0, (mut _p, _i) => {}),
+        select(ui, "search", LETTERS, 0, (mut _p, _i) => {}, search = "Search"),
+        datePicker(ui, "day", None, (mut _p, _d) => {}),
+        button("Ask", ask, key = "ask"),
+        box(height = rest, width = 50.0),
+    ], key = "page", width = ui.width, height = ui.height)
+}
+
+function top(app : TestApp[Page, Int]) : double or Error with Effects =
+    match app.find("ask")? { Some(item) => item.y.round(), None => Error("The page has no button") }
+
+@test
+function whatOpensLeavesThePageInPlace() : void or Error with Effects {
+    for (rest in [0.0, 900.0]) {
+        for (name in ["menu", "list", "search", "day", "ask"]) {
+            let app := testApp(Page(), move (p, mut ui) => view(p, ui, rest)?, width = 360, height = 720)?
+            for (_ in 0..4) { app.scroll("page", 120.0)? }
+            app.wait(400.0)?
+            let before := top(app)?
+            app.click(name)?
+            app.wait(400.0)?
+            assertEq((name, "open", top(app)?), (name, "open", before))
+            app.press(Key.Down)?
+            app.press(Key.Down)?
+            app.type("b")?
+            app.wait(200.0)?
+            assertEq((name, "moved", top(app)?), (name, "moved", before))
+            app.press(Key.Escape)?
+            app.wait(400.0)?
+            assertEq((name, "closed", top(app)?), (name, "closed", before))
+            app.close()?
+        }
+    }
+}

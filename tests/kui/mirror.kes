@@ -6,7 +6,9 @@ import kui.keyboard.{Key}
 import kui.session.{eventX, nodeFind, nodeLeft}
 import kui.testing.{TestApp, testApp}
 import kui.ui.{Node, box, column, row}
+import kui.widgets.{checkbox}
 import std.datetime
+import std.fs
 import std.locale.{chooseLocale}
 import std.test.{assertEq, assertTrue}
 
@@ -165,4 +167,22 @@ function theLeftArrowGoesToTheNextDay() : void or Error with Effects {
     app.press(Key.Left)?
     app.press(Key.Enter)?
     assertEq(app.state.day, Some(DateTime(2026, 7, 15, 0, 0, 0)))
+}
+
+@test
+function aTickKeepsItsShape() : void or Error with Effects {
+    let folder := fs.tempDir()?
+    let mut seen : List[Bytes] = []
+    for (language in ["en", "he"]) {
+        let app := testApp(Page(), move (_s, mut ui) => {
+            ui.mirror(language == "he")
+            box(width = 20.0, height = 20.0, children = [checkbox("", true, 0, key = "done")])
+        }, width = 20, height = 20)?
+        app.wait(300.0)?
+        let file := f"{folder}/{language}.png"
+        app.snapshot(file)?
+        seen = seen + [fs.readBytes(file)?]
+        app.close()?
+    }
+    assertEq(seen[0] == seen[1], true)
 }

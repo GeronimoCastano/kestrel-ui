@@ -1,0 +1,120 @@
+// A form in a dialog over a scrolled page: the keyboard reaches all of it, and what opens in it is on top.
+import kui.app.{Ui}
+import kui.controls.{contextMenu, datePicker, menuButton, select, textInput}
+import kui.keyboard.{Key}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, column, scroll, text}
+import kui.widgets.{W_APP, button, checkbox}
+import std.datetime
+import std.test.{assertEq, assertTrue}
+
+class S { public var open : Bool = false
+    public var values : List[String] = ["" for _ in 0..12]
+    public var city : Int = -1
+    public var agree : Bool = false
+    public var sent : Int = 0
+    new() {}
+}
+
+const CITIES : List[String] = [f"City {i}" for i in 0..40]
+
+function view(s : S, mut ui : Ui[S]) : Node or Error {
+    if s.open {
+        ui.dialog("form", scroll([column(padding = 16.0, gap = 10.0, children = [
+            ..[textInput(ui, f"f{i}", s.values[i], move (mut p, t) => { p.values = [if k == i then t else v for (k, v) in p.values.enumerate()] }, label = f"Field {i}") for i in 0..12],
+            select(ui, "city", CITIES, s.city, (mut p, i) => { p.city = i }, label = "City", search = "Search"),
+            checkbox("I agree", s.agree, ui.on(p => { p.agree = !p.agree })?, key = "agree"),
+            button("Send", ui.on(p => { p.sent += 1; p.open = false })?, key = "send"),
+        ])], key = "inside", height = 300.0, width = 340.0, fillColor = W_APP.surface), p => { p.open = false })?
+    }
+    scroll([box(height = 1200.0), button("Open", ui.on(p => { p.open = true })?, key = "open"), box(height = 700.0)], key = "page", width = ui.width, height = ui.height)
+}
+
+@test
+function keyboardOnly() : void or Error with Effects {
+    let app := testApp(S(), view, width = 500, height = 500)?
+    for (_ in 0..8) { app.scroll("page", 120.0)? }
+    app.wait(300.0)?
+    let at := app.find("open")?.map(i => i.y)
+    app.click("open")?
+    app.wait(300.0)?
+    for (i in 0..12) {
+        app.type(f"v{i}")?
+        let f := app.find(f"f{i}")?
+        assertEq((i, f?.focused), (i, Some(true)))
+        assertTrue((f?.y ?? -1.0) >= 100.0 && (f?.y ?? 999.0) + 40.0 <= 401.0)
+        app.press(Key.Tab)?
+        app.wait(50.0)?
+    }
+    assertEq(app.state.values, [f"v{i}" for i in 0..12])
+    app.press(Key.Enter)?
+    app.wait(300.0)?
+    app.type("City 33")?
+    app.wait(100.0)?
+    app.press(Key.Enter)?
+    app.wait(300.0)?
+    assertEq(app.state.city, 33)
+    app.press(Key.Tab)?
+    app.press(Key.Space)?
+    assertTrue(app.state.agree)
+    app.press(Key.Tab, shift = true)?
+    app.press(Key.Tab)?
+    app.press(Key.Tab)?
+    app.wait(100.0)?
+    app.press(Key.Enter)?
+    app.wait(300.0)?
+    assertEq((app.state.sent, app.state.open), (1, false))
+    assertEq(app.find("open")?.map(i => i.y), at)
+    assertEq(app.find("open")?.map(i => i.focused), Some(true))
+}
+
+class Asks {
+    public var sure : Bool = false
+    public var done : List[String] = []
+    new() {}
+}
+
+function asking(s : Asks, mut ui : Ui[Asks]) : Node or Error {
+    ui.dialog("form", form(s, ui)?, p => { p.done = p.done + ["closed"] })?
+    box(width = ui.width, height = ui.height)
+}
+
+// The content builds first, so each of these calls comes before the one of the dialog around it.
+function form(s : Asks, mut ui : Ui[Asks]) : Node or Error {
+    contextMenu(ui, "name", ["Copy name"], (mut p, _i) => { p.done = p.done + ["copied"] })
+    if s.sure {
+        ui.dialog("sure", button("Yes", ui.on(p => { p.sure = false; p.done = p.done + ["sure"] })?, key = "yes"), p => { p.sure = false })?
+    }
+    column(width = 300.0, height = 300.0, gap = 8.0, fillColor = W_APP.surface, children = [
+        text("Ana", key = "name"),
+        menuButton(ui, "more", "More", ["Print"], (mut p, _i) => { p.done = p.done + ["printed"] }),
+        datePicker(ui, "day", Some(DateTime(2026, 7, 4, 0, 0, 0)), (mut p, day) => { p.done = p.done + [f"day {day.day}"] }),
+        button("Ask", ui.on(p => { p.sure = true })?, key = "ask"),
+    ])
+}
+
+@test
+function whatOpensInADialogIsOnTop() : void or Error with Effects {
+    let app := testApp(Asks(), asking, width = 600, height = 600)?
+    app.wait(300.0)?
+    app.rightClick("name")?
+    app.wait(200.0)?
+    app.click("Copy name")?
+    app.click("more")?
+    app.wait(200.0)?
+    app.click("Print")?
+    app.click("day")?
+    app.wait(200.0)?
+    app.press(Key.Right)?
+    app.press(Key.Enter)?
+    app.click("ask")?
+    app.wait(200.0)?
+    app.click("yes")?
+    app.wait(200.0)?
+    app.click("ask")?
+    app.wait(200.0)?
+    app.press(Key.Escape)?
+    app.wait(200.0)?
+    app.press(Key.Escape)?
+    assertEq(app.state.done, ["copied", "printed", "day 5", "sure", "closed"])
+}

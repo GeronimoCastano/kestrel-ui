@@ -1205,7 +1205,10 @@ function chartNode[S](mut ui : Ui[S], key : String, kind : Int, categories : Lis
     }
     let markup := f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w:.2f}\" height=\"{h:.2f}\" viewBox=\"0 0 {w:.2f} {h:.2f}\">" + parts.join("") + "</svg>"
 
-    let mut kids : List[Node] = [svg(markup, key = f"{key}/art", width = w, height = h, position = 1, left = 0.0, top = 0.0, pointerEvents = false)]
+    // A view can ask for a chart before it knows its size. A picture without an area cannot load.
+    let mut kids : List[Node] = [
+        if w >= 0.01 && h >= 0.01 { svg(markup, key = f"{key}/art", width = w, height = h, position = 1, left = 0.0, top = 0.0, pointerEvents = false) },
+    ]
     if n == 0 {
         kids = kids + [text(ui.say("No data"), key = f"{key}/nodata", size = fs, textColor = style.textColor, position = 1, left = 0.0, top = (h - lineH) / 2.0, width = w, height = lineH, textAlign = 1, pointerEvents = false)]
     }

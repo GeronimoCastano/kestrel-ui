@@ -1,0 +1,23 @@
+// A list, a table and a tree keep the width they get in a row, where the free space lies beside them.
+import kui.app.{Ui}
+import kui.controls.{Column, table, tree}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, row, text}
+import std.test.{assertEq}
+
+function view(_s : Int, mut ui : Ui[Int]) : Node or Error = row(width = 900.0, height = 300.0, children = [
+    ui.list("list", 3, 20.0, (mut _ui, i) => text(f"Item {i}"), width = 100.0)?,
+    table(ui, "table", [Column("Name")], 3, (r, _c) => f"File {r}", width = 200.0)?,
+    tree(ui, "tree", ["a", "b"], _id => [], id => id, width = 150.0)?,
+    box(key = "rest", grow = 1.0),
+])
+
+@test
+function aGivenWidthHoldsInARow() : void or Error with Effects {
+    let app := testApp(0, view, width = 900, height = 300)?
+    for ((name, width) in [("list", 100.0), ("table", 200.0), ("tree", 150.0), ("rest", 450.0)]) {
+        let item := app.find(name)?
+        assertEq((name, item?.width), (name, Some(width)))
+        assertEq((name, item?.height), (name, Some(300.0)))
+    }
+}

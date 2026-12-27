@@ -1055,8 +1055,9 @@ public class Ui[S] {
             let made : List[Node] := [row(this, i)?]
             rows = rows + [rowSlot(key, i, rowHeight, made)]
         }
-        // Without a height the list takes free space only, never the height of all its rows.
-        Node(KIND_SCROLL, children = rows + [spacer(shown.after, key = f"{key}-below")], key = key, width = width, height = height,
+        // Without a height the list takes free space only, never the height of all its rows. In a row that space lies
+        // to its side, and a width still holds there.
+        Node(KIND_SCROLL, children = rows + [spacer(shown.after, key = f"{key}-below")], key = key, width = width, maxWidth = width, height = height,
              grow = if height > 0.0 then 0.0 else grow, shrink = if height > 0.0 then 0.0 else 1.0,
              flexBasis = if height > 0.0 || grow <= 0.0 then -1.0 else 0.0,
              padding = padding, fillColor = fillColor, radius = radius, scrollbar = scrollbar,
@@ -2172,8 +2173,27 @@ public class Ui[S] {
         this.contents.append(content)
     }
 
+    // Puts the layers in the order in which they opened, so a new one is on top. The content of a dialog is an argument
+    // of `dialog`, so a list or a question that opens in it comes first in the view.
+    mut function orderLayers() : void {
+        let mut placed := 0
+        for (key in this.trapped) {
+            let mut at := placed
+            while at < this.layers.length() && this.layers[at].key != key { at += 1 }
+            if at < this.layers.length() {
+                while at > placed {
+                    this.layers.swap(at, at - 1)
+                    this.contents.swap(at, at - 1)
+                    at -= 1
+                }
+                placed += 1
+            }
+        }
+    }
+
     // Where the open layers go, by the geometry of the last frame.
-    package function placeLayers(app : AppRef) : List[Placed] with Effects {
+    package mut function placeLayers(app : AppRef) : List[Placed] with Effects {
+        this.orderLayers()
         let free := this.free()
         let mut places : List[Placed] := []
         for (i in range(this.layers.length())) {
