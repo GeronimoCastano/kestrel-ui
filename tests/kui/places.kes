@@ -93,6 +93,9 @@ function readsTheFormsOfTheServices() : void or Error with Effects {
     }
     let mapTiler := answering("{\"features\":[{\"text\":\"Bern\",\"place_name\":\"Bern, Schweiz\",\"geometry\":{\"coordinates\":[7.4,46.9]},\"properties\":{}}]}")?
     assertEq(mapTiler.state.found, [FoundPlace("Bern", "Schweiz", Place(46.9, 7.4))])
+    // A name that only starts like the line is not taken off it.
+    let short := answering("{\"features\":[{\"text\":\"Par\",\"place_name\":\"Paris, France\",\"geometry\":{\"coordinates\":[2.3,48.8]},\"properties\":{}}]}")?
+    assertEq(short.state.found, [FoundPlace("Par", "Paris, France", Place(48.8, 2.3))])
 }
 
 @test

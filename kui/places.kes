@@ -263,9 +263,9 @@ function foundPlace(one : Feature) : FoundPlace {
     let street := streetOf(about)
     let name := [text for text in [about.name, one.text, street] if text != ""].get(0) ?? (line.get(0) ?? "").split(",")[0]
     if let Some(full) := line.get(0) {
-        // The line starts with the name in these services.
+        // The line starts with the name in these services, and "Par" is not the start of "Paris, France".
         let rest := if full.startsWith(name) then full[name.length():].trim() else full
-        return FoundPlace(name, (if rest.startsWith(",") then rest[1:] else rest).trim(), place)
+        return FoundPlace(name, if rest == "" then "" else if rest.startsWith(",") then rest[1:].trim() else full, place)
     }
     let town := townOf(about)
     FoundPlace(name, [text for text in [street, town, about.country] if text != "" && text != name].join(", "), place)

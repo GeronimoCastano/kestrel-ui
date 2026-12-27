@@ -49,3 +49,6 @@ assertEq(pair.dragging(), 1)
 assertEq(pair.finish(false), false)
 assertEq(pair.committed(), false)
 print("slider passed")
+
+// A value that is no number, such as 0 of 0 songs, is 0.
+assertEq(Slider("played", "Played", value = 0.0 / 0.0).value(), 0.0)

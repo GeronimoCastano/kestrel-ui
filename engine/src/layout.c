@@ -110,7 +110,7 @@ static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode widt
     } else if (node->kind == KUI_BUTTON) {
         double tw = 0.0;
         double th = 0.0;
-        kui_text_measure(owner, node->text, (int)node->style.font_size, &tw, &th);
+        kui_text_label_measure(owner, node, node->text, &tw, &th);
         /* Yoga adds the padding and border to a measured size, as it does for text and inputs.
          * Adding the padding here as well counted it twice. */
         size.width = (float)tw;
@@ -154,13 +154,8 @@ static float least_width(KuiAppRec *app, KuiNodeRec *node) {
     const KuiStyle *s = &node->style;
     if (s->min_width != KUI_MIN_WIDTH_TEXT || node->kind != KUI_BUTTON)
         return s->min_width > 0.0 ? (float)s->min_width : YGUndefined;
-    int weight = app->text_font_weight;
-    double line_height = app->text_line_height, width = 0.0, height = 0.0;
-    app->text_font_weight = s->font_weight;
-    app->text_line_height = s->line_height;
-    kui_text_measure(app, node->text, (int)s->font_size, &width, &height);
-    app->text_font_weight = weight;
-    app->text_line_height = line_height;
+    double width = 0.0, height = 0.0;
+    kui_text_label_measure(app, node, node->text, &width, &height);
     return (float)(width + s->padding[0] + s->padding[2] + s->border[0] + s->border[2]);
 }
 
@@ -282,12 +277,8 @@ static YGNodeRef build_node(KuiAppRec *app, int index, YGNodeRef parent, bool in
     YGNodeStyleSetFlexDirection(ynode, row ? (flex_direction == 3 ? YGFlexDirectionRowReverse : YGFlexDirectionRow)
                                             : (flex_direction == 4 ? YGFlexDirectionColumnReverse : YGFlexDirectionColumn));
     if (!leaf || count != 0) {
-        if (s->row_gap == s->column_gap) {
-            YGNodeStyleSetGap(ynode, YGGutterAll, (float)s->row_gap);
-        } else {
-            YGNodeStyleSetGap(ynode, YGGutterRow, (float)s->row_gap);
-            YGNodeStyleSetGap(ynode, YGGutterColumn, (float)s->column_gap);
-        }
+        YGNodeStyleSetGap(ynode, YGGutterRow, (float)s->row_gap);
+        YGNodeStyleSetGap(ynode, YGGutterColumn, (float)s->column_gap);
         YGNodeStyleSetFlexWrap(ynode, s->flex_wrap == 1 ? YGWrapWrap
                                  : (s->flex_wrap == 2 ? YGWrapWrapReverse : YGWrapNoWrap));
         YGNodeStyleSetAlignItems(ynode, s->align_items != 0 ? to_align(s->align_items)
@@ -432,7 +423,9 @@ static bool automatic_min_heights(KuiAppRec *app) {
             double width = YGNodeLayoutGetWidth((YGNodeRef)kui_node_state(app, i)->yoga_node);
             width -= s->padding[0] + s->padding[2] + s->border[0] + s->border[2];
             double unused;
-            kui_text_measure_node_width(app, node, fmax(0.0, width), &unused, &height);
+            /* A button's label stays on one line. */
+            if (node->kind == KUI_BUTTON) kui_text_label_measure(app, node, node->text, &unused, &height);
+            else kui_text_measure_node_width(app, node, fmax(0.0, width), &unused, &height);
         } else if (node->kind == KUI_IMAGE) {
             int w, h;
             char key[520];

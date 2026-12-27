@@ -37,3 +37,8 @@ let labels := range(0, 100).map(i => f"Row {i}").toList()
 let mut heights : List[double] = []
 for (row in virtualRows(labels, 640.0, 128.0, 64.0, 0, "r")) { heights = heights + [row.height] }
 assertEq(heights, [640.0, 64.0, 64.0])
+
+// A list that got shorter than its offset shows its last rows, and no space above them that is not theirs.
+let ended := virtualRows(labels, 1.0e9, 128.0, 64.0, 0, "r")
+assertEq([row.height for row in ended], [98.0 * 64.0, 64.0, 64.0])
+assertEq([row.height for row in virtualRows(labels[:1], 640.0, 128.0, 64.0, 0, "r")], [0.0, 64.0])

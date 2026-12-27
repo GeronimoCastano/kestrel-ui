@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A screen that changed looks the same as that screen built new. Text that moved by part of a pixel stayed blurred, and a
+  text whose padding changed stayed where it was. `rowGap` and `columnGap` held on after a screen took them away.
+- A button is as wide as its own label. Next to a text in another font it took that font's width.
+- A box with `backdropBlur` that is scaled down shows no stray pixels.
+- An emoji in a text with `textStrokeWidth` shows as the font draws it. Its outline took colours from other letters.
+- `app.close()` of `kui.testing` gives back what the app held, so one test can open more than 16 apps.
+- In a `sortable`, a row that you put back in its place stays there when other rows arrived meanwhile.
+- `virtualRows` shows the end of a list that got shorter than its offset. It showed nothing.
 - A text with a NUL character shows as `�`, and an `image` whose path starts with `<` shows nothing. Each of them closed the
   app, so a server or a message could do it.
 - `gitRun` gets a folder whole, whatever its name. A quote in the name ran the rest of it as a command.

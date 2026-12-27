@@ -3185,9 +3185,8 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             app->text_face = kui_family_face_for(app, style->font_family, style->italic);
             double pad_left = kui_input_inset(node, 0);
             double label_width = 0.0, label_height = 0.0;
-            kui_text_measure(app, node->label, (int)node->style.font_size, &label_width, &label_height);
             const char *hint = node->hint[0] != '\0' ? node->hint : node->label;
-            kui_text_measure(app, hint, (int)node->style.font_size, &label_width, &label_height);
+            kui_text_label_measure(app, node, hint, &label_width, &label_height);
             /* A hint that fits stands where the text will. */
             double spare = fmax(0.0, node->w - pad_left - kui_input_inset(node, 2) - label_width);
             double aside = style->text_align == 2 ? spare : style->text_align == 1 ? spare * 0.5 : 0.0;
@@ -3258,17 +3257,20 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
                 KuiQuad *quad = &app->quads[start + i];
                 memcpy(quad->clip, text_clip, sizeof(text_clip));
                 quad->mask[5] = app->quad_grayscale;
-                if (style->text_stroke_width > 0 && quad->kind == 6 && quad->w > 0 && quad->h > 0) {
+                /* An emoji keeps its own picture: its colours end at its edge, so there are none to line it with. */
+                if (style->text_stroke_width > 0 && quad->kind == 6 && quad->points[2] < 0.5f && quad->w > 0 && quad->h > 0) {
                     /* The stroke straddles the outline, so half of it lies outside the glyph's
-                     * box: grow the quad by that half and keep the glyph's own cell for the shader. */
+                     * box: grow the quad by that half and keep the glyph's own cell for the shader. The cell
+                     * ends at the middle of the clear pixels around the glyph, where its ink has faded out. */
                     float half = style->text_stroke_width * 0.5f;
                     float du = (quad->u1 - quad->u0) / quad->w, dv = (quad->v1 - quad->v0) / quad->h;
                     quad->points[4] = half * du;
                     quad->points[5] = half * dv;
-                    quad->points[6] = quad->u0;
-                    quad->points[7] = quad->v0;
-                    quad->mask[6] = quad->u1;
-                    quad->mask[7] = quad->v1;
+                    float rim_u = 0.5f / (float)app->atlas_width, rim_v = 0.5f / (float)app->atlas_height;
+                    quad->points[6] = quad->u0 - rim_u;
+                    quad->points[7] = quad->v0 - rim_v;
+                    quad->mask[6] = quad->u1 + rim_u;
+                    quad->mask[7] = quad->v1 + rim_v;
                     quad->x -= half;
                     quad->y -= half;
                     quad->w += 2.0f * half;
@@ -3294,7 +3296,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         app->text_raster_boost = 1.0;
         if (style->text_decoration != 0 && node->text[0] != '\0') {
             double tw = 0.0, th = 0.0;
-            kui_text_measure(app, node->text, (int)node->style.font_size, &tw, &th);
+            kui_text_label_measure(app, node, node->text, &tw, &th);
             double pad_left = style->explicit_left || style->padding[0] > 0.0 ? style->padding[0] : 0.0;
             double pad_right = style->explicit_right || style->padding[2] > 0.0 ? style->padding[2] : 0.0;
             double line_w = fmin(tw, fmax(node->w - pad_left - pad_right, 0.0));
@@ -3318,7 +3320,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         app->text_face = kui_family_face_for(app, style->font_family, style->italic);
         double tw = 0.0;
         double th = 0.0;
-        kui_text_measure(app, node->text, (int)node->style.font_size, &tw, &th);
+        kui_text_label_measure(app, node, node->text, &tw, &th);
         double tx = node->x + (node->w - tw) * 0.5;
         double ty = node->y + (node->h - th) * 0.5;
         uint32_t button_color = node->style.text_color;
@@ -3561,6 +3563,7 @@ int kui_render_collect(KuiAppRec *app) {
     // an idle screen may never receive a second frame to fill missing glyphs.
     kui_text_frame_begin(app);
     kui_mirror_draw(app, true);
+    app->text_moving = false;
     int count = collect_once(app);
     while (app->atlas_grow) {
         if (!kui_text_frame_begin(app)) break;

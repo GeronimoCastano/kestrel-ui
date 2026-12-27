@@ -976,6 +976,11 @@ typedef struct KuiNodeState {
     uint64_t hit_identity;
     KuiTransform hit_transform;
     double hit_rect[4];
+    /* Where the last frame drew this node's text, and the part of a pixel its cached glyphs stand at. */
+    uint64_t text_identity;
+    unsigned long long text_frame;
+    double text_x, text_y;
+    unsigned text_phase;
     int hit_z;
     bool hit_collapsed; /* painted at scale(0), so it covers nothing */
     /* The background fill's transition. */
@@ -1213,7 +1218,6 @@ typedef struct KuiTextEmitCache {
     unsigned long long frame; /* the last one that drew it */
     char key[96];
     unsigned long long hash;
-    int size;
     int line_height;
     int font_weight;
     int white_space;
@@ -1543,6 +1547,7 @@ typedef struct KuiAppRec {
     KuiScrollEntry *scroll_store; /* grows with the containers on screen */
     int scroll_store_capacity;
     KuiScrollEntry scroll_spare;  /* stands in for an entry when memory runs out */
+    bool text_moving;             /* a text moved by a part of a pixel, so the next frame draws it in place */
     bool scroll_gliding;          /* a wheel glide moved a container this frame */
     /* Until this time a native scroll view moved, so the loop keeps drawing at the display rate. */
     Uint64 native_scroll_active_ns;
@@ -2120,6 +2125,8 @@ bool kui_text_init_fonts(KuiAppRec *app);
 bool kui_text_font_load(KuiAppRec *app, int slot, const char *path, int weight, bool italic);
 void kui_text_shutdown(KuiAppRec *app);
 void kui_text_measure(KuiAppRec *app, const char *text, int size, double *width, double *height);
+/* The size of a line in a node's own font: the label of a button, or a field's hint. */
+void kui_text_label_measure(KuiAppRec *app, const KuiNodeRec *node, const char *text, double *width, double *height);
 int kui_text_emit(KuiAppRec *app, const char *text, int size, double x, double y, uint32_t color,
                   KuiQuad *out, int max_quads);
 void kui_text_measure_width(KuiAppRec *app, const char *text, int size, double max_width,

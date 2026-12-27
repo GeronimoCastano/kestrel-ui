@@ -344,7 +344,7 @@ int main(void) {
     CHECK(kui_text_node_emit(app, &fractional, 0xFFFFFFFF, sharp, 4) == 1);
     for (int i = 0; i < app->text_emit_capacity; i++) {
         KuiTextEmitCache *entry = &app->text_emit_cache[i];
-        if (entry->used && entry->size == 13 && entry->count == 1) entry->quads[0].w = 777.0f;
+        if (entry->used && entry->count == 1) entry->quads[0].w = 777.0f;
     }
     CHECK(kui_text_node_emit(app, &fractional, 0xFFFFFFFF, sharp, 4) == 1 && sharp[0].w == 777.0f);
 

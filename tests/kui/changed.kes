@@ -1,0 +1,84 @@
+
+// A screen that changed step by step looks the same as that screen built new. Random screens change a few
+// times, and the pictures of both are equal. A difference is something that the engine kept and should not have.
+import kui.app.{Ui}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, button, column, input, row, text}
+import std.fs
+import std.path
+import std.process
+import std.test.{assertEq}
+
+class State {
+    public var step : Int
+    new(step : Int) { this.step = step }
+}
+
+const LAST : Int = 6
+const WORDS : List[String] = ["", "a", "Hello there", "A longer text that has to wrap over more lines", "one\ntwo", "fin 😀", "שלום"]
+
+// Stands for one place in the tree. Each of its choices has a number and changes at its own pace.
+record Dice(seed : Int, place : Int, step : Int) {
+    function roll(choice : Int, sides : Int) : Int {
+        let mut x := (this.seed * 7919 + this.place * 104729 + choice * 1299709 + 12345) % 2147483647
+        for (_round in 0..2) { x = (x * 48271 + 11) % 2147483647 }
+        (x / 7) % sides
+    }
+    public function pick(choice : Int, sides : Int) : Int {
+        let pace := [1, 2, 4, 1000][this.roll(choice + 5000, 4)]
+        Dice(this.seed, this.place, 0).roll(choice + 10000 * (1 + this.step / pace), sides)
+    }
+    public function size(choice : Int, usual : double, values : List[double]) : double =
+        if this.pick(choice + 700, 4) == 0 then values[this.pick(choice, values.length())] else usual
+    public function color(choice : Int) : Int =
+        if this.pick(choice + 700, 3) == 0 then this.pick(choice, 16777216) * 256 + 200 else 0
+    public function child(at : Int) : Dice = Dice(this.seed, (this.place * 5 + at + 1) % 1000003, this.step)
+}
+
+function children(d : Dice, depth : Int) : List[Node] =
+    if depth == 0 then [] else [node(d.child(i), depth - 1) for i in 0..d.pick(2, 4)]
+
+function node(d : Dice, depth : Int) : Node = match d.pick(1, 6) {
+    0 => column(children(d, depth), gap = d.size(3, 0.0, [2.0, 7.0]), rowGap = d.size(4, 0.0, [3.0, 9.0]),
+        columnGap = d.size(5, 0.0, [4.0, 11.0]), padding = d.size(6, 0.0, [2.5, 6.0]), fillColor = d.color(7),
+        width = d.size(8, 0.0, [90.0, 150.5]), radius = d.size(9, 0.0, [4.0, 12.0]), align = d.pick(10, 4)),
+    1 => row(children(d, depth), gap = d.size(3, 0.0, [2.0, 7.0]), columnGap = d.size(5, 0.0, [4.0, 11.0]),
+        rowGap = d.size(4, 0.0, [3.0, 9.0]), height = d.size(8, 0.0, [30.0, 71.5]), fillColor = d.color(7),
+        justify = d.pick(9, 4), align = d.pick(10, 4)),
+    2 => box(children = children(d, depth), width = d.size(3, 40.0, [20.0, 90.0]), height = d.size(4, 30.0, [15.0, 60.0]),
+        fillColor = d.color(5), borderWidth = d.size(6, 0.0, [1.0, 3.0]), borderColor = 0x224466FF,
+        backdropBlur = d.size(7, 0.0, [2.0, 8.0]), visualScale = d.size(8, 1.0, [0.5, 1.4]), opacity = d.size(9, 1.0, [0.4])),
+    3 => text(WORDS[d.pick(3, WORDS.length())], textColor = 0x102030FF, paddingTop = d.size(4, 0.0, [3.0, 8.5]),
+        paddingLeft = d.size(5, 0.0, [3.0, 8.5]), fontFamily = d.pick(6, 6), size = d.size(7, 14.0, [11.0, 13.6, 22.0]),
+        width = d.size(8, 0.0, [60.0, 120.5]), textStrokeWidth = d.size(9, 0.0, [1.0, 3.0]), fontWeight = d.size(10, 400.0, [700.0])),
+    4 => button(WORDS[d.pick(3, WORDS.length())], 0, textColor = 0x102030FF, fontSize = d.size(4, 14.0, [11.0, 19.0]),
+        padding = d.size(5, 0.0, [4.0, 9.5]), fillColor = d.color(6)),
+    _ => input(WORDS[d.pick(3, WORDS.length())], textColor = 0x102030FF, width = d.size(4, 80.0, [50.0, 130.0]),
+        height = d.size(5, 24.0, [20.0, 33.0])),
+}
+
+function view(s : State, mut ui : Ui[State], seed : Int) : Node or Error =
+    column([node(Dice(seed, 1, s.step), 3)], width = 320.0, height = 320.0, fillColor = 0xFFFFFFFF)
+
+function picture(seed : Int, first : Int, file : String) : String or Error with Effects {
+    let mut app := testApp(State(first), move (s, mut ui) => view(s, ui, seed)?, width = 320, height = 320)?
+    for (step in first..=LAST) {
+        app.state.step = step
+        app.wait(32.0)?
+    }
+    app.wait(100.0)?
+    app.snapshot(file)?
+    app.close()?
+    fs.readBytes(file)?.toHex()
+}
+
+@test
+function aChangedScreenLooksLikeANewOne() : void or Error with Effects {
+    let folder := process.env("KESTREL_TEST_FOLDER") ?? ""
+    let mut different : List[Int] := []
+    for (seed in 1..=60) {
+        let changed := picture(seed, 0, path.join(folder, f"{seed}-changed.png"))?
+        if changed != picture(seed, LAST, path.join(folder, f"{seed}-new.png"))? { different = different + [seed] }
+    }
+    assertEq(different, [])
+}

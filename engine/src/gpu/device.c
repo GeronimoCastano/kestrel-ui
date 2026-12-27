@@ -1508,26 +1508,29 @@ static double backdrop_level_sigma(double sigma, int factor) {
 
 static bool filter_content_bounds(const KuiQuad *quads, int first, int end, float out[4]);
 
-/* The rectangle that a blur's passes cover, as x0, y0, x1, y1 in CSS px. At full resolution it is the
- * marker's rectangle. A downsampled blur adds two target texels on each side, so the composite's
- * bilinear taps at the box edge read texels that a pass drew. */
-static void backdrop_pass_bounds(const KuiAppRec *app, const KuiQuad *marker, int level, int target_width,
-                                 int target_height, float bounds[4]) {
-    /* The composite samples in screen coordinates. A rotated or scaled
-     * marker can reach pixels outside the original local rectangle. */
+/* The rectangle on the screen that a marker, or a box inside it, covers: x0, y0, x1, y1 in CSS px. The
+ * composite samples in screen coordinates, and a turned or scaled marker leaves its own rectangle. */
+static void backdrop_bounds(const KuiAppRec *app, const KuiQuad *marker, float bounds[4]) {
     if (!filter_content_bounds(marker, 0, 1, bounds)) {
         bounds[0] = bounds[1] = 0;
         bounds[2] = app->width;
         bounds[3] = app->height;
     }
-    if (level > 0) {
-        float margin_x = 2.0f * (float)app->width / (float)target_width;
-        float margin_y = 2.0f * (float)app->height / (float)target_height;
-        bounds[0] = (float)fmax(0.0, bounds[0] - margin_x);
-        bounds[1] = (float)fmax(0.0, bounds[1] - margin_y);
-        bounds[2] = (float)fmin((double)app->width, bounds[2] + margin_x);
-        bounds[3] = (float)fmin((double)app->height, bounds[3] + margin_y);
-    }
+}
+
+/* The rectangle that a blur's passes cover: the marker's, and one target texel more on each side, or two
+ * for a downsampled blur. The bilinear taps at the box edge then read texels that a pass drew. The
+ * marker's own pad does not do that for a box that is scaled down, whose pad is less than a texel. */
+static void backdrop_pass_bounds(const KuiAppRec *app, const KuiQuad *marker, int level, int target_width,
+                                 int target_height, float bounds[4]) {
+    float texels = level > 0 ? 2.0f : 1.0f;
+    float margin_x = texels * (float)app->width / (float)target_width;
+    float margin_y = texels * (float)app->height / (float)target_height;
+    backdrop_bounds(app, marker, bounds);
+    bounds[0] = (float)fmax(0.0, bounds[0] - margin_x);
+    bounds[1] = (float)fmax(0.0, bounds[1] - margin_y);
+    bounds[2] = (float)fmin((double)app->width, bounds[2] + margin_x);
+    bounds[3] = (float)fmin((double)app->height, bounds[3] + margin_y);
 }
 
 /* The instances for one marker's blur. Each pass clamps its taps to the node's own box, so the blur
@@ -1546,9 +1549,14 @@ static void backdrop_pass_quads(const KuiAppRec *app, const KuiQuad *marker, flo
     float texel_x = k > 0 ? (float)app->width / (float)target_width : css_per_pixel;
     float texel_y = k > 0 ? (float)app->height / (float)target_height : css_per_pixel;
     double blur = k > 0 ? backdrop_level_sigma(sigma, factor) : sigma;
-    float pad = marker->points[4];
-    float taps[4];
-    backdrop_pass_bounds(app, marker, 0, target_width, target_height, taps);
+    /* The node's box as the screen shows it, without the pad around it. */
+    KuiQuad box = *marker;
+    float taps[4], pad = marker->points[4];
+    box.x += pad;
+    box.y += pad;
+    box.w -= 2.0f * pad;
+    box.h -= 2.0f * pad;
+    backdrop_bounds(app, &box, taps);
     for (int pass = 0; pass < KUI_BACKDROP_PASSES; pass++) {
         KuiQuad *quad = &out[pass];
         memset(quad, 0, sizeof(*quad));
@@ -1562,10 +1570,10 @@ static void backdrop_pass_quads(const KuiAppRec *app, const KuiQuad *marker, flo
         quad->color[3] = 1.0f;
         quad->points[1] = 1.0f / (float)app->width;
         quad->points[2] = 1.0f / (float)app->height;
-        quad->points[4] = taps[0] + pad;
-        quad->points[5] = taps[1] + pad;
-        quad->points[6] = taps[2] - pad;
-        quad->points[7] = taps[3] - pad;
+        quad->points[4] = taps[0];
+        quad->points[5] = taps[1];
+        quad->points[6] = taps[2];
+        quad->points[7] = taps[3];
         if (pass == 0) {
             quad->kind = KUI_QUAD_BACKDROP_DOWNSAMPLE;
             quad->softness = (float)factor;

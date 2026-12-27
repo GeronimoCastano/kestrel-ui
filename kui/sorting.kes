@@ -345,6 +345,8 @@ package class Sorting {
         let mut list := ""
         for (one in this.lists) { if one.group == this.group && one.ids.contains(this.id) { list = one.key } }
         if list == "" { this.forget(); return true }
+        // Rows can also come and go around it, as in a list that others change.
+        for (one in this.lists) { if one.key == this.home { this.start = one.ids.index(this.id) ?? this.start } }
         if this.stage == DRAGS {
             let (there, to) := (this.there, this.to)
             let scrolls := dragScroll(app, this.there, this.x, this.y, now - this.framed)

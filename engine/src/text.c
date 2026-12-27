@@ -38,6 +38,8 @@
 #define KUI_ATLAS_WIDTH 512
 #define KUI_ATLAS_HEIGHT 512
 #define KUI_ATLAS_MAX 4096
+/* Clear pixels around each glyph. A stretched glyph samples past its edge, where it must find nothing. */
+#define KUI_ATLAS_GAP 1
 
 static uint32_t next_codepoint(const char **cursor) {
     const unsigned char *s = (const unsigned char *)*cursor;
@@ -548,8 +550,8 @@ bool kui_text_init(KuiAppRec *app) {
         return false;
     }
     }
-    app->atlas_shelf_x = 0;
-    app->atlas_shelf_y = 0;
+    app->atlas_shelf_x = KUI_ATLAS_GAP;
+    app->atlas_shelf_y = KUI_ATLAS_GAP;
     app->atlas_shelf_height = 0;
     return true;
 }
@@ -808,12 +810,15 @@ typedef struct TextStrut {
     double line_height;
     const KuiTextSpan *spans;
     int span_count;
+    int face;
 } TextStrut;
 
-/* A node's text binds its spans when it is laid out. Entering clears the binding and leaving
- * restores it, so spans never reach text that is drawn outside their node. */
+/* A node's text binds its spans when it is laid out. Entering clears the binding, takes the node's
+ * font, and leaving restores both, so neither reaches text that is drawn outside their node. */
 static TextStrut text_strut_enter(KuiAppRec *app, const KuiNodeRec *node) {
-    TextStrut saved = {app->text_strut_size, app->text_strut_line_height, app->text_spans, app->text_span_count};
+    TextStrut saved = {app->text_strut_size, app->text_strut_line_height, app->text_spans, app->text_span_count,
+                       app->text_face};
+    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     app->text_strut_size = node->style.strut_size;
     app->text_strut_line_height = node->style.strut_line_height;
     app->text_spans = NULL;
@@ -826,6 +831,7 @@ static void text_strut_leave(KuiAppRec *app, TextStrut saved) {
     app->text_strut_line_height = saved.line_height;
     app->text_spans = saved.spans;
     app->text_span_count = saved.span_count;
+    app->text_face = saved.face;
 }
 
 static double run_line_height(KuiAppRec *app, int size) {
@@ -885,7 +891,6 @@ static double baseline_offset(KuiAppRec *app, int size) {
 double kui_text_node_line_box(KuiAppRec *app, const KuiNodeRec *node) {
     double saved_line_height = app->text_line_height;
     app->text_line_height = node->style.line_height;
-    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     TextStrut strut = text_strut_enter(app, node);
     double height = line_height(app, (int)node->style.font_size);
     text_strut_leave(app, strut);
@@ -1054,8 +1059,8 @@ static void atlas_reset(KuiAppRec *app) {
     if (app->atlas_pixels != NULL) {
         memset(app->atlas_pixels, 0, (size_t)app->atlas_width * (size_t)app->atlas_height * 4);
     }
-    app->atlas_shelf_x = 0;
-    app->atlas_shelf_y = 0;
+    app->atlas_shelf_x = KUI_ATLAS_GAP;
+    app->atlas_shelf_y = KUI_ATLAS_GAP;
     app->atlas_shelf_height = 0;
     atlas_staged_clear(app);
     /* Cached text quads hold atlas coordinates. */
@@ -1402,18 +1407,18 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
         free(platform_pixels);
         return NULL;
     }
-    if (gw + 1 > app->atlas_width || gh + 1 > app->atlas_height) {
+    if (gw + 2 * KUI_ATLAS_GAP > app->atlas_width || gh + 2 * KUI_ATLAS_GAP > app->atlas_height) {
         if (atlas_trace()) fprintf(stderr, "atlas drop glyph %u: %dx%d exceeds %dx%d\n", glyph_id, gw, gh,
                                    app->atlas_width, app->atlas_height);
         free(platform_pixels);
         return NULL;
     }
-    if (app->atlas_shelf_x + gw + 1 > app->atlas_width) {
-        app->atlas_shelf_x = 0;
-        app->atlas_shelf_y += app->atlas_shelf_height + 1;
+    if (app->atlas_shelf_x + gw + KUI_ATLAS_GAP > app->atlas_width) {
+        app->atlas_shelf_x = KUI_ATLAS_GAP;
+        app->atlas_shelf_y += app->atlas_shelf_height + KUI_ATLAS_GAP;
         app->atlas_shelf_height = 0;
     }
-    if (app->atlas_shelf_y + gh + 1 > app->atlas_height) {
+    if (app->atlas_shelf_y + gh + KUI_ATLAS_GAP > app->atlas_height) {
         /* Quads already emitted this frame point into the atlas, so a full
          * atlas grows before the next frame and this glyph waits for it. */
         if (app->atlas_width < KUI_ATLAS_MAX || app->atlas_height < KUI_ATLAS_MAX) {
@@ -1485,7 +1490,7 @@ static KuiGlyph *glyph_add(KuiAppRec *app, int size, int face_index, unsigned in
     }
     free(platform_pixels);
     free(blurred);
-    app->atlas_shelf_x += gw + 1;
+    app->atlas_shelf_x += gw + KUI_ATLAS_GAP;
     if (gh > app->atlas_shelf_height) {
         app->atlas_shelf_height = gh;
     }
@@ -3312,7 +3317,6 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
     app->text_indent = node->style.text_indent;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
-    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     if (node->style.vertical_lr) {
         *width = line_height(app, (int)node->style.font_size);
         *height = measure_range(app, node->text, (int)strlen(node->text), (int)node->style.font_size);
@@ -3517,6 +3521,26 @@ bool kui_text_is_rtl(const char *text) {
     bool resolved = length > 0 && fribidi_get_par_embedding_levels(types, length, &base, levels) != 0;
     free(unicode);
     return resolved && FRIBIDI_IS_RTL(base) != 0;
+}
+
+void kui_text_label_measure(KuiAppRec *app, const KuiNodeRec *node, const char *text, double *width, double *height) {
+    double saved = app->text_line_height, saved_spacing = app->text_letter_spacing;
+    double saved_word_spacing = app->text_word_spacing;
+    int saved_weight = app->text_font_weight, saved_italic = app->text_italic;
+    TextStrut strut = text_strut_enter(app, node);
+    app->text_strut_size = app->text_strut_line_height = 0.0;
+    app->text_line_height = node->style.line_height;
+    app->text_letter_spacing = node->style.letter_spacing;
+    app->text_word_spacing = node->style.word_spacing;
+    app->text_font_weight = node->style.font_weight;
+    app->text_italic = node->style.italic;
+    kui_text_measure(app, text, (int)node->style.font_size, width, height);
+    text_strut_leave(app, strut);
+    app->text_line_height = saved;
+    app->text_letter_spacing = saved_spacing;
+    app->text_word_spacing = saved_word_spacing;
+    app->text_font_weight = saved_weight;
+    app->text_italic = saved_italic;
 }
 
 int kui_text_emit(KuiAppRec *app, const char *text, int size, double x, double y, uint32_t color,
@@ -3792,7 +3816,6 @@ static double line_offset(KuiAppRec *app, const NodeTextLayout *layout, int line
 
 void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
                          double *x, double *y, double *height) {
-    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
@@ -3829,7 +3852,6 @@ void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
 }
 
 int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double y) {
-    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
@@ -3986,7 +4008,6 @@ static void preedit_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLayou
 }
 
 void kui_text_field_view(KuiAppRec *app, const KuiNodeRec *node, KuiFieldView *view) {
-    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
@@ -4093,12 +4114,14 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
     unsigned long long hash = 1469598103934665603ull;
     hash = kui_hash_bytes(hash, node->text, strlen(node->text));
     hash = kui_hash_bytes(hash, node->preedit, strlen(node->preedit));
-    int values[] = {node->style.vertical_lr, node->style.font_size, (int)(node->style.line_height * 100.0),
+    int values[] = {node->style.vertical_lr, (int)(node->style.font_size * 64.0), (int)(node->style.line_height * 100.0),
                     (int)(node->style.letter_spacing * 100.0), node->style.tabular_nums,
                     (int)(node->style.word_spacing * 100.0), (int)(node->style.text_indent * 100.0),
                     node->style.italic ? 1 : 0,
                     node->style.font_weight, node->style.font_family, node->style.white_space, kui_mirror_text_align(node),
-                    node->style.text_overflow,
+                    node->style.text_overflow, node->style.overflow_wrap, node->style.word_break,
+                    (int)(node->style.padding[kui_mirror_side(node, 0)] * 100.0), (int)(node->style.padding[1] * 100.0),
+                    (int)(node->style.padding[kui_mirror_side(node, 2)] * 100.0),
                     (int)(node->w * 16.0), (int)color, app->text_blur_q,
                     node->selection_start, node->selection_end, node->caret_index,
                     node->secure ? 1 : 0, (int)(app->render_scale * fmax(1.0, app->text_raster_boost) * 100.0),
@@ -4125,7 +4148,7 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
 
 static bool text_emit_matches(const KuiTextEmitCache *entry, const KuiNodeRec *node,
                               uint32_t color, unsigned long long hash) {
-    return entry->used && entry->hash == hash && entry->size == (int)node->style.font_size &&
+    return entry->used && entry->hash == hash &&
            entry->line_height == (int)(node->style.line_height * 100.0) &&
            entry->font_weight == node->style.font_weight &&
            entry->white_space == node->style.white_space &&
@@ -4213,7 +4236,6 @@ static void text_emit_store(KuiAppRec *app, const KuiNodeRec *node, uint32_t col
     entry->frame = app->frame;
     SDL_strlcpy(entry->key, node->key, sizeof(entry->key));
     entry->hash = hash;
-    entry->size = node->style.font_size;
     entry->line_height = (int)(node->style.line_height * 100.0);
     entry->font_weight = node->style.font_weight;
     entry->white_space = node->style.white_space;
@@ -4257,6 +4279,36 @@ static int emit_gutter_numbers(KuiAppRec *app, const KuiNodeRec *node, const Nod
     return produced;
 }
 
+/* The part of a device pixel at which the text's box stands, in steps of 1/256 on each axis. */
+static unsigned text_place(const KuiNodeRec *node, double density) {
+    double x = node->x * density, y = node->y * density;
+    unsigned across = (unsigned)floor((x - floor(x)) * 256.0 + 0.5) & 255u;
+    unsigned down = (unsigned)floor((y - floor(y)) * 256.0 + 0.5) & 255u;
+    return across << 8 | down;
+}
+
+static bool node_in_tree(const KuiAppRec *app, const KuiNodeRec *node) {
+    return node >= app->nodes && node < app->nodes + app->node_count;
+}
+
+/* The place whose glyphs the text takes. The rasterizer draws a glyph for its place within a pixel, so
+ * text at rest takes the glyphs of `here` and stays as sharp as new text. Text on the move keeps the
+ * ones it had and slides them, which is smooth and shapes nothing; the first frame in which it stands
+ * still draws it for its place. */
+static unsigned text_phase(KuiAppRec *app, const KuiNodeRec *node, unsigned here) {
+    if (!node_in_tree(app, node)) return here;
+    KuiNodeState *state = kui_node_state(app, (int)(node - app->nodes));
+    bool shown = state->text_identity == state->layout_identity && state->text_frame + 1 >= app->frame;
+    if (!shown || (state->text_frame != app->frame && state->text_x == node->x && state->text_y == node->y))
+        state->text_phase = here;
+    state->text_identity = state->layout_identity;
+    state->text_frame = app->frame;
+    state->text_x = node->x;
+    state->text_y = node->y;
+    if (state->text_phase != here) app->text_moving = true;
+    return state->text_phase;
+}
+
 int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
                        KuiQuad *out, int capacity) {
     double saved = app->text_line_height;
@@ -4274,7 +4326,6 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     app->text_indent = node->style.text_indent;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
-    app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
     unsigned long long cache_hash = text_emit_hash(app, node, color);
     /* A long text draws the lines near its window, in steps, so scrolling a little finds the same ones. */
     int first_line = 0, last_line = INT_MAX;
@@ -4288,20 +4339,33 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     }
     bool culled = false;
     bool cacheable = !node->style.vertical_lr && node->kind == KUI_TEXT && node->preedit[0] == '\0';
-    KuiTextEmitCache *cached = out != NULL && cacheable
-        ? text_emit_lookup(app, node, color, cache_hash) : NULL;
-    /* Glyphs are rasterized for their place within a pixel. Text at a fractional size is shaped
-     * again unless it moved by whole pixels, where the cached glyphs are the ones it would get. */
-    if (cached != NULL && node->style.font_size != cached->size) {
-        double density = app->render_scale * fmax(1.0, app->text_raster_boost);
-        double across = (node->x - cached->origin_x) * density, down = (node->y - cached->origin_y) * density;
-        if (fabs(across - round(across)) > 1e-6 || fabs(down - round(down)) > 1e-6) cached = NULL;
+    double density = app->render_scale * fmax(1.0, app->text_raster_boost);
+    bool moving = false;
+    KuiTextEmitCache *cached = NULL;
+    if (cacheable && out != NULL) {
+        unsigned long long plain_hash = cache_hash;
+        unsigned here = text_place(node, density), phase = text_phase(app, node, here);
+        moving = phase != here;
+        cache_hash = kui_hash_block(plain_hash, &phase, sizeof(phase));
+        cached = text_emit_lookup(app, node, color, cache_hash);
+        if (cached == NULL && moving) {
+            /* The text changed on its way. */
+            moving = false;
+            if (node_in_tree(app, node)) kui_node_state(app, (int)(node - app->nodes))->text_phase = here;
+            cache_hash = kui_hash_block(plain_hash, &here, sizeof(here));
+            cached = text_emit_lookup(app, node, color, cache_hash);
+        }
     }
     if (cached != NULL) {
         int copied = cached->count < capacity ? cached->count : capacity;
         if (copied > 0) memcpy(out, cached->quads, (size_t)copied * sizeof(KuiQuad));
-        float dx = (float)(node->x - cached->origin_x);
-        float dy = (float)(node->y - cached->origin_y);
+        double across = node->x - cached->origin_x, down = node->y - cached->origin_y;
+        /* Glyphs at the same part of a pixel are whole pixels apart. */
+        if (!moving) {
+            across = round(across * density) / density;
+            down = round(down * density) / density;
+        }
+        float dx = (float)across, dy = (float)down;
         if (dx != 0.0f || dy != 0.0f) {
             for (int i = 0; i < copied; i++) {
                 out[i].x += dx;

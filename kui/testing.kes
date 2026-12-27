@@ -8,7 +8,7 @@ import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
 import kui.requests.{Post, Sent, asServed}
-import kui.session.{AppRef, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
+import kui.session.{AppRef, destroy, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
 import std.http.{Request, Response}
 import std.json
@@ -463,6 +463,8 @@ public class TestApp[S, M : Equals + Copy] {
         if running(this.app) { this.step()? }
         // The view leaves out a window that closed on the next frame.
         if running(this.app) { this.step()? }
+        // The engine has room for 16 apps, and a test may open more of them one after the other.
+        if !running(this.app) { destroy(this.app) }
     }
 
     /// The keys of the windows that `ui.window` keeps open, in the order they opened.

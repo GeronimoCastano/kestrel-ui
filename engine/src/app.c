@@ -2171,7 +2171,7 @@ bool kui_app_animating(KuiApp handle) {
         if (kui_node_box_active(app, i)) return true;
         if (kui_node_state(app, i)->shadow_color_active) return true;
     }
-    if (side_transitions_running(app) || app->scroll_gliding || app->finger.coasting || app->slide.phase != KUI_SLIDE_NONE || kui_player_due(app) || kui_camera_due(app) || kui_web_due(app)) return true;
+    if (side_transitions_running(app) || app->scroll_gliding || app->text_moving || app->finger.coasting || app->slide.phase != KUI_SLIDE_NONE || kui_player_due(app) || kui_camera_due(app) || kui_web_due(app)) return true;
     return kui_caret_blink_due(app);
 }
 

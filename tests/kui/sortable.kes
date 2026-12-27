@@ -231,3 +231,16 @@ function aRowMovesInAnotherWindow() : void or Error with Effects {
     app.swipe("b", down = 60.0, hold = true)?
     assertEq(app.state.todo, ["c", "b", "d"])
 }
+
+// A list that others change meanwhile: a card comes in above while another one is in the air.
+function busy(s : Board, mut ui : Ui[Board]) : Node or Error {
+    if s.todo.length() == 4 { ui.after("arrives", 200.0, move (mut b) => { b.todo = ["new"] + b.todo }) }
+    view(s, ui)
+}
+
+@test
+function aRowPutBackDidNotMove() : void or Error with Effects {
+    let mut app := testApp(Board(), busy, width = 440, height = 400)?
+    app.drag("b", down = 48.0, rest = 600.0)?
+    assertEq((app.state.todo, app.state.moves), (["new", "a", "b", "c", "d"], []))
+}

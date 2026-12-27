@@ -196,19 +196,14 @@ static void kui_tree_write_node(FILE *out, KuiAppRec *app, int index, int depth)
         placeholder_text = true;
     }
     if ((node->kind == KUI_BUTTON || node->kind == KUI_INPUT) && shown[0] != '\0') {
-        int saved_face = app->text_face;
-        if (node->kind == KUI_INPUT) {
-            app->text_face = kui_family_face_for(app, node->style.font_family, node->style.italic);
-        }
         double tw = 0.0, th = 0.0;
-        kui_text_measure(app, shown, (int)node->style.font_size, &tw, &th);
+        kui_text_label_measure(app, node, shown, &tw, &th);
         double pad_left = node->style.padding[0] > 0.0 ? node->style.padding[0] : 10.0;
         double tx = node->kind == KUI_INPUT ? node->x + pad_left : node->x + (node->w - tw) * 0.5;
         double ty = node->kind == KUI_INPUT
                         ? node->y + (placeholder_text ? fmax((node->h - th) * 0.5, 0.0) : 10.0)
                         : node->y + (node->h - th) * 0.5;
         fprintf(out, ",\"text_frame\":[%.1f,%.1f,%.1f,%.1f]", tx, ty, tw, th);
-        app->text_face = saved_face;
     }
     if (node->style.opacity != 1.0) {
         fprintf(out, ",\"opacity\":%.3f", node->style.opacity);
