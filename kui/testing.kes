@@ -8,7 +8,7 @@ import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
 import kui.requests.{Post, Sent, asServed}
-import kui.session.{AppRef, eventsLeft, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
+import kui.session.{AppRef, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
 import std.http.{Request, Response}
 import std.json
@@ -365,7 +365,7 @@ public class TestApp[S, M : Equals + Copy] {
     /// | --- | --- | --- | --- |
     /// | `text` | `String` | Required | A button's title for `alert`, a path for `openFile` and `saveFile`, paths with a line break between them for `ui.photos` and `ui.files`, the path to save to for `ui.saveFile`, `"52.52 13.405 100"` for `ui.location` and `"yes"` for `ui.unlock`. Text that starts with `error:` makes the `ui` ones fail with the rest of it. At most 511 bytes. |
     public function answer(text : String) : void with Effects {
-        let _ := kk_test_event(this.at().toDouble(), json.encode(Answer("menu", text)))
+        let _ := kk_test_event(this.at().toDouble(), forEngine(json.encode(Answer("menu", text))))
     }
 
     /// Says what Apple or Google answer when the app asks for its address for push messages.
@@ -382,7 +382,7 @@ public class TestApp[S, M : Equals + Copy] {
     /// ## See also
     /// - `kui.push.Push`
     public function push(answer : String) : void with Effects {
-        let _ := kk_test_event(this.at().toDouble(), json.encode(Sight("push", answer)))
+        let _ := kk_test_event(this.at().toDouble(), forEngine(json.encode(Sight("push", answer))))
     }
 
     /// Puts a picture in front of the camera. It stays there until the next call.
@@ -399,7 +399,7 @@ public class TestApp[S, M : Equals + Copy] {
     /// ## See also
     /// - `kui.camera.Camera`
     public function camera(picture : String) : void with Effects {
-        let _ := kk_test_event(this.at().toDouble(), json.encode(Sight("camera", picture)))
+        let _ := kk_test_event(this.at().toDouble(), forEngine(json.encode(Sight("camera", picture))))
     }
 
     /// What the app shared last, with the text first and then one path a line, or the title of what it printed.
@@ -570,7 +570,7 @@ public class TestApp[S, M : Equals + Copy] {
             let id := one.id.toDouble()
             let _ := match this.server(one.request) {
                 Error(_) => kk_test_answer(one.window, id, 0.0, "", ""),
-                reply => kk_test_answer(one.window, id, reply.status.toDouble(), reply.headers, reply.body),
+                reply => kk_test_answer(one.window, id, reply.status.toDouble(), forEngine(reply.headers), forEngine(reply.body)),
             }
         }
         sent.length() > 0

@@ -2,7 +2,7 @@ boundary
 // What is on screen, and the events of a person who uses it. kui.testing and kui.agents share them.
 import trusted "../engine/include/kui/kui_kestrel.h"
 import kui.keyboard.{Key, scan}
-import kui.session.{AppRef, appleKeys, intFromNative}
+import kui.session.{AppRef, appleKeys, forEngine, intFromNative}
 import std.json
 
 // What to ask the engine for: the KUI_TEST_ values of kui.h.
@@ -227,12 +227,12 @@ package function middle(item : Shown) : List[(String, double)] =
 
 // The app gets the event before its next frame.
 package function queueEvent(app : AppRef, event : json.Json) : void with Effects {
-    let _ := kk_test_event(app.toDouble(), json.stringify(event))
+    let _ := kk_test_event(app.toDouble(), forEngine(json.stringify(event)))
 }
 
 // Writes the last frame as a PNG file.
 package function savePicture(app : AppRef, path : String) : void or Error with Effects {
-    if !(kk_snapshot(app.toDouble(), path) != 0.0) {
+    if !(kk_snapshot(app.toDouble(), forEngine(path)) != 0.0) {
         return Error("Could not write the picture to " + path)
     }
 }

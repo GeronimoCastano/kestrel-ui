@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A text with a NUL character shows as `�`, and an `image` whose path starts with `<` shows nothing. Each of them closed the
+  app, so a server or a message could do it.
+- `gitRun` gets a folder whole, whatever its name. A quote in the name ran the rest of it as a command.
+- An SVG picture made to be slow or huge draws in a moment. It could stop the app or ask for gigabytes of memory.
+- An `svg` whose colour changes in each frame uses a fixed amount of memory. It kept each version until the app closed.
 - `ui.onBack(handler, page = f"mail {s.open}")` names a page. In a swipe back on iOS the page follows the finger, over
   the page that it covered. A handler that stays on the page, such as to ask about unsaved work, lets it slide back in.
 - `findPlaces` and `findWay` of the new `kui.places` search for a place by its name or address and find the way there

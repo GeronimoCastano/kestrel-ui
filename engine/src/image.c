@@ -423,28 +423,31 @@ static NSVGimage *svg_parse_cached(KuiAppRec *app, const char *path) {
     return svg;
 }
 
+/* The scale at which a picture fills the target, or its own size up to 512 pixels, and the pixels that
+ * takes. No side passes 2048, whatever size the file claims. 0 when it has no size. */
+static double svg_fit(const NSVGimage *svg, int target_width, int target_height, int *w, int *h) {
+    double width = svg->width, height = svg->height, largest = width > height ? width : height;
+    if (!(width > 0.0 && height > 0.0) || !isfinite(largest)) return 0.0;
+    double scale = largest > 512.0 ? 512.0 / largest : 1.0;
+    if (target_width > 0 && target_height > 0) {
+        double sx = target_width / width, sy = target_height / height;
+        scale = sx > sy ? sx : sy;
+    }
+    if (largest * scale > 2048.0) scale = 2048.0 / largest;
+    *w = (int)(width * scale + 0.5);
+    *h = (int)(height * scale + 0.5);
+    if (*w < 1) *w = 1;
+    if (*h < 1) *h = 1;
+    return scale;
+}
+
 static unsigned char *svg_pixels(KuiAppRec *app, const char *path, int target_width, int target_height,
                                  int *width, int *height) {
     NSVGimage *svg = svg_parse_cached(app, path);
-    if (svg == NULL || svg->width <= 0.0f || svg->height <= 0.0f) {
-        return NULL;
-    }
-    double scale = 0.0;
-    if (target_width > 0 && target_height > 0) {
-        double sx = (double)target_width / svg->width;
-        double sy = (double)target_height / svg->height;
-        scale = sx > sy ? sx : sy;
-    } else {
-        double largest = svg->width > svg->height ? svg->width : svg->height;
-        scale = largest > 512.0 ? 512.0 / largest : 1.0;
-    }
-    double largest = svg->width > svg->height ? svg->width : svg->height;
-    if (largest * scale > 2048.0) scale = 2048.0 / largest;
-    if (scale < 0.01) scale = 0.01;
-    int w = (int)(svg->width * scale + 0.5);
-    int h = (int)(svg->height * scale + 0.5);
-    if (w < 1) w = 1;
-    if (h < 1) h = 1;
+    if (svg == NULL) return NULL;
+    int w = 0, h = 0;
+    double scale = svg_fit(svg, target_width, target_height, &w, &h);
+    if (scale <= 0.0) return NULL;
     if ((long long)w * h > 1024 * 1024) {
         unsigned char *pixels = calloc((size_t)w * (size_t)h * 4, 1);
         NSVGrasterizer *direct = pixels != NULL ? nsvgCreateRasterizer() : NULL;
@@ -688,22 +691,9 @@ static unsigned char *svg_document_pixels(KuiSvgDocument *document, int phase, c
         unsigned char *image = svg_embedded_png(document->markup, width, height);
         if (image) return image;
     }
-    double scale = 0.0;
-    if (target_width > 0 && target_height > 0) {
-        double sx = (double)target_width / svg->width;
-        double sy = (double)target_height / svg->height;
-        scale = sx > sy ? sx : sy;
-    } else {
-        double largest = svg->width > svg->height ? svg->width : svg->height;
-        scale = largest > 512.0 ? 512.0 / largest : 1.0;
-    }
-    double largest = svg->width > svg->height ? svg->width : svg->height;
-    if (largest * scale > 2048.0) scale = 2048.0 / largest;
-    if (scale < 0.01) scale = 0.01;
-    int w = (int)(svg->width * scale + 0.5);
-    int h = (int)(svg->height * scale + 0.5);
-    if (w < 1) w = 1;
-    if (h < 1) h = 1;
+    int w = 0, h = 0;
+    double scale = svg_fit(svg, target_width, target_height, &w, &h);
+    if (scale <= 0.0) return NULL;
     unsigned char *pixels = calloc((size_t)w * (size_t)h * 4, 1);
     NSVGrasterizer *rasterizer = pixels != NULL ? nsvgCreateRasterizer() : NULL;
     if (rasterizer == NULL) {

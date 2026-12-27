@@ -86,6 +86,41 @@ int main(void) {
         SDL_DestroySurface(surface);
     }
     remove(path);
+
+    /* Pictures that a stranger made to stop the app or to fill the memory. Each one draws something or
+     * nothing, in a moment. */
+    static const char *hostile[] = {
+        "<svg width='1e30' height='1e30' viewBox='0 0 9 9'><path d='M0 0h9v9z'/></svg>",
+        "<svg width='1e39' height='1' viewBox='0 0 9 9'><path d='M0 0h9v9z'/></svg>",
+        "<svg width='9' height='999999999'><path d='M0 0h9v9z'/></svg>",
+        "<svg width='9' height='9'><path d='M0 0L1e30 9' stroke='red' stroke-dasharray='0.01'/></svg>",
+        "<svg width='9' height='9'><path d='M0 0L99999999999999999999 9' stroke='red' stroke-width='1e9' stroke-dasharray='0 2'/></svg>",
+        "<svg width='9' height='9'><path d='M0 0A1e30 1e30 0 1 1 1e30 9C1e38 1e38 -1e38 1e38 3 3' stroke='red' stroke-linejoin='round'/></svg>",
+        "<svg width='9' height='9'><g transform='scale(1e30) rotate(3)'><circle r='1e20' stroke='red'/></g></svg>",
+    };
+    Uint64 began = SDL_GetTicks();
+    for (size_t i = 0; i < sizeof(hostile) / sizeof(hostile[0]); i++) {
+        kui_frame_begin(app);
+        KuiNode page = kui_node(app, KUI_COLUMN, 0, "root");
+        KuiNode picture = kui_node(app, KUI_IMAGE, page, "hostile");
+        kui_node_svg(app, picture, hostile[i], 0);
+        kui_node_f32(app, picture, KUI_PROP_WIDTH, 32);
+        kui_node_f32(app, picture, KUI_PROP_HEIGHT, 32);
+        kui_frame_end(app);
+    }
+    CHECK(SDL_GetTicks() - began < 20000);
+
+    /* A colour that changes each frame keeps a bounded number of drawings. */
+    static char large[200000];
+    int used = snprintf(large, sizeof(large), "<svg width='9' height='9'><path fill='currentColor' d='M0 0");
+    while (used < (int)sizeof(large) - 32) used += snprintf(large + used, sizeof(large) - (size_t)used, "h1");
+    snprintf(large + used, sizeof(large) - (size_t)used, "'/></svg>");
+    for (unsigned i = 0; i < 3000; i++) {
+        kui_frame_begin(app);
+        KuiNode page = kui_node(app, KUI_COLUMN, 0, "root");
+        kui_node_svg_color(app, kui_node(app, KUI_IMAGE, page, "tinted"), i < 2990 ? ICON : large, i << 8 | 255, 0);
+        kui_frame_end(app);
+    }
     kui_app_destroy(app);
     if (failures != 0) {
         fprintf(stderr, "%d inline svg check(s) failed\n", failures);

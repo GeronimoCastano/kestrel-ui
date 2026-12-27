@@ -1,0 +1,33 @@
+// What a stranger or a server sends never closes the app: a text with a NUL character, and the address of
+// a picture that is no address.
+import kui.app.{Ui}
+import kui.markdown.{markdown}
+import kui.testing.{testApp}
+import kui.ui.{Node, column, image, input, text}
+import std.test.{assertTrue}
+
+class State {
+    public var said : String
+    new(said : String) { this.said = said }
+}
+
+function view(s : State, mut ui : Ui[State]) : Node or Error =
+    column(children = [
+        text(s.said),
+        input(s.said, key = "field", width = 90.0, height = 20.0),
+        markdown(ui, "page", s.said)?,
+        image("picture", s.said, width = 9.0, height = 9.0),
+    ])
+
+@test
+function anAppShowsWhatAStrangerSends() : void or Error with Effects {
+    let mut app := testApp(State("hello"), view, width = 200, height = 300)?
+    for (said in ["a\u{0}b", "\u{0}", "<b>bold", "<svg", "<svg width='1e30' height='1e30'/>", "\u{FFFF}\u{202E}\u{301}", "/dev/zero", "/", ""]) {
+        app.state.said = said
+        app.wait(40.0)?
+        assertTrue(app.isOpen())
+    }
+    app.state.said = "a\u{0}b"
+    app.wait(40.0)?
+    assertTrue(app.shows("a\u{FFFD}b"))
+}

@@ -1764,6 +1764,7 @@ typedef struct KuiAppRec {
     /* Tinted markups, keyed by document hash and colour. */
     struct KuiTintedMarkupRec *tinted_markups;
     int tinted_count, tinted_capacity;
+    unsigned tinted_next;
     int svg_document_count;
     unsigned long long svg_rasters; /* drawings rasterised since the app started */
     int svg_document_capacity;

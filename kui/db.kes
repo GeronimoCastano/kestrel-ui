@@ -1,6 +1,6 @@
 boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
-import kui.session.{nativeInt, intFromNative}
+import kui.session.{forEngine, nativeInt, intFromNative}
 
 /// `Database` is the opaque handle of an open SQLite connection.
 ///
@@ -133,7 +133,7 @@ public function databaseAddress(name : String, overrideEnv : String = "") : Stri
 /// - `kui.db.validDatabase`
 /// - `kui.db.closeDatabase`
 public function openDatabaseOrNone(name : String, overrideEnv : String) : Database with Effects =
-    Database(kk_db_open_app(name, overrideEnv))
+    Database(kk_db_open_app(forEngine(name), forEngine(overrideEnv)))
 /// `noneDatabase` returns the invalid zero database handle for an app that has no open store.
 ///
 /// ## Discussion
@@ -240,7 +240,7 @@ public function closeDatabase(database : Database) : void with Effects { kk_db_c
 /// - `kui.db.putTextDatabase`
 public function execDatabase(database : Database, sql : String, values : List[SqlValue] = []) : Bool with Effects {
     bindAll(database, values)
-    intFromNative(kk_db_exec(database.toDouble(), sql)) == 0
+    intFromNative(kk_db_exec(database.toDouble(), forEngine(sql))) == 0
 }
 /// `getIntDatabase` reads an integer value by key from the connection's key/value table.
 ///
@@ -271,7 +271,7 @@ public function execDatabase(database : Database, sql : String, values : List[Sq
 /// - `kui.db.putIntDatabase`
 /// - `kui.db.getTextDatabase`
 public function getIntDatabase(database : Database, key : String, fallback : Int = 0) : Int or Error with Effects =
-    intFromNative(kk_db_get_int(database.toDouble(), key, nativeInt(fallback)?))
+    intFromNative(kk_db_get_int(database.toDouble(), forEngine(key), nativeInt(fallback)?))
 /// `putIntDatabase` stores or replaces an integer value under a key in the connection's
 /// key/value table.
 ///
@@ -302,7 +302,7 @@ public function getIntDatabase(database : Database, key : String, fallback : Int
 /// - `kui.db.getIntDatabase`
 /// - `kui.db.putTextDatabase`
 public function putIntDatabase(database : Database, key : String, value : Int) : Bool or Error with Effects =
-    intFromNative(kk_db_put_int(database.toDouble(), key, nativeInt(value)?)) == 0
+    intFromNative(kk_db_put_int(database.toDouble(), forEngine(key), nativeInt(value)?)) == 0
 /// `putTextDatabase` stores or replaces a string value under a key in the connection's key/value
 /// table.
 ///
@@ -330,7 +330,7 @@ public function putIntDatabase(database : Database, key : String, value : Int) :
 /// - `kui.db.getTextDatabase`
 /// - `kui.db.putIntDatabase`
 public function putTextDatabase(database : Database, key : String, value : String) : Bool with Effects =
-    intFromNative(kk_db_put_text(database.toDouble(), key, value)) == 0
+    intFromNative(kk_db_put_text(database.toDouble(), forEngine(key), forEngine(value))) == 0
 /// `getTextDatabase` reads a UTF-8 string value by key from the connection's key/value table.
 ///
 /// ## Discussion
@@ -360,7 +360,7 @@ public function putTextDatabase(database : Database, key : String, value : Strin
 /// - `kui.db.putTextDatabase`
 /// - `kui.db.getIntDatabase`
 public function getTextDatabase(database : Database, key : String) : String or Error with Effects {
-    let length := intFromNative(kk_db_read_text(database.toDouble(), key))
+    let length := intFromNative(kk_db_read_text(database.toDouble(), forEngine(key)))
     if length < 0 { return RuntimeError.Io(f"Missing database value: {key}") }
     let bytes : Array[Int] = Array.empty()
     for (i in range(length)) { bytes.append(intFromNative(kk_db_read_byte(database.toDouble(), nativeInt(i)?))) }
@@ -403,7 +403,7 @@ public function getTextDatabase(database : Database, key : String) : String or E
 /// - `kui.db.databaseError`
 public function queryDatabase(database : Database, sql : String, values : List[SqlValue] = []) : Int with Effects {
     bindAll(database, values)
-    intFromNative(kk_db_query(database.toDouble(), sql))
+    intFromNative(kk_db_query(database.toDouble(), forEngine(sql)))
 }
 
 /// `databaseError` returns SQLite's message for the last failed `execDatabase` or `queryDatabase`
@@ -532,7 +532,7 @@ function migrateStep(database : Database, steps : List[String]) : Int or Error w
 function bindAll(database : Database, values : List[SqlValue]) : void with Effects {
     for (value in values) {
         match value {
-            SqlValue.Text(text) => kk_db_bind_text(database.toDouble(), text, text.bytes().length().toDouble()),
+            SqlValue.Text(text) => kk_db_bind_text(database.toDouble(), forEngine(text), text.bytes().length().toDouble()),
             SqlValue.Integer(number) => kk_db_bind_int(database.toDouble(), number.toDouble()),
             SqlValue.Real(number) => kk_db_bind_real(database.toDouble(), number),
             SqlValue.Null => kk_db_bind_null(database.toDouble()),

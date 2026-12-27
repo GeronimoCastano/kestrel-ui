@@ -149,7 +149,13 @@ struct NSVGrasterizer
 
 	unsigned char* bitmap;
 	int width, height, stride;
+	int dashes; /* Kestrel UI: the cost of those so far, against a pattern that never ends */
 };
+
+/* Kestrel UI: a picture may come from a stranger, so its numbers can be of any size. A picture asks
+ * for no more dashes than this in all, where one that shows counts as ten, and a position further away than this many pixels is cut. */
+#define NSVG__MAX_DASHES 200000
+#define NSVG__MAX_POSITION (1000000 * NSVG__FIX)
 
 NSVGrasterizer* nsvgCreateRasterizer(void)
 {
@@ -292,8 +298,8 @@ static void nsvg__addEdge(NSVGrasterizer* r, float x0, float y0, float x1, float
 {
 	NSVGedge* e;
 
-	// Skip horizontal edges
-	if (y0 == y1)
+	// Skip horizontal edges, and edges without a place
+	if (y0 == y1 || !isfinite(x0) || !isfinite(y0) || !isfinite(x1) || !isfinite(y1))
 		return;
 
 	if (r->nedges+1 > r->cedges) {
@@ -333,6 +339,12 @@ static float nsvg__normalize(float *x, float* y)
 
 static float nsvg__absf(float x) { return x < 0 ? -x : x; }
 static float nsvg__roundf(float x) { return (x >= 0) ? floorf(x + 0.5) : ceilf(x - 0.5); }
+
+static int nsvg__fixed(float value)
+{
+	const float most = (float)NSVG__MAX_POSITION;
+	return value > most ? (int)most : value > -most ? (int)nsvg__roundf(value) : (int)-most;
+}
 
 static void nsvg__flattenCubicBez(NSVGrasterizer* r,
 								  float x1, float y1, float x2, float y2,
@@ -560,7 +572,7 @@ static void nsvg__roundJoin(NSVGrasterizer* r, NSVGpoint* left, NSVGpoint* right
 	if (da < NSVG_PI) da += NSVG_PI*2;
 	if (da > NSVG_PI) da -= NSVG_PI*2;
 
-	n = (int)ceilf((nsvg__absf(da) / NSVG_PI) * (float)ncap);
+	n = isfinite(da) ? (int)ceilf((nsvg__absf(da) / NSVG_PI) * (float)ncap) : 2;
 	if (n < 2) n = 2;
 	if (n > ncap) n = ncap;
 
@@ -603,7 +615,8 @@ static void nsvg__straightJoin(NSVGrasterizer* r, NSVGpoint* left, NSVGpoint* ri
 static int nsvg__curveDivs(float r, float arc, float tol)
 {
 	float da = acosf(r / (r + tol)) * 2.0f;
-	int divs = (int)ceilf(arc / da);
+	float parts = ceilf(arc / da);
+	int divs = parts < 400.0f ? (int)parts : 400;
 	if (divs < 2) divs = 2;
 	return divs;
 }
@@ -736,6 +749,22 @@ static void nsvg__prepareStroke(NSVGrasterizer* r, float miterLimit, int lineJoi
 	}
 }
 
+// Kestrel UI: whether a stroke along the points can reach the picture. A dashed line may run far past it.
+static int nsvg__reaches(NSVGrasterizer* r, float lineWidth, float miterLimit)
+{
+	float room = fabsf(lineWidth) * (1.0f + fabsf(miterLimit)) + 2.0f;
+	int i, left = 0, right = 0, above = 0, below = 0;
+	for (i = 0; i < r->npoints; i++) {
+		left += r->points[i].x < -room;
+		right += r->points[i].x > (float)r->width + room;
+		above += r->points[i].y < -room;
+		below += r->points[i].y > (float)r->height + room;
+	}
+	if (left == r->npoints || right == r->npoints || above == r->npoints || below == r->npoints) return 0;
+	r->dashes += 9;
+	return 1;
+}
+
 static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float scale)
 {
 	int i, j, closed;
@@ -768,7 +797,7 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 			closed = 1;
 		}
 
-		if (shape->strokeDashCount > 0) {
+		if (shape->strokeDashCount > 0 && r->dashes < NSVG__MAX_DASHES) {
 			int idash = 0, dashState = 1;
 			float totalDist = 0, dashLen, allDashLen, dashOffset;
 			NSVGpoint cur;
@@ -809,6 +838,7 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 				/* A gap ending exactly at the path end must not leave a round cap
                  * from a subpixel remainder after transforming the endpoints. */
                 if ((totalDist + dist) > dashLen + 0.0001f) {
+					if (++r->dashes > NSVG__MAX_DASHES) break;
 					// Calculate intermediate point
 					float d = (dashLen - totalDist) / dist;
 					float x = cur.x + dx * d;
@@ -816,7 +846,7 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 					nsvg__addPathPoint(r, x, y, NSVG_PT_CORNER);
 
 					// Stroke
-					if (r->npoints > 1 && dashState) {
+					if (r->npoints > 1 && dashState && nsvg__reaches(r, lineWidth, miterLimit)) {
 						nsvg__prepareStroke(r, miterLimit, lineJoin);
 						nsvg__expandStroke(r, r->points, r->npoints, 0, lineJoin, lineCap, lineWidth);
 					}
@@ -839,7 +869,7 @@ static void nsvg__flattenShapeStroke(NSVGrasterizer* r, NSVGshape* shape, float 
 				}
 			}
 			// Stroke any leftover path
-			if (r->npoints > 1 && dashState) {
+			if (r->npoints > 1 && dashState && nsvg__reaches(r, lineWidth, miterLimit)) {
 				nsvg__prepareStroke(r, miterLimit, lineJoin);
 				nsvg__expandStroke(r, r->points, r->npoints, 0, lineJoin, lineCap, lineWidth);
 			}
@@ -879,10 +909,10 @@ static NSVGactiveEdge* nsvg__addActive(NSVGrasterizer* r, NSVGedge* e, float sta
 //	STBTT_assert(e->y0 <= start_point);
 	// round dx down to avoid going too far
 	if (dxdy < 0)
-		z->dx = (int)(-nsvg__roundf(NSVG__FIX * -dxdy));
+		z->dx = -nsvg__fixed(NSVG__FIX * -dxdy);
 	else
-		z->dx = (int)nsvg__roundf(NSVG__FIX * dxdy);
-	z->x = (int)nsvg__roundf(NSVG__FIX * (e->x0 + dxdy * (startPoint - e->y0)));
+		z->dx = nsvg__fixed(NSVG__FIX * dxdy);
+	z->x = nsvg__fixed(NSVG__FIX * (e->x0 + dxdy * (startPoint - e->y0)));
 //	z->x -= off_x * FIX;
 	z->ey = e->y1;
 	z->next = 0;
@@ -1137,6 +1167,38 @@ static void nsvg__scanlineSolid(unsigned char* dst, int count, unsigned char* co
 	}
 }
 
+// Kestrel UI: a line with more edges than this is sorted in one go. Moving each edge to its place takes
+// seconds there.
+#define NSVG__CROWD 2000
+
+static NSVGactiveEdge* nsvg__sortActive(NSVGactiveEdge* list)
+{
+	int width, merges = 2;
+	for (width = 1; list != NULL && merges > 1; width *= 2) {
+		NSVGactiveEdge *a = list, **tail = &list;
+		merges = 0;
+		while (a != NULL) {
+			NSVGactiveEdge* b = a;
+			int na = 0, nb = width;
+			while (na < width && b != NULL) {
+				b = b->next;
+				na++;
+			}
+			while (na > 0 || (nb > 0 && b != NULL)) {
+				NSVGactiveEdge** from = na > 0 && (nb == 0 || b == NULL || a->x <= b->x) ? &a : &b;
+				if (from == &a) na--; else nb--;
+				*tail = *from;
+				tail = &(*from)->next;
+				*from = (*from)->next;
+			}
+			a = b;
+			merges++;
+		}
+		*tail = NULL;
+	}
+	return list;
+}
+
 static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, float scale, NSVGcachedPaint* cache, char fillRule)
 {
 	NSVGactiveEdge *active = NULL;
@@ -1157,6 +1219,7 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 			// find center of pixel for this scanline
 			float scany = (float)(y*NSVG__SUBSAMPLES + s) + 0.5f;
 			NSVGactiveEdge **step = &active;
+			int crowd = 0;
 
 			// update all active edges;
 			// remove all active edges that terminate before the center of this scanline
@@ -1167,13 +1230,18 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 //					NSVG__assert(z->valid);
 					nsvg__freeActive(r, z);
 				} else {
-					z->x += z->dx; // advance to position for current scanline
+					// advance to position for current scanline
+					z->x += z->dx; // two positions fit in an int
+					if (z->x > NSVG__MAX_POSITION) z->x = NSVG__MAX_POSITION;
+					else if (z->x < -NSVG__MAX_POSITION) z->x = -NSVG__MAX_POSITION;
 					step = &((*step)->next); // advance through list
+					crowd++;
 				}
 			}
 
 			// resort the list if needed
-			for (;;) {
+			if (crowd > NSVG__CROWD) active = nsvg__sortActive(active);
+			else for (;;) {
 				int changed = 0;
 				step = &active;
 				while (*step && (*step)->next) {
@@ -1196,7 +1264,10 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 					NSVGactiveEdge* z = nsvg__addActive(r, &r->edges[e], scany);
 					if (z == NULL) break;
 					// find insertion point
-					if (active == NULL) {
+					if (++crowd > NSVG__CROWD) {
+						z->next = active;
+						active = z;
+					} else if (active == NULL) {
 						active = z;
 					} else if (z->x < active->x) {
 						// insert at front
@@ -1214,6 +1285,8 @@ static void nsvg__rasterizeSortedEdges(NSVGrasterizer *r, float tx, float ty, fl
 				}
 				e++;
 			}
+
+			if (crowd > NSVG__CROWD) active = nsvg__sortActive(active);
 
 			// now process all active edges in non-zero fashion
 			if (active != NULL)

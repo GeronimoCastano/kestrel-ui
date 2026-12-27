@@ -68,6 +68,14 @@ int main(int argc, char **argv) {
     size_t stopped = contents(path, text, sizeof(text));
     SDL_Delay(200);
     check(contents(path, text, sizeof(text)) == stopped, "a stopped helper writes nothing more");
+
+    /* A folder of somebody else's can have any name, and git must get it whole. */
+    const char *folder = "kui-git-test'; mkdir kui-git-ran; echo '";
+    check(SDL_CreateDirectory(folder), "the folder is made");
+    check(kui_git_run(app, folder, "--version", NULL) == 0, "git runs in a folder with quotes in its name");
+    check(!SDL_GetPathInfo("kui-git-ran", NULL), "the name of a folder runs nothing");
+    SDL_RemovePath(folder);
+    SDL_RemovePath("kui-git-ran");
     kui_app_destroy(app);
     remove(path);
     if (failures == 0) printf("child ok\n");

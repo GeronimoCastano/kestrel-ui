@@ -4303,6 +4303,8 @@ static char *tint_markup(const char *markup, unsigned int color) {
     return out;
 }
 
+#define KUI_TINTED_KEPT 1024
+
 void kui_node_svg_color(KuiApp handle, KuiNode node_handle, const char *markup, unsigned int color,
                         int fit) {
     KuiAppRec *app = app_from(handle);
@@ -4317,6 +4319,14 @@ void kui_node_svg_color(KuiApp handle, KuiNode node_handle, const char *markup, 
     }
     char *tinted = tint_markup(markup, color);
     if (tinted == NULL) return;
+    /* A drawing that changes each frame makes a new entry each time, so the oldest gives its place. */
+    if (app->tinted_count == KUI_TINTED_KEPT) {
+        KuiTintedMarkupRec *oldest = &app->tinted_markups[app->tinted_next++ % KUI_TINTED_KEPT];
+        free(oldest->markup);
+        *oldest = (KuiTintedMarkupRec){key, tinted};
+        kui_node_svg(handle, node_handle, tinted, fit);
+        return;
+    }
     if (app->tinted_count == app->tinted_capacity) {
         int capacity = app->tinted_capacity > 0 ? app->tinted_capacity * 2 : 16;
         KuiTintedMarkupRec *grown = realloc(app->tinted_markups, (size_t)capacity * sizeof(KuiTintedMarkupRec));

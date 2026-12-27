@@ -26,6 +26,10 @@ function nativeUInt(value : Int) : double or Error {
     value.toDouble()
 }
 
+// C text ends at its first NUL, and Kestrel stops a program that passes one. A stranger's text can hold
+// one, so the engine gets the replacement character of Unicode in its place.
+package function forEngine(text : String) : String = if text.contains("\u{0}") then text.replace("\u{0}", "\u{FFFD}") else text
+
 // The engine reports integers as whole doubles inside the Int range.
 package function intFromNative(value : double) : Int = match value.checkedToInt() { n => n, _ => 0 }
 
@@ -129,7 +133,7 @@ public function placeWindowButtons(app : AppRef, firstX : double, centerY : doub
 /// ## See also
 /// - `stopChild`
 public function startChild(app : AppRef, words : List[String]) : Int with Effects {
-    for (word in words) { kk_child_word(app.toDouble(), word) }
+    for (word in words) { kk_child_word(app.toDouble(), forEngine(word)) }
     intFromNative(kk_child_run(app.toDouble()))
 }
 
@@ -156,7 +160,7 @@ public function startChild(app : AppRef, words : List[String]) : Int with Effect
 /// ## See also
 /// - `stopChild`
 public function startChild(app : AppRef, command : String) : Int with Effects =
-    intFromNative(kk_child_start(app.toDouble(), command))
+    intFromNative(kk_child_start(app.toDouble(), forEngine(command)))
 
 /// Stops the helper program started by `startChild`.
 ///
@@ -229,15 +233,15 @@ public function beginSession(title : String, width : Int, height : Int,
     let nativeWidth := nativeInt(width)?
     let nativeHeight := nativeInt(height)?
     let nativeMode := nativeInt(mode)?
-    let app := if fontPath == "" then  kk_app_create(title, nativeWidth, nativeHeight, nativeMode) 
-               else  kk_app_create_with_font(title, nativeWidth, nativeHeight, nativeMode, fontPath) 
+    let app := if fontPath == "" then  kk_app_create(forEngine(title), nativeWidth, nativeHeight, nativeMode) 
+               else  kk_app_create_with_font(forEngine(title), nativeWidth, nativeHeight, nativeMode, forEngine(fontPath)) 
     if app == 0 { return RuntimeError.Io("Could not create the native UI") }
     let nativeBar := nativeUInt(barColor)?
     let nativeText := nativeUInt(textColor)?
     let titleShown : double = if titlebarVisible then 1.0 else 0.0
      kk_app_set_chrome(app, titleShown, nativeBar, nativeText) 
      kk_app_set_titlebar_style(app, titlebarStyle.toDouble())
-    if iconPath != "" {  kk_app_set_app_icon(app, iconPath)  }
+    if iconPath != "" {  kk_app_set_app_icon(app, forEngine(iconPath))  }
     // Omitted insets follow the window. An explicit zero requests edge-to-edge layout.
     if safeTop >= 0.0 || safeRight >= 0.0 || safeBottom >= 0.0 || safeLeft >= 0.0 {
         kk_app_set_safe_area(app, safeTop, safeRight, safeBottom, safeLeft)
@@ -403,7 +407,7 @@ public function nativeColor(app : AppRef, initial : Int) : Int or Error with Eff
 /// ## See also
 /// - `nativeAvailable`
 public function nativePopup(app : AppRef, items : String, x : Int, y : Int) : Int or Error with Effects =
-     intFromNative(kk_native_popup_menu(app.toDouble(), items, nativeInt(x)?, nativeInt(y)?))
+     intFromNative(kk_native_popup_menu(app.toDouble(), forEngine(items), nativeInt(x)?, nativeInt(y)?))
 
 /// Adds an item to the app's native menu bar that posts a message.
 ///
@@ -433,7 +437,7 @@ public function nativePopup(app : AppRef, items : String, x : Int, y : Int) : In
 /// - `command`
 /// - `shortcut`
 public function menu(app : AppRef, menuName : String, item : String, key : Int, modifiers : Int, message : Int) : void or Error with Effects {
-    let _added :=  kk_native_menu_add(app.toDouble(), menuName, item, nativeInt(key)?, nativeInt(modifiers)?, nativeInt(message)?) 
+    let _added :=  kk_native_menu_add(app.toDouble(), forEngine(menuName), forEngine(item), nativeInt(key)?, nativeInt(modifiers)?, nativeInt(message)?) 
 }
 /// Returns whether the app event loop is still running.
 ///
@@ -924,13 +928,13 @@ public function holdTouch(app : AppRef, sideways : Bool = true, upDown : Bool = 
 
 // Scrolls the lists around a node while something is dragged near their edges. Returns whether they still move.
 package function dragScroll(app : AppRef, key : String, x : double, y : double, elapsedMs : double) : Bool with Effects =
-    kk_drag_scroll(app.toDouble(), key, x, y, elapsedMs)
+    kk_drag_scroll(app.toDouble(), forEngine(key), x, y, elapsedMs)
 
 // Scrolls as little as shows the node, as Tab does for the focus.
-package function revealNode(app : AppRef, key : String) : void with Effects { kk_node_reveal(app.toDouble(), key) }
+package function revealNode(app : AppRef, key : String) : void with Effects { kk_node_reveal(app.toDouble(), forEngine(key)) }
 
 // The name of the page that the next frame shows, and whether a swipe from the edge on iOS goes back from it.
-package function backPage(app : AppRef, page : String, ready : Bool) : void with Effects { kk_back_page(app.toDouble(), page, ready) }
+package function backPage(app : AppRef, page : String, ready : Bool) : void with Effects { kk_back_page(app.toDouble(), forEngine(page), ready) }
 
 /// Puts the app in the background, as the Back key does on the first page of an Android app.
 ///
@@ -1109,7 +1113,7 @@ public function clipboardTextLen(app : AppRef) : Int with Effects =
 /// - `textFileText`
 /// - `textFileSave`
 public function textFileLoad(app : AppRef, path : String) : Bool with Effects =
-     kk_text_file_load(app.toDouble(), path)
+     kk_text_file_load(app.toDouble(), forEngine(path))
 /// Writes text to a UTF-8 file, replacing an existing file at the same path.
 ///
 /// ## Discussion
@@ -1130,7 +1134,7 @@ public function textFileLoad(app : AppRef, path : String) : Bool with Effects =
 /// - `textFileLoad`
 /// - `textFileText`
 public function textFileSave(app : AppRef, path : String, text : String) : Bool with Effects =
-     kk_text_file_save(app.toDouble(), path, text)
+     kk_text_file_save(app.toDouble(), forEngine(path), forEngine(text))
 /// Decodes the app's text-file buffer as UTF-8 and returns it as a String.
 ///
 /// ## Discussion
@@ -1178,7 +1182,7 @@ public function textFileText(app : AppRef) : String or Error with Effects {
 /// - `clipboardTextLen`
 /// - `eventText`
 public function clipboardSetText(app : AppRef, text : String) : Int with Effects =
-     intFromNative(kk_clipboard_set_text(app.toDouble(), text))
+     intFromNative(kk_clipboard_set_text(app.toDouble(), forEngine(text)))
 /// Reads the system clipboard text into the app's clipboard cache.
 ///
 /// ## Discussion
@@ -1199,8 +1203,8 @@ public function clipboardSetText(app : AppRef, text : String) : Int with Effects
 public function clipboardGetText(app : AppRef) : Int with Effects =
      intFromNative(kk_clipboard_get_text(app.toDouble()))
 // `kui.clipboard` documents these two.
-package function clipboardSetImage(app : AppRef, path : String) : Bool with Effects = kk_clipboard_set_image(app.toDouble(), path)
-package function clipboardGetImage(app : AppRef, path : String) : Bool with Effects = kk_clipboard_get_image(app.toDouble(), path)
+package function clipboardSetImage(app : AppRef, path : String) : Bool with Effects = kk_clipboard_set_image(app.toDouble(), forEngine(path))
+package function clipboardGetImage(app : AppRef, path : String) : Bool with Effects = kk_clipboard_get_image(app.toDouble(), forEngine(path))
 /// Returns the message id carried by the current event.
 ///
 /// ## Parameters
@@ -1359,7 +1363,7 @@ public function cancelAnimation(app : AppRef, node : NodeRef, prop : Int) : void
 /// - `nodeKeyAt`
 /// - `nodeKeyIs`
 public function nodeFind(app : AppRef, key : String) : NodeRef with Effects =
-    NodeRef( kk_node_find(app.toDouble(), key) )
+    NodeRef( kk_node_find(app.toDouble(), forEngine(key)) )
 // Every node whose key is `key`, in tree order. A CSS rule applies to the whole class of elements
 // that match it; a key can name that class, where `nodeFind` answers only a unique key.
 /// Returns how many nodes in the current tree carry the given key.
@@ -1378,7 +1382,7 @@ public function nodeFind(app : AppRef, key : String) : NodeRef with Effects =
 /// - `nodeFind`
 /// - `nodeKeyFocused`
 public function nodeKeyCount(app : AppRef, key : String) : Int with Effects =
-    intFromNative(kk_node_key_count(app.toDouble(), key))
+    intFromNative(kk_node_key_count(app.toDouble(), forEngine(key)))
 /// Returns the indexed node among all nodes carrying a key, in tree order.
 ///
 /// ## Parameters
@@ -1395,7 +1399,7 @@ public function nodeKeyCount(app : AppRef, key : String) : Int with Effects =
 /// - `nodeKeyCount`
 /// - `nodeFind`
 public function nodeKeyAt(app : AppRef, key : String, index : Int) : NodeRef with Effects =
-    NodeRef( kk_node_key_at(app.toDouble(), key, index.toDouble()) )
+    NodeRef( kk_node_key_at(app.toDouble(), forEngine(key), index.toDouble()) )
 // Whether any node with this key holds focus, the `:focus` question asked of a key's whole set.
 /// Returns whether any node carrying the given key currently holds focus.
 ///
@@ -1412,7 +1416,7 @@ public function nodeKeyAt(app : AppRef, key : String, index : Int) : NodeRef wit
 /// - `nodeIsFocused`
 /// - `focused`
 public function nodeKeyFocused(app : AppRef, key : String) : Bool with Effects =
-    kk_node_key_focused(app.toDouble(), key)
+    kk_node_key_focused(app.toDouble(), forEngine(key))
 /// Returns whether a node reference is the null handle.
 ///
 /// ## Parameters
@@ -2080,7 +2084,7 @@ public function eventText(app : AppRef, clipboard : Bool) : String or Error with
 
 // The recorder of `kui.audio`.
 package function recordStart(app : AppRef, path : String, sampleRate : Int) : void with Effects {
-    let _ := kk_record_start(app.toDouble(), path, sampleRate.toDouble())
+    let _ := kk_record_start(app.toDouble(), forEngine(path), sampleRate.toDouble())
 }
 package function recordState() : Int with Effects = intFromNative(kk_record_state())
 package function recordSeconds() : double with Effects = kk_record_seconds()
@@ -2196,7 +2200,7 @@ function editShortcut(app : AppRef, node : NodeRef, mut buffer : TextBuffer, key
 public function restoreInput(app : AppRef, key : String, value : String) : void with Effects {
     let node := nodeFind(app, key)
     if nodeIsNull(node) || nodeKind(app, node) != 8 { return }
-    kk_node_text(app.toDouble(), node.toDouble(), value)
+    kk_node_text(app.toDouble(), node.toDouble(), forEngine(value))
 }
 
 /// Copies a text editing buffer's value, caret and selection onto the focused input node.
@@ -2218,7 +2222,7 @@ public function restoreInput(app : AppRef, key : String, value : String) : void 
 public function applyEditing(app : AppRef, mut buffer : TextBuffer) : void with Effects {
     let node := focusedNode(app)
     if nodeIsNull(node) || nodeKind(app, node) != 8 { return }
-     kk_node_text(app.toDouble(), node.toDouble(), buffer.value)
+     kk_node_text(app.toDouble(), node.toDouble(), forEngine(buffer.value))
      kk_node_caret(app.toDouble(), node.toDouble(), buffer.caret.toDouble(), true)
      kk_node_selection(app.toDouble(), node.toDouble(), buffer.anchor.min(buffer.caret).toDouble(),
                        buffer.anchor.max(buffer.caret).toDouble())
@@ -2290,7 +2294,7 @@ public function editInput(app : AppRef, node : NodeRef, mut buffer : TextBuffer,
     let pointerKind := if eventIs(app, EventKind.PointerDown) then 2
                        else if eventIs(app, EventKind.PointerMove) then 1
                        else if eventIs(app, EventKind.PointerUp) then 3 else 0
-     kk_node_text(app.toDouble(), node.toDouble(), buffer.value)
+     kk_node_text(app.toDouble(), node.toDouble(), forEngine(buffer.value))
      kk_node_caret(app.toDouble(), node.toDouble(), nativeInt(buffer.caret)?, true) 
     // A long press or a right-click outside the selection selects there, for the menu that opens.
     let long := eventIs(app, EventKind.LongPress)
@@ -2380,7 +2384,7 @@ function selectsWord() : Bool {
 ///
 /// ## Availability
 /// Uses the host URL handler where present; headless sessions always return `false`.
-public function openUrl(app : AppRef, url : String) : Bool with Effects =  kk_open_url(app.toDouble(), url)
+public function openUrl(app : AppRef, url : String) : Bool with Effects =  kk_open_url(app.toDouble(), forEngine(url))
 // Seconds east of UTC in the local zone now. The Sync stamp shows local time.
 /// Returns the local time zone's current offset from UTC in seconds.
 ///
@@ -2423,7 +2427,7 @@ public function localUtcOffset() : Int with Effects = intFromNative(kk_local_utc
 /// - `biometryState`
 /// - `kui.app.Ui.unlock`
 public function biometryRequest(app : AppRef, reason : String) : Bool with Effects =
-     kk_biometry_request(app.toDouble(), reason) 
+     kk_biometry_request(app.toDouble(), forEngine(reason)) 
 
 /// Turns the camera on, for pictures in files. `kui.camera.Camera` is the easier way and shows them live.
 ///
@@ -2468,7 +2472,7 @@ public function cameraStart(app : AppRef, width : Int, height : Int) : Bool or E
 /// - `cameraStart`
 /// - `cameraStop`
 public function cameraUpdate(app : AppRef, path : String) : void with Effects {
-    let _updated :=  kk_camera_update(app.toDouble(), path) 
+    let _updated :=  kk_camera_update(app.toDouble(), forEngine(path)) 
 }
 /// Turns the camera off.
 ///
@@ -2518,7 +2522,7 @@ public function cameraStop(app : AppRef) : void with Effects {  kk_camera_stop(a
 /// - `cancelNotification`
 /// - `kui.app.run`
 public function notify(app : AppRef, title : String, body : String, link : String = "", at : Int = 0, key : String = "") : Bool with Effects =
-    kk_native_notify(app.toDouble(), title, body, link, key, at.toDouble())
+    kk_native_notify(app.toDouble(), forEngine(title), forEngine(body), forEngine(link), forEngine(key), at.toDouble())
 
 /// Takes back a message that `notify` sent with this key, whether it waits or still shows.
 ///
@@ -2536,7 +2540,7 @@ public function notify(app : AppRef, title : String, body : String, link : Strin
 ///
 /// ## See also
 /// - `notify`
-public function cancelNotification(app : AppRef, key : String) : Bool with Effects = kk_native_notify_cancel(app.toDouble(), key)
+public function cancelNotification(app : AppRef, key : String) : Bool with Effects = kk_native_notify_cancel(app.toDouble(), forEngine(key))
 
 /// Presents a native alert dialog with buttons labelled by the `buttons` string.
 ///
@@ -2564,7 +2568,7 @@ public function cancelNotification(app : AppRef, key : String) : Bool with Effec
 /// - `nativeAvailable`
 /// - `NATIVE_ALERT`
 public function nativeAlert(app : AppRef, title : String, message : String, buttons : String) : Int or Error with Effects =
-     intFromNative(kk_native_alert(app.toDouble(), title, message, buttons))
+     intFromNative(kk_native_alert(app.toDouble(), forEngine(title), forEngine(message), forEngine(buttons)))
 /// Presents a native list chooser and returns the selected row index.
 ///
 /// ## Discussion
@@ -2593,7 +2597,7 @@ public function nativeAlert(app : AppRef, title : String, message : String, butt
 /// - `nativeTabs`
 /// - `NATIVE_LIST`
 public function nativeList(app : AppRef, title : String, items : String, initial : Int) : Int or Error with Effects =
-     intFromNative(kk_native_list(app.toDouble(), title, items, nativeInt(initial)?))
+     intFromNative(kk_native_list(app.toDouble(), forEngine(title), forEngine(items), nativeInt(initial)?))
 /// Presents a native picker chooser and returns the selected item index.
 ///
 /// ## Discussion
@@ -2622,7 +2626,7 @@ public function nativeList(app : AppRef, title : String, items : String, initial
 /// - `nativeTabs`
 /// - `NATIVE_PICKER`
 public function nativePicker(app : AppRef, title : String, items : String, initial : Int) : Int or Error with Effects =
-     intFromNative(kk_native_picker(app.toDouble(), title, items, nativeInt(initial)?))
+     intFromNative(kk_native_picker(app.toDouble(), forEngine(title), forEngine(items), nativeInt(initial)?))
 /// Presents a native on/off switch dialog and returns the resulting boolean as an integer.
 ///
 /// ## Discussion
@@ -2650,7 +2654,7 @@ public function nativePicker(app : AppRef, title : String, items : String, initi
 /// - `nativeSwitch`
 /// - `NATIVE_TOGGLE`
 public function nativeToggle(app : AppRef, title : String, message : String, initial : Int) : Int or Error with Effects =
-     intFromNative(kk_native_toggle(app.toDouble(), title, message, nativeInt(initial)?))
+     intFromNative(kk_native_toggle(app.toDouble(), forEngine(title), forEngine(message), nativeInt(initial)?))
 /// Presents a native sheet with a title and body and returns whether it was shown.
 ///
 /// ## Discussion
@@ -2675,7 +2679,7 @@ public function nativeToggle(app : AppRef, title : String, message : String, ini
 /// - `nativeAlert`
 /// - `NATIVE_SHEET`
 public function nativeSheet(app : AppRef, title : String, body : String) : Bool with Effects =
-     kk_native_sheet(app.toDouble(), title, body) 
+     kk_native_sheet(app.toDouble(), forEngine(title), forEngine(body)) 
 /// Presents a native Liquid Glass surface with a title, body and dismiss button.
 ///
 /// ## Discussion
@@ -2704,7 +2708,7 @@ public function nativeSheet(app : AppRef, title : String, body : String) : Bool 
 /// - `nativeAvailable`
 /// - `NATIVE_GLASS`
 public function nativeGlass(app : AppRef, title : String, body : String) : Bool with Effects =
-     kk_native_glass(app.toDouble(), title, body) 
+     kk_native_glass(app.toDouble(), forEngine(title), forEngine(body)) 
 /// Reports whether the running platform bridge provides a native control.
 ///
 /// ## Discussion
@@ -2770,7 +2774,7 @@ public function nativeAvailable(app : AppRef, control : Int) : Bool or Error wit
 public function nativeGlassStyled(app : AppRef, title : String, body : String, style : Int = 0,
                                   tint : Int = 0, cornerRadius : double = 28.0,
                                   interactive : Bool = true) : Bool or Error with Effects =
-     kk_native_glass_styled(app.toDouble(), title, body, nativeInt(style)?, nativeUInt(tint)?,
+     kk_native_glass_styled(app.toDouble(), forEngine(title), forEngine(body), nativeInt(style)?, nativeUInt(tint)?,
                              cornerRadius, interactive) 
 /// Presents two native Liquid Glass chips in a shared glass container so they merge visually.
 ///
@@ -2808,7 +2812,7 @@ public function nativeGlassCluster(app : AppRef, first : String, second : String
                                    style : Int = 0, tint : Int = 0,
                                    cornerRadius : double = 24.0,
                                    spacing : double = 12.0) : Bool or Error with Effects =
-     kk_native_glass_cluster(app.toDouble(), first, second, nativeInt(style)?, nativeUInt(tint)?,
+     kk_native_glass_cluster(app.toDouble(), forEngine(first), forEngine(second), nativeInt(style)?, nativeUInt(tint)?,
                               cornerRadius, spacing) 
 /// Returns the index of the chip chosen in the most recent native glass cluster.
 ///
@@ -2883,7 +2887,7 @@ public function nativeWindowMaterial(app : AppRef, material : Int) : Bool or Err
 /// - `nativePicker`
 /// - `NATIVE_TABS`
 public function nativeTabs(app : AppRef, title : String, items : String, initial : Int) : Int or Error with Effects =
-     intFromNative(kk_native_tabs(app.toDouble(), title, items, nativeInt(initial)?))
+     intFromNative(kk_native_tabs(app.toDouble(), forEngine(title), forEngine(items), nativeInt(initial)?))
 
 /// Returns the native tab bar's measured height in points.
 ///
@@ -2967,7 +2971,7 @@ public function tabbarContentHeight(app : AppRef) : double with Effects {
 /// - `tabbarHeight`
 /// - `nativeTabs`
 public function nativeTabbarShow(app : AppRef, items : String, selected : Int) : Bool or Error with Effects =
-     kk_native_tabbar_show(app.toDouble(), items, nativeInt(selected)?) 
+     kk_native_tabbar_show(app.toDouble(), forEngine(items), nativeInt(selected)?) 
 /// Hides the native tab bar if it is currently shown.
 ///
 /// ## Discussion
@@ -3138,7 +3142,7 @@ public function nodeUnder(app : AppRef, x : double, y : double) : NodeRef with E
 /// - `nodeFind`
 /// - `nodeKeyCount`
 public function nodeKeyIs(app : AppRef, node : NodeRef, key : String) : Bool with Effects =
-     kk_node_key_is(app.toDouble(), node.toDouble(), key) 
+     kk_node_key_is(app.toDouble(), node.toDouble(), forEngine(key)) 
 // Starts a local preview audio file (WAV, MP3 or FLAC). Returns 1 when the device accepted it.
 /// Starts asynchronous playback of a local audio file, stopping any audio already playing.
 ///
@@ -3162,7 +3166,7 @@ public function nodeKeyIs(app : AppRef, node : NodeRef, key : String) : Bool wit
 /// - `audioStop`
 /// - `audioPlaying`
 /// - `audioImport`
-public function audioPlay(path : String) : Int with Effects = intFromNative(kk_audio_play(path))
+public function audioPlay(path : String) : Int with Effects = intFromNative(kk_audio_play(forEngine(path)))
 // Stops whatever audioPlay started.
 /// Stops the current preview audio playback and releases its audio stream.
 ///
@@ -3204,7 +3208,7 @@ public function audioPlaying() : Bool with Effects = kk_audio_playing()
 /// ## See also
 /// - `audioImportLength`
 /// - `audioImportByte`
-public function audioImport(path : String) : Int with Effects =  intFromNative(kk_audio_import(path))
+public function audioImport(path : String) : Int with Effects =  intFromNative(kk_audio_import(forEngine(path)))
 /// Returns the byte length of one metadata field read by `audioImport`.
 ///
 /// ## Parameters
@@ -3270,7 +3274,7 @@ public function audioImportByte(field : Int, index : Int) : Int or Error with Ef
 /// - `tsTokenStart`
 /// - `tsTokenLength`
 /// - `tsTokenKind`
-public function tsHighlight(source : String) : Int with Effects =  intFromNative(kk_ts_highlight(source))
+public function tsHighlight(source : String) : Int with Effects =  intFromNative(kk_ts_highlight(forEngine(source)))
 /// Returns the byte offset where the indexed cached syntax token starts.
 ///
 /// ## Parameters
@@ -3391,7 +3395,7 @@ public function lspCommand(app : AppRef, kind : Int) : Int or Error with Effects
 /// - `lspOutputByte`
 /// - `lspStop`
 public function lspPump(app : AppRef, nodeKey : String) : Int or Error with Effects =
-     intFromNative(kk_lsp_pump(app.toDouble(), nodeKey))
+     intFromNative(kk_lsp_pump(app.toDouble(), forEngine(nodeKey)))
 /// Returns the number of bytes currently buffered from the language-server helper.
 ///
 /// ## Return value
@@ -3474,7 +3478,7 @@ public function lspStop(app : AppRef) : void with Effects {  kk_lsp_stop(app.toD
 /// - `ptyResize`
 /// - `ptyStop`
 public function ptyStart(app : AppRef, command : String, cols : Int, rows : Int) : Bool or Error with Effects =
-     kk_pty_start(app.toDouble(), command, nativeInt(cols)?, nativeInt(rows)?) 
+     kk_pty_start(app.toDouble(), forEngine(command), nativeInt(cols)?, nativeInt(rows)?) 
 /// Writes text bytes to the running pseudo-terminal's input.
 ///
 /// ## Discussion
@@ -3498,7 +3502,7 @@ public function ptyStart(app : AppRef, command : String, cols : Int, rows : Int)
 /// - `ptyStart`
 /// - `ptyPump`
 public function ptyWrite(app : AppRef, data : String) : Int or Error with Effects =
-     intFromNative(kk_pty_write(app.toDouble(), data))
+     intFromNative(kk_pty_write(app.toDouble(), forEngine(data)))
 /// Updates the pseudo-terminal's column and row count and notifies the child process.
 ///
 /// ## Parameters
@@ -3553,7 +3557,7 @@ public function ptyResize(app : AppRef, cols : Int, rows : Int) : Int or Error w
 /// - `ptyOutputLength`
 /// - `ptyColor`
 public function ptyPump(app : AppRef, outputKey : String, colorKey : String, sizeKey : String) : Int or Error with Effects =
-     intFromNative(kk_pty_pump(app.toDouble(), outputKey, colorKey, sizeKey))
+     intFromNative(kk_pty_pump(app.toDouble(), forEngine(outputKey), forEngine(colorKey), forEngine(sizeKey)))
 /// Returns the number of bytes currently cached from the pseudo-terminal.
 ///
 /// ## Return value
@@ -3648,7 +3652,7 @@ public function ptyStop(app : AppRef) : void with Effects {  kk_pty_stop(app.toD
 /// ## See also
 /// - `startChild`
 public function gitRun(app : AppRef, dir : String, command : String, nodeKey : String) : Int or Error with Effects =
-     intFromNative(kk_git_run(app.toDouble(), dir, command, nodeKey))
+     intFromNative(kk_git_run(app.toDouble(), forEngine(dir), forEngine(command), forEngine(nodeKey)))
 
 /// Enables or disables light-theme adaptation for the app's rendered palette.
 ///
@@ -3843,10 +3847,10 @@ function emitStates(app : double, handle : double, node : Node, states : NodeSta
     if states.activeShadowBlur != 0.0 {  kk_node_f32(app, handle, 133, states.activeShadowBlur)  }
     if states.hoverShadowSpread != 0.0 {  kk_node_f32(app, handle, 134, states.hoverShadowSpread)  }
     if states.activeShadowSpread != 0.0 {  kk_node_f32(app, handle, 135, states.activeShadowSpread)  }
-    if states.labelFor != "" { kk_node_label_for(app, handle, states.labelFor) }
-    if states.valueText != "" { kk_node_value_text(app, handle, states.valueText) }
-    if states.hoverExcept != "" {  kk_node_hover_except(app, handle, states.hoverExcept)  }
-    if states.focusScope != "" {  kk_node_focus_scope(app, handle, states.focusScope)  }
+    if states.labelFor != "" { kk_node_label_for(app, handle, forEngine(states.labelFor)) }
+    if states.valueText != "" { kk_node_value_text(app, handle, forEngine(states.valueText)) }
+    if states.hoverExcept != "" {  kk_node_hover_except(app, handle, forEngine(states.hoverExcept))  }
+    if states.focusScope != "" {  kk_node_focus_scope(app, handle, forEngine(states.focusScope))  }
     if states.hasFocusRotate {  kk_node_f32(app, handle, 394, states.focusRotate * PI / 180.0)  }
     // kui.h numbers FOCUS_TRANSLATE_Y 507 and FOCUS_TRANSLATE_X 508; sending them the other way round
     // turned every vertical focus lift into a horizontal slide.
@@ -3863,7 +3867,7 @@ function emitStates(app : double, handle : double, node : Node, states : NodeSta
     if states.hasFocusScale {  kk_node_f32(app, handle, 509, states.focusScale)  }
     if states.focusMs > 0.0 {  kk_node_f32(app, handle, 395, states.focusMs)  }
     if states.focusEasing > 0 {  kk_node_f32(app, handle, 396, states.focusEasing.toDouble())  }
-    if states.activeScope != "" {  kk_node_active_scope(app, handle, states.activeScope)  }
+    if states.activeScope != "" {  kk_node_active_scope(app, handle, forEngine(states.activeScope))  }
     if states.hoverBorderSideColors.length() == 4 {
         if states.hoverBorderSideColors.at(0) != 0 {  kk_node_color(app, handle, 224, nativeUInt(palette(states.hoverBorderSideColors.at(0)))?)  }
         if states.hoverBorderSideColors.at(1) != 0 {  kk_node_color(app, handle, 225, nativeUInt(palette(states.hoverBorderSideColors.at(1)))?)  }
@@ -3951,7 +3955,7 @@ function emitInput(app : double, handle : double, node : Node, input : NodeInput
     }
     if node.kind == 4 || node.kind == 5 || node.kind == 8 {
         if input.placeholder {  kk_node_flag(app, handle, 7, true)  }
-        if node.kind == 8 && input.hint != "" {  kk_node_hint(app, handle, input.hint)  }
+        if node.kind == 8 && input.hint != "" {  kk_node_hint(app, handle, forEngine(input.hint))  }
         if input.secure {
              kk_node_secure(app, handle, true) 
         }
@@ -3965,7 +3969,7 @@ function emitInput(app : double, handle : double, node : Node, input : NodeInput
              kk_node_caret(app, handle, nativeInt(input.caretIndex)?, true) 
         }
         if input.preedit != "" {
-             kk_node_preedit(app, handle, input.preedit, nativeInt(input.preeditCaret)?) 
+             kk_node_preedit(app, handle, forEngine(input.preedit), nativeInt(input.preeditCaret)?) 
         }
     }
     return
@@ -4035,7 +4039,7 @@ function emitPlacing(app : double, handle : double, node : Node, placing : NodeP
     if !placing.pointerEvents {  kk_node_f32(app, handle, 384, 1.0)  }
     if placing.visibilityHidden {  kk_node_f32(app, handle, 606, 1.0)  }
     if placing.pointerEventsAuto {  kk_node_f32(app, handle, 384, -1.0)  }
-    if placing.cursorImage.length() > 0 {  kk_node_cursor_image(app, handle, placing.cursorImage, placing.cursorHotspotX, placing.cursorHotspotY)  }
+    if placing.cursorImage.length() > 0 {  kk_node_cursor_image(app, handle, forEngine(placing.cursorImage), placing.cursorHotspotX, placing.cursorHotspotY)  }
     if placing.scrollbar != 0 {  kk_node_i32(app, handle, 332, nativeInt(placing.scrollbar)?)  }
     if placing.scrollToY >= 0.0 { kk_node_f32(app, handle, 639, placing.scrollToY) }
     if placing.mirror != 0 { kk_node_i32(app, handle, 640, nativeInt(placing.mirror)?) }
@@ -4113,8 +4117,8 @@ function emitPlacing(app : double, handle : double, node : Node, placing : NodeP
 // Borders by side, shadows, gradients, filters and other paint past a fill.
 function emitPainting(app : double, handle : double, node : Node, painting : NodePaint, palette : (Int) -> Int) : void or Error with Effects {
     if painting.svgCssTransform {  kk_node_f32(app, handle, 608, 1.0)  }
-    if painting.paint != "" {  kk_node_paint(app, handle, painting.paint)  }
-    if painting.svgFilter != "" {  kk_node_svg_filter(app, handle, painting.svgFilter)  }
+    if painting.paint != "" {  kk_node_paint(app, handle, forEngine(painting.paint))  }
+    if painting.svgFilter != "" {  kk_node_svg_filter(app, handle, forEngine(painting.svgFilter))  }
     if painting.outlineWidth > 0.0 {  kk_node_f32(app, handle, 176, painting.outlineWidth)  }
     if painting.outlineColor != 0 {  kk_node_color(app, handle, 177, nativeUInt(palette(painting.outlineColor))?)  }
     if painting.outlineOffset != 0.0 {  kk_node_f32(app, handle, 178, painting.outlineOffset)  }
@@ -4311,7 +4315,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     }
     let app := appRef.toDouble()
     let kind := nativeInt(node.kind)?
-    let handle := kk_node(app, kind, parent.toDouble(), node.key)
+    let handle := kk_node(app, kind, parent.toDouble(), forEngine(node.key))
     if handle == 0 {
         if kk_nodes_full(app) {
             return RuntimeError.Io(f"the view has too many elements at \"{node.key}\": a frame holds 8192. Build only the rows on screen with kui.list.visibleRows")
@@ -4358,8 +4362,8 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.translateX != 0.0 {  kk_node_f32(app, handle, 75, node.translateX)  }
     if node.translateY != 0.0 {  kk_node_f32(app, handle, 76, node.translateY)  }
     if node.fontFamily != 0 {  kk_node_i32(app, handle, 136, nativeInt(node.fontFamily)?)  }
-    if node.tooltip != "" {  kk_node_tooltip(app, handle, node.tooltip)  }
-    if node.hoverScope != "" {  kk_node_hover_scope(app, handle, node.hoverScope)  }
+    if node.tooltip != "" {  kk_node_tooltip(app, handle, forEngine(node.tooltip))  }
+    if node.hoverScope != "" {  kk_node_hover_scope(app, handle, forEngine(node.hoverScope))  }
     if !node.focusRing {  kk_node_flag(app, handle, 8, true)  }
     let tokenFill := namedFill(node.fill)
     if node.fillColor != 0 {
@@ -4432,10 +4436,10 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.widthPercent >= 0.0 { kk_node_f32(app, handle, 259, node.widthPercent) }
     if node.heightPercent >= 0.0 { kk_node_f32(app, handle, 260, node.heightPercent) }
     if node.role != "" {
-         kk_node_role(app, handle, node.role) 
+         kk_node_role(app, handle, forEngine(node.role)) 
     }
     if node.label != "" {
-         kk_node_label(app, handle, node.label) 
+         kk_node_label(app, handle, forEngine(node.label)) 
     }
     if node.disabled {
          kk_node_flag(app, handle, 1, true) 
@@ -4449,18 +4453,18 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if node.kind == KIND_SHAPE {
         let line := if let Some(painting) := node.painting { painting.strokeWidth } else { 1.8 }
         if node.borderColor != 0 {  kk_node_color(app, handle, 42, nativeUInt(palette(node.borderColor))?)  }
-        if !kk_node_shape(app, handle, node.text, line) {
+        if !kk_node_shape(app, handle, forEngine(node.text), line) {
             return RuntimeError.Io(f"the shape \"{node.key}\" needs SVG path data that starts with a move, such as M0 0L10 10")
         }
     }
     if node.kind == 6 {
-        // Markup starts with an angle bracket; a file path never does.
-        if node.text.startsWith("<") {
+        // Only `svg` gives its markup a colour. The path of an `image` can come from a server and start alike.
+        if node.iconColor >= 0 && node.text.startsWith("<") {
             // The engine tints and caches the document per colour, so a view that rebuilds its tree
             // every frame does not rewrite kilobytes of markup each time.
-            kk_node_svg_color(app, handle, node.text, nativeUInt(palette(node.iconColor))?, node.imageFit.toDouble())
+            kk_node_svg_color(app, handle, forEngine(node.text), nativeUInt(palette(node.iconColor))?, node.imageFit.toDouble())
         }
-        else {  kk_node_image(app, handle, node.text, 0)  }
+        else {  kk_node_image(app, handle, forEngine(node.text), 0)  }
         let tint := if node.textColor != 0 then nativeUInt(palette(node.textColor))? else nativeUInt(palette(0xFFFFFFFF))?
          kk_node_color(app, handle, 41, tint) 
         if node.imageFit != 0 {  kk_node_i32(app, handle, 56, nativeInt(node.imageFit)?)  }
@@ -4498,7 +4502,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
          kk_node_i32(app, handle, 64, justify) 
     }
     if node.kind == 4 || node.kind == 5 || node.kind == 8 {
-         kk_node_text(app, handle, node.text) 
+         kk_node_text(app, handle, forEngine(node.text)) 
         let size := if node.fontSize > 0.0 then node.fontSize else 16.0
          kk_node_f32(app, handle, 50, size) 
         if node.lineHeight > 0.0 {
@@ -4541,7 +4545,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     if let Some(placing) := node.placing { emitPlacing(app, handle, node, placing, palette)? } else { }
     if let Some(painting) := node.painting { emitPainting(app, handle, node, painting, palette)? } else { }
     for (let child : Node in node.children) {
-        if child.kind == KIND_PLACEHOLDER && kk_image_ready(app, child.text) { continue }
+        if child.kind == KIND_PLACEHOLDER && kk_image_ready(app, forEngine(child.text)) { continue }
         let _ := emitPalette(appRef, child, NodeRef(handle), false, defaultEasing, palette)?
     }
     NodeRef(handle)
@@ -4583,8 +4587,8 @@ public function openWindow(title : String, width : Int, height : Int, mode : Int
     let nativeWidth := nativeInt(width)?
     let nativeHeight := nativeInt(height)?
     let nativeMode := nativeInt(mode)?
-    let app := if fontPath == "" then kk_app_create(title, nativeWidth, nativeHeight, nativeMode)
-               else kk_app_create_with_font(title, nativeWidth, nativeHeight, nativeMode, fontPath)
+    let app := if fontPath == "" then kk_app_create(forEngine(title), nativeWidth, nativeHeight, nativeMode)
+               else kk_app_create_with_font(forEngine(title), nativeWidth, nativeHeight, nativeMode, forEngine(fontPath))
     if app == 0 { return RuntimeError.Io("Could not create the native UI") }
     AppRef(app)
 }
@@ -4619,7 +4623,7 @@ public function openWindow(title : String, width : Int, height : Int, mode : Int
 /// - `waitEvent`
 /// - `stopRuntime`
 public function beginAgent(name : String) : AppRef or Error with Effects {
-    let app := kk_app_create_agent(name)
+    let app := kk_app_create_agent(forEngine(name))
     if app == 0 { return RuntimeError.Io("Could not create the agent runtime") }
     AppRef(app)
 }
@@ -4788,11 +4792,11 @@ public function raiseWindow(app : AppRef) : void with Effects = kk_window_raise(
 public function raiseWindow(app : AppRef, key : String) : void with Effects = raiseWindow(windowNamed(app, key))
 
 // The app's window with this key, which is NO_APP when there is none.
-package function windowNamed(app : AppRef, key : String) : AppRef with Effects = AppRef(kk_window_named(app.toDouble(), key))
+package function windowNamed(app : AppRef, key : String) : AppRef with Effects = AppRef(kk_window_named(app.toDouble(), forEngine(key)))
 
 // Another window of the app `owner`. Only kui.app calls these.
 package function openOwned(owner : AppRef, key : String, title : String, width : Int, height : Int, mode : Int) : AppRef or Error with Effects {
-    let app := kk_window_open(owner.toDouble(), key, title, nativeInt(width)?, nativeInt(height)?, nativeInt(mode)?)
+    let app := kk_window_open(owner.toDouble(), forEngine(key), forEngine(title), nativeInt(width)?, nativeInt(height)?, nativeInt(mode)?)
     if app == 0 { return RuntimeError.Io(f"the window \"{key}\" did not open") }
     AppRef(app)
 }
@@ -4800,11 +4804,11 @@ package function eventWindow(owner : AppRef) : AppRef with Effects = AppRef(kk_e
 // The colours of a title bar that shows its title.
 package function colorTitle(app : AppRef, barColor : Int, textColor : Int) : void or Error with Effects =
     kk_app_set_chrome(app.toDouble(), 1.0, nativeUInt(barColor)?, nativeUInt(textColor)?)
-package function renameWindow(app : AppRef, title : String) : void with Effects = kk_window_title(app.toDouble(), title)
+package function renameWindow(app : AppRef, title : String) : void with Effects = kk_window_title(app.toDouble(), forEngine(title))
 
 // A scene on paper: a window that nobody sees, whose frame goes to a PDF file. Only kui.print calls these.
 package function openSheet(owner : AppRef, title : String, width : Int, height : Int) : AppRef or Error with Effects {
-    let sheet := kk_sheet_open(owner.toDouble(), title, nativeInt(width)?, nativeInt(height)?)
+    let sheet := kk_sheet_open(owner.toDouble(), forEngine(title), nativeInt(width)?, nativeInt(height)?)
     if sheet == 0 { return RuntimeError.Io("the document has no memory or no font") }
     AppRef(sheet)
 }
@@ -4815,7 +4819,7 @@ package function sheetDraw(sheet : AppRef, top : double, bottom : double, x : do
     let _ := kk_sheet_draw(sheet.toDouble(), top, bottom, x, y)
 }
 package function sheetCut(sheet : AppRef, top : double, height : double) : double with Effects = kk_sheet_cut(sheet.toDouble(), top, height)
-package function sheetSave(sheet : AppRef, path : String) : Bool with Effects = kk_sheet_save(sheet.toDouble(), path)
+package function sheetSave(sheet : AppRef, path : String) : Bool with Effects = kk_sheet_save(sheet.toDouble(), forEngine(path))
 package function sheetPrint(sheet : AppRef, app : AppRef) : Bool with Effects = kk_sheet_print(sheet.toDouble(), app.toDouble())
 
 // The window's place as x, y, width, height and 1 when maximised. kui.app stores it between runs.
@@ -4829,7 +4833,7 @@ package function restoreWindow(x : double, y : double, width : double, height : 
 
 // The system's file dialog for kui.dialogs. An empty path means none was chosen.
 package function chooseFile(app : AppRef, name : String, extensions : String, save : Bool) : String or Error with Effects {
-    let length := intFromNative(kk_choose_file(app.toDouble(), name, extensions, save))
+    let length := intFromNative(kk_choose_file(app.toDouble(), forEngine(name), forEngine(extensions), save))
     let bytes : Array[Int] = Array.empty()
     for (i in range(length.max(0))) { bytes.append(intFromNative(kk_chosen_byte(app.toDouble(), i.toDouble()))) }
     let data := Bytes(bytes.toList())?
@@ -4852,7 +4856,7 @@ package function languages(app : AppRef) : List[String] with Effects {
         data => match data.decodeUtf8() { Error(_) => [], text => if text == "" then [] else text.split(",") },
     }
 }
-package function setLanguages(app : AppRef, tags : List[String]) : void with Effects { kk_languages_set(app.toDouble(), tags.join(",")) }
+package function setLanguages(app : AppRef, tags : List[String]) : void with Effects { kk_languages_set(app.toDouble(), forEngine(tags.join(","))) }
 
 // Whether the system shows dark windows. A system that does not say counts as dark, as the controls do.
 package function darkSystem(app : AppRef) : Bool with Effects = systemTheme(app) != 1
@@ -4862,13 +4866,13 @@ package function setDark(app : AppRef, dark : Bool) : void with Effects { kk_app
 const ANSWER_EVENT : Int = 27
 package record SystemAnswer(question : Int, state : Int, text : String)
 package function shareSheet(app : AppRef, text : String, files : String) : Bool with Effects =
-    kk_share(app.toDouble(), text, files)
+    kk_share(app.toDouble(), forEngine(text), forEngine(files))
 package function askPhotos(app : AppRef, limit : Int) : Int with Effects = intFromNative(kk_pick_photos(app.toDouble(), limit.toDouble()))
 package function askFiles(app : AppRef, extensions : String, limit : Int) : Int with Effects =
-    intFromNative(kk_pick_files(app.toDouble(), extensions, limit.toDouble()))
-package function askSave(app : AppRef, path : String) : Int with Effects = intFromNative(kk_save_file(app.toDouble(), path))
+    intFromNative(kk_pick_files(app.toDouble(), forEngine(extensions), limit.toDouble()))
+package function askSave(app : AppRef, path : String) : Int with Effects = intFromNative(kk_save_file(app.toDouble(), forEngine(path)))
 package function askLocation(app : AppRef) : Int with Effects = intFromNative(kk_locate(app.toDouble()))
-package function askUnlock(app : AppRef, reason : String) : Int with Effects = intFromNative(kk_unlock(app.toDouble(), reason))
+package function askUnlock(app : AppRef, reason : String) : Int with Effects = intFromNative(kk_unlock(app.toDouble(), forEngine(reason)))
 package function systemAnswered(app : AppRef) : Bool with Effects = eventIs(app, ANSWER_EVENT)
 package function nextAnswer() : Option[SystemAnswer] or Error with Effects {
     let question := intFromNative(kk_answer_next())
@@ -4883,14 +4887,14 @@ package function nextAnswer() : Option[SystemAnswer] or Error with Effects {
 const COMMAND_EVENT : Int = 28
 package const TRAY_FIRST : Int = 1000
 package function commandAsked(app : AppRef) : Bool with Effects = eventIs(app, COMMAND_EVENT)
-package function setHotkeys(app : AppRef, list : String) : void with Effects = kk_hotkeys_set(app.toDouble(), list)
+package function setHotkeys(app : AppRef, list : String) : void with Effects = kk_hotkeys_set(app.toDouble(), forEngine(list))
 package function hotkeyRefused(index : Int) : Bool with Effects = kk_hotkey_refused(index.toDouble())
 package function setTray(app : AppRef, shown : Bool, icon : String, items : String) : Bool with Effects =
-    kk_tray_set(app.toDouble(), shown, icon, items)
+    kk_tray_set(app.toDouble(), shown, forEngine(icon), forEngine(items))
 // Turns the window around for a language that runs from right to left.
 package function mirrorWindow(app : AppRef, on : Bool) : void with Effects = kk_app_mirror(app.toDouble(), on)
 // Hands the engine the words of its own dialogs and menus, a line for each: English, a tab and what to say.
-package function setWords(app : AppRef, words : String) : void with Effects = kk_app_words(app.toDouble(), words)
+package function setWords(app : AppRef, words : String) : void with Effects = kk_app_words(app.toDouble(), forEngine(words))
 package function keepRunning(app : AppRef, keep : Bool) : void with Effects = kk_keep_running(app.toDouble(), keep)
 package function windowVisible(app : AppRef) : Bool with Effects = kk_window_visible(app.toDouble())
 package function startHidden() : void with Effects = kk_window_start_hidden()
@@ -4898,8 +4902,8 @@ package function setLogin(app : AppRef, on : Bool) : Bool with Effects = kk_logi
 package function atLogin(app : AppRef) : Bool with Effects = kk_login_get(app.toDouble())
 
 // Links and files the system asks the app to open. kui.app delivers them to onOpen.
-package function openArgument(word : String) : void with Effects = kk_open_argument(word)
-package function claimInstance(id : String, title : String, single : Bool) : Bool with Effects = kk_instance_claim(id, title, single)
+package function openArgument(word : String) : void with Effects = kk_open_argument(forEngine(word))
+package function claimInstance(id : String, title : String, single : Bool) : Bool with Effects = kk_instance_claim(forEngine(id), forEngine(title), single)
 package function listenForOpens(app : AppRef) : void with Effects = kk_instance_listen(app.toDouble())
 package function releaseInstance() : void with Effects = kk_instance_release()
 
@@ -4907,15 +4911,15 @@ package function releaseInstance() : void with Effects = kk_instance_release()
 // the copy that an agent starts.
 const AGENT_EVENT : Int = 26
 package function agentAsks(app : AppRef) : Bool with Effects = eventIs(app, AGENT_EVENT)
-package function agentListen(app : AppRef, id : String) : Bool with Effects = kk_agent_listen(app.toDouble(), id)
+package function agentListen(app : AppRef, id : String) : Bool with Effects = kk_agent_listen(app.toDouble(), forEngine(id))
 package function agentRequest() : Option[String] with Effects = agentText(intFromNative(kk_agent_next()))
-package function agentAnswer(line : String) : void with Effects = kk_agent_answer(line)
+package function agentAnswer(line : String) : void with Effects = kk_agent_answer(forEngine(line))
 // Whether events of a test or an agent still wait for the app.
 package function eventsLeft(app : AppRef) : Bool with Effects = kk_test_pending(app.toDouble())
 package function agentClose() : void with Effects = kk_agent_close()
-package function agentConnect(id : String) : Bool with Effects = kk_agent_connect(id)
+package function agentConnect(id : String) : Bool with Effects = kk_agent_connect(forEngine(id))
 package function agentStart() : Bool with Effects = kk_agent_start()
-package function agentAsk(line : String) : Option[String] with Effects = agentText(intFromNative(kk_agent_ask(line)))
+package function agentAsk(line : String) : Option[String] with Effects = agentText(intFromNative(kk_agent_ask(forEngine(line))))
 function agentText(length : Int) : Option[String] with Effects {
     if length < 0 { return None }
     let bytes : Array[Int] = Array.empty()
@@ -4927,7 +4931,7 @@ function agentText(length : Int) : Option[String] with Effects {
 }
 
 // The engine side of kui.crashes.
-package function crashWatch(folder : String, app : String) : Bool with Effects = kk_crash_watch(folder, app)
+package function crashWatch(folder : String, app : String) : Bool with Effects = kk_crash_watch(forEngine(folder), forEngine(app))
 package function crashDone() : void with Effects = kk_crash_done()
 
 /// Returns the next link or file that the system asked the app to open, or an empty string.
@@ -5031,7 +5035,7 @@ public function domDestroy(dom : DomRef) : void with Effects { kk_dom_destroy(do
 /// - `domSetAttribute`
 /// - `domAppend`
 public function domElement(dom : DomRef, tag : String) : DomNodeRef with Effects =
-    DomNodeRef(kk_dom_element(dom.toDouble(), tag))
+    DomNodeRef(kk_dom_element(dom.toDouble(), forEngine(tag)))
 /// Sets or replaces an attribute on a DOM element.
 ///
 /// ## Discussion
@@ -5053,7 +5057,7 @@ public function domElement(dom : DomRef, tag : String) : DomNodeRef with Effects
 /// - `domAppend`
 /// - `domText`
 public function domSetAttribute(dom : DomRef, node : DomNodeRef, name : String, value : String) : Bool with Effects =
-    kk_dom_set_attribute(dom.toDouble(), node.toDouble(), name, value)
+    kk_dom_set_attribute(dom.toDouble(), node.toDouble(), forEngine(name), forEngine(value))
 /// Appends a DOM child node to a parent element, detaching it from any previous parent.
 ///
 /// ## Parameters
@@ -5125,7 +5129,7 @@ public function jsDestroy(js : JsRef) : void with Effects { kk_js_destroy(js.toD
 /// - `jsEvalInt`
 /// - `jsTick`
 public function jsEvalSimple(js : JsRef, source : String) : Bool with Effects =
-    kk_js_eval_simple(js.toDouble(), source)
+    kk_js_eval_simple(js.toDouble(), forEngine(source))
 /// Evaluates JavaScript source and parses its result as a base-10 integer, with a fallback.
 ///
 /// ## Parameters
@@ -5145,7 +5149,7 @@ public function jsEvalSimple(js : JsRef, source : String) : Bool with Effects =
 /// ## See also
 /// - `jsEvalSimple`
 public function jsEvalInt(js : JsRef, source : String, fallback : Int) : Int or Error with Effects =
-    intFromNative(kk_js_eval_int(js.toDouble(), source, nativeInt(fallback)?))
+    intFromNative(kk_js_eval_int(js.toDouble(), forEngine(source), nativeInt(fallback)?))
 /// Dispatches a DOM event of the given type on a DOM node, including bubbling and listeners.
 ///
 /// ## Discussion
@@ -5167,7 +5171,7 @@ public function jsEvalInt(js : JsRef, source : String, fallback : Int) : Int or 
 /// - `domDispatchKeyEvent`
 /// - `jsTick`
 public function jsDispatch(js : JsRef, node : DomNodeRef, eventType : String) : Bool with Effects =
-    kk_js_dispatch(js.toDouble(), node.toDouble(), eventType)
+    kk_js_dispatch(js.toDouble(), node.toDouble(), forEngine(eventType))
 /// Advances the JavaScript runtime clock and runs due jobs, timers, animation frames and fetch
 /// settlements.
 ///
@@ -5273,7 +5277,7 @@ public function setFontSmoothing(app : AppRef, enabled : Bool) : void with Effec
 /// ## See also
 /// - `textWidth`
 public function fontLoad(app : AppRef, slot : Int, path : String, weight : Int, italic : Bool) : Bool or Error with Effects {
-     kk_font_load(app.toDouble(), nativeInt(slot)?, path, nativeInt(weight)?, italic)
+     kk_font_load(app.toDouble(), nativeInt(slot)?, forEngine(path), nativeInt(weight)?, italic)
 }
 // Width in pixels of one unwrapped line, drawn in the font family, weight and italic that text nodes use.
 /// Measures the width in pixels of one unwrapped line of text in a chosen font face.
@@ -5302,7 +5306,7 @@ public function fontLoad(app : AppRef, slot : Int, path : String, weight : Int, 
 /// ## See also
 /// - `fontLoad`
 public function textWidth(app : AppRef, text : String, size : Int, fontFamily : Int, weight : Int, italic : Bool) : double with Effects =
-    kk_text_line_width(app.toDouble(), text, size.toDouble(), fontFamily.toDouble(), weight.toDouble(), italic)
+    kk_text_line_width(app.toDouble(), forEngine(text), size.toDouble(), fontFamily.toDouble(), weight.toDouble(), italic)
 /// Returns the horizontal delta of the current pointer, pan, pinch or scroll event.
 ///
 /// ## Discussion
@@ -5340,7 +5344,7 @@ public function eventDx(app : AppRef) : double with Effects = kk_event_dx(app.to
 /// - `domElement`
 /// - `domAppend`
 /// - `domSetAttribute`
-public function domText(dom : DomRef, text : String) : DomNodeRef with Effects = DomNodeRef(kk_dom_text(dom.toDouble(), text))
+public function domText(dom : DomRef, text : String) : DomNodeRef with Effects = DomNodeRef(kk_dom_text(dom.toDouble(), forEngine(text)))
 /// Finds the DOM node carrying the given `data-kui-key` attribute.
 ///
 /// ## Parameters
@@ -5355,7 +5359,7 @@ public function domText(dom : DomRef, text : String) : DomNodeRef with Effects =
 /// ## See also
 /// - `domElement`
 /// - `domText`
-public function domFindKey(dom : DomRef, key : String) : DomNodeRef with Effects = DomNodeRef(kk_dom_find_key(dom.toDouble(), key))
+public function domFindKey(dom : DomRef, key : String) : DomNodeRef with Effects = DomNodeRef(kk_dom_find_key(dom.toDouble(), forEngine(key)))
 /// Adds or updates a stylesheet rule for a CSS selector in a retained DOM document.
 ///
 /// ## Discussion
@@ -5378,7 +5382,7 @@ public function domFindKey(dom : DomRef, key : String) : DomNodeRef with Effects
 /// - `domSetState`
 /// - `nodeBindDomStyle`
 public function domAddRule(dom : DomRef, selector : String, property : String, value : String) : Bool with Effects =
-    kk_dom_add_rule(dom.toDouble(), selector, property, value)
+    kk_dom_add_rule(dom.toDouble(), forEngine(selector), forEngine(property), forEngine(value))
 /// Toggles a synthetic interaction state on a DOM node for style matching and mutation observers.
 ///
 /// ## Discussion
@@ -5400,7 +5404,7 @@ public function domAddRule(dom : DomRef, selector : String, property : String, v
 /// - `domAddRule`
 /// - `domSyncNative`
 public function domSetState(dom : DomRef, node : DomNodeRef, state : String, on : Bool) : Bool with Effects =
-    kk_dom_set_state(dom.toDouble(), node.toDouble(), state, on)
+    kk_dom_set_state(dom.toDouble(), node.toDouble(), forEngine(state), on)
 /// Reconciles keyed native node parentage and child order with the retained DOM after a frame is built.
 ///
 /// ## Discussion
@@ -5486,7 +5490,7 @@ public function domDispatchClickEvent(app : AppRef, dom : DomRef, js : JsRef) : 
 /// - `domDispatchClickEvent`
 /// - `domFocusedTextInput`
 public function domDispatchKeyEvent(app : AppRef, dom : DomRef, js : JsRef, eventType : String) : Bool with Effects =
-    kk_dom_dispatch_key_event(app.toDouble(), dom.toDouble(), js.toDouble(), eventType)
+    kk_dom_dispatch_key_event(app.toDouble(), dom.toDouble(), js.toDouble(), forEngine(eventType))
 /// Appends the current event's text to the focused DOM input or textarea and dispatches an `input`
 /// event.
 ///
@@ -5643,7 +5647,7 @@ public function jsSetStorageFromEnv(js : JsRef) : void with Effects {  kk_js_set
 /// - `bindDom`
 public function nodeBindDomStyle(app : AppRef, dom : DomRef, key : String, node : DomNodeRef,
                                  cssProperty : String, property : Int) : Bool or Error with Effects =
-    kk_node_bind_dom_style(app.toDouble(), dom.toDouble(), key, node.toDouble(), cssProperty, nativeInt(property)?)
+    kk_node_bind_dom_style(app.toDouble(), dom.toDouble(), forEngine(key), node.toDouble(), forEngine(cssProperty), nativeInt(property)?)
 /// Binds a CSS property to a native numeric style property with a native transition duration and
 /// easing.
 ///
@@ -5677,7 +5681,7 @@ public function nodeBindDomStyle(app : AppRef, dom : DomRef, key : String, node 
 public function nodeBindDomStyleTransition(app : AppRef, dom : DomRef, key : String, node : DomNodeRef,
                                            cssProperty : String, property : Int, durationMs : double,
                                            easing : Int) : Bool or Error with Effects =
-    kk_node_bind_dom_style_transition(app.toDouble(), dom.toDouble(), key, node.toDouble(), cssProperty,
+    kk_node_bind_dom_style_transition(app.toDouble(), dom.toDouble(), forEngine(key), node.toDouble(), forEngine(cssProperty),
                                       nativeInt(property)?, durationMs, nativeInt(easing)?)
 /// Binds a keyed native node's text to a DOM node so the frame copies the DOM text content into it.
 ///
@@ -5702,7 +5706,7 @@ public function nodeBindDomStyleTransition(app : AppRef, dom : DomRef, key : Str
 /// - `domSyncNative`
 /// - `domFocusedTextInput`
 public function nodeBindDomText(app : AppRef, key : String, node : DomNodeRef) : Bool with Effects =
-    kk_node_bind_dom_text(app.toDouble(), key, node.toDouble())
+    kk_node_bind_dom_text(app.toDouble(), forEngine(key), node.toDouble())
 /// Returns whether the pointer is over the node with the given key or one of its descendants.
 ///
 /// ## Discussion
@@ -5722,7 +5726,7 @@ public function nodeBindDomText(app : AppRef, key : String, node : DomNodeRef) :
 /// - `nodeIsPressed`
 /// - `pointerX`
 /// - `pointerY`
-public function nodeIsHovered(app : AppRef, key : String) : Bool with Effects = kk_node_is_hovered(app.toDouble(), key)
+public function nodeIsHovered(app : AppRef, key : String) : Bool with Effects = kk_node_is_hovered(app.toDouble(), forEngine(key))
 /// Returns whether the active press started on the node with the given key or one of its descendants.
 ///
 /// ## Parameters
@@ -5737,7 +5741,7 @@ public function nodeIsHovered(app : AppRef, key : String) : Bool with Effects = 
 /// ## See also
 /// - `nodeIsHovered`
 /// - `eventIs:EventKind`
-public function nodeIsPressed(app : AppRef, key : String) : Bool with Effects = kk_node_is_pressed(app.toDouble(), key)
+public function nodeIsPressed(app : AppRef, key : String) : Bool with Effects = kk_node_is_pressed(app.toDouble(), forEngine(key))
 
 // The stops are an Array[double]. The engine receives the items and their count.
 /// Animates a numeric node property through a list of keyframe stops with repeat and easing modes.
@@ -5928,7 +5932,7 @@ public const MOD_PRIMARY : Int = 16
 public function command(app : AppRef, menuName : String, item : String, key : Int, modifiers : Int,
                         message : Int) : void or Error with Effects {
     let added := !headless(app) &&
-                 kk_native_menu_add(app.toDouble(), menuName, item, nativeInt(key)?,
+                 kk_native_menu_add(app.toDouble(), forEngine(menuName), forEngine(item), nativeInt(key)?,
                                     nativeInt(modifiers)?, nativeInt(message)?)
     if !added { shortcut(app, key, modifiers, message)? }
 }
@@ -6035,7 +6039,7 @@ public function setChrome(app : AppRef, barColor : Int, textColor : Int) : void 
 }
 
 // Names the app whose cache folder keeps pictures from the web. The folder itself is made with the first one.
-package function keepPictures(app : String) : void with Effects { kk_image_cache_name(app) }
+package function keepPictures(app : String) : void with Effects { kk_image_cache_name(forEngine(app)) }
 
 // The app's cache folder, ending in a slash.
 /// Returns the per-app cache folder path, creating it on first use and ending with a slash.
@@ -6067,7 +6071,7 @@ public function cacheDirectory(name : String) : String or Error with Effects {
     let bytes : Array[Int] = Array.empty()
     let mut i := 0
     while true {
-        let byte := intFromNative(kk_cache_dir_byte(name, i.toDouble()))
+        let byte := intFromNative(kk_cache_dir_byte(forEngine(name), i.toDouble()))
         if byte < 0 { break }
         bytes.append(byte)
         i += 1
@@ -6106,7 +6110,7 @@ public function dataDirectory(name : String) : String or Error with Effects {
     let bytes : Array[Int] = Array.empty()
     let mut i := 0
     while true {
-        let byte := intFromNative(kk_data_dir_byte(name, i.toDouble()))
+        let byte := intFromNative(kk_data_dir_byte(forEngine(name), i.toDouble()))
         if byte < 0 { break }
         bytes.append(byte)
         i += 1
@@ -6154,9 +6158,9 @@ package const UPDATE_DAMAGED : Int = 3
 package const UPDATE_OLD_SYSTEM : Int = 5
 package function updateKind() : Int with Effects = intFromNative(kk_update_kind())
 package function updateVerify(text : String, signature : String, key : String) : Bool with Effects =
-    kk_update_verify(text, signature, key)
+    kk_update_verify(forEngine(text), forEngine(signature), forEngine(key))
 package function updatePrepare(app : AppRef, file : String, sha512 : String, message : Int) : Bool or Error with Effects =
-    kk_update_prepare(app.toDouble(), file, sha512, nativeInt(message)?)
+    kk_update_prepare(app.toDouble(), forEngine(file), forEngine(sha512), nativeInt(message)?)
 package function updateState() : Int with Effects = intFromNative(kk_update_state())
 package function updateInstall(relaunch : Bool) : Bool with Effects = kk_update_install(relaunch)
 
@@ -6176,14 +6180,14 @@ public function secureRandomByte() : Int with Effects = intFromNative(kk_secure_
 
 // Live connections, wrapped by kui/live.kes.
 package function socketOpen(app : AppRef, url : String, headers : String, msg : Int) : Int or Error with Effects {
-    let id := intFromNative(kk_socket_open(app.toDouble(), url, headers, nativeInt(msg)?))
+    let id := intFromNative(kk_socket_open(app.toDouble(), forEngine(url), forEngine(headers), nativeInt(msg)?))
     if id == 0 { return RuntimeError.Io("the live connection could not start") }
     id
 }
 package function socketState(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_state(app.toDouble(), id.toDouble()))
 package function socketCode(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_code(app.toDouble(), id.toDouble()))
 package function socketNext(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_next(app.toDouble(), id.toDouble()))
-package function socketSend(app : AppRef, id : Int, text : String) : Bool with Effects = kk_socket_send(app.toDouble(), id.toDouble(), text)
+package function socketSend(app : AppRef, id : Int, text : String) : Bool with Effects = kk_socket_send(app.toDouble(), id.toDouble(), forEngine(text))
 package function socketClose(app : AppRef, id : Int) : void with Effects { kk_socket_close(app.toDouble(), id.toDouble()) }
 package function socketText(app : AppRef, id : Int, length : Int) : String or Error with Effects {
     let bytes : Array[Int] = Array.empty()
@@ -6204,9 +6208,11 @@ package function socketReason(app : AppRef, id : Int) : String with Effects {
 }
 
 // Secure storage, wrapped by kui/secrets.kes. The engine keeps each value in the system store.
-package function secretWrite(app : String, name : String, value : String) : Bool with Effects = kk_secret_write(app, name, value)
-package function secretRemove(app : String, name : String) : Bool with Effects = kk_secret_remove(app, name)
-package function secretRead(app : String, name : String) : Int with Effects = intFromNative(kk_secret_read(app, name))
+package function secretWrite(app : String, name : String, value : String) : Bool with Effects =
+    // A secret that changes on its way is worse than one that is refused.
+    !value.contains("\u{0}") && kk_secret_write(forEngine(app), forEngine(name), value)
+package function secretRemove(app : String, name : String) : Bool with Effects = kk_secret_remove(forEngine(app), forEngine(name))
+package function secretRead(app : String, name : String) : Int with Effects = intFromNative(kk_secret_read(forEngine(app), forEngine(name)))
 package function secretByte(index : Int) : Int with Effects = intFromNative(kk_secret_byte(index.toDouble()))
 package function secretClear() : void with Effects { kk_secret_clear() }
 
@@ -6232,7 +6238,7 @@ package function secretClear() : void with Effects { kk_secret_clear() }
 /// ## See also
 /// - `look`
 public function imageAccentColor(path : String) : Int with Effects =
-    intFromNative(kk_image_accent_color(path))
+    intFromNative(kk_image_accent_color(forEngine(path)))
 
 // ---- Pointer and event values the newer apps read directly ----
 
@@ -6659,7 +6665,7 @@ public function nodeTransitioning(app : AppRef, node : NodeRef) : Bool with Effe
 /// - `httpFree`
 public function httpRequest(app : AppRef, method : String, url : String, headers : String = "",
                             body : String = "", savePath : String = "", msg : Int = 0) : Int or Error with Effects {
-    let id := intFromNative(kk_http_request(app.toDouble(), method, url, headers, body, savePath, nativeInt(msg)?))
+    let id := intFromNative(kk_http_request(app.toDouble(), forEngine(method), forEngine(url), forEngine(headers), forEngine(body), forEngine(savePath), nativeInt(msg)?))
     if Post.held && id != 0 { Post.sent = Post.sent + [Sent(app.toDouble(), id, asServed(method, url, headers, body))] }
     id
 }
@@ -6749,9 +6755,9 @@ public function httpReceived(app : AppRef, id : Int) : double or Error with Effe
 /// - `httpFree`
 public function httpHeader(app : AppRef, id : Int, name : String) : String or Error with Effects {
     let request := nativeInt(id)?
-    let length := intFromNative(kk_http_header_length(app.toDouble(), request, name)).max(0)
+    let length := intFromNative(kk_http_header_length(app.toDouble(), request, forEngine(name))).max(0)
     let bytes : Array[Int] = Array.empty()
-    for (i in range(length)) { bytes.append(intFromNative(kk_http_header_byte(app.toDouble(), request, name, i.toDouble()))) }
+    for (i in range(length)) { bytes.append(intFromNative(kk_http_header_byte(app.toDouble(), request, forEngine(name), i.toDouble()))) }
     let data := Bytes(bytes.toList())?
     data.decodeUtf8()
 }
@@ -6843,7 +6849,7 @@ public function httpFree(app : AppRef, id : Int) : void or Error with Effects {
 /// - `loopbackTarget`
 /// - `loopbackStop`
 public function loopbackStart(app : AppRef, port : Int, msg : Int, html : String) : Bool or Error with Effects =
-    kk_loopback_start(app.toDouble(), nativeInt(port)?, nativeInt(msg)?, html)
+    kk_loopback_start(app.toDouble(), nativeInt(port)?, nativeInt(msg)?, forEngine(html))
 /// Returns the port that the loopback listener uses.
 ///
 /// ## Parameters
@@ -6862,7 +6868,7 @@ public function loopbackStart(app : AppRef, port : Int, msg : Int, html : String
 public function loopbackPort(app : AppRef) : Int with Effects = intFromNative(kk_loopback_port(app.toDouble()))
 // Shows a sign-in page: Apple's sheet on iOS, the browser elsewhere. kui.signin uses it.
 package function signInPage(app : AppRef, url : String, scheme : String) : Bool with Effects =
-    kk_signin_open(app.toDouble(), url, scheme)
+    kk_signin_open(app.toDouble(), forEngine(url), forEngine(scheme))
 /// Returns the redirect target captured by the most recent loopback request, or an error when none has
 /// arrived.
 ///
@@ -6949,7 +6955,7 @@ public function loopbackStop(app : AppRef) : void with Effects { kk_loopback_sto
 /// - `nativeAvailable`
 public function nativeButton(app : AppRef, key : String, symbol : String, label : String, style : Int,
                              tint : Int, message : Int) : Bool or Error with Effects =
-    kk_native_button(app.toDouble(), key, symbol, label, nativeInt(style)?, nativeUInt(tint)?, nativeInt(message)?)
+    kk_native_button(app.toDouble(), forEngine(key), forEngine(symbol), forEngine(label), nativeInt(style)?, nativeUInt(tint)?, nativeInt(message)?)
 /// Creates or updates a horizontal group of glass icon buttons on macOS.
 ///
 /// ## Discussion
@@ -6984,7 +6990,7 @@ public function nativeButton(app : AppRef, key : String, symbol : String, label 
 /// - `nativeAvailable`
 public function nativeButtonGroup(app : AppRef, key : String, symbols : String, labels : String,
                                   firstMessage : Int) : Bool or Error with Effects =
-    kk_native_button_group(app.toDouble(), key, symbols, labels, nativeInt(firstMessage)?)
+    kk_native_button_group(app.toDouble(), forEngine(key), forEngine(symbols), forEngine(labels), nativeInt(firstMessage)?)
 /// Places or updates a native date and/or time picker over a keyed native node.
 ///
 /// ## Discussion
@@ -7022,7 +7028,7 @@ public function nativeButtonGroup(app : AppRef, key : String, symbols : String, 
 /// - `NATIVE_DATE_PICKER`
 public function nativeDatePicker(app : AppRef, key : String, mode : Int, date : Int, time : Int,
                                  message : Int) : Bool or Error with Effects =
-    kk_native_date_picker(app.toDouble(), key, nativeInt(mode)?, nativeInt(date)?, nativeInt(time)?, nativeInt(message)?)
+    kk_native_date_picker(app.toDouble(), forEngine(key), nativeInt(mode)?, nativeInt(date)?, nativeInt(time)?, nativeInt(message)?)
 /// Places or updates a native on/off switch over a keyed native node.
 ///
 /// ## Discussion
@@ -7053,7 +7059,7 @@ public function nativeDatePicker(app : AppRef, key : String, mode : Int, date : 
 /// - `nativeToggle`
 /// - `NATIVE_SWITCH`
 public function nativeSwitch(app : AppRef, key : String, on : Bool, message : Int) : Bool or Error with Effects =
-    kk_native_switch(app.toDouble(), key, on, nativeInt(message)?)
+    kk_native_switch(app.toDouble(), forEngine(key), on, nativeInt(message)?)
 /// Reads the selected calendar date from a native date picker as an integer.
 ///
 /// ## Discussion
@@ -7075,7 +7081,7 @@ public function nativeSwitch(app : AppRef, key : String, on : Bool, message : In
 /// - `nativeDatePicker`
 /// - `nativeTimeValue`
 public function nativeDateValue(app : AppRef, key : String) : Int with Effects =
-    intFromNative(kk_native_date_value(app.toDouble(), key))
+    intFromNative(kk_native_date_value(app.toDouble(), forEngine(key)))
 /// Reads the selected time of day from a native date picker as an integer.
 ///
 /// ## Discussion
@@ -7097,7 +7103,7 @@ public function nativeDateValue(app : AppRef, key : String) : Int with Effects =
 /// - `nativeDatePicker`
 /// - `nativeDateValue`
 public function nativeTimeValue(app : AppRef, key : String) : Int with Effects =
-    intFromNative(kk_native_time_value(app.toDouble(), key))
+    intFromNative(kk_native_time_value(app.toDouble(), forEngine(key)))
 
 // Asks, for this frame, that the platform scroll view drive this node. False where there is none.
 /// Asks the platform's native scroll view to drive a keyed scroll container for this frame.
@@ -7130,7 +7136,7 @@ public function nativeTimeValue(app : AppRef, key : String) : Int with Effects =
 /// - `nativeScrollOffset`
 /// - `scrollIntoView`
 public function nativeScroll(app : AppRef, key : String, flags : Int) : Bool or Error with Effects =
-    kk_native_scroll(app.toDouble(), key, nativeInt(flags)?)
+    kk_native_scroll(app.toDouble(), forEngine(key), nativeInt(flags)?)
 /// Returns the vertical offset of a native scroll region in logical points.
 ///
 /// ## Parameters
@@ -7149,7 +7155,7 @@ public function nativeScroll(app : AppRef, key : String, flags : Int) : Bool or 
 /// ## See also
 /// - `nativeScroll`
 public function nativeScrollOffset(app : AppRef, key : String) : double with Effects =
-    kk_native_scroll_offset(app.toDouble(), key)
+    kk_native_scroll_offset(app.toDouble(), forEngine(key))
 
 // Named RGB lookup images are retained by the session until released or replaced.
 /// Defines and applies a 3×256 colour lookup table to an image in a named slot.
@@ -7180,7 +7186,7 @@ public function nativeScrollOffset(app : AppRef, key : String) : double with Eff
 /// - `releaseLookupImage`
 /// - `histogramBin`
 public function lookupImage(app : AppRef, slot : Int, path : String, table : Array[double]) : Bool with Effects =
-    slot >= 0 && slot <= 2147483647 && kk_image_lookup_source(app.toDouble(), slot.toDouble(), path) &&
+    slot >= 0 && slot <= 2147483647 && kk_image_lookup_source(app.toDouble(), slot.toDouble(), forEngine(path)) &&
     kk_image_lookup(app.toDouble(), slot.toDouble(), table)
 /// Releases the retained image and lookup result for a slot created by `lookupImage`.
 ///
@@ -7198,7 +7204,7 @@ public function lookupImage(app : AppRef, slot : Int, path : String, table : Arr
 /// - `lookupImage`
 /// - `histogramBin`
 public function releaseLookupImage(app : AppRef, slot : Int) : void with Effects {
-    kk_image_lookup_release(app.toDouble(), f"lut:{slot}")
+    kk_image_lookup_release(app.toDouble(), forEngine(f"lut:{slot}"))
 }
 /// Returns a histogram bin count for the source or transformed lookup image in a slot.
 ///
@@ -7221,7 +7227,7 @@ public function releaseLookupImage(app : AppRef, slot : Int) : void with Effects
 /// - `lookupImage`
 /// - `releaseLookupImage`
 public function histogramBin(app : AppRef, slot : Int, channel : Int, bin : Int) : Int with Effects =
-    intFromNative(kk_image_bin(app.toDouble(), f"lut:{slot}", channel.toDouble(), bin.toDouble()))
+    intFromNative(kk_image_bin(app.toDouble(), forEngine(f"lut:{slot}"), channel.toDouble(), bin.toDouble()))
 /// Returns the message id associated with a node handle.
 ///
 /// ## Discussion
@@ -7302,7 +7308,7 @@ function macText(length : double) : String or Error with Effects {
 /// | Name | Type | Meaning |
 /// | --- | --- | --- |
 /// | `key` | `String` | Nonempty key in the app defaults domain. |
-public function macDefault(key : String) : String or Error with Effects = macText(kk_mac_defaults_read(key))
+public function macDefault(key : String) : String or Error with Effects = macText(kk_mac_defaults_read(forEngine(key)))
 
 /// Store a JSON value in macOS app preferences. Returns false for invalid property lists or in headless mode.
 ///
@@ -7311,7 +7317,7 @@ public function macDefault(key : String) : String or Error with Effects = macTex
 /// | --- | --- | --- |
 /// | `key` | `String` | Nonempty key in the app defaults domain. |
 /// | `json` | `String` | JSON text representing a property list value, without nulls. |
-public function macSetDefault(key : String,json : String) : Bool with Effects = kk_mac_defaults_write(key,json)
+public function macSetDefault(key : String,json : String) : Bool with Effects = kk_mac_defaults_write(forEngine(key),forEngine(json))
 
 /// The text a physical key types in the system's active layout, or an empty string for a key that
 /// types nothing. `kui.keyboard.character` is the usual way to read it.
@@ -7353,7 +7359,7 @@ public function macLayoutChanged() : Bool with Effects = kk_mac_layout_dirty()
 /// | Name | Type | Meaning |
 /// | --- | --- | --- |
 /// | `identifier` | `String` | Input source ID from macLayoutID, or empty to follow macOS. |
-public function macSelectLayout(identifier : String) : Int with Effects = intFromNative(kk_mac_layout_select(identifier))
+public function macSelectLayout(identifier : String) : Int with Effects = intFromNative(kk_mac_layout_select(forEngine(identifier)))
 
 /// Return newline-separated names of macOS keyboard layouts for a native picker.
 public function macLayoutNames() : String or Error with Effects = macText(kk_mac_layout_names())
@@ -7504,12 +7510,12 @@ public function layoutMillis(app : AppRef) : double with Effects = kk_last_layou
 /// | --- | --- | --- |
 /// | `app` | `AppRef` | Window owning the native operation. |
 /// | `path` | `String` | Destination file for the snapshot. |
-public function inspectTree(app : AppRef,path : String) : Bool with Effects = kk_tree_json(app.toDouble(),path)!=0.0
+public function inspectTree(app : AppRef,path : String) : Bool with Effects = kk_tree_json(app.toDouble(),forEngine(path))!=0.0
 
 // The players of kui.player.
 package function playerOpen(app : AppRef, address : String, msg : Int) : Int with Effects = match nativeInt(msg) {
     Error(_) => 0,
-    word => intFromNative(kk_player_open(app.toDouble(), address, word)),
+    word => intFromNative(kk_player_open(app.toDouble(), forEngine(address), word)),
 }
 package function playerClose(id : Int) : void with Effects { kk_player_close(id.toDouble()) }
 package function playerPlay(id : Int, playing : Bool) : void with Effects { kk_player_play(id.toDouble(), playing) }
@@ -7519,7 +7525,7 @@ package function playerRate(id : Int, rate : double) : void with Effects { kk_pl
 package function playerLoop(id : Int, loops : Bool) : void with Effects { kk_player_loop(id.toDouble(), loops) }
 package function playerState(id : Int) : Int with Effects = intFromNative(kk_player_state(id.toDouble()))
 package function playerShow(id : Int, title : String, artist : String, album : String, cover : String, skips : Bool) : void with Effects {
-    kk_player_show(id.toDouble(), title, artist, album, cover, skips)
+    kk_player_show(id.toDouble(), forEngine(title), forEngine(artist), forEngine(album), forEngine(cover), skips)
 }
 // 1 or -1 once after a press for the next or the previous sound.
 package function playerSkip(id : Int) : Int with Effects = intFromNative(kk_player_skip(id.toDouble()))
@@ -7549,7 +7555,7 @@ package function cameraSize(id : Int) : (Int, Int) with Effects =
     (intFromNative(kk_camera_width(id.toDouble())), intFromNative(kk_camera_height(id.toDouble())))
 package function cameraCodeDone(id : Int) : void with Effects { kk_camera_code_done(id.toDouble()) }
 package function cameraPhoto(id : Int, path : String) : void or Error with Effects {
-    if kk_camera_photo(id.toDouble(), path) { return }
+    if kk_camera_photo(id.toDouble(), forEngine(path)) { return }
     Error(cameraText(id, 2))
 }
 package function cameraText(id : Int, field : Int) : String with Effects {
@@ -7563,11 +7569,11 @@ package function cameraText(id : Int, field : Int) : String with Effects {
 
 package function webOpen(app : AppRef, key : String, sites : String, remembers : Bool, scripts : Bool, msg : Int) : Int with Effects = match nativeInt(msg) {
     Error(_) => 0,
-    word => intFromNative(kk_web_open(app.toDouble(), key, sites, remembers, scripts, word)),
+    word => intFromNative(kk_web_open(app.toDouble(), forEngine(key), forEngine(sites), remembers, scripts, word)),
 }
 package function webClose(id : Int) : void with Effects { kk_web_close(id.toDouble()) }
-package function webGo(id : Int, address : String) : void with Effects { kk_web_go(id.toDouble(), address) }
-package function webShow(id : Int, html : String) : void with Effects { kk_web_show(id.toDouble(), html) }
+package function webGo(id : Int, address : String) : void with Effects { kk_web_go(id.toDouble(), forEngine(address)) }
+package function webShow(id : Int, html : String) : void with Effects { kk_web_show(id.toDouble(), forEngine(html)) }
 package function webMove(id : Int, step : Int) : void with Effects { kk_web_move(id.toDouble(), step.toDouble()) }
 package function webCanMove(id : Int, step : Int) : Bool with Effects = kk_web_can_move(id.toDouble(), step.toDouble())
 package function webState(id : Int) : Int with Effects = intFromNative(kk_web_state(id.toDouble()))
@@ -7599,10 +7605,10 @@ package function pushText(field : Int) : String with Effects {
 // The store of kui.store.
 package function storeOpen(app : AppRef, products : String, msg : Int) : Int with Effects = match nativeInt(msg) {
     Error(_) => 0,
-    word => intFromNative(kk_store_open(app.toDouble(), products, word)),
+    word => intFromNative(kk_store_open(app.toDouble(), forEngine(products), word)),
 }
-package function storeBuy(product : String) : void with Effects { kk_store_buy(product) }
-package function storeFinish(purchase : String) : void with Effects { kk_store_finish(purchase) }
+package function storeBuy(product : String) : void with Effects { kk_store_buy(forEngine(product)) }
+package function storeFinish(purchase : String) : void with Effects { kk_store_finish(forEngine(purchase)) }
 package function storeRestore() : void with Effects { kk_store_restore() }
 package function storeState() : String with Effects {
     let length := intFromNative(kk_store_state_length())
