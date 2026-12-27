@@ -2547,7 +2547,7 @@ the editor.
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 | `node` | `NodeRef` | Required | Input node handle to edit; a null handle or a `Blur` event cancels dragging and returns `false`. |
 | `buffer` | `TextBuffer` | Required | Mutable `TextBuffer` holding the node's text, caret, anchor, preedit and drag state; updated in place. |
-| `multiline` | `Bool` | `false` | Whether Enter inserts a new line instead of finishing input; default `false` for single-line fields. |
+| `multiline` | `Bool` | `false` | `true` makes Enter insert a new line. A node built with `multiline = true` does that without it. |
 
 ## Return value
 `true` when the event edited or selected text; `false` when the event was not handled or targeting

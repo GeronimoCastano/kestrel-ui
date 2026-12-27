@@ -247,6 +247,8 @@ const CENTER : Int = 2
 const END : Int = 3
 const SPACE_BETWEEN : Int = 4
 const ABSOLUTE : Int = 1
+// `MIRROR.never` of `kui.app`, which imports this file.
+const NEVER : Int = 1
 const RELATIVE : Int = 3
 const POINTER : Int = 1
 
@@ -483,7 +485,7 @@ public function checkbox(label : String, checked : Bool, msg : Int, key : String
             focusVisibleOutlineColor = theme.focus, children = [
             // The left and bottom edges of a small box, turned to make a tick.
             box(key = f"{key}-mark", width = 10.0, height = 6.0, borderSideLeft = 2.0, borderSideBottom = 2.0,
-                borderColor = theme.onAccent, offsetY = -1.0, rotate = -45.0,
+                borderColor = theme.onAccent, offsetY = -1.0, rotate = -45.0, mirror = NEVER,
                 visualScale = if checked then 1.0 else 0.0, transitionMs = 120.0, ease = W_GLIDE),
         ]),
         text(shown(label, state), key = f"{key}-label", size = fontSize, lineHeight = 1.6,

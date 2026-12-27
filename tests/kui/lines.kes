@@ -1,0 +1,46 @@
+// Fields and lists that hold more than one line of text.
+import kui.app.{Ui}
+import kui.controls.{select}
+import kui.keyboard.{Key}
+import kui.testing.{testApp}
+import kui.ui.{Node, column}
+import std.test.{assertEq, assertTrue}
+
+class Note {
+    public var words : String = ""
+    public var name : String = ""
+    public var sent : Int = 0
+    new() {}
+}
+
+const PLACES : List[String] = ["Cali", "A place with a name that is far too long for a list as narrow as this one"]
+
+function view(s : Note, mut ui : Ui[Note]) : Node or Error = column(gap = 8.0, children = [
+    ui.input("words", s.words, (mut n, text) => { n.words = text }, multiline = true, height = 90.0),
+    ui.input("name", s.name, (mut n, text) => { n.name = text }, onSubmit = n => { n.sent += 1 }),
+    select(ui, "place", PLACES, 0, (mut _n, _i) => {}, width = 160.0),
+])
+
+@test
+function enterStartsANewLine() : void or Error with Effects {
+    let app := testApp(Note(), view, width = 320, height = 400)?
+    app.click("words")?
+    app.type("one")?
+    app.press(Key.Enter)?
+    app.type("two")?
+    assertEq(app.state.words, "one\ntwo")
+    app.click("name")?
+    app.type("Ana")?
+    app.press(Key.Enter)?
+    assertEq((app.state.name, app.state.sent), ("Ana", 1))
+}
+
+@test
+function aLongOptionKeepsOneLine() : void or Error with Effects {
+    let app := testApp(Note(), view, width = 320, height = 400)?
+    app.click("place")?
+    app.wait(300.0)?
+    for (part in ["place-row-0-text", "place-row-1-text", "place-value"]) {
+        assertTrue((app.find(part)?.map(item => item.height) ?? 99.0) < 30.0)
+    }
+}

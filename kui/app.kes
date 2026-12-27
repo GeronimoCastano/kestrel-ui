@@ -1055,8 +1055,9 @@ public class Ui[S] {
             let made : List[Node] := [row(this, i)?]
             rows = rows + [rowSlot(key, i, rowHeight, made)]
         }
-        // Without a height the list takes free space only, never the height of all its rows.
-        Node(KIND_SCROLL, children = rows + [spacer(shown.after, key = f"{key}-below")], key = key, width = width, height = height,
+        // Without a height the list takes free space only, never the height of all its rows. In a row that space lies
+        // to its side, and a width still holds there.
+        Node(KIND_SCROLL, children = rows + [spacer(shown.after, key = f"{key}-below")], key = key, width = width, maxWidth = width, height = height,
              grow = if height > 0.0 then 0.0 else grow, shrink = if height > 0.0 then 0.0 else 1.0,
              flexBasis = if height > 0.0 || grow <= 0.0 then -1.0 else 0.0,
              padding = padding, fillColor = fillColor, radius = radius, scrollbar = scrollbar,

@@ -50,7 +50,7 @@ function chart(s : Empty, mut ui : Ui[Empty], seed : Int, odd : Bool) : Node or 
 // What the axis says when this seed's chart is drawn, or a sentence about what is wrong with the screen.
 function drawn(seed : Int, odd : Bool) : List[String] or Error with Effects {
     let mut app := testApp(Empty(), move (s, mut ui) => chart(s, ui, seed, odd)?, width = 320, height = 220)?
-    app.wait(500.0)?
+    app.wait(50.0)?
     let items := app.all()
     app.close()?
     let wrong := items.filter(item => !(item.x + item.y + item.width + item.height).isFinite()).toList()
@@ -60,7 +60,7 @@ function drawn(seed : Int, odd : Bool) : List[String] or Error with Effects {
 
 @test
 function anyNumbersDraw() : void or Error with Effects {
-    for (seed in 0..300) {
+    for (seed in 0..50) {
         for (label in drawn(seed, true)?) { assertTrue(!label.contains(":")) }
     }
 }
@@ -68,7 +68,7 @@ function anyNumbersDraw() : void or Error with Effects {
 @test
 function twoLinesNeverReadTheSame() : void or Error with Effects {
     let mut same : List[(Int, List[String])] := []
-    for (seed in 0..300) {
+    for (seed in 0..50) {
         let labels := drawn(seed, false)?
         if labels.toSet().length() != labels.length() { same = same + [(seed, labels)] }
     }

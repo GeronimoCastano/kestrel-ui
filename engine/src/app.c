@@ -4932,6 +4932,12 @@ void kui_scrollbar_release(KuiAppRec *app) {
     app->scroll_drag = 0;
 }
 
+bool kui_node_multiline(KuiApp handle, KuiNode node_handle) {
+    KuiAppRec *app = app_from(handle);
+    int index = index_of(app, node_handle);
+    return index >= 0 && app->nodes[index].multiline;
+}
+
 double kui_node_scroll_y(KuiApp handle, KuiNode node_handle) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
@@ -5125,6 +5131,12 @@ static void scroll_event(KuiAppRec *app) {
                  !wheel->precise && !app->reduced_motion);
 }
 
+/* The next node outward whose scrolling moves `index`, or -1. A fixed node, such as the layer of an
+ * open menu, stays in the window while the page behind it scrolls. */
+static int moved_by(const KuiAppRec *app, int index) {
+    return app->nodes[index].style.position == 4 ? -1 : app->nodes[index].parent;
+}
+
 /* Brings a node into view as a browser's scrollIntoView(false) does: each scroll container above the
  * node, innermost first, moves so that the node's bottom edge meets the bottom of the container's
  * visible area. The offset is set here, and the next layout clamps it to the container's range. A
@@ -5134,7 +5146,7 @@ void kui_scroll_into_view(KuiApp handle, KuiNode node_handle) {
     int index = index_of(app, node_handle);
     if (index < 0) return;
     double node_bottom = app->nodes[index].y + app->nodes[index].ancestor_scroll_y + app->nodes[index].h;
-    for (int ancestor = app->nodes[index].parent; ancestor >= 0; ancestor = app->nodes[ancestor].parent) {
+    for (int ancestor = moved_by(app, index); ancestor >= 0; ancestor = moved_by(app, ancestor)) {
         const KuiNodeRec *container = &app->nodes[ancestor];
         if (container->kind != KUI_SCROLL || container->hidden) continue;
         KuiScrollEntry *entry = kui_scroll_entry(app, kui_node_identity(app, ancestor),
@@ -5162,7 +5174,7 @@ void kui_focus_reveal(KuiAppRec *app, int index) {
     if (kui_is_link(&app->nodes[index])) kui_link_place(app, index);
     const KuiNodeRec *node = &app->nodes[index];
     double frame[4] = {kui_mirror_layout_x(node), node->y, node->w, node->h};
-    for (int ancestor = node->parent; ancestor >= 0; ancestor = app->nodes[ancestor].parent) {
+    for (int ancestor = moved_by(app, index); ancestor >= 0; ancestor = moved_by(app, ancestor)) {
         const KuiNodeRec *view = &app->nodes[ancestor];
         if (view->kind != KUI_SCROLL || view->hidden) continue;
         KuiScrollEntry *entry = kui_scroll_entry(app, kui_node_identity(app, ancestor), view->style.scroll_x, view->style.scroll_y);

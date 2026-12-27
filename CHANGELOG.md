@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A page that scrolls stays where it is when a menu, a list, a calendar or a dialog opens over it. It jumped to the top.
+- Enter starts a new line in `ui.input(..., multiline = true)` and in a `TextBinding` drawn with `multiline = true`. It did
+  nothing.
+- `ui.list`, `table` and `tree` keep the `width` you give them inside a row. They took a share of the free space beside them.
+- The tick of a `checkbox` keeps its shape in a window that runs from right to left.
+- A long option of a `select`, a `menuButton` or a `contextMenu` stays on one line and ends in `…`. It ran over the next one.
+- A chart in a box without room draws nothing and reports nothing. It printed a message about a missing picture.
 - A screen that changed looks the same as that screen built new. Text that moved by part of a pixel stayed blurred, and a
   text whose padding changed stayed where it was. `rowGap` and `columnGap` held on after a screen took them away.
 - A button is as wide as its own label. Next to a text in another font it took that font's width.

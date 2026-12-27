@@ -962,6 +962,8 @@ double kui_node_max_scroll_y(KuiApp app, KuiNode node);
 /* The vertical offset a scroll container has in the next frame. It counts the input handled since the last frame
  * and the next step of a wheel notch, so an app can build the rows that frame shows. */
 double kui_node_scroll_y(KuiApp app, KuiNode node);
+/* Whether a text field takes several lines, as KUI_FLAG_MULTILINE set it. */
+bool kui_node_multiline(KuiApp app, KuiNode node);
 /* Scrolls the containers above a node so that the node's bottom edge meets their visible bottom,
  * as a browser's scrollIntoView(false) does. The next layout clamps the offset to the range. */
 void kui_scroll_into_view(KuiApp app, KuiNode node);

@@ -82,7 +82,7 @@ function rows[S](mut ui : Ui[S], key : String, opened : String, items : List[Str
             key = name, msg = pick, role = role, label = items.at(i), selected = i == chosen, height = ROW_HEIGHT, shrink = 0.0,
             paddingLeft = 10.0, paddingRight = 10.0, radius = 6.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
             fillColor = clear(theme), focusFillColor = theme.hover, activeFillColor = theme.press, noFocusRing = true, children = [
-                text(items.at(i), key = f"{name}-text", size = 14.0, textColor = theme.text),
+                text(items.at(i), key = f"{name}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
                 if i == chosen { tick(f"{name}-tick", theme) },
             ])]
     }
@@ -179,7 +179,7 @@ function opens(key : String, value : String, picked : Bool, isOpen : Bool, label
         borderWidth = 1.0, borderColor = if problem != "" then theme.danger else if isOpen then theme.accent else edge(state, theme),
         transitionMs = 150.0, ease = EASE, cursor = hand(state), opacity = dim(state), role = "combobox", label = label, valueText = value,
         disabled = state == W_DISABLED, msg = toggle, children = [
-        text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked then ink(state, theme) else theme.muted),
+        text(shown(value, state), key = f"{key}-value", size = 14.0, textColor = if picked then ink(state, theme) else theme.muted, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
         chevronDown(f"{key}-arrow", theme),
     ])
 
@@ -239,7 +239,7 @@ function finder[S](mut ui : Ui[S], key : String, opened : String, options : List
         row(key = rowKey, msg = pick, role = "option", label = options.at(option), selected = option == chosen, height = ROW_HEIGHT,
             grow = 1.0, paddingLeft = 10.0, paddingRight = 10.0, radius = 6.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
             fillColor = if i == at then theme.hover else clear(theme), activeFillColor = theme.press, noFocusRing = true, children = [
-                text(options.at(option), key = f"{rowKey}-text", size = 14.0, textColor = theme.text),
+                text(options.at(option), key = f"{rowKey}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
                 if option == chosen { tick(f"{rowKey}-tick", theme) },
             ])
     }, height = found.length().min(MOST_ROWS).toDouble() * ROW_HEIGHT, reveal = at, role = "listbox", label = label) ?? column([])
@@ -765,7 +765,7 @@ public function table[S](mut ui : Ui[S], key : String, columns : List[Column], c
                 children = [cellOf(cell(i, c), columns.at(c), widths.at(c), f"{name}-{c}", theme) for c in range(columns.length())])
         }, reveal = chosen, label = ui.say(label), role = "rowgroup")?
     }
-    column(key = key, msg = focus, width = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
+    column(key = key, msg = focus, width = width, maxWidth = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
            radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "table", label = ui.say(label),
            valueText = if chosen >= 0 && chosen < count then [cell(chosen, c) for c in range(columns.length())].join(", ") else "", children = [
         row(key = f"{key}-head", height = TABLE_ROW, shrink = 0.0, fillColor = theme.raised, role = "row", children = titles),
@@ -1132,7 +1132,7 @@ public function tree[S](mut ui : Ui[S], key : String, roots : List[String], chil
                 text(name(item.id), key = f"{place}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
             ])
     }, reveal = at, padding = 6.0, label = ui.say(label), role = "group")?
-    column(key = key, msg = focus, width = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
+    column(key = key, msg = focus, width = width, maxWidth = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
            radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "tree", label = ui.say(label),
            valueText = if at >= 0 then name(chosen) else "", children = [rows])
 }

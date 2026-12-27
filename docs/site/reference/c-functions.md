@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 630 functions in the public headers, with the comments from the source.
+The 631 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -955,6 +955,16 @@ Declared in `kui.h`.
 ```c
 void kui_node_msg(KuiApp app, KuiNode node, int msg_id);
 ```
+
+Declared in `kui.h`.
+
+### `kui_node_multiline`
+
+```c
+bool kui_node_multiline(KuiApp app, KuiNode node);
+```
+
+Whether a text field takes several lines, as KUI\_FLAG\_MULTILINE set it.
 
 Declared in `kui.h`.
 

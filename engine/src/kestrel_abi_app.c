@@ -1152,6 +1152,12 @@ void kk_node_msg(double app, double node, double msg_id) {
     kui_node_msg(c_app, c_node, c_msg_id);
 }
 
+bool kk_node_multiline(double app, double node) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    return kui_node_multiline(c_app, c_node);
+}
+
 void kk_node_paint(double app, double node, const char *spec) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);
