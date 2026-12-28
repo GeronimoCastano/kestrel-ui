@@ -1,0 +1,21 @@
+// The heading of the ready-made sidebar.
+import kui.testing.{testApp}
+import kui.ui.{Node, row}
+import kui.widgets.{sidebar}
+import std.test.{assertEq}
+
+const LONG : String = "The notes of everybody who works here"
+
+@test
+function anAppNamesItsOwnSidebar() : void or Error with Effects {
+    let app := testApp(0, (_s, mut _ui) => row(align = 1, children = [
+        sidebar(["Home"], 0, 0, key = "old"), sidebar(["Home"], 0, 0, key = "own", title = "Notes"),
+        sidebar(["Home"], 0, 0, key = "none", title = ""), sidebar(["Home"], 0, 0, key = "long", title = LONG)]))?
+    for ((name, title) in [("old", Some("kestrel")), ("own", Some("Notes")), ("none", None), ("long", Some(LONG))]) {
+        assertEq((name, app.find(f"{name}-brand")?.map(item => item.label)), (name, title))
+    }
+    let short := app.find("own-brand")?
+    let long := app.find("long-brand")?
+    assertEq(long.map(item => item.height), short.map(item => item.height))
+    assertEq(long.map(item => item.width <= 176.0), Some(true))
+}

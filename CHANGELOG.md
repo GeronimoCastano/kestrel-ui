@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `sidebar(..., title = "Notes")` of `kui.widgets` shows the name of your app above the items, and `title = ""` shows none.
+  Without `title` it says `kestrel`, as before.
 - A page that scrolls stays where it is when a menu, a list, a calendar or a dialog opens over it. It jumped to the top.
 - A list, a menu, a calendar or a second dialog that opens in the content of a `ui.dialog` is on top. It opened behind the
   dialog, where nobody could use it.

@@ -1046,7 +1046,7 @@ All supported platforms.
 ## `sidebar`
 
 ```kestrel
-public function sidebar(items : List[String], active : Int, msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_APP) : Node
+public function sidebar(items : List[String], active : Int, msgBase : Int, key : String = "", state : Int = W_DEFAULT, theme : WidgetTheme = W_APP, title : String = "kestrel") : Node
 ```
 
 `sidebar` builds a 200-point-wide navigation sidebar listing `items` with `active`
@@ -1054,7 +1054,8 @@ selected.
 
 ## Discussion
 The column has `navigation` role, label `Sidebar`, 12-point padding, 4-point gap and a surface
-fill, and always starts with a 20-point `kestrel` brand text keyed `{key}-brand`. In the normal
+fill, and starts with `title` in 20-point text keyed `{key}-brand`. Set `title` to the name of
+your app. A long one stays on one line and ends in `…`. In the normal
 or disabled state each item is a `link` row with 8-point padding, 6-point corners, key
 `{key}-item-{i}`, message `msgBase + i`, selected when `i == active`, with a raised-surface fill
 and full-strength text when active, and no fill with muted text otherwise. Other items take a
@@ -1065,12 +1066,13 @@ items.
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
-| `items` | `List[String]` | required | Sidebar item labels in order; an empty list shows only the brand text. |
+| `items` | `List[String]` | required | Sidebar item labels in order; an empty list shows only the title. |
 | `active` | `Int` | required | Zero-based selected item index; an index outside the list selects none. |
 | `msgBase` | `Int` | required | Message for item 0; item `i` posts `msgBase + i`, and `0` posts no message. |
 | `key` | `String` | `""` | Stable nonempty lookup key; empty leaves the wrapper without a public identity. Derived child keys suffix this base. |
 | `state` | `Int` | `W_DEFAULT` | State flag: `W_LOADING` shows `Loading sidebar`; `W_ERROR` shows red `Sidebar failed`; `W_DISABLED` dims the column to 0.55 opacity and keeps the items visible; out-of-range values behave as default. |
 | `theme` | `WidgetTheme` | The app's | Colours to draw with, in place of `ui.theme`. |
+| `title` | `String` | `"kestrel"` | Heading above the items; empty shows none. |
 
 ## Return value
 A `Node` navigation column.
