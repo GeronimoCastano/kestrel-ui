@@ -2,6 +2,31 @@
 
 The full changelog is maintained in [CHANGELOG.md](https://github.com/GeronimoCastano/kestrel-ui/blob/main/CHANGELOG.md).
 
+## 1.6.0 - 2026-12-28
+
+This release targets Kestrel 0.12.0.
+
+- `kui.controls` has [text fields, lists, menus, date pickers, tables and trees](guides/controls.md) that
+  open, close and move by themselves, with the pointer, a finger or the keyboard.
+- `kestrel test` runs [tests of an app](guides/testing.md) without a window. A test can click, type and
+  read the state.
+- Phones: lists follow a finger, fields have a menu with Copy and Paste, and
+  [`ui.onBack`](guides/navigation.md) follows a swipe.
+- One layout works from [right to left](guides/languages.md), and Kestrel UI's own words come in thirteen languages.
+- Apps show [maps](guides/maps.md), [web pages](guides/web-pages.md),
+  [video, sound and the camera](guides/audio-and-media.md).
+- Apps [sell through the App Store and Google Play](guides/payments.md),
+  [sign people in](guides/sign-in.md) and [send notifications](guides/notifications.md).
+- `ui.load` asks a server, `image` takes a web address, and [`Outbox`](guides/offline.md) keeps changes until
+  the network is back.
+- An app opens [more windows](guides/windows.md), [prints and writes PDF files](guides/printing.md), and offers its
+  functions to [AI agents](guides/agents.md).
+- Screen readers work on Windows and Linux too. The guide [Accessibility](guides/accessibility.md) tells more.
+- `tools/package/app.sh` makes the files that the [app stores](guides/stores.md) take.
+- **Upgrade:** `tick` names its second parameter `deltaMs`. A long press in `kui.events` is a `ContextMenu`,
+  and a dragging finger sends a `PointerMove` as well as a `Pan`. PSD, TGA, HDR and PIC pictures no longer open on
+  Windows, Linux and Android. Android apps need SDK Platform 36 to build.
+
 ## 1.5.0 - 2026-12-23
 
 This release targets Kestrel 0.11.0.

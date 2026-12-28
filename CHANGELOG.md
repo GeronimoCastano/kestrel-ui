@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 - 2026-12-28
+
+This release targets Kestrel 0.12.0.
 
 - `sidebar(..., title = "Notes")` of `kui.widgets` shows the name of your app above the items, and `title = ""` shows none.
   Without `title` it says `kestrel`, as before.
@@ -232,7 +234,7 @@
   Keys and signatures stay the same. Signing now needs Clang.
 - An `https` request no longer follows a redirect to `http`, on any platform.
 - Kestrel Music keeps its Spotify login in the system's credential store. It moves an old login there.
-- Kestrel UI needs the next Kestrel version: `process.env` gives an `Option`, and `??` takes an `Error`.
+- Kestrel UI needs Kestrel 0.12.0, where `??` takes an `Error`.
 - `markdown` in `kui.markdown` shows Markdown: headings, lists, tasks, tables, quotes, links and code
   with a button that copies it. The guide Text and fonts shows it.
 - `ui.languages` gives the person's languages, and the app draws again when they change. With
