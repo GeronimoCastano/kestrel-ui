@@ -2078,11 +2078,10 @@ public class Ui[S] {
             this.safeTop = 0.0
             this.safeBottom = 0.0
             this.height = tall - top - bottom - PAGE_BAR
-            let content := wanted.view(state, this)
+            this.contents[at] = wanted.view(state, this)?
             this.safeTop = top
             this.safeBottom = bottom
             this.height = tall
-            this.contents[at] = content?
         }
         this.inWindow = false
     }
