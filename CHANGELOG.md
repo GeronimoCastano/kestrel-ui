@@ -10,6 +10,12 @@
 - On a phone, the long title of a second window stays on one line and ends in `…`. It ran out of its bar.
 - Enter starts a new line in `ui.input(..., multiline = true)` and in a `TextBinding` drawn with `multiline = true`. It did
   nothing.
+- The arrow keys, Page Up, Page Down, Home, End and Enter work in a `table` and a `tree` in a second window. They did nothing.
+- A `table` or a `tree` with a `height` keeps it on a page that scrolls. A long page squeezed it to a line.
+- `ui.popover`, a list or a menu goes over an anchor that fills the window, and stays at the edge when its anchor scrolls away.
+  It opened outside the window.
+- In `kui.testing`, `click` refuses a row that scrolled out of its list, and `reachable` is false for it. The click went to
+  the page behind the list and the test passed. `scroll` works in a window that `useWindow` chose.
 - `ui.list`, `table` and `tree` keep the `width` you give them inside a row. They took a share of the free space beside them.
 - A `checkbox`, `radio` or `toggle` without a label takes only its own width. It kept the gap for a label.
 - `navigate` of `kui.router` opens a page however many are behind it. It ignored the seventeenth.

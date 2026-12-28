@@ -7993,12 +7993,29 @@ static bool event_due(KuiAppRec *app) {
     return false;
 }
 
+/* What an event from the platform or a script does before the app reads it. */
+static void deliver_event(KuiAppRec *app) {
+    kui_mirror_event(app);
+    if (app->event_kind == KUI_EVENT_SCROLL) {
+        if (app->route_events) app->pending_default = KUI_EVENT_SCROLL;
+        else scroll_event(app);
+    }
+    input_delivered(app);
+    app->input_event_tick = SDL_GetPerformanceCounter();
+    app->input_pending = true;
+}
+
 /* The same for the window and the ones it opened. */
 static bool any_event_due(KuiAppRec *app) {
     app->event_window = app->handle;
     if (event_due(app)) return true;
     for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) {
-        if (event_due(w) || (w->headless && kui_platform_script(w))) {
+        bool due = event_due(w);
+        if (!due && w->headless && kui_platform_script(w)) {
+            deliver_event(w);
+            due = true;
+        }
+        if (due) {
             app->event_window = w->handle;
             return true;
         }
@@ -8067,14 +8084,7 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
      * fills the current event. Deliver that event before dequeuing the post. */
     if (kui_platform_poll(app, timeout_ms)) {
         KuiAppRec *at = app_from(app->event_window);
-        kui_mirror_event(at);
-        if (at->event_kind == KUI_EVENT_SCROLL) {
-            if (at->route_events) at->pending_default = KUI_EVENT_SCROLL;
-            else scroll_event(at);
-        }
-        input_delivered(at);
-        at->input_event_tick = SDL_GetPerformanceCounter();
-        at->input_pending = true;
+        deliver_event(at);
         static int event_trace = -1;
         if (event_trace < 0) event_trace = getenv("KUI_ANIM_TRACE") != NULL;
         if (event_trace) fprintf(stderr, "event kind %d msg %d wait %.1f\n", at->event_kind, at->event_msg, timeout_ms);
@@ -8830,6 +8840,20 @@ static bool node_has_span_message(const KuiAppRec *app, int index) {
     return false;
 }
 
+/* The node that a click on `index` goes to: itself, or the nearest one around it that takes clicks. */
+int kui_click_target(KuiAppRec *app, int index) {
+    for (int i = index; i >= 0; i = app->nodes[i].parent) {
+        const KuiNodeRec *node = &app->nodes[i];
+        if ((app->dom != NULL && kui_dom_find_key(app->dom, node->key) != NULL) ||
+            node->msg != 0 || node_has_span_message(app, i) || node->kind == KUI_INPUT ||
+            node->kind == KUI_BUTTON || node->kind == KUI_SCROLL || strcmp(node->role, "button") == 0 ||
+            strcmp(node->role, "text field") == 0 ||
+            (app->label_for_count > 0 && kui_label_target(app, i) >= 0)) /* a `<label for>` */
+            return i;
+    }
+    return -1;
+}
+
 static int hit_test_mode(KuiAppRec *app, double x, double y, bool visual) {
     if (app == NULL || app->root < 0 || app->node_count == 0) return -1;
     if ((app->width > 0 && (x < 0 || x >= app->width)) ||
@@ -8839,16 +8863,8 @@ static int hit_test_mode(KuiAppRec *app, double x, double y, bool visual) {
     int hit = hit_walk(app, app->root, x, y);
     if (hit < 0 || !kui_pointer_allowed(app, hit)) return -1;
     if (visual) return hit;
-    for (int i = hit; i >= 0; i = app->nodes[i].parent) {
-        const KuiNodeRec *node = &app->nodes[i];
-        if ((app->dom != NULL && kui_dom_find_key(app->dom, node->key) != NULL) ||
-            node->msg != 0 || node_has_span_message(app, i) || node->kind == KUI_INPUT ||
-            node->kind == KUI_BUTTON || node->kind == KUI_SCROLL || strcmp(node->role, "button") == 0 ||
-            strcmp(node->role, "text field") == 0 ||
-            (app->label_for_count > 0 && kui_label_target(app, i) >= 0)) /* a `<label for>` */
-            return kui_pointer_allowed(app, i) ? i : -1;
-    }
-    return -1;
+    int target = kui_click_target(app, hit);
+    return target >= 0 && kui_pointer_allowed(app, target) ? target : -1;
 }
 
 int kui_hit_test(KuiAppRec *app, double x, double y) {

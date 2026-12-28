@@ -7,6 +7,8 @@ const GAP : double = 6.0
 const MARGIN : double = 8.0
 // What a layer that does not say its height may need.
 const USUAL_HEIGHT : double = 240.0
+// Less room than this on both sides of its anchor puts a layer over the anchor.
+const LEAST_ROOM : double = 96.0
 const ABSOLUTE : Int = 1
 const FIXED : Int = 4
 const START : Int = 1
@@ -35,7 +37,7 @@ public record Spot(
 public record Placed(
     /// The left edge, inside the window.
     left : double,
-    /// The top edge of a layer below its anchor, or `INSET_UNSET`.
+    /// The top edge of a layer below its anchor or over it, or `INSET_UNSET`.
     top : double,
     /// How far the bottom edge of a layer above its anchor is from the bottom of the window, or `INSET_UNSET`.
     bottom : double,
@@ -49,7 +51,8 @@ public record Placed(
 ///
 /// ## Discussion
 /// The layer starts at the left edge of the anchor and moves left when it would leave the window. It
-/// goes above only when `height` does not fit below and there is more room above. `ui.popover` calls
+/// goes above only when `height` does not fit below and there is more room above. An anchor that
+/// fills the window leaves no room on either side, so the layer goes over it. `ui.popover` calls
 /// this for you.
 ///
 /// ## Parameters
@@ -73,14 +76,21 @@ public function beside(anchor : Spot, window : Spot, windowHeight : double, widt
     let wide := (if width > 0.0 then width else anchor.width).min(window.width - 2.0 * MARGIN).max(0.0)
     let first := window.left + MARGIN
     let left := anchor.left.min(window.left + window.width - MARGIN - wide).max(first)
-    let bottom := anchor.top + anchor.height
-    let below := (window.top + window.height - MARGIN - bottom - GAP).max(0.0)
-    let above := (anchor.top - GAP - window.top - MARGIN).max(0.0)
+    // An anchor that scrolled out of the window counts from the edge it left through.
+    let end := window.top + window.height
+    let from := anchor.top.max(window.top).min(end)
+    let to := (anchor.top + anchor.height).max(window.top).min(end)
+    let below := (end - MARGIN - to - GAP).max(0.0)
+    let above := (from - GAP - window.top - MARGIN).max(0.0)
     let wanted := if height > 0.0 then height else USUAL_HEIGHT
-    if wanted <= below || below >= above {
-        return Placed(left, bottom + GAP, INSET_UNSET, wide, below)
+    if wanted.min(LEAST_ROOM) > below.max(above) {
+        let top := (from + GAP).min(end - MARGIN - wanted).max(window.top + MARGIN)
+        return Placed(left, top, INSET_UNSET, wide, (end - MARGIN - top).max(0.0))
     }
-    Placed(left, INSET_UNSET, windowHeight - anchor.top + GAP, wide, above)
+    if wanted <= below || below >= above {
+        return Placed(left, to + GAP, INSET_UNSET, wide, below)
+    }
+    Placed(left, INSET_UNSET, windowHeight - from + GAP, wide, above)
 }
 
 // One layer over the whole window. The keyboard and the pointer stay inside the layer on top, so

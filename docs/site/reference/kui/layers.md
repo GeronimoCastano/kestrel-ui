@@ -64,7 +64,7 @@ The left edge, inside the window.
 top : double
 ```
 
-The top edge of a layer below its anchor, or `INSET_UNSET`.
+The top edge of a layer below its anchor or over it, or `INSET_UNSET`.
 
 ### `bottom`
 
@@ -100,7 +100,8 @@ public function beside(anchor : Spot, window : Spot, windowHeight : double, widt
 
 ## Discussion
 The layer starts at the left edge of the anchor and moves left when it would leave the window. It
-goes above only when `height` does not fit below and there is more room above. `ui.popover` calls
+goes above only when `height` does not fit below and there is more room above. An anchor that
+fills the window leaves no room on either side, so the layer goes over it. `ui.popover` calls
 this for you.
 
 ## Parameters

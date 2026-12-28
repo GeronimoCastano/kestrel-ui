@@ -2410,6 +2410,7 @@ int kui_write_tree(KuiAppRec *app, const char *path);
 
 /* app.c, used by the platform event pump. */
 int kui_hit_test(KuiAppRec *app, double x, double y);
+int kui_click_target(KuiAppRec *app, int index);
 /* The system's permission to use the microphone. UNDECLARED fills `why`. */
 #define KUI_MICROPHONE_ALLOWED 0
 #define KUI_MICROPHONE_UNASKED 1

@@ -1,9 +1,10 @@
 import std.test.{assertEq, assertTrue}
 import kui.app.{Ui}
+import kui.controls.{Column, table}
 import kui.keyboard.{Key}
 import kui.session.{raiseWindow}
 import kui.testing.{TestApp, testApp}
-import kui.ui.{Node, box, column, text}
+import kui.ui.{Node, box, column, scroll, text}
 
 class Desk {
     public var open : List[String] = []
@@ -153,4 +154,44 @@ function mistakesAreErrors() : void or Error with Effects {
     let mut nested := opened()?
     nested.state.nested = true
     match nested.wait(16.0) { Error(e) => assertTrue(e.message().contains("in the view of another window")), _ => assertTrue(false) }
+}
+
+class Sheet {
+    public var chosen : Int = 0
+    new() {}
+}
+
+// A long page, in a window of its own or in the first one.
+function longPage(s : Sheet, mut ui : Ui[Sheet]) : Node or Error =
+    scroll([
+        box(key = "top", height = 200.0),
+        table(ui, "t", [Column("Name")], 30, (r, _c) => f"row {r}", chosen = s.chosen, onChoose = (mut p, r) => { p.chosen = r }, height = 160.0)?,
+        box(height = 900.0),
+    ], key = "page", width = 300.0, height = 400.0)
+
+function apart(s : Sheet, mut ui : Ui[Sheet]) : Node or Error {
+    ui.window("sheet", "Sheet", 300, 400, (p, mut inner) => longPage(p, inner)?, move _p => {})?
+    box()
+}
+
+// Keys and the wheel reach a table in each window, and a long page does not squeeze the table.
+@test
+function aTableWorksInEachWindow() : void or Error with Effects {
+    for (key in ["", "sheet"]) {
+        let app := testApp(Sheet(), if key == "" { longPage } else { apart }, width = 300, height = 400)?
+        app.useWindow(key)?
+        assertEq(app.find("t")?.map(i => i.height), Some(160.0))
+        app.click("t-row-1")?
+        app.press(Key.Down)?
+        assertEq((key, app.state.chosen), (key, 2))
+        let before := app.find("top")?.map(i => i.y) ?? 0.0
+        app.scroll("top", 50.0)?
+        assertEq((key, app.find("top")?.map(i => i.y)), (key, Some(before - 50.0)))
+        // The wheel over the table moves its rows only, and a click no longer reaches the ones that left it.
+        app.scroll("t-rows", 90.0)?
+        app.wait(300.0)?
+        assertEq((key, app.find("t-row-1")?.map(i => i.reachable) ?? false), (key, false))
+        app.useWindow("")?
+        app.close()?
+    }
 }

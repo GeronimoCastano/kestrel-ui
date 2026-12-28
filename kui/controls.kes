@@ -765,7 +765,7 @@ public function table[S](mut ui : Ui[S], key : String, columns : List[Column], c
                 children = [cellOf(cell(i, c), columns.at(c), widths.at(c), f"{name}-{c}", theme) for c in range(columns.length())])
         }, reveal = chosen, label = ui.say(label), role = "rowgroup")?
     }
-    column(key = key, msg = focus, width = width, maxWidth = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
+    column(key = key, msg = focus, width = width, maxWidth = width, height = height, minHeight = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
            radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "table", label = ui.say(label),
            valueText = if chosen >= 0 && chosen < count then [cell(chosen, c) for c in range(columns.length())].join(", ") else "", children = [
         row(key = f"{key}-head", height = TABLE_ROW, shrink = 0.0, fillColor = theme.raised, role = "row", children = titles),
@@ -1132,7 +1132,7 @@ public function tree[S](mut ui : Ui[S], key : String, roots : List[String], chil
                 text(name(item.id), key = f"{place}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
             ])
     }, reveal = at, padding = 6.0, label = ui.say(label), role = "group")?
-    column(key = key, msg = focus, width = width, maxWidth = width, height = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
+    column(key = key, msg = focus, width = width, maxWidth = width, height = height, minHeight = height, grow = if height > 0.0 then 0.0 else 1.0, shrink = 1.0, clip = true,
            radius = 10.0, fillColor = theme.surface, borderWidth = 1.0, borderColor = theme.border, role = "tree", label = ui.say(label),
            valueText = if at >= 0 then name(chosen) else "", children = [rows])
 }

@@ -477,6 +477,7 @@ package class OpenWindow[S] {
             colorTitle(this.app, fill, inkOn(fill))?
         }
         let again := drawUi(this.app, scenes[0], this.ui)?
+        let _ := this.ui.routes(this.app)
         this.redraw = this.ui.history.settle(state) || again
     }
 }
@@ -1549,6 +1550,13 @@ public class Ui[S] {
         }
     }
 
+    // Has the engine send every event here first while something listens, and says whether it does.
+    package function routes(app : AppRef) : Bool with Effects {
+        let routed := this.events.active() || this.editing.open() || this.sorting.lists.length() > 0
+        routeEvents(app, routed)
+        routed
+    }
+
     // Gives an event to the handlers of the scene. Returns whether it ends there.
     package mut function routeEvent(app : AppRef, mut state : S) : Bool or Error with Effects {
         this.events.states = this.components.current()
@@ -1578,7 +1586,7 @@ public class Ui[S] {
             return
         }
         if this.windows[i].ui.carries(app, state)? { return }
-        if this.windows[i].ui.events.active() && this.windows[i].ui.routeEvent(app, state)? { return }
+        if this.windows[i].ui.routes(app) && this.windows[i].ui.routeEvent(app, state)? { return }
         if this.windows[i].ui.lifts(app, state)? { return }
         if this.windows[i].ui.escape(app, state)? || this.windows[i].ui.shortcut(app, state)? { return }
         if this.windows[i].ui.layers.length() == 0 && this.shortcut(app, state)? { return }
@@ -2998,8 +3006,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     let mut wait := if ui.moving() || clock.moving || animating(app) || headless(app) || ui.windowsMove() then 0.0 else if busy || ui.pendingJobs() || ui.desk.busy() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
     let sleep := ui.sleep(app)
     if sleep >= 0.0 && (wait < 0.0 || sleep < wait) { wait = sleep }
-    let routed := ui.events.active() || ui.editing.open() || ui.sorting.lists.length() > 0
-    routeEvents(app,routed)
+    let routed := ui.routes(app)
     while poll(app, wait) {
         wait = 0.0
         clock.redraw = true

@@ -82,12 +82,13 @@ static bool inside(KuiAppRec *app, int index, int ancestor) {
     return index >= 0;
 }
 
-/* A click at the node's middle reaches it when the topmost node there is part of it, or holds it, as a
- * button holds its label. */
+/* A click at the node's middle reaches it when the click goes to a part of it, or to the node that takes
+ * its clicks, as a button takes those of its label. The page around a list also holds a row that is
+ * scrolled out of the list, but does not take its clicks. */
 static bool reachable(KuiAppRec *app, int index, double x, double y) {
     if (kui_is_link(&app->nodes[index])) index = app->nodes[index].parent;
     int hit = kui_hit_test(app, x, y);
-    return hit >= 0 && (inside(app, hit, index) || inside(app, index, hit));
+    return hit >= 0 && (inside(app, hit, index) || hit == kui_click_target(app, index));
 }
 
 /* The pointer meets the node at its middle, whether or not a click does something there. */
