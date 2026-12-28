@@ -8,9 +8,8 @@ on:
   push:
     branches: [main, v1-publish]
   pull_request:
+  # nightly.yml starts this after a day with changes here or in the compiler.
   workflow_dispatch:
-  schedule:
-    - cron: "17 3 * * *"
 
 permissions:
   contents: read
