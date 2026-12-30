@@ -73,6 +73,12 @@ __asm__(".linker_option \"-framework\", \"AppKit\"");
      * bridge exists, do not advertise an edit that only mutates this AX object. */
     if (selector == @selector(setAccessibilityValue:)) return NO;
     if (selector == @selector(setAccessibilityFocused:)) return self.focusable && self.app != 0;
+    /* Without this a label that answers no press still offers one, and a client that takes the offer
+     * presses nothing. Told that there is none, it clicks the point instead, as a mouse does. */
+    if (selector == @selector(accessibilityPerformPress))
+        return self.app != 0 && self.accessibilityEnabled && !self.slider && (self.msg != 0 || self.textInput);
+    if (selector == @selector(accessibilityPerformIncrement) || selector == @selector(accessibilityPerformDecrement))
+        return self.app != 0 && self.accessibilityEnabled && self.slider && self.msg != 0;
     return [super isAccessibilitySelectorAllowed:selector];
 }
 @end

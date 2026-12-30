@@ -100,6 +100,12 @@ int main(void) {
         CHECK(card != nil && [card.accessibilityRole isEqualToString:NSAccessibilityButtonRole]);
         CHECK(disabled != nil && !disabled.accessibilityEnabled);
         CHECK(![disabled accessibilityPerformPress]);
+        /* Only what answers a press offers one. */
+        CHECK([save isAccessibilitySelectorAllowed:@selector(accessibilityPerformPress)]);
+        CHECK(![disabled isAccessibilitySelectorAllowed:@selector(accessibilityPerformPress)]);
+        CHECK(![volume isAccessibilitySelectorAllowed:@selector(accessibilityPerformPress)]);
+        CHECK([volume isAccessibilitySelectorAllowed:@selector(accessibilityPerformIncrement)]);
+        CHECK(![save isAccessibilitySelectorAllowed:@selector(accessibilityPerformIncrement)]);
         CHECK(![secure isAccessibilitySelectorAllowed:@selector(setAccessibilityValue:)]);
 
         NSRect frame = save.accessibilityFrame;
@@ -124,6 +130,7 @@ int main(void) {
         CHECK(find(view, @"Save changes") == nil);
         CHECK(find(view, @"Saved") == save && !save.accessibilityEnabled);
         CHECK([find(view, @"Updated text").accessibilityValue isEqual:@"Updated text"]);
+        CHECK(![find(view, @"Updated text") isAccessibilitySelectorAllowed:@selector(accessibilityPerformPress)]);
         CHECK([find(view, @"Volume").accessibilityValue isEqual:@"45%"]);
         CHECK(find(view, @"Updated text").accessibilityParent == view);
         saveLabel = "Save changes";
