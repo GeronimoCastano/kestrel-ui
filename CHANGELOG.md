@@ -12,6 +12,7 @@
 - A text may have a size between whole points, such as `14.5`. It was rounded.
 - `fontFeatures` of `text`, `input` and boxes turns OpenType features on and off, as CSS writes them: `"calt" 0` draws code
   without ligatures.
+- `textOverflow = 1` draws its ellipsis for texts with spans and for `whiteSpace = 3`, as CSS does. It cut them off.
 - An emoji with a skin tone shows as one picture. Some showed a box for the tone.
 - A line thinner than a pixel, such as a rule 0.6 points high, always shows. It vanished on some rows.
 - `frameIn` asks for one frame after some time, for a clock or a caret that changes less often than the screen.

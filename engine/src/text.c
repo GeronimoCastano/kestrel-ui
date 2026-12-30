@@ -2524,6 +2524,15 @@ static int compare_int_asc(const void *left, const void *right) {
     return (a > b) - (a < b);
 }
 
+/* The ellipsis is no part of the text, so no span of it applies. */
+static double measure_ellipsis(KuiAppRec *app, double size) {
+    int spans = app->text_span_count;
+    app->text_span_count = 0;
+    double width = measure_range(app, KUI_ELLIPSIS_UTF8, 3, size);
+    app->text_span_count = spans;
+    return width;
+}
+
 /* Largest cluster-ending prefix whose shaped advance plus one ellipsis fits
  * max_width. Cluster boundaries come from the same HarfBuzz runs that paint
  * the line, so truncation never splits a shaping cluster. Returns -1 when the
@@ -2545,7 +2554,7 @@ static int ellipsis_prefix(KuiAppRec *app, const char *text, int end, double siz
     TextGeometry geometry;
     shape_line(app, text, 0, end, size, 0, 0, 0, NULL, 0, &geometry);
     if (geometry.count <= 0 || geometry.width <= max_width) goto done;
-    double ellipsis = measure_range(app, KUI_ELLIPSIS_UTF8, 3, size);
+    double ellipsis = measure_ellipsis(app, size);
     int *cuts = kui_scratch(app, (size_t)geometry.count * sizeof(*cuts));
     if (cuts == NULL) goto done;
     int cut_count = 0;
@@ -4544,8 +4553,9 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
         preedit_layout(app, node, &layout, &start, &end, &caret);
     } else node_text_layout(app, node, &layout);
     bool ellipsis = node->style.text_overflow == KUI_TEXT_OVERFLOW_ELLIPSIS &&
-                    node->style.white_space == KUI_WHITE_SPACE_NOWRAP &&
-                    layout.lines.count == 1 && layout.lines.starts[0] == 0 && app->text_span_count == 0 &&
+                    (node->style.white_space == KUI_WHITE_SPACE_NOWRAP ||
+                     node->style.white_space == KUI_WHITE_SPACE_PRE) &&
+                    layout.lines.count == 1 && layout.lines.starts[0] == 0 &&
                     !kui_text_is_rtl(layout.text);
     /* A field scrolls inside its own box, so its lines are chosen by where they are. */
     if (node->kind == KUI_INPUT && app->text_windowed) {
@@ -4567,13 +4577,16 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
             int cut = ellipsis_prefix(app, layout.text, end, layout.size, available, &prefix_width);
             if (cut >= 0) {
                 if (cut > start) {
-                    produced += shape_line(app, layout.text, start, cut, layout.size,
-                                           line_x, line_y, color, out + produced,
-                                           capacity - produced, NULL);
+                    produced += emit_line(app, layout.text, start, cut, layout.size,
+                                          line_x, line_y, color, out + produced,
+                                          capacity - produced);
                 }
+                int spans = app->text_span_count;
+                app->text_span_count = 0;
                 produced += shape_line(app, KUI_ELLIPSIS_UTF8, 0, 3, layout.size,
                                        line_x + prefix_width, line_y, color,
                                        out + produced, capacity - produced, NULL);
+                app->text_span_count = spans;
                 continue;
             }
         }

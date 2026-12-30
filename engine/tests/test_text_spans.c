@@ -176,6 +176,35 @@ static int count_glyph_color(KuiApp app, KuiNode text, int red) {
     return count;
 }
 
+/* A line cut short ends in an ellipsis, also when its white space is kept and spans color it. The ellipsis is
+ * no part of the text, so it has the color of the node. */
+static void ellipsis_checks(void) {
+    for (int space = KUI_WHITE_SPACE_NOWRAP; space <= KUI_WHITE_SPACE_PRE; space++) {
+        for (int width = 90; width <= 600; width += 510) {
+            KuiApp app = kui_app_create("text ellipsis", 640, 80, KUI_APP_HEADLESS);
+            CHECK(app != 0);
+            if (app == 0) return;
+            kui_frame_begin(app);
+            KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+            kui_node_color(app, root, KUI_PROP_FILL, 0xFFFFFFFF);
+            KuiNode text = kui_node(app, KUI_TEXT, root, "cut");
+            kui_node_text(app, text, "HHHHHHHHHHHHHH");
+            kui_node_f32(app, text, KUI_PROP_FONT_SIZE, 30.0);
+            kui_node_f32(app, text, KUI_PROP_WIDTH, width);
+            kui_node_i32(app, text, KUI_PROP_WHITE_SPACE, space);
+            kui_node_i32(app, text, KUI_PROP_TEXT_OVERFLOW, KUI_TEXT_OVERFLOW_ELLIPSIS);
+            kui_node_color(app, text, KUI_PROP_TEXT_COLOR, 0x0000FFFF);
+            KuiTextSpan s = span(0, 14);
+            s.color = 0xFF0000FF;
+            kui_node_text_span(app, text, &s);
+            kui_frame_end(app);
+            CHECK(count_glyph_color(app, text, 1) > 20);
+            CHECK((count_glyph_color(app, text, 0) > 0) == (width == 90));
+            kui_app_destroy(app);
+        }
+    }
+}
+
 static void hover_checks(void) {
     setenv("KUI_HEADLESS", "1", 1);
     setenv("KUI_SCALE", "1", 1);
@@ -272,6 +301,7 @@ int main(void) {
     }
     kui_app_destroy(app);
     hover_checks();
+    ellipsis_checks();
     margin_checks();
     if (failures != 0) {
         fprintf(stderr, "%d text span check(s) failed\n", failures);
