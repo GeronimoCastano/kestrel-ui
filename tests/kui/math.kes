@@ -159,6 +159,18 @@ function markdownDrawsFormulasAndColours() : void or Error with Effects {
 }
 
 @test
+function aWideFormulaStartsAtTheEdge() : void or Error with Effects {
+    let wide := [f"a_{{{i}}}" for i in 1..200].join(" + ")
+    let page := Page()
+    page.source = "$$x$$\n\n$$" + wide + "$$"
+    let app := testApp(page, (s, mut ui) => markdown(ui, "text", s.source, formulas = true))?
+    let Some(small) := app.find("x")? otherwise { return Error("No small formula") }
+    let Some(large) := app.find(wide)? otherwise { return Error("No wide formula") }
+    near(large.x, 0.0)?
+    assertTrue(small.x > 100.0)
+}
+
+@test
 function moneyAndCodeAreNoFormulas() : void or Error {
     for (words in ["It costs $5 or $10.", "`$x$` is code", "\\$x\\$", "```\n$x$\n```", "a $ b $ c"]) {
         assertEq(markFormulas(words), words)

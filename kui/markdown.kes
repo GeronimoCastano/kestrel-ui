@@ -224,10 +224,11 @@ class Page {
                  radius = s.radius, padX = s.padX, padY = s.padY, weight = s.weight, flags = s.flags, message = s.message) for s in spans if s.startAt < to && s.endAt > from])
 
     // A formula in a line of its own, which scrolls sideways when it is wider than the page.
+    // The room beside it is of boxes: centred by the row, the start of a wide one would stick out where nothing scrolls.
     mut function shown(tex : String, color : Int, above : double) : Node {
         this.used += 40
         column(marginTop = above, children = [scroll(key = this.name(), children = [
-            row([math(tex, this.size * MATH_SIZE, color, display = true, wrongColor = this.theme.danger, fontFamily = this.mathFont)], justify = CENTER, minWidthPercent = 100.0, paddingTop = this.size * 0.3, paddingBottom = this.size * 0.3
+            row([box(grow = 1.0), math(tex, this.size * MATH_SIZE, color, display = true, wrongColor = this.theme.danger, fontFamily = this.mathFont), box(grow = 1.0)], minWidthPercent = 100.0, paddingTop = this.size * 0.3, paddingBottom = this.size * 0.3
                 )])])
     }
 
