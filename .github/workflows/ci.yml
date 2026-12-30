@@ -17,7 +17,7 @@ permissions:
 jobs:
   macos:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       KESTREL_BIN: ${{ github.workspace }}/kestrel/target/release/kestrel
       HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -51,7 +51,7 @@ jobs:
 
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       KESTREL_BIN: ${{ github.workspace }}/kestrel/target/release/kestrel
     steps:
