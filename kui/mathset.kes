@@ -1,8 +1,20 @@
-boundary
 // Sets a formula as TeX does: every part is placed by the rules of Appendix G of The TeXbook, with the numbers that an
 // OpenType font for mathematics gives in its MATH table. A length is a part of the font size of the formula.
-import trusted "../engine/include/kui/kui_kestrel.h"
 import kui.tex.{Role, Tex, read}
+
+// What the engine knows about the font of a formula; engine/src/math.c says what the numbers of each part mean.
+// kui.session gives it, since only that module calls the engine.
+package record MathFont(
+    constant : (which : Int) -> double with Effects,
+    glyph : (glyph : Int, part : Int) -> double with Effects,
+    shaped : (text : String, level : Int, index : Int, part : Int) -> double with Effects,
+    variant : (glyph : Int, across : Bool, index : Int, part : Int) -> double with Effects,
+    piece : (glyph : Int, across : Bool, index : Int, part : Int) -> double with Effects,
+    overlap : (across : Bool) -> double with Effects,
+    kern : (glyph : Int, corner : Int, height : double) -> double with Effects,
+    // The width of a character in the font of the app, for the size 1.
+    other : (character : String) -> double with Effects,
+)
 
 // A glyph is kind 0 with its number, a character of another font 1 with the character, a line 2 with its height, which
 // has its width as size. Wrong parts add 4. `y` grows downwards from the base line, to the top of a line.
@@ -113,17 +125,16 @@ function between(a : Role, b : Role, level : Int) : double =
     }
 
 class Setter {
-    final app : double
-    final family : double
-    new(app : double, family : Int) { this.app = app; this.family = family.toDouble() }
+    final font : MathFont
+    new(move font : MathFont) { this.font = font }
 
-    function constant(which : Int) : double with Effects = kk_math_constant(this.family, which.toDouble())
+    function constant(which : Int) : double with Effects = this.font.constant(which)
 
     // Styles: 0 is a line of its own, 1 a text, 2 a power, 3 a power of a power.
     function sizeOf(level : Int) : double with Effects = if level < 2 then 1.0 else this.constant(level - 2)
 
     function part(glyph : Int, which : Int) : double with Effects =
-        kk_math_glyph(this.family, glyph.toDouble(), which.toDouble())
+        this.font.glyph(glyph, which)
 
     function axis(level : Int) : double with Effects = this.constant(AXIS) * this.sizeOf(level)
 
@@ -144,37 +155,36 @@ class Setter {
 
     function letters(text : String, level : Int, wrong : Bool = false) : Laid with Effects {
         let size := this.sizeOf(level)
-        let small := (level - 1).max(0).toDouble()
-        let count := kk_math_shaped(this.family, text, small, -1.0, 0.0).toInt()
+        let small := (level - 1).max(0)
+        let count := this.font.shaped(text, small, -1, 0).toInt()
         let extra := if wrong then 4 else 0
         if count == 1 && !wrong {
-            let glyph := kk_math_shaped(this.family, text, small, 0.0, 0.0).toInt()
+            let glyph := this.font.shaped(text, small, 0, 0).toInt()
             if glyph > 0 { return this.drawn(glyph, size) }
         }
         let marks : Array[Mark] = Array.empty()
         let (mut pen, mut up, mut down) := (0.0, 0.0, 0.0)
         for (i in range(count)) {
-            let n := i.toDouble()
-            let id := kk_math_shaped(this.family, text, small, n, 0.0)
+            let id := this.font.shaped(text, small, i, 0)
             if id > 0.0 {
                 let glyph := id.toInt()
                 marks.append(
                     Mark(
                         extra,
                         id,
-                        pen + kk_math_shaped(this.family, text, small, n, 2.0) * size,
-                        -kk_math_shaped(this.family, text, small, n, 3.0) * size,
+                        pen + this.font.shaped(text, small, i, 2) * size,
+                        -this.font.shaped(text, small, i, 3) * size,
                         size,
                     ),
                 )
-                pen += kk_math_shaped(this.family, text, small, n, 1.0) * size
+                pen += this.font.shaped(text, small, i, 1) * size
                 up = maxOf(up, this.part(glyph, 1) * size)
                 down = maxOf(down, this.part(glyph, 2) * size)
             } else {
                 // The font lacks it, so a font of the app draws it.
-                let sign := kk_math_shaped(this.family, text, small, n, 4.0)
+                let sign := this.font.shaped(text, small, i, 4)
                 marks.append(Mark(1 + extra, sign, pen, 0.0, size))
-                pen += kk_text_extent_of(this.app, sign.toInt().chr(), 100.0, 0.0, 400.0, false, 0.0) / 100.0 * size
+                pen += this.font.other(sign.toInt().chr()) * size
                 up = maxOf(up, 0.75 * size)
                 down = maxOf(down, 0.2 * size)
             }
@@ -182,7 +192,7 @@ class Setter {
         Laid(pen, up, down, marks.toList())
     }
 
-    function glyphOf(sign : String) : Int with Effects = kk_math_shaped(this.family, sign, 0.0, 0.0, 0.0).toInt()
+    function glyphOf(sign : String) : Int with Effects = this.font.shaped(sign, 0, 0, 0).toInt()
 
     function long(g : Int, across : Bool) : double with Effects =
         if across then this.part(g, 4) - this.part(g, 3) else this.part(g, 1) + this.part(g, 2)
@@ -191,10 +201,9 @@ class Setter {
     // to the right. With `fit` it is the longest glyph that is not longer.
     function stretched(sign : String, least : double, size : double, across : Bool, fit : Bool = false) : Laid with Effects {
         let glyph := this.glyphOf(sign)
-        let id := glyph.toDouble()
         let mut best := glyph
-        for (i in range(kk_math_variant(this.family, id, across, -1.0, 0.0).toInt())) {
-            let next := kk_math_variant(this.family, id, across, i.toDouble(), 0.0).toInt()
+        for (i in range(this.font.variant(glyph, across, -1, 0).toInt())) {
+            let next := this.font.variant(glyph, across, i, 0).toInt()
             if fit {
                 if this.long(next, across) * size > least { break }
                 best = next
@@ -220,25 +229,21 @@ class Setter {
             ],
         )
 
-    function piece(id : double, across : Bool, i : Int, which : Int) : double with Effects =
-        kk_math_part(this.family, id, across, i.toDouble(), which.toDouble())
-
     function built(glyph : Int, least : double, across : Bool) : Option[Laid] with Effects {
-        let id := glyph.toDouble()
-        let count := kk_math_part(this.family, id, across, -1.0, 0.0).toInt()
+        let count := this.font.piece(glyph, across, -1, 0).toInt()
         if count == 0 { return None }
-        let lap := kk_math_overlap(this.family, across)
+        let lap := this.font.overlap(across)
         // Repeats the parts that may repeat until the sign is long enough.
         let mut list : List[Int] := []
         let mut most := 0.0
         for (repeat in range(200)) {
             let next : Array[Int] = Array.empty()
             for (i in range(count)) {
-                for (_n in range(if this.piece(id, across, i, 4) > 0.0 then repeat else 1)) { next.append(i) }
+                for (_n in range(if this.font.piece(glyph, across, i, 4) > 0.0 then repeat else 1)) { next.append(i) }
             }
             list = next.toList()
             most = -lap * (list.length() - 1).toDouble()
-            for (i in list) { most += this.piece(id, across, i, 3) }
+            for (i in list) { most += this.font.piece(glyph, across, i, 3) }
             if most >= least && !list.isEmpty() { break }
         }
         // What is too much goes into the places where two parts meet.
@@ -247,9 +252,9 @@ class Setter {
         let marks : Array[Mark] = Array.empty()
         let (mut at, mut side, mut depth) := (0.0, 0.0, 0.0)
         for ((n, i) in list.enumerate()) {
-            let g := this.piece(id, across, i, 0).toInt()
+            let g := this.font.piece(glyph, across, i, 0).toInt()
             if n > 0 {
-                let room := maxOf(lap, this.piece(id, across, list[n - 1], 2).min(this.piece(id, across, i, 1)))
+                let room := maxOf(lap, this.font.piece(glyph, across, list[n - 1], 2).min(this.font.piece(glyph, across, i, 1)))
                 at -= (lap + more).min(room)
             }
             if across {
@@ -260,7 +265,7 @@ class Setter {
                 marks.append(Mark(0, g.toDouble(), 0.0, -at - this.part(g, 2), 1.0))
                 side = maxOf(side, this.part(g, 0))
             }
-            at += this.piece(id, across, i, 3)
+            at += this.font.piece(glyph, across, i, 3)
         }
         Some(if across then Laid(at, side, depth, marks.toList()) else Laid(side, at, 0.0, marks.toList()))
     }
@@ -460,9 +465,9 @@ class Setter {
     }
 
     function corner(base : Laid, script : Laid, shift : double, at : double, size : double, small : double, above : Bool) : double with Effects {
-        let own := kk_math_kern(this.family, base.glyph.toDouble(), if above then 0.0 else 2.0, at / size) * size
+        let own := this.font.kern(base.glyph, if above then 0 else 2, at / size) * size
         if script.glyph < 0 { return own }
-        own + kk_math_kern(this.family, script.glyph.toDouble(), if above then 3.0 else 1.0, (if above then at - shift else at + shift) / small) * small
+        own + this.font.kern(script.glyph, if above then 3 else 1, (if above then at - shift else at + shift) / small) * small
     }
 
     // What stands above and below, in the middle.
@@ -722,13 +727,10 @@ function beside(parts : List[Laid]) : Laid {
     Laid(pen, up, down, marks.toList())
 }
 
-// Gives a node its formula. The engine keeps what was set, so the same formula is set once.
-package function emitFormula(app : double, node : double, tex : String, size : double, family : Int, display : Bool) : void with Effects {
-    let own := family.toDouble()
-    if kk_node_formula(app, node, tex, size, own, display) { return }
-    let hand := Setter(app, family)
-    let made := hand.set(read(tex), if display then 0 else 1, false)
+// A formula in place, for the font size 1: its marks as the engine reads them, its width, and how far it reaches above
+// and below its base line.
+package function setFormula(tex : String, display : Bool, move font : MathFont) : (String, double, double, double) with Effects {
+    let made := Setter(font).set(read(tex), if display then 0 else 1, false)
     let marks := [f"{m.kind} {m.id} {m.x} {m.y} {m.size}" for m in made.marks].join(" ")
-    kk_math_keep(tex, own, display, marks, made.width, made.up, maxOf(made.down, 0.0))
-    let _ := kk_node_formula(app, node, tex, size, own, display)
+    (marks, made.width, made.up, maxOf(made.down, 0.0))
 }

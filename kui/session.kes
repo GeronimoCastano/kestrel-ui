@@ -2,7 +2,7 @@ boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
 import std.math.{PI}
 import std.wake.rt
-import kui.mathset.{emitFormula}
+import kui.mathset.{MathFont, setFormula}
 import kui.ui.{KIND_FORMULA, KIND_PLACEHOLDER, plainColor, Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
 
 import kui.layers.{Spot}
@@ -4313,6 +4313,23 @@ function emitPainting(app : double, handle : double, node : Node, painting : Nod
         }
     }
     return
+}
+
+// Gives a node its formula. The engine keeps what was set, so the same formula is set once.
+function emitFormula(app : double, node : double, tex : String, size : double, font : Int, display : Bool) : void with Effects {
+    let family := font.toDouble()
+    if kk_node_formula(app, node, tex, size, family, display) { return }
+    let (marks, width, up, down) := setFormula(tex, display, MathFont(
+        constant = move which => kk_math_constant(family, which.toDouble()),
+        glyph = move (glyph, part) => kk_math_glyph(family, glyph.toDouble(), part.toDouble()),
+        shaped = move (text, level, index, part) => kk_math_shaped(family, text, level.toDouble(), index.toDouble(), part.toDouble()),
+        variant = move (glyph, across, index, part) => kk_math_variant(family, glyph.toDouble(), across, index.toDouble(), part.toDouble()),
+        piece = move (glyph, across, index, part) => kk_math_part(family, glyph.toDouble(), across, index.toDouble(), part.toDouble()),
+        overlap = move across => kk_math_overlap(family, across),
+        kern = move (glyph, corner, height) => kk_math_kern(family, glyph.toDouble(), corner.toDouble(), height),
+        other = move character => kk_text_extent_of(app, character, 100.0, 0.0, 400.0, false, 0.0) / 100.0))
+    kk_math_keep(tex, family, display, marks, width, up, down)
+    let _ := kk_node_formula(app, node, tex, size, family, display)
 }
 
 function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable : Bool, defaultEasing : Int, palette : (Int) -> Int) : NodeRef or Error with Effects {
