@@ -279,17 +279,42 @@ void kui_platform_wheel_record(void *event_ptr) {
     }
 }
 
+/* SDL learns of a modifier when its key goes down. Another app that types for its user, such as one for
+ * dictation, sends Command-V as one event that carries its modifier, and it arrived as a plain V. */
+static void native_mods(NSEvent *native) {
+    static const struct { NSEventModifierFlags flag; SDL_Keymod left, both; } keys[] = {
+        {NSEventModifierFlagShift, SDL_KMOD_LSHIFT, SDL_KMOD_SHIFT},
+        {NSEventModifierFlagControl, SDL_KMOD_LCTRL, SDL_KMOD_CTRL},
+        {NSEventModifierFlagOption, SDL_KMOD_LALT, SDL_KMOD_ALT},
+        {NSEventModifierFlagCommand, SDL_KMOD_LGUI, SDL_KMOD_GUI},
+    };
+    SDL_Keymod have = SDL_GetModState(), want = have;
+    for (size_t i = 0; i < SDL_arraysize(keys); i++) {
+        if (!(native.modifierFlags & keys[i].flag)) want &= ~keys[i].both;
+        else if (!(want & keys[i].both)) want |= keys[i].left;
+    }
+    if (want != have) SDL_SetModState(want);
+}
+
 /* SDL gives a press the place where it last saw the pointer move. A press can come without a move before
  * it: into a window that lay behind others, or from assistive technology that clicks for its user. The
  * press then landed somewhere else, or on nothing. The native event knows where it happened. */
 static bool SDLCALL press_place(void *unused, SDL_Event *event) {
     (void)unused;
-    if (event->type != SDL_EVENT_MOUSE_BUTTON_DOWN && event->type != SDL_EVENT_MOUSE_BUTTON_UP) return true;
+    if (event->type != SDL_EVENT_MOUSE_BUTTON_DOWN && event->type != SDL_EVENT_MOUSE_BUTTON_UP &&
+        event->type != SDL_EVENT_KEY_DOWN) return true;
     NSEvent *native = NSThread.isMainThread ? NSApp.currentEvent : nil;
+    if (event->type == SDL_EVENT_KEY_DOWN) {
+        if (native.type != NSEventTypeKeyDown) return true;
+        native_mods(native);
+        event->key.mod = SDL_GetModState();
+        return true;
+    }
     NSEventMask presses = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown |
                           NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp;
     if (native == nil || !(NSEventMaskFromType(native.type) & presses) || native.window == nil ||
         (event->button.windowID != 0 && window_id(native.window) != event->button.windowID)) return true;
+    native_mods(native);
     NSView *view = native.window.contentView;
     NSPoint at = [view convertPoint:native.locationInWindow fromView:nil];
     event->button.x = (float)at.x;

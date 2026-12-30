@@ -100,6 +100,23 @@ int main(void) {
             }
             CHECK(presses == 2);
         }
+        /* Command-V in one event, as another app sends it, and then a plain key. */
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:window];
+        for (int i = 0; i < 2; i++) {
+            [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:i == 0 ? NSEventModifierFlagCommand : 0
+                                             timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil
+                                            characters:@"v" charactersIgnoringModifiers:@"v" isARepeat:NO keyCode:9] atStart:NO];
+            [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeKeyUp location:NSZeroPoint modifierFlags:0
+                                             timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil
+                                            characters:@"v" charactersIgnoringModifiers:@"v" isARepeat:NO keyCode:9] atStart:NO];
+            bool heard = false;
+            for (int n = 0; n < 40 && !heard; n++)
+                if (kui_event_poll(app, 20.0) && kui_event_is(app, KUI_EVENT_KEY_DOWN)) {
+                    heard = true;
+                    CHECK(((rec->event_mods & SDL_KMOD_GUI) != 0) == (i == 0));
+                }
+            CHECK(heard);
+        }
         NSScroller *bar = scroll.verticalScroller;
         double track = [bar rectForPart:NSScrollerKnobSlot].size.height;
         double knob = [bar rectForPart:NSScrollerKnob].size.height;
