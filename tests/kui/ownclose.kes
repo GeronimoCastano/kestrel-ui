@@ -1,0 +1,61 @@
+// An app without ui.unsaved asks before it closes: it calls guardClose itself and gets the Close event. The run also
+// reads modifiers as bits, gets a long node key back whole, and wakes once for each frameIn.
+import kui.app.{Ui, run}
+import kui.session.{
+    AppRef,
+    EventKind,
+    MOD_CTRL,
+    MOD_SHIFT,
+    eventIs,
+    eventKey,
+    eventMods,
+    eventNode,
+    eventRightMods,
+    frameIn,
+    frameTimeMs,
+    guardClose,
+    nodeKey,
+    stopRuntime,
+}
+import kui.ui.{Node, box, column}
+import std.test.{assertEq, assertTrue}
+
+class Work {
+    public var asked : Int = 0
+    public var mods : List[Int] = []
+    public var pressed : String = ""
+    public var beats : List[double] = []
+    new() {}
+}
+
+const LONG : String =
+    "row:/Users/somebody/projects/an-app-with-a-long-name/source/components/a-folder-inside/another-folder/a-file-with-a-long-name.kes:120"
+
+function event(mut work : Work, app : AppRef) : Bool or Error with Effects {
+    if eventIs(app, EventKind.KeyDown) {
+        work.mods = work.mods + [eventMods(app), eventRightMods(app)]
+    }
+    if eventIs(app, EventKind.PointerDown) { work.pressed = nodeKey(app, eventNode(app))? }
+    if eventIs(app, EventKind.Close) {
+        work.asked += 1
+        if work.asked == 2 { stopRuntime(app) }
+    }
+    false
+}
+
+let mut work := Work()
+run(
+    "ownclose",
+    100,
+    100,
+    work,
+    (s, mut ui) => column([box(key = LONG, width = 100.0, height = 100.0, role = "button")]),
+    onStart = (mut s, app) => { guardClose(app, true); frameIn(app, 80.0) },
+    onFrame = (mut s, app, _ms) => { s.beats = s.beats + [frameTimeMs(app)]; false },
+    onEvent = event,
+)?
+assertEq(work.asked, 2)
+assertEq(work.mods, [MOD_SHIFT, 0, MOD_SHIFT + MOD_CTRL, MOD_SHIFT])
+assertEq(work.pressed, LONG)
+assertTrue(work.beats.length() > 0)
+print("an app that guards its close passed")

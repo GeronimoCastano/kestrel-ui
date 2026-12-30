@@ -1,0 +1,7 @@
+{"type":"key","key":122,"scancode":29,"mods":1}
+{"type":"key","key":122,"scancode":29,"mods":66}
+{"type":"pointer_down","x":20,"y":20}
+{"type":"pointer_up","x":20,"y":20}
+{"type":"close"}
+{"type":"wait","frames":5}
+{"type":"close"}

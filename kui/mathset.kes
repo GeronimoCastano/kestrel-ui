@@ -1,0 +1,734 @@
+boundary
+// Sets a formula as TeX does: every part is placed by the rules of Appendix G of The TeXbook, with the numbers that an
+// OpenType font for mathematics gives in its MATH table. A length is a part of the font size of the formula.
+import trusted "../engine/include/kui/kui_kestrel.h"
+import kui.tex.{Role, Tex, read}
+
+// A glyph is kind 0 with its number, a character of another font 1 with the character, a line 2 with its height, which
+// has its width as size. Wrong parts add 4. `y` grows downwards from the base line, to the top of a line.
+record Mark(
+    kind : Int,
+    id : double,
+    x : double,
+    y : double,
+    size : double,
+)
+
+// Something in place. `slant` is how far its top leans past the pen, which `width` counts too. `glyph` is the glyph
+// that it is, or -1, and `at` is where an accent stands on it, or below 0 for its middle.
+record Laid(
+    width : double,
+    up : double,
+    down : double,
+    marks : List[Mark] = [],
+    slant : double = 0.0,
+    glyph : Int = -1,
+    at : double = -1.0,
+)
+
+// Places in the MATH table.
+const DISPLAY_OPERATOR : Int = 3
+const AXIS : Int = 5
+const ACCENT_BASE : Int = 6
+const SUB_DOWN : Int = 8
+const SUB_TOP_MOST : Int = 9
+const SUB_DROP : Int = 10
+const SUP_UP : Int = 11
+const SUP_UP_CRAMPED : Int = 12
+const SUP_BOTTOM_LEAST : Int = 13
+const SUP_DROP : Int = 14
+const SCRIPT_GAP : Int = 15
+const SUP_BOTTOM_WITH_SUB : Int = 16
+const AFTER_SCRIPT : Int = 17
+const UPPER_GAP : Int = 18
+const LOWER_GAP : Int = 20
+const STACK_UP : Int = 22
+const STACK_DOWN : Int = 24
+const STACK_GAP : Int = 26
+const OVER_UP : Int = 32
+const UNDER_DOWN : Int = 34
+const OVER_GAP : Int = 36
+const FRACTION_LINE : Int = 38
+const UNDER_GAP : Int = 39
+const OVERBAR : Int = 43
+const UNDERBAR : Int = 46
+const ROOT_GAP : Int = 49
+const ROOT_LINE : Int = 51
+const BEFORE_DEGREE : Int = 53
+const DEGREE_RAISE : Int = 55
+
+// The room beside a fraction, \nulldelimiterspace.
+const BESIDE : double = 0.12
+// The distance between base lines in a grid, and the least height and depth of its rows.
+const STRUT_UP : double = 0.84
+const STRUT_DOWN : double = 0.36
+
+function maxOf(a : double, b : double) : double = if a > b then a else b
+
+function moved(marks : List[Mark], x : double, y : double) : List[Mark] =
+    if x == 0.0 && y == 0.0 then marks else [Mark(m.kind, m.id, m.x + x, m.y + y, m.size) for m in marks]
+
+function lineMark(x : double, top : double, width : double, thick : double) : Mark =
+    Mark(2, thick, x, top, width)
+
+// How a part behaves beside others.
+function roleOf(t : Tex) : Role =
+    match t {
+        Sign(_, role) => role,
+        Large(_, _) => Role.Op,
+        Name(_, _) => Role.Op,
+        Frac(_, _, _, _) => Role.Inner,
+        Fence(_, _, _) => Role.Inner,
+        Script(base, _, _) => roleOf(base),
+        Stack(base, _, _) => roleOf(base),
+        Scaled(_, _, role) => role,
+        Bar(_, _, brace) => if brace then Role.Op else Role.Ord,
+        Arrow(_, _, _) => Role.Rel,
+        As(_, role) => role,
+        _ => Role.Ord,
+    }
+
+function number(role : Role) : Int =
+    match role {
+        Role.Ord => 0,
+        Role.Op => 1,
+        Role.Bin => 2,
+        Role.Rel => 3,
+        Role.Open => 4,
+        Role.Close => 5,
+        Role.Punct => 6,
+        Role.Inner => 7,
+    }
+
+// The table of The TeXbook, page 170: 1 thin, 2 medium, 3 thick, and a letter for one that powers leave out.
+const SPACES : List[String] = ["01bc000a", "110c000a", "bb00b00b", "cc00c00c", "00000000", "01bc000a", "aa0aaaaa", "a1bca0aa"]
+
+function between(a : Role, b : Role, level : Int) : double =
+    match SPACES[number(a)][number(b)] {
+        "1" => 3.0 / 18.0,
+        "a" => if level < 2 then 3.0 / 18.0 else 0.0,
+        "b" => if level < 2 then 4.0 / 18.0 else 0.0,
+        "c" => if level < 2 then 5.0 / 18.0 else 0.0,
+        _ => 0.0,
+    }
+
+class Setter {
+    final app : double
+    final family : double
+    new(app : double, family : Int) { this.app = app; this.family = family.toDouble() }
+
+    function constant(which : Int) : double with Effects = kk_math_constant(this.family, which.toDouble())
+
+    // Styles: 0 is a line of its own, 1 a text, 2 a power, 3 a power of a power.
+    function sizeOf(level : Int) : double with Effects = if level < 2 then 1.0 else this.constant(level - 2)
+
+    function part(glyph : Int, which : Int) : double with Effects =
+        kk_math_glyph(this.family, glyph.toDouble(), which.toDouble())
+
+    function axis(level : Int) : double with Effects = this.constant(AXIS) * this.sizeOf(level)
+
+    // One glyph on the base line.
+    function drawn(glyph : Int, size : double) : Laid with Effects {
+        let slant := this.part(glyph, 5) * size
+        // The width of an integral counts its slant already.
+        Laid(
+            this.part(glyph, 0) * size + (if this.part(glyph, 7) > 0.0 then 0.0 else slant),
+            this.part(glyph, 1) * size,
+            this.part(glyph, 2) * size,
+            [Mark(0, glyph.toDouble(), 0.0, 0.0, size)],
+            slant,
+            glyph,
+            this.part(glyph, 6) * size,
+        )
+    }
+
+    function letters(text : String, level : Int, wrong : Bool = false) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let small := (level - 1).max(0).toDouble()
+        let count := kk_math_shaped(this.family, text, small, -1.0, 0.0).toInt()
+        let extra := if wrong then 4 else 0
+        if count == 1 && !wrong {
+            let glyph := kk_math_shaped(this.family, text, small, 0.0, 0.0).toInt()
+            if glyph > 0 { return this.drawn(glyph, size) }
+        }
+        let marks : Array[Mark] = Array.empty()
+        let (mut pen, mut up, mut down) := (0.0, 0.0, 0.0)
+        for (i in range(count)) {
+            let n := i.toDouble()
+            let id := kk_math_shaped(this.family, text, small, n, 0.0)
+            if id > 0.0 {
+                let glyph := id.toInt()
+                marks.append(
+                    Mark(
+                        extra,
+                        id,
+                        pen + kk_math_shaped(this.family, text, small, n, 2.0) * size,
+                        -kk_math_shaped(this.family, text, small, n, 3.0) * size,
+                        size,
+                    ),
+                )
+                pen += kk_math_shaped(this.family, text, small, n, 1.0) * size
+                up = maxOf(up, this.part(glyph, 1) * size)
+                down = maxOf(down, this.part(glyph, 2) * size)
+            } else {
+                // The font lacks it, so a font of the app draws it.
+                let sign := kk_math_shaped(this.family, text, small, n, 4.0)
+                marks.append(Mark(1 + extra, sign, pen, 0.0, size))
+                pen += kk_text_extent_of(this.app, sign.toInt().chr(), 100.0, 0.0, 400.0, false, 0.0) / 100.0 * size
+                up = maxOf(up, 0.75 * size)
+                down = maxOf(down, 0.2 * size)
+            }
+        }
+        Laid(pen, up, down, marks.toList())
+    }
+
+    function glyphOf(sign : String) : Int with Effects = kk_math_shaped(this.family, sign, 0.0, 0.0, 0.0).toInt()
+
+    function long(g : Int, across : Bool) : double with Effects =
+        if across then this.part(g, 4) - this.part(g, 3) else this.part(g, 1) + this.part(g, 2)
+
+    // A sign at least as long as `least`: the next larger glyph, or one built of parts. Its ink starts at 0, upwards or
+    // to the right. With `fit` it is the longest glyph that is not longer.
+    function stretched(sign : String, least : double, size : double, across : Bool, fit : Bool = false) : Laid with Effects {
+        let glyph := this.glyphOf(sign)
+        let id := glyph.toDouble()
+        let mut best := glyph
+        for (i in range(kk_math_variant(this.family, id, across, -1.0, 0.0).toInt())) {
+            let next := kk_math_variant(this.family, id, across, i.toDouble(), 0.0).toInt()
+            if fit {
+                if this.long(next, across) * size > least { break }
+                best = next
+            } else {
+                if this.long(best, across) * size >= least { break }
+                best = next
+            }
+        }
+        if !fit && this.long(best, across) * size < least {
+            if let Some(built) := this.built(glyph, least / size, across) { return this.scaled(built, size) }
+        }
+        this.drawn(best, size)
+    }
+
+    function scaled(a : Laid, size : double) : Laid =
+        Laid(
+            a.width * size,
+            a.up * size,
+            a.down * size,
+            [
+                Mark(m.kind, if m.kind == 2 then m.id * size else m.id, m.x * size, m.y * size, m.size * size)
+                for m in a.marks
+            ],
+        )
+
+    function piece(id : double, across : Bool, i : Int, which : Int) : double with Effects =
+        kk_math_part(this.family, id, across, i.toDouble(), which.toDouble())
+
+    function built(glyph : Int, least : double, across : Bool) : Option[Laid] with Effects {
+        let id := glyph.toDouble()
+        let count := kk_math_part(this.family, id, across, -1.0, 0.0).toInt()
+        if count == 0 { return None }
+        let lap := kk_math_overlap(this.family, across)
+        // Repeats the parts that may repeat until the sign is long enough.
+        let mut list : List[Int] := []
+        let mut most := 0.0
+        for (repeat in range(200)) {
+            let next : Array[Int] = Array.empty()
+            for (i in range(count)) {
+                for (_n in range(if this.piece(id, across, i, 4) > 0.0 then repeat else 1)) { next.append(i) }
+            }
+            list = next.toList()
+            most = -lap * (list.length() - 1).toDouble()
+            for (i in list) { most += this.piece(id, across, i, 3) }
+            if most >= least && !list.isEmpty() { break }
+        }
+        // What is too much goes into the places where two parts meet.
+        let joints := (list.length() - 1).max(1).toDouble()
+        let more := maxOf(0.0, most - least) / joints
+        let marks : Array[Mark] = Array.empty()
+        let (mut at, mut side, mut depth) := (0.0, 0.0, 0.0)
+        for ((n, i) in list.enumerate()) {
+            let g := this.piece(id, across, i, 0).toInt()
+            if n > 0 {
+                let room := maxOf(lap, this.piece(id, across, list[n - 1], 2).min(this.piece(id, across, i, 1)))
+                at -= (lap + more).min(room)
+            }
+            if across {
+                marks.append(Mark(0, g.toDouble(), at - this.part(g, 3), 0.0, 1.0))
+                side = maxOf(side, this.part(g, 1))
+                depth = maxOf(depth, this.part(g, 2))
+            } else {
+                marks.append(Mark(0, g.toDouble(), 0.0, -at - this.part(g, 2), 1.0))
+                side = maxOf(side, this.part(g, 0))
+            }
+            at += this.piece(id, across, i, 3)
+        }
+        Some(if across then Laid(at, side, depth, marks.toList()) else Laid(side, at, 0.0, marks.toList()))
+    }
+
+    // A bracket around something, in the middle of the axis.
+    function bracket(sign : String, least : double, level : Int) : Laid with Effects {
+        if sign == "" { return Laid(BESIDE * this.sizeOf(level), 0.0, 0.0) }
+        this.onAxis(this.stretched(sign, least, this.sizeOf(level), false), level)
+    }
+
+    function onAxis(a : Laid, level : Int) : Laid with Effects {
+        let half := (a.up + a.down) / 2.0
+        let axis := this.axis(level)
+        Laid(a.width, half + axis, half - axis, moved(a.marks, 0.0, a.up - half - axis), a.slant)
+    }
+
+    // How high brackets around something must be: nine tenths of it, or half an em less, as in TeX.
+    function around(a : Laid, level : Int) : double with Effects {
+        let axis := this.axis(level)
+        let whole := 2.0 * maxOf(a.up - axis, a.down + axis)
+        maxOf(whole * 0.901, whole - 0.5 * this.sizeOf(level))
+    }
+
+    // Parts beside each other. What a style begins belongs to the same line.
+    function line(parts : List[Tex], level : Int, cramped : Bool, lead : Bool = false, fence : double = 0.0) : Laid with Effects {
+        let flat : Array[(Tex, Int)] = Array.empty()
+        this.flatten(parts, level, flat)
+        let items := flat.toList()
+        let roles := [roleOf(t[0]) for t in items].toArray()
+        // A sign such as + or - with nothing to join is an ordinary one.
+        let mut last := if lead then Some(Role.Ord) else None
+        let mut before := -1
+        for ((i, t) in items.enumerate()) {
+            if skips(t[0]) { continue }
+            let role := roles[i]
+            if number(role) == 2 {
+                let joins := match last { None => false, Some(l) => ![1, 2, 3, 4, 6].contains(number(l)) }
+                if !joins { roles[i] = Role.Ord }
+            } else if [3, 5, 6].contains(number(role)) && before >= 0 && number(roles[before]) == 2 {
+                roles[before] = Role.Ord
+            }
+            last = Some(roles[i])
+            before = i
+        }
+        if before >= 0 && number(roles[before]) == 2 { roles[before] = Role.Ord }
+        let marks : Array[Mark] = Array.empty()
+        let (mut pen, mut up, mut down) := (0.0, 0.0, 0.0)
+        let mut previous := if lead then Some(Role.Ord) else None
+        for ((i, t) in items.enumerate()) {
+            let (part, own) := t
+            if let Tex.Gap(size) := part { pen += size * this.sizeOf(own); continue }
+            if !skips(part) {
+                if let Some(p) := previous { pen += between(p, roles[i], own) * this.sizeOf(own) }
+                previous = Some(roles[i])
+            }
+            let one :=
+                match part {
+                    Scaled(sign, scale, _) => this.bracket(sign, if scale == 0.0 then fence else scale * 0.901 * this.sizeOf(own), own),
+                    _ => this.set(part, own, cramped),
+                }
+            if items.length() == 1 && !lead { return one }
+            for (m in moved(one.marks, pen, 0.0)) { marks.append(m) }
+            pen += one.width
+            up = maxOf(up, one.up)
+            down = maxOf(down, one.down)
+        }
+        Laid(pen, up, down, marks.toList())
+    }
+
+    function flatten(parts : List[Tex], level : Int, mut into : Array[(Tex, Int)]) : void {
+        for (t in parts) {
+            match t {
+                Styled(inner, own) => match inner { Row(more) => this.flatten(more, own, into), _ => this.flatten([inner], own, into) },
+                _ => into.append((t, level)),
+            }
+        }
+    }
+
+    public function set(t : Tex, level : Int, cramped : Bool) : Laid with Effects {
+        let size := this.sizeOf(level)
+        match t {
+            Sign(text, _) => this.letters(text, level),
+            Words(text) => this.letters(text, level),
+            Name(text, _) => this.letters(text, level),
+            Wrong(text) => this.letters(text, level, true),
+            Large(text, _) => this.operator(text, level),
+            Row(parts) => this.line(parts, level, cramped),
+            Styled(inner, own) => this.set(inner, own, cramped),
+            As(inner, _) => this.set(inner, level, cramped),
+            Gap(wide) => Laid(wide * size, 0.0, 0.0),
+            Line => Laid(0.0, 0.0, 0.0),
+            Frac(over, under, line, small) =>
+                this.fraction(over, under, line, if small == 1 then 0 else if small == 2 then level.max(1) else level, cramped),
+            Root(inner, index) => this.root(inner, index, level),
+            Script(base, sup, sub) => this.scripts(base, sup, sub, level, cramped),
+            Fence(left, inner, right) => {
+                let body := this.set(inner, level, cramped)
+                let high := this.around(body, level)
+                let whole := match inner { Row(parts) => this.line(parts, level, cramped, fence = high), _ => body }
+                beside([this.bracket(left, high, level), whole, this.bracket(right, high, level)])
+            },
+            Scaled(text, scale, _) => this.bracket(text, scale * 0.901 * size, level),
+            Hat(inner, mark, wide) => this.accent(inner, mark, wide, level),
+            Bar(inner, above, brace) => if brace then this.brace(inner, above, level, cramped) else this.bar(inner, above, level),
+            Stack(base, over, above) =>
+                this.limits(this.set(base, level, cramped), if above then Some(over) else None, if above then None else Some(over), level),
+            Arrow(sign, over, under) => this.arrow(sign, over, under, level),
+            Grid(rows, aligns, tight) => this.grid(rows, aligns, tight, level),
+            Framed(inner) => {
+                let body := this.set(inner, 0.max(level), cramped)
+                let (room, thick) := (0.3 * size, 0.04 * size)
+                let (wide, up, down) := (body.width + 2.0 * room + 2.0 * thick, body.up + room + thick, body.down + room + thick)
+                let high := up + down
+                Laid(
+                    wide,
+                    up,
+                    down,
+                    moved(body.marks, room + thick, 0.0) +
+                        [
+                            lineMark(0.0, -up, wide, thick),
+                            lineMark(0.0, down - thick, wide, thick),
+                            lineMark(0.0, -up, thick, high),
+                            lineMark(wide - thick, -up, thick, high),
+                        ],
+                )
+            },
+            Phantom(inner, across, along) => {
+                let body := this.set(inner, level, cramped)
+                Laid(if across then body.width else 0.0, if along then body.up else 0.0, if along then body.down else 0.0)
+            },
+        }
+    }
+
+    function operator(text : String, level : Int) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let least := if level == 0 then this.constant(DISPLAY_OPERATOR) * size else 0.0
+        this.onAxis(this.stretched(text, least, size, false), level)
+    }
+
+    function scripts(base : Tex, sup : Option[Tex], sub : Option[Tex], level : Int, cramped : Bool) : Laid with Effects {
+        let stands :=
+            match base {
+                Large(_, limits) => limits && level == 0,
+                Name(_, limits) => limits && level == 0,
+                Bar(_, _, brace) => brace,
+                _ => false,
+            }
+        let body := this.set(base, level, cramped)
+        if stands { return this.limits(body, sup, sub, level) }
+        let size := this.sizeOf(level)
+        let small := if level < 2 then 2 else 3
+        let high := match sup { Some(t) => Some(this.set(t, small, cramped)), None => None }
+        let low := match sub { Some(t) => Some(this.set(t, small, true)), None => None }
+        // A letter keeps its powers at one height, and larger things push them away.
+        let letter := body.glyph >= 0 && this.part(body.glyph, 7) == 0.0
+        let mut rise := this.constant(if cramped then SUP_UP_CRAMPED else SUP_UP) * size
+        let mut drop := this.constant(SUB_DOWN) * size
+        if !letter {
+            rise = maxOf(rise, body.up - this.constant(SUP_DROP) * size)
+            drop = maxOf(drop, body.down + this.constant(SUB_DROP) * size)
+        }
+        if let Some(h) := high { rise = maxOf(rise, h.down + this.constant(SUP_BOTTOM_LEAST) * size) }
+        if let Some(l) := low { drop = maxOf(drop, l.up - this.constant(SUB_TOP_MOST) * size) }
+        if let (Some(h), Some(l)) := (high, low) {
+            let missing := this.constant(SCRIPT_GAP) * size - (rise - h.down - (l.up - drop))
+            if missing > 0.0 {
+                let lift := maxOf(0.0, missing.min(this.constant(SUP_BOTTOM_WITH_SUB) * size - (rise - h.down)))
+                rise += lift
+                drop += missing - lift
+            }
+        }
+        let mut marks := body.marks
+        let (mut wide, mut up, mut down) := (0.0, body.up, body.down)
+        if let Some(h) := high {
+            let x := body.width + this.kern(body, h, rise, size, this.sizeOf(small), true)
+            marks = marks + moved(h.marks, x, -rise)
+            wide = maxOf(wide, x + h.width)
+            up = maxOf(up, h.up + rise)
+            down = maxOf(down, h.down - rise)
+        }
+        if let Some(l) := low {
+            let x := body.width - body.slant + this.kern(body, l, drop, size, this.sizeOf(small), false)
+            marks = marks + moved(l.marks, x, drop)
+            wide = maxOf(wide, x + l.width)
+            up = maxOf(up, l.up - drop)
+            down = maxOf(down, l.down + drop)
+        }
+        Laid(wide + this.constant(AFTER_SCRIPT) * size, up, down, marks)
+    }
+
+    // How much nearer a power or an index stands, as the corners of the two glyphs allow.
+    function kern(base : Laid, script : Laid, shift : double, size : double, small : double, above : Bool) : double with Effects {
+        if base.glyph < 0 { return 0.0 }
+        let (first, second) :=
+            if above then (shift - script.down, base.up) else (script.up - shift, -base.down)
+        maxOf(this.corner(base, script, shift, first, size, small, above), this.corner(base, script, shift, second, size, small, above))
+    }
+
+    function corner(base : Laid, script : Laid, shift : double, at : double, size : double, small : double, above : Bool) : double with Effects {
+        let own := kk_math_kern(this.family, base.glyph.toDouble(), if above then 0.0 else 2.0, at / size) * size
+        if script.glyph < 0 { return own }
+        own + kk_math_kern(this.family, script.glyph.toDouble(), if above then 3.0 else 1.0, (if above then at - shift else at + shift) / small) * small
+    }
+
+    // What stands above and below, in the middle.
+    function limits(base : Laid, over : Option[Tex], under : Option[Tex], level : Int) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let small := if level < 2 then 2 else 3
+        let high := match over { Some(t) => this.set(t, small, false), None => Laid(0.0, 0.0, 0.0) }
+        let low := match under { Some(t) => this.set(t, small, true), None => Laid(0.0, 0.0, 0.0) }
+        let middle := (base.width - base.slant) / 2.0
+        let highAt := middle + base.slant / 2.0 - high.width / 2.0
+        let lowAt := middle - base.slant / 2.0 - low.width / 2.0
+        let left := 0.0.min(highAt).min(lowAt)
+        let wide := maxOf(base.width, maxOf(highAt + high.width, lowAt + low.width)) - left
+        let mut marks := moved(base.marks, -left, 0.0)
+        let (mut up, mut down) := (base.up, base.down)
+        if over.isSome() {
+            let rise := base.up + maxOf(this.constant(UPPER_GAP + 1) * size, this.constant(UPPER_GAP) * size + high.down)
+            marks = marks + moved(high.marks, highAt - left, -rise)
+            up = rise + high.up
+        }
+        if under.isSome() {
+            let drop := base.down + maxOf(this.constant(LOWER_GAP + 1) * size, this.constant(LOWER_GAP) * size + low.up)
+            marks = marks + moved(low.marks, lowAt - left, drop)
+            down = drop + low.down
+        }
+        Laid(wide, up, down, marks)
+    }
+
+    function fraction(over : Tex, under : Tex, line : Bool, level : Int, cramped : Bool) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let small := if level < 3 then level + 1 else 3
+        let high := this.set(over, small, cramped)
+        let low := this.set(under, small, true)
+        let own := if level == 0 then 1 else 0
+        let axis := this.axis(level)
+        let wide := maxOf(high.width, low.width)
+        let side := if line then BESIDE * size else 0.0
+        let mut rise := this.constant((if line then OVER_UP else STACK_UP) + own) * size
+        let mut drop := this.constant((if line then UNDER_DOWN else STACK_DOWN) + own) * size
+        let thick := this.constant(FRACTION_LINE) * size
+        if line {
+            rise = maxOf(rise, axis + thick / 2.0 + this.constant(OVER_GAP + own) * size + high.down)
+            drop = maxOf(drop, thick / 2.0 - axis + this.constant(UNDER_GAP + own) * size + low.up)
+        } else {
+            let missing := this.constant(STACK_GAP + own) * size - (rise - high.down - (low.up - drop))
+            if missing > 0.0 { rise += missing / 2.0; drop += missing / 2.0 }
+        }
+        let marks :=
+            moved(high.marks, side + (wide - high.width) / 2.0, -rise) +
+                moved(low.marks, side + (wide - low.width) / 2.0, drop) +
+                (if line then [lineMark(side, -axis - thick / 2.0, wide, thick)] else [])
+        Laid(wide + 2.0 * side, rise + high.up, drop + low.down, marks)
+    }
+
+    function root(inner : Tex, index : Tex, level : Int) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let body := this.set(inner, level, true)
+        let thick := this.constant(ROOT_LINE) * size
+        let mut gap := this.constant(ROOT_GAP + (if level == 0 then 1 else 0)) * size
+        let sign := this.stretched("√", body.up + body.down + gap + thick, size, false)
+        let high := sign.up + sign.down
+        gap = maxOf(gap, (gap + high - thick - body.up - body.down) / 2.0)
+        let top := body.up + gap + thick
+        // The degree stands in the crook of the sign.
+        let degree := match index { Row([]) => None, _ => Some(this.set(index, 3, false)) }
+        let mut left := 0.0
+        let mut marks : List[Mark] := []
+        let mut up := top + this.constant(ROOT_LINE + 1) * size
+        if let Some(d) := degree {
+            let before := this.constant(BEFORE_DEGREE) * size
+            let raise := this.constant(DEGREE_RAISE) * high - (high - top) + d.down
+            left = maxOf(0.0, before + d.width + this.constant(BEFORE_DEGREE + 1) * size)
+            marks = moved(d.marks, before, -raise)
+            up = maxOf(up, raise + d.up)
+        }
+        marks =
+            marks + moved(sign.marks, left, sign.up - top) + moved(body.marks, left + sign.width, 0.0) +
+                [lineMark(left + sign.width, -top, body.width, thick)]
+        Laid(left + sign.width + body.width, up, maxOf(body.down, high - top), marks)
+    }
+
+    function accent(inner : Tex, mark : String, wide : Bool, level : Int) : Laid with Effects {
+        // An i and a j lose their dots under an accent.
+        let bare := match inner { Sign("𝑖", role) => Tex.Sign("𝚤", role), Sign("𝑗", role) => Tex.Sign("𝚥", role), _ => inner }
+        let size := this.sizeOf(level)
+        let body := this.set(bare, level, true)
+        let arrow := "\u{20D7}\u{20D6}\u{20E1}".contains(mark)
+        let sign :=
+            if !wide then this.drawn(this.glyphOf(mark), size)
+            else this.stretched(mark, body.width, size, true, fit = !arrow)
+        // A sign that is one glyph stands at its own point, and a built one in the middle.
+        let ink := sign.glyph >= 0
+        let middle := if ink then (if wide then (this.part(sign.glyph, 3) + this.part(sign.glyph, 4)) / 2.0 * size else sign.at) else sign.width / 2.0
+        let over := if wide || body.at < 0.0 then body.width / 2.0 else body.at
+        let rise := body.up - body.up.min(this.constant(ACCENT_BASE) * size)
+        let x := over - middle
+        Laid(body.width, maxOf(body.up, rise + sign.up), body.down, body.marks + moved(sign.marks, x, -rise), body.slant)
+    }
+
+    function bar(inner : Tex, above : Bool, level : Int) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let body := this.set(inner, level, true)
+        let from := if above then OVERBAR else UNDERBAR
+        let (gap, thick, room) := (this.constant(from) * size, this.constant(from + 1) * size, this.constant(from + 2) * size)
+        if above {
+            let top := body.up + gap + thick
+            return Laid(body.width, top + room, body.down, body.marks + [lineMark(0.0, -top, body.width, thick)])
+        }
+        Laid(
+            body.width,
+            body.up,
+            body.down + gap + thick + room,
+            body.marks + [lineMark(0.0, body.down + gap, body.width, thick)],
+        )
+    }
+
+    function brace(inner : Tex, above : Bool, level : Int, cramped : Bool) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let body := this.set(inner, level, cramped)
+        let sign := this.stretched(if above then "⏞" else "⏟", body.width, size, true)
+        let wide := maxOf(body.width, sign.width)
+        let gap := 0.12 * size
+        let shift := if above then -(body.up + gap + sign.down) else body.down + gap + sign.up
+        let high := sign.up + sign.down + gap
+        Laid(
+            wide,
+            body.up + (if above then high else 0.0),
+            body.down + (if above then 0.0 else high),
+            moved(body.marks, (wide - body.width) / 2.0, 0.0) +
+                moved(sign.marks, (wide - sign.width) / 2.0 - (if sign.glyph >= 0 then this.part(sign.glyph, 3) * size else 0.0), shift),
+        )
+    }
+
+    function arrow(sign : String, over : Tex, under : Tex, level : Int) : Laid with Effects {
+        let size := this.sizeOf(level)
+        let small := if level < 2 then 2 else 3
+        let high := this.set(over, small, false)
+        let low := this.set(under, small, true)
+        let line := this.stretched(sign, maxOf(high.width, low.width) + 0.9 * size, size, true)
+        let wide := line.width
+        let gap := 0.11 * size
+        let rise := line.up + gap + high.down
+        let drop := line.down + gap + low.up
+        Laid(
+            wide,
+            maxOf(line.up, if high.width > 0.0 then rise + high.up else 0.0),
+            maxOf(line.down, if low.width > 0.0 then drop + low.down else 0.0),
+            line.marks + moved(high.marks, (wide - high.width) / 2.0, -rise) +
+                moved(low.marks, (wide - low.width) / 2.0, drop),
+        )
+    }
+
+    function grid(rows : List[List[Tex]], aligns : String, tight : Bool, level : Int) : Laid with Effects {
+        // `align` sets each cell as a line of its own, a matrix sets it as a text.
+        let shown := aligns.startsWith("R") || aligns.startsWith("C")
+        let own := if tight then level.max(2) else if shown then level else level.max(1)
+        let size := this.sizeOf(own)
+        let spec := aligns.replace("|", "").replace(".", "").lower()
+        // An `array` keeps half the room between columns on its outside too.
+        let outer := aligns.endsWith(".")
+        let thick := 0.04 * size
+        // The lines above each row, and the cells without them.
+        let ruled : Array[Int] = Array.empty()
+        let cells : Array[List[Laid]] = Array.empty()
+        let mut columns := 0
+        for (row in rows) {
+            let first := row.get(0) ?? Tex.Row([])
+            let (count, rest) := match first {
+                Line => (1, Tex.Row([])),
+                Row(parts) => {
+                    let mut n := 0
+                    while n < parts.length() && isLine(parts[n]) { n += 1 }
+                    (n, Tex.Row(parts[n:]))
+                },
+                _ => (0, first),
+            }
+            ruled.append(count)
+            let line : Array[Laid] = Array.empty()
+            for ((c, cell) in row.enumerate()) {
+                let it := if c == 0 && count > 0 then rest else cell
+                line.append(
+                    if shown && spec.startsWith("r") && c % 2 == 1 then this.line(match it { Row(parts) => parts, _ => [it] }, own, false, lead = true)
+                    else this.set(it, own, false),
+                )
+            }
+            columns = columns.max(row.length())
+            cells.append(line.toList())
+        }
+        let sideOf := (c : Int) => if spec == "" then "c" else spec.get(c % spec.length()) ?? "c"
+        let widths := [cells.toList().map(row => match row.get(c) { Some(x) => x.width, None => 0.0 }).toList().max() ?? 0.0 for c in range(columns)]
+        // Where each column starts. Upright lines stand in the middle of the room between two of them.
+        let bars := barsOf(aligns.replace(".", ""))
+        let starts : Array[double] = Array.empty()
+        let mut pen := if outer then 0.5 * size else 0.0
+        for (c in range(columns)) {
+            if c > 0 {
+                pen += if tight then 0.28 * size / 0.7 else if shown && spec == "rl" then (if c % 2 == 1 then 0.0 else 2.0 * size) else size
+            }
+            starts.append(pen)
+            pen += widths[c]
+        }
+        let wide := pen + (if outer then 0.5 * size else 0.0)
+        // The rows from the top down.
+        let (leastUp, leastDown) :=
+            if tight then (0.7 * size, 0.2 * size) else (STRUT_UP * size, STRUT_DOWN * size)
+        let marks : Array[Mark] = Array.empty()
+        let flat : Array[double] = Array.empty()
+        let mut y := 0.0
+        for ((r, line) in cells.toList().enumerate()) {
+            for (_n in range(ruled[r])) { flat.append(y); y += 0.02 * size }
+            // A last row with nothing but a line has no height.
+            if r == rows.length() - 1 && ruled[r] > 0 && line.length() == 1 && line[0].width == 0.0 { continue }
+            let mut up := leastUp
+            let mut down := leastDown
+            for (one in line) { up = maxOf(up, one.up + 0.05 * size); down = maxOf(down, one.down + 0.05 * size) }
+            if r > 0 && shown { y += 0.3 * size }
+            y += up
+            for ((c, one) in line.enumerate()) {
+                let free := widths[c] - one.width
+                let x := starts[c] + (match sideOf(c) { "l" => 0.0, "r" => free, _ => free / 2.0 })
+                for (m in moved(one.marks, x, y)) { marks.append(m) }
+            }
+            y += down
+        }
+        for (at in flat) { marks.append(lineMark(0.0, at - thick / 2.0, wide, thick)) }
+        for (c in bars) {
+            let x := if c == 0 then 0.0 else if c >= columns then wide else starts[c] - 0.5 * size
+            marks.append(lineMark(x - thick / 2.0, 0.0, thick, y))
+        }
+        let up := y / 2.0 + this.axis(level)
+        Laid(wide, up, y - up, moved(marks.toList(), 0.0, -up))
+    }
+}
+
+function isLine(t : Tex) : Bool = match t { Line => true, _ => false }
+
+// What takes no part in the room between signs.
+function skips(t : Tex) : Bool = match t { Gap(_) => true, Line => true, Styled(_, _) => true, _ => false }
+
+// The columns that an upright line stands before.
+function barsOf(aligns : String) : List[Int] {
+    let mut c := 0
+    let out : Array[Int] = Array.empty()
+    for (sign in aligns) { if sign == "|" { out.append(c) } else { c += 1 } }
+    out.toList()
+}
+
+function beside(parts : List[Laid]) : Laid {
+    let marks : Array[Mark] = Array.empty()
+    let (mut pen, mut up, mut down) := (0.0, 0.0, 0.0)
+    for (p in parts) {
+        for (m in moved(p.marks, pen, 0.0)) { marks.append(m) }
+        pen += p.width
+        up = maxOf(up, p.up)
+        down = maxOf(down, p.down)
+    }
+    Laid(pen, up, down, marks.toList())
+}
+
+// Gives a node its formula. The engine keeps what was set, so the same formula is set once.
+package function emitFormula(app : double, node : double, tex : String, size : double, family : Int, display : Bool) : void with Effects {
+    let own := family.toDouble()
+    if kk_node_formula(app, node, tex, size, own, display) { return }
+    let hand := Setter(app, family)
+    let made := hand.set(read(tex), if display then 0 else 1, false)
+    let marks := [f"{m.kind} {m.id} {m.x} {m.y} {m.size}" for m in made.marks].join(" ")
+    kk_math_keep(tex, own, display, marks, made.width, made.up, maxOf(made.down, 0.0))
+    let _ := kk_node_formula(app, node, tex, size, own, display)
+}

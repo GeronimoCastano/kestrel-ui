@@ -1,7 +1,9 @@
 boundary
 import trusted "../engine/include/kui/kui_kestrel.h"
 import std.math.{PI}
-import kui.ui.{KIND_PLACEHOLDER, plainColor, Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
+import std.wake.rt
+import kui.mathset.{emitFormula}
+import kui.ui.{KIND_FORMULA, KIND_PLACEHOLDER, plainColor, Node, NodeStates, NodeMotion, NodeInput, NodeLetters, NodePlacing, NodePaint, INSET_UNSET, NO_HOVER_Z, TextSpan, ShadowLayer, matrixIsSet, KIND_INPUT, KIND_SHAPE}
 
 import kui.layers.{Spot}
 import kui.requests.{Post, Sent, asServed}
@@ -246,6 +248,8 @@ public function beginSession(title : String, width : Int, height : Int,
     if safeTop >= 0.0 || safeRight >= 0.0 || safeBottom >= 0.0 || safeLeft >= 0.0 {
         kk_app_set_safe_area(app, safeTop, safeRight, safeBottom, safeLeft)
     }
+    // What ends on a thread of the standard library, such as the output of a program, wakes this loop.
+    rt.wakeWith(kk_waker().toInt(), app)
     AppRef(app)
 }
 
@@ -4005,6 +4009,7 @@ function emitLetters(app : double, handle : double, node : Node, letters : NodeL
     if letters.noFocusRing {
          kk_node_flag(app, handle, 8, true) 
     }
+    if letters.dragsWindow { kk_node_flag(app, handle, 11, true) }
     if letters.wrapFloats.length() == 4 {
          kk_node_f32(app, handle, 265, letters.wrapFloats.at(0))
          kk_node_f32(app, handle, 266, letters.wrapFloats.at(1))
@@ -4027,6 +4032,7 @@ function emitLetters(app : double, handle : double, node : Node, letters : NodeL
              kk_node_f32(app, handle, 253, letters.strutLineHeight)
         }
         if letters.tabularNums { kk_node_f32(app, handle, 633, 1.0) }
+        if letters.fontFeatures != "" { kk_node_font_features(app, handle, forEngine(letters.fontFeatures)) }
     }
     return
 }
@@ -4315,7 +4321,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         return shown
     }
     let app := appRef.toDouble()
-    let kind := nativeInt(node.kind)?
+    let kind := nativeInt(if node.kind == KIND_FORMULA then KIND_SHAPE else node.kind)?
     let handle := kk_node(app, kind, parent.toDouble(), forEngine(node.key))
     if handle == 0 {
         if kk_nodes_full(app) {
@@ -4450,6 +4456,10 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
     }
     if node.clip {
          kk_node_flag(app, handle, 5, true) 
+    }
+    if node.kind == KIND_FORMULA {
+        if node.borderColor != 0 { kk_node_color(app, handle, 42, nativeUInt(palette(node.borderColor))?) }
+        emitFormula(app, handle, forEngine(node.text[1:]), node.fontSize, node.fontFamily, node.text.startsWith("D"))
     }
     if node.kind == KIND_SHAPE {
         let line := if let Some(painting) := node.painting { painting.strokeWidth } else { 1.8 }
@@ -5308,6 +5318,53 @@ public function fontLoad(app : AppRef, slot : Int, path : String, weight : Int, 
 /// - `fontLoad`
 public function textWidth(app : AppRef, text : String, size : Int, fontFamily : Int, weight : Int, italic : Bool) : double with Effects =
     kk_text_line_width(app.toDouble(), forEngine(text), size.toDouble(), fontFamily.toDouble(), weight.toDouble(), italic)
+/// The room that a line of text takes, measured from its base line, on which letters such as `x` stand.
+public record TextMetrics(
+    /// The width that the line moves the pen by.
+    width : double,
+    /// How far the font reaches above the base line.
+    ascent : double,
+    /// How far the font reaches below the base line.
+    descent : double,
+    /// The height of a small `x`.
+    xHeight : double,
+    /// Where the ink of this text starts, from the left of the line; `0.0` for a text without ink.
+    inkLeft : double,
+    /// How far this text's ink reaches above the base line. It is negative for a sign that lies below it.
+    inkAscent : double,
+    /// Where the ink ends, from the left of the line.
+    inkRight : double,
+    /// How far this text's ink reaches below the base line. It is negative for a sign that stays above it.
+    inkDescent : double
+)
+/// Measures one unwrapped line of text: its width, its font and its ink.
+///
+/// ## Discussion
+/// Use it to place text by its base line, or to centre a letter by its ink. In a row, `ALIGN.baseline` lines texts up
+/// without measuring.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `text` | `String` | Required | The line. A line break counts as a space. |
+/// | `size` | `double` | Required | Font size in points, which may have a fraction. |
+/// | `fontFamily` | `Int` | `0` | A family as in `text`, or `100 + slot` for a font from `fontLoad`. |
+/// | `weight` | `Int` | `400` | From `1` to `1000`. |
+/// | `italic` | `Bool` | `false` | Whether to measure the italic face. |
+///
+/// ## Return value
+/// The sizes in points. A colour emoji has no ink here.
+///
+/// ## See also
+/// - `textWidth`
+/// - `fontLoad`
+public function measureText(app : AppRef, text : String, size : double, fontFamily : Int = 0, weight : Int = 400, italic : Bool = false) : TextMetrics with Effects {
+    let words := forEngine(text)
+    let part := (which : double) => kk_text_extent_of(app.toDouble(), words, size, fontFamily.toDouble(), weight.toDouble(), italic, which)
+    TextMetrics(kk_text_line_width(app.toDouble(), words, size, fontFamily.toDouble(), weight.toDouble(), italic),
+        part(0.0), part(1.0), part(2.0), part(3.0), 0.0 - part(4.0), part(5.0), part(6.0))
+}
 /// Returns the horizontal delta of the current pointer, pan, pinch or scroll event.
 ///
 /// ## Discussion
@@ -6251,14 +6308,28 @@ public function imageAccentColor(path : String) : Int with Effects =
 /// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 ///
 /// ## Return value
-/// Bitmask using the same bits as `MOD_*`: `1` Shift, `2` Ctrl, `4` Alt, `8` GUI, plus platform
-/// modifier bits; `0` when none or invalid handle.
+/// The sum of `MOD_SHIFT`, `MOD_CTRL`, `MOD_ALT` and `MOD_GUI` for the keys that are held, or `0` when none is
+/// or the handle is invalid. Caps Lock and other locks do not count.
 ///
 /// ## See also
+/// - `eventRightMods`
 /// - `eventShift`
 /// - `eventPrimary`
 /// - `MOD_SHIFT`
 public function eventMods(app : AppRef) : Int with Effects = intFromNative(kk_event_mods(app.toDouble()))
+/// Returns which of the held modifiers are the ones on the right side of the keyboard.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+///
+/// ## Return value
+/// The same bits as `eventMods`, each set while the right key is down. With both keys down, the bit is set too.
+///
+/// ## See also
+/// - `eventMods`
+public function eventRightMods(app : AppRef) : Int with Effects = intFromNative(kk_event_right_mods(app.toDouble()))
 /// Returns the click count of the current pointer press or release.
 ///
 /// ## Parameters
@@ -6274,6 +6345,24 @@ public function eventMods(app : AppRef) : Int with Effects = intFromNative(kk_ev
 /// - `eventIs:EventKind`
 /// - `editInput`
 public function eventClicks(app : AppRef) : Int with Effects = intFromNative(kk_event_clicks(app.toDouble()))
+/// Asks for one frame after some time, for something that changes by itself but not at every refresh of the screen.
+///
+/// ## Discussion
+/// `run` sleeps until then, calls `onFrame` and draws. A clock that shows seconds asks for the next second, and a
+/// caret that blinks for its next change. Call it again in `onFrame` to go on. A later call replaces the time.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+/// | `ms` | `double` | Required | Milliseconds from now; a negative value takes the request back. |
+///
+/// ## See also
+/// - `animating`
+/// - `kui.app.run`
+public function frameIn(app : AppRef, ms : double) : void with Effects = kk_app_frame_in(app.toDouble(), ms)
+// Milliseconds until the frame that frameIn asked for, 0 once when it is due, and -1 without one.
+package function frameDue(app : AppRef) : double with Effects = kk_app_frame_due(app.toDouble())
 /// Returns the adjustment step carried by an accessibility or posted step event.
 ///
 /// ## Discussion

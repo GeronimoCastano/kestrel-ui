@@ -2706,7 +2706,10 @@ static KuiNode add_node(KuiAppRec *app, int kind, KuiNode parent, const char *ke
     default_role(kind, node->role);
     if (key != NULL) {
         char shortened[KUI_KEY_CAP];
-        SDL_strlcpy(node->key, kui_stored_key(key, shortened), sizeof(node->key));
+        const char *stored = kui_stored_key(key, shortened);
+        SDL_strlcpy(node->key, stored, sizeof(node->key));
+        /* The app reads back the key it gave. */
+        node->long_key = stored != key ? node_text_store(app, key, strlen(key)) : NULL;
     }
 
     if (kind == KUI_SCROLL) {
@@ -4435,6 +4438,7 @@ bool kui_node_shape(KuiApp handle, KuiNode node_handle, const char *data, double
     if (index < 0 || data == NULL || app->nodes[index].kind != KUI_PATH || !isfinite(stroke_width)) return false;
     KuiNodeRec *node = &app->nodes[index];
     node->shape_count = 0;
+    node->shape_family = 0;
     char first = data[strspn(data, " \t\r\n")];
     if (first == '\0') return true;
     if (first != 'M' && first != 'm') return false;
@@ -4453,6 +4457,28 @@ bool kui_node_shape(KuiApp handle, KuiNode node_handle, const char *data, double
     }
     free(shape);
     return fits;
+}
+
+/* Gives a KUI_PATH node the formula that kui_math_keep took, with its size. False when nobody has set it yet. */
+bool kui_node_formula(KuiApp handle, KuiNode node_handle, const char *tex, double size, int family, bool display) {
+    KuiAppRec *app = app_from(handle);
+    int index = index_of(app, node_handle);
+    if (index < 0 || tex == NULL || app->nodes[index].kind != KUI_PATH) return false;
+    const KuiFormula *made = kui_math_known(tex, family, display);
+    if (made == NULL) return false;
+    if (!grow_table((void **)&app->shape_data, &app->shape_data_capacity, app->shape_data_count + made->count, 256,
+                    KUI_MAX_SHAPE_DATA, sizeof(float))) return true;
+    float *into = app->shape_data + app->shape_data_count;
+    for (int i = 0; i < made->count; i++) into[i] = i % 5 == 0 || (i % 5 == 1 && ((int)made->marks[i - 1] & 3) != 2) ? made->marks[i] : made->marks[i] * (float)size;
+    KuiNodeRec *node = &app->nodes[index];
+    node->shape_first = app->shape_data_count;
+    node->shape_count = made->count;
+    node->shape_family = kui_math_family(family);
+    node->shape_up = made->up * size;
+    node->style.width = fmax(made->width * size, 0.01);
+    node->style.height = fmax((made->up + made->down) * size, 0.01);
+    app->shape_data_count += made->count;
+    return true;
 }
 
 void kui_node_triangle(KuiApp handle, KuiNode node_handle, double x0, double y0, double x1,
@@ -4554,7 +4580,14 @@ bool kui_node_key_is(KuiApp handle, KuiNode node_handle, const char *key) {
 const char *kui_node_key_text(KuiApp handle, KuiNode node_handle) {
     KuiAppRec *app = app_from(handle);
     int index = index_of(app, node_handle);
-    return index >= 0 ? app->nodes[index].key : "";
+    if (index < 0) return "";
+    return app->nodes[index].long_key != NULL ? app->nodes[index].long_key : app->nodes[index].key;
+}
+
+void kui_node_font_features(KuiApp handle, KuiNode node_handle, const char *features) {
+    KuiAppRec *app = app_from(handle);
+    int index = index_of(app, node_handle);
+    if (index >= 0) app->nodes[index].style.font_features = kui_font_features(features);
 }
 
 void kui_node_role(KuiApp handle, KuiNode node_handle, const char *role) {
@@ -4615,6 +4648,13 @@ void kui_node_flag(KuiApp handle, KuiNode node_handle, int flag, bool on) {
         break;
     case KUI_FLAG_NO_FOCUS_RING:
         n->no_focus_ring = on;
+        break;
+    case KUI_FLAG_DRAGS_WINDOW:
+        n->drags_window = on;
+        if (on && !app->window_drags) {
+            app->window_drags = true;
+            kui_platform_window_drags(app);
+        }
         break;
     case KUI_FLAG_ALLOW_DISCRETE:
         n->allow_discrete = on;
@@ -8453,7 +8493,14 @@ int kui_event_clicks(KuiApp handle) {
 
 int kui_event_mods(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
-    return app != NULL ? app->event_mods : 0;
+    return app != NULL ? kui_platform_mods(app->event_mods) : 0;
+}
+
+int kui_event_right_mods(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    int mods = app != NULL ? app->event_mods : 0;
+    return (mods & SDL_KMOD_RSHIFT ? KUI_MOD_SHIFT : 0) | (mods & SDL_KMOD_RCTRL ? KUI_MOD_CTRL : 0) |
+           (mods & SDL_KMOD_RALT ? KUI_MOD_ALT : 0) | (mods & SDL_KMOD_RGUI ? KUI_MOD_GUI : 0);
 }
 
 void kui_event_text_set(KuiAppRec *app, const char *text) {
@@ -8517,9 +8564,16 @@ int kui_text_index_at(KuiApp handle, KuiNode node_handle, double x, double y) {
         ? kui_text_node_index(app, node, x, y) : 0;
 }
 
-double kui_text_line_width(KuiApp handle, const char *text, int size, int family, int weight, bool italic) {
+double kui_text_line_width(KuiApp handle, const char *text, double size, int family, int weight, bool italic) {
     KuiAppRec *app = app_from(handle);
     return app != NULL ? kui_text_measure_line(app, text, size, family, weight, italic) : 0.0;
+}
+
+double kui_text_extent_of(KuiApp handle, const char *text, double size, int family, int weight, bool italic, int part) {
+    KuiAppRec *app = app_from(handle);
+    double all[7] = {0};
+    if (app != NULL && text != NULL && part >= 0 && part < 7) kui_text_extent(app, text, size, family, weight, italic, all);
+    return part >= 0 && part < 7 ? all[part] : 0.0;
 }
 
 bool kui_font_load(KuiApp handle, int slot, const char *path, int weight, bool italic) {
@@ -8708,6 +8762,28 @@ void kui_native_scroll_moved(KuiApp handle) {
     if (app != NULL) app->native_scroll_active_ns = SDL_GetTicksNS() + 300000000ull;
 }
 
+/* A headless run counts in its own frames, so what it draws does not depend on the computer. */
+static double frame_clock(const KuiAppRec *app) { return app->headless ? app->time_ms + 1.0 : kui_profile_clock(); }
+
+void kui_app_frame_in(KuiApp handle, double ms) {
+    KuiAppRec *app = app_from(handle);
+    if (app != NULL) app->frame_due = ms < 0.0 ? 0.0 : frame_clock(app) + ms;
+}
+
+double kui_app_frame_due(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || app->frame_due <= 0.0) return -1.0;
+    double left = app->frame_due - frame_clock(app);
+    if (left > 0.0) return left;
+    app->frame_due = 0.0;
+    return 0.0;
+}
+
+double kui_waker(void) {
+    extern void kk_wake(double app);
+    return (double)(uintptr_t)kk_wake;
+}
+
 void kui_wake(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     if (app != NULL) kui_platform_wake(app);
@@ -8865,6 +8941,15 @@ static int hit_test_mode(KuiAppRec *app, double x, double y, bool visual) {
     if (visual) return hit;
     int target = kui_click_target(app, hit);
     return target >= 0 && kui_pointer_allowed(app, target) ? target : -1;
+}
+
+/* Whether pressing here moves the window: on a node that drags it, and not on something inside that takes a press. */
+bool kui_drags_window(KuiAppRec *app, double x, double y) {
+    int index = app->in_frame ? -1 : hit_test_mode(app, x, y, true);
+    int target = index >= 0 ? kui_click_target(app, index) : -1;
+    for (; index >= 0 && index != target; index = app->nodes[index].parent)
+        if (app->nodes[index].drags_window) return true;
+    return false;
 }
 
 int kui_hit_test(KuiAppRec *app, double x, double y) {

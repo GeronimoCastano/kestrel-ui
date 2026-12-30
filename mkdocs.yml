@@ -161,6 +161,7 @@ nav:
           - map: reference/kui/map.md
           - places: reference/kui/places.md
           - markdown: reference/kui/markdown.md
+          - math: reference/kui/math.md
           - painttext: reference/kui/painttext.md
           - rangeslider: reference/kui/rangeslider.md
           - router: reference/kui/router.md

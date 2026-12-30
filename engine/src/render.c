@@ -191,6 +191,14 @@ static bool translate_chain(const KuiAppRec *app, const KuiNodeRec *node, double
     return true;
 }
 
+/* A side whose edges snap to one place still draws a device pixel, as Blink's SnapSizeToPixel, so a
+ * hairline never disappears at some positions. */
+static double snapped_extent(const KuiAppRec *app, double edge, double from, double size) {
+    double scale = app->render_scale > 0.0 ? app->render_scale : 1.0;
+    double extent = snap_device(app, edge) - from;
+    return extent <= 0.0 && size * scale > 4.0 / 64.0 ? 1.0 / scale : extent;
+}
+
 static void snapped_box(const KuiAppRec *app, const KuiNodeRec *node, double box[4]) {
     /* Blink snaps the layout box to device pixels, then paints the translate on top, and the
        translate can be fractional (a hover lift of 1.82 px, mid-transition). So the layout
@@ -204,16 +212,16 @@ static void snapped_box(const KuiAppRec *app, const KuiNodeRec *node, double box
         double x0 = snap_device(app, node->x), y0 = snap_device(app, node->y);
         box[0] = x0;
         box[1] = y0;
-        box[2] = snap_device(app, node->x + node->w) - x0;
-        box[3] = snap_device(app, node->y + node->h) - y0;
+        box[2] = snapped_extent(app, node->x + node->w, x0, node->w);
+        box[3] = snapped_extent(app, node->y + node->h, y0, node->h);
         return;
     }
     double lx = node->x - tx, ly = node->y - ty;
     double x0 = snap_device(app, lx), y0 = snap_device(app, ly);
     box[0] = x0 + tx;
     box[1] = y0 + ty;
-    box[2] = snap_device(app, lx + node->w) - x0;
-    box[3] = snap_device(app, ly + node->h) - y0;
+    box[2] = snapped_extent(app, lx + node->w, x0, node->w);
+    box[3] = snapped_extent(app, ly + node->h, y0, node->h);
 }
 
 /* CSS scales all four radii by the same factor if adjacent arcs would overlap.
@@ -2056,7 +2064,7 @@ static void add_decoration_line(KuiAppRec *app, double x, double y, double w, do
     }
 }
 
-static void add_text(KuiAppRec *app, const char *text, int size, double x, double y,
+static void add_text(KuiAppRec *app, const char *text, double size, double x, double y,
                      double max_width, uint32_t color, double opacity, const float clip[4]) {
     if (text == NULL || text[0] == '\0') {
         return;
@@ -3190,7 +3198,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             /* A hint that fits stands where the text will. */
             double spare = fmax(0.0, node->w - pad_left - kui_input_inset(node, 2) - label_width);
             double aside = style->text_align == 2 ? spare : style->text_align == 1 ? spare * 0.5 : 0.0;
-            add_text(app, hint, (int)node->style.font_size, node->x + pad_left + aside,
+            add_text(app, hint, node->style.font_size, node->x + pad_left + aside,
                      node->multiline ? node->y + fmin(10.0, fmax((node->h - label_height) * 0.5, 0.0))
                                      : node->y + fmax((node->h - label_height) * 0.5, 0.0),
                      0, placeholder_color, opacity, text_clip);
@@ -3326,7 +3334,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         uint32_t button_color = node->style.text_color;
         uint32_t hovered_text = 0;
         if (state_text_color(app, node, &hovered_text)) button_color = hovered_text;
-        add_text(app, node->text, (int)node->style.font_size, tx, ty, 0.0, button_color,
+        add_text(app, node->text, node->style.font_size, tx, ty, 0.0, button_color,
                  opacity, clip);
         app->text_face = saved_face;
     }
@@ -3369,8 +3377,16 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             if (node->kind == KUI_VECTOR) quad->softness = (float)node->vector_points[4];
         }
     }
+    if (node->kind == KUI_PATH && node->shape_count > 0 && node->shape_family > 0) {
+        uint32_t inks[2] = {style->fill, style->border_color};
+        for (int i = 0; i < 2; i++) {
+            if (preblend) inks[i] = preblend_color(inks[i], own_backdrop, group_factor);
+            inks[i] = (inks[i] & 0xFFFFFF00u) | (uint32_t)lround(fmin((inks[i] & 0xFF) * opacity, 255.0));
+        }
+        kui_math_draw(app, node, clip, inks[0], inks[1]);
+    }
     transform_quads(app, first_quad, node->transform);
-    if (node->kind == KUI_PATH && node->shape_count > 0) {
+    if (node->kind == KUI_PATH && node->shape_count > 0 && node->shape_family == 0) {
         float fill[4], stroke[4];
         uint32_t line = style->border_color;
         if (state_border_color(app, node, &line)) line = preblend ? preblend_color(line, own_backdrop, group_factor) : line;

@@ -1,0 +1,711 @@
+// Reads mathematics written in TeX into parts, which kui/mathset.kes puts in place.
+
+// How a sign behaves between its neighbours.
+package enum Role { Ord, Op, Bin, Rel, Open, Close, Punct, Inner }
+
+package enum Tex {
+    Sign(text : String, role : Role),
+    // A sum, an integral: larger in a line of its own, with its limits above and below when `limits`.
+    Large(text : String, limits : Bool),
+    Name(text : String, limits : Bool),
+    Words(text : String),
+    Row(parts : List[Tex]),
+    // `small` 1 sets it as in a line of its own, 2 as in a text.
+    Frac(over : Tex, under : Tex, line : Bool, small : Int),
+    Root(inner : Tex, index : Tex),
+    Script(base : Tex, sup : Option[Tex], sub : Option[Tex]),
+    Fence(left : String, inner : Tex, right : String),
+    // A bracket of a size of its own, or of the size of the brackets around it for the scale 0.
+    Scaled(text : String, scale : double, role : Role),
+    Hat(inner : Tex, mark : String, wide : Bool),
+    Bar(inner : Tex, above : Bool, brace : Bool),
+    Stack(base : Tex, over : Tex, above : Bool),
+    // An arrow as long as the words above and below it.
+    Arrow(sign : String, over : Tex, under : Tex),
+    // `aligns` has a letter for each column: l, c, r. With a capital they are lines of their own, as in `align`.
+    // A `|` is an upright line, and a point at the end keeps room on the outside.
+    Grid(rows : List[List[Tex]], aligns : String, tight : Bool),
+    // A line between the rows of a grid.
+    Line,
+    Framed(inner : Tex),
+    // Room as large as something that is not shown.
+    Phantom(inner : Tex, across : Bool, down : Bool),
+    As(inner : Tex, role : Role),
+    // The rest of a group in a style: 0 a line of its own, 1 a text, 2 a power, 3 a power of a power.
+    Styled(inner : Tex, level : Int),
+    Gap(size : double),
+    Wrong(text : String),
+}
+
+const SIGNS : List[(String, String, String)] =
+    [
+        (
+            "o",
+            "alpha α beta β gamma γ delta δ epsilon ϵ varepsilon ε zeta ζ eta η theta θ vartheta ϑ iota ι kappa κ lambda λ mu μ nu ν xi ξ omicron ο pi π varpi ϖ rho ρ varrho ϱ sigma σ varsigma ς tau τ upsilon υ phi ϕ varphi φ chi χ psi ψ omega ω",
+            "it",
+        ),
+        (
+            "o",
+            "Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω infty ∞ partial 𝜕 nabla ∇ forall ∀ exists ∃ nexists ∄ emptyset ∅ varnothing ∅ hbar ℏ ell ℓ Re ℜ Im ℑ aleph ℵ beth ℶ wp ℘ angle ∠ triangle △ square □ Box □ blacksquare ■ bigstar ★ neg ¬ lnot ¬ top ⊤ bot ⊥ prime ′ degree ° dagger † ddagger ‡ checkmark ✓ sharp ♯ flat ♭ natural ♮ clubsuit ♣ diamondsuit ♢ heartsuit ♡ spadesuit ♠ imath ı jmath ȷ complement ∁ pounds £ S § P ¶ copyright © dots … ldots … dotsc … cdots ⋯ dotsb ⋯ dotsm ⋯ vdots ⋮ ddots ⋱ colon : backslash \\ Diamond ◇ lozenge ◊ eth ð mho ℧ surd √",
+            "",
+        ),
+        (
+            "b",
+            "pm ± mp ∓ times × div ÷ cdot ⋅ ast ∗ star ⋆ circ ∘ bullet ∙ oplus ⊕ ominus ⊖ otimes ⊗ oslash ⊘ odot ⊙ cap ∩ cup ∪ uplus ⊎ sqcap ⊓ sqcup ⊔ vee ∨ lor ∨ wedge ∧ land ∧ setminus ∖ smallsetminus ∖ wr ≀ amalg ⨿ diamond ⋄ triangleleft ◁ triangleright ▷ ltimes ⋉ rtimes ⋊ bmod mod boxplus ⊞ boxtimes ⊠ dotplus ∔ barwedge ⊼ curlywedge ⋏ curlyvee ⋎ intercal ⊺ Cap ⋒ Cup ⋓",
+            "",
+        ),
+        (
+            "r",
+            "le ≤ leq ≤ ge ≥ geq ≥ ne ≠ neq ≠ equiv ≡ sim ∼ simeq ≃ approx ≈ cong ≅ propto ∝ ll ≪ gg ≫ lll ⋘ ggg ⋙ prec ≺ succ ≻ preceq ⪯ succeq ⪰ subset ⊂ supset ⊃ subseteq ⊆ supseteq ⊇ subsetneq ⊊ supsetneq ⊋ sqsubset ⊏ sqsupset ⊐ sqsubseteq ⊑ sqsupseteq ⊒ in ∈ notin ∉ ni ∋ mid ∣ nmid ∤ parallel ∥ nparallel ∦ perp ⊥ vdash ⊢ dashv ⊣ models ⊨ vDash ⊨ Vdash ⊩ asymp ≍ doteq ≐ coloneqq ≔ eqqcolon ≕ triangleq ≜ leqslant ⩽ geqslant ⩾ lesssim ≲ gtrsim ≳ approxeq ≊ bowtie ⋈ smile ⌣ frown ⌢ trianglelefteq ⊴ trianglerighteq ⊵ therefore ∴ because ∵ to → gets ← rightarrow → leftarrow ← leftrightarrow ↔ Rightarrow ⇒ Leftarrow ⇐ Leftrightarrow ⇔ implies ⟹ impliedby ⟸ iff ⟺ longrightarrow ⟶ longleftarrow ⟵ longleftrightarrow ⟷ Longrightarrow ⟹ Longleftarrow ⟸ Longleftrightarrow ⟺ mapsto ↦ longmapsto ⟼ uparrow ↑ downarrow ↓ updownarrow ↕ Uparrow ⇑ Downarrow ⇓ Updownarrow ⇕ nearrow ↗ searrow ↘ swarrow ↙ nwarrow ↖ hookrightarrow ↪ hookleftarrow ↩ rightharpoonup ⇀ rightharpoondown ⇁ leftharpoonup ↼ leftharpoondown ↽ rightleftharpoons ⇌ leadsto ⇝ rightsquigarrow ⇝ twoheadrightarrow ↠ rightarrowtail ↣ rightrightarrows ⇉ nrightarrow ↛ nleftarrow ↚ nRightarrow ⇏ circlearrowleft ↺ circlearrowright ↻ nsubseteq ⊈ nsupseteq ⊉ ncong ≇ nless ≮ ngtr ≯ nleq ≰ ngeq ≱ lt < gt >",
+            "",
+        ),
+        (
+            "(",
+            "langle ⟨ lfloor ⌊ lceil ⌈ lbrace { { { lbrack [ lvert | lVert ‖ llbracket ⟦ lgroup ⟮ ulcorner ⌜",
+            "",
+        ),
+        (
+            ")",
+            "rangle ⟩ rfloor ⌋ rceil ⌉ rbrace } } } rbrack ] rvert | rVert ‖ rrbracket ⟧ rgroup ⟯ urcorner ⌝",
+            "",
+        ),
+        ("o", "vert | Vert ‖ | ‖ % % # # & & $ $ _ _", ""),
+        (
+            "L",
+            "sum ∑ prod ∏ coprod ∐ bigcup ⋃ bigcap ⋂ bigsqcup ⨆ bigvee ⋁ bigwedge ⋀ bigoplus ⨁ bigotimes ⨂ bigodot ⨀ biguplus ⨄",
+            "",
+        ),
+        ("I", "int ∫ iint ∬ iiint ∭ oint ∮ oiint ∯", ""),
+        (
+            "n",
+            "sin cos tan cot sec csc sinh cosh tanh coth arcsin arccos arctan arg deg dim exp hom ker lg ln log",
+            "",
+        ),
+        ("m", "lim limsup liminf max min sup inf det gcd Pr argmax argmin", ""),
+        (
+            "^",
+            "hat \u{302} check \u{30C} tilde \u{303} acute \u{301} grave \u{300} dot \u{307} ddot \u{308} dddot \u{20DB} breve \u{306} bar \u{304} vec \u{20D7} mathring \u{30A}",
+            "",
+        ),
+        (
+            "w",
+            "widehat \u{302} widetilde \u{303} widecheck \u{30C} overrightarrow \u{20D7} overleftarrow \u{20D6} overleftrightarrow \u{20E1}",
+            "",
+        ),
+    ]
+const GAPS : List[(String, double)] =
+    [
+        (",", 0.167),
+        (":", 0.222),
+        (">", 0.222),
+        (";", 0.278),
+        ("!", -0.167),
+        (" ", 0.25),
+        ("quad", 1.0),
+        ("qquad", 2.0),
+        ("enspace", 0.5),
+        ("thinspace", 0.167),
+        ("medspace", 0.222),
+        ("thickspace", 0.278),
+        ("negthinspace", -0.167),
+        ("enskip", 0.5),
+        ("~", 0.25),
+    ]
+const FACES : List[(String, String)] =
+    [
+        ("mathbf", "bf"),
+        ("boldsymbol", "bi"),
+        ("bm", "bi"),
+        ("pmb", "bi"),
+        ("mathbb", "bb"),
+        ("Bbb", "bb"),
+        ("mathcal", "cal"),
+        ("mathscr", "cal"),
+        ("mathfrak", "frak"),
+        ("mathsf", "sf"),
+        ("mathtt", "tt"),
+        ("mathrm", "rm"),
+        ("mathit", "it"),
+        ("mathnormal", "it"),
+        ("rm", "rm"),
+        ("bf", "bf"),
+        ("it", "it"),
+        ("cal", "cal"),
+    ]
+
+class Taker {
+    public var tokens : List[String] = []
+    public var at : Int = 0
+    public var depth : Int = 0
+    public final known : Map[String, (String, String)]
+    new(tokens : List[String], known : Map[String, (String, String)]) {
+        this.tokens = tokens; this.known = known
+    }
+    public function now() : String = this.tokens.get(this.at) ?? ""
+    public mut function skip() : void {
+        while this.now() == " " { this.at += 1 }
+    }
+    public mut function next() : String { let t := this.now(); this.at += 1; t }
+}
+
+function cut(text : String) : List[String] {
+    let out : Array[String] = Array.empty()
+    let all := [c for c in text]
+    let mut i := 0
+    while i < all.length() {
+        let c := all[i]
+        if c == "\\" && i + 1 < all.length() {
+            let mut n := i + 1
+            while n < all.length() && letter(all[n]) { n += 1 }
+            if n == i + 1 { n += 1 }
+            out.append("\\" + all[i + 1:n].join(""))
+            // The space after a command only ends it.
+            if n > i + 2 {
+                while n < all.length() && blank(all[n]) { n += 1 }
+            }
+            i = n
+        } else if c == "%" {
+            while i < all.length() && all[i] != "\n" { i += 1 }
+        } else {
+            out.append(if blank(c) then " " else c)
+            i += 1
+        }
+    }
+    out.toList()
+}
+
+function letter(c : String) : Bool = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z")
+
+function blank(c : String) : Bool = c == " " || c == "\n" || c == "\t" || c == "\r"
+
+// Reads the signs that have names once.
+function names() : Map[String, (String, String)] {
+    let out : MutMap[String, (String, String)] = MutMap()
+    for ((kind, list, face) in SIGNS) {
+        let parts := list.split(" ")
+        if kind == "n" || kind == "m" {
+            for (p in parts) { out.put(p, (kind, p)) }; continue
+        }
+        let mut i := 0
+        while i + 1 < parts.length() {
+            out.put(parts[i], (if face == "it" then "i" else kind, parts[i + 1])); i += 2
+        }
+    }
+    [(k, v) for (k, v) in out.entries()].toMap()
+}
+
+package function read(text : String) : Tex = readTex(text, NAMES)
+
+function readTex(text : String, known : Map[String, (String, String)]) : Tex {
+    let r := Taker(cut(text), known)
+    let out : Array[Tex] = Array.empty()
+    while r.at < r.tokens.length() {
+        // A line break outside of a grid makes lines, and so does an `&`.
+        let list := grid(r, "", "it")
+        out.append(
+            if list.length() == 1 && list[0].length() == 1 then list[0][0]
+                else Tex.Grid(list, "RL", false),
+        )
+        if r.at < r.tokens.length() {
+            let extra := r.next(); if extra != "}" && !extra.startsWith("\\end") {
+                out.append(Tex.Wrong(extra))
+            }
+        }
+    }
+    if out.length() == 1 then out[0] else Tex.Row(out.toList())
+}
+// Rows and cells up to the end of the surroundings.
+function grid(mut r : Taker, end : String, face : String) : List[List[Tex]] {
+    let rows : Array[List[Tex]] = Array.empty()
+    let row : Array[Tex] = Array.empty()
+    while true {
+        row.append(line(r, face))
+        let t := r.now()
+        if t == "&" { r.at += 1; continue }
+        rows.append(row.toList())
+        row.clear()
+        if t == "\\\\" || t == "\\cr" {
+            r.at += 1
+            r.skip()
+            // The distance that may follow a line break.
+            if r.now() == "[" && r.tokens[r.at:].contains("]") { while r.next() != "]" {} }
+            r.skip()
+            if r.at >= r.tokens.length() || r.now() == "\\end" { break }
+            continue
+        }
+        break
+    }
+    let _ := end
+    rows.toList()
+}
+// Everything up to a sign that ends a group, a cell or a line.
+function line(mut r : Taker, face0 : String) : Tex {
+    let out : Array[Tex] = Array.empty()
+    let mut face := face0
+    r.depth += 1
+    while r.at < r.tokens.length() {
+        r.skip()
+        let t := r.now()
+        if t == "" ||
+            t == "}" ||
+            t == "&" ||
+            t == "\\\\" || t == "\\cr" || t == "\\end" || t == "\\right" || t == "\\middle" {
+                break
+            }
+        // Older words change the letters of the rest of the group.
+        if t == "\\rm" || t == "\\bf" || t == "\\it" || t == "\\cal" {
+            r.at += 1; face = t[1:]; continue
+        }
+        let style :=
+            match t {
+                "\\displaystyle" => 0,
+                "\\textstyle" => 1,
+                "\\scriptstyle" => 2,
+                "\\scriptscriptstyle" => 3,
+                _ => -1,
+            }
+        if style >= 0 { r.at += 1; out.append(Tex.Styled(line(r, face), style)); break }
+        if t == "\\hline" { r.at += 1; out.append(Tex.Line); continue }
+        if t == "\\limits" ||
+            t == "\\nolimits" || t == "\\nonumber" || t == "\\notag" {
+                r.at += 1; continue
+            }
+        if t == "\\over" || t == "\\choose" {
+            r.at += 1
+            let under := line(r, face)
+            let top := Tex.Row(out.toList())
+            r.depth -= 1
+            return if t == "\\over" then Tex.Frac(top, under, true, 0)
+                else Tex.Fence("(", Tex.Frac(top, under, false, 0), ")")
+        }
+        out.append(scripts(r, face))
+    }
+    r.depth -= 1
+    if out.length() == 1 then out[0] else Tex.Row(out.toList())
+}
+// One thing with what stands above and below it.
+function scripts(mut r : Taker, face : String) : Tex {
+    let t0 := r.now()
+    let mut base := if t0 == "^" || t0 == "_" then Tex.Row([]) else one(r, face)
+    let mut sup : Option[Tex] := None
+    let mut sub : Option[Tex] := None
+    while true {
+        r.skip()
+        let t := r.now()
+        if t == "\\limits" || t == "\\nolimits" {
+            r.at += 1
+            base =
+                match base {
+                    Large(text, _) => Tex.Large(text, t == "\\limits"),
+                    Name(text, _) => Tex.Name(text, t == "\\limits"),
+                    other => other,
+                }
+        } else if t == "'" {
+            let mut marks := ""
+            while r.now() == "'" { marks += "′"; r.at += 1 }
+            let sign :=
+                Tex.Sign(
+                    match marks.length() { 2 => "″", 3 => "‴", 4 => "⁗", _ => marks },
+                    Role.Ord,
+                )
+            sup = Some(match sup { Some(s) => Tex.Row([s, sign]), None => sign })
+        } else if t == "^" && (sup.isNone() || r.depth < 60) {
+            r.at += 1
+            r.skip()
+            let more := one(r, face)
+            sup = Some(match sup { Some(s) => Tex.Row([s, more]), None => more })
+        } else if t == "_" {
+            r.at += 1
+            r.skip()
+            let more := one(r, face)
+            sub = Some(match sub { Some(s) => Tex.Row([s, more]), None => more })
+        } else { break }
+    }
+    if sup.isNone() && sub.isNone() then base else Tex.Script(base, sup, sub)
+}
+
+// What may stand between square brackets.
+function option(mut r : Taker) : Tex {
+    r.skip()
+    if r.now() != "[" { return Tex.Row([]) }
+    r.at += 1
+    let from := r.at
+    while r.at < r.tokens.length() && r.now() != "]" { r.at += 1 }
+    let inner := readTex(r.tokens[from:r.at].join(" "), r.known)
+    r.at += 1
+    inner
+}
+
+function group(mut r : Taker, face : String) : Tex {
+    r.skip()
+    one(r, face)
+}
+// The text between braces as it stands.
+function raw(mut r : Taker) : String {
+    r.skip()
+    if r.now() != "{" { return r.next() }
+    r.at += 1
+    let out : Array[String] = Array.empty()
+    let mut open := 1
+    while r.at < r.tokens.length() {
+        let t := r.next()
+        if t == "{" { open += 1 } else if t == "}" {
+            open -= 1; if open == 0 { break }
+        }
+        out.append(t)
+    }
+    out.toList().join("")
+}
+
+function one(mut r : Taker, face : String) : Tex {
+    // Braces inside braces without an end.
+    if r.depth > 60 { r.at = r.tokens.length(); return Tex.Wrong("…") }
+    let t := r.next()
+    if t == "{" {
+        let inner := line(r, face)
+        if r.now() == "}" { r.at += 1 }
+        return match inner {
+            Row(_) => inner,
+            Sign(text, _) => Tex.Sign(text, Role.Ord),
+            other => Tex.Row([other]),
+        }
+    }
+    if t == "" { return Tex.Row([]) }
+    if t.startsWith("\\") { return command(r, t[1:], face) }
+    let role :=
+        match t {
+            "+" => Role.Bin,
+            "-" => Role.Bin,
+            "*" => Role.Bin,
+            "=" => Role.Rel,
+            "<" => Role.Rel,
+            ">" => Role.Rel,
+            ":" => Role.Rel,
+            "(" => Role.Open,
+            "[" => Role.Open,
+            ")" => Role.Close,
+            "]" => Role.Close,
+            "!" => Role.Close,
+            "?" => Role.Close,
+            "," => Role.Punct,
+            ";" => Role.Punct,
+            _ => Role.Ord,
+        }
+    Tex.Sign(match t { "-" => "−", "*" => "∗", "~" => " ", _ => styled(t, face) }, role)
+}
+
+function delimiter(mut r : Taker) : String {
+    r.skip()
+    let t := r.next()
+    if t == "." { return "" }
+    if !t.startsWith("\\") { return match t { "<" => "⟨", ">" => "⟩", _ => t } }
+    match r.known.get(t[1:]) { Some(x) => x[1], None => t[1:] }
+}
+
+function command(mut r : Taker, name : String, face : String) : Tex {
+    for ((n, size) in GAPS) {
+        if n == name { return Tex.Gap(size) }
+    }
+    for ((n, other) in FACES) {
+        if n == name { return one2(r, other) }
+    }
+    match name {
+        "frac" => {
+            let a := group(r, face); let b := group(r, face); return Tex.Frac(a, b, true, 0)
+        },
+        "dfrac" => {
+            let a := group(r, face); let b := group(r, face); return Tex.Frac(a, b, true, 1)
+        },
+        "cfrac" => {
+            let a := group(r, face); let b := group(r, face); return Tex.Frac(a, b, true, 1)
+        },
+        "tfrac" => {
+            let a := group(r, face); let b := group(r, face); return Tex.Frac(a, b, true, 2)
+        },
+        "binom" => {
+            let a :=
+                group(r, face); let b :=
+                group(r, face); return Tex.Fence("(", Tex.Frac(a, b, false, 0), ")")
+        },
+        "sqrt" => {
+            let index := option(r)
+            return Tex.Root(group(r, face), index)
+        },
+        "left" => {
+            let open := delimiter(r)
+            let parts : Array[Tex] = Array.empty()
+            parts.append(rowsIn(r, face))
+            while r.now() == "\\middle" {
+                r.at += 1; parts.append(Tex.Scaled(delimiter(r), 0.0, Role.Rel)); parts.append(
+                    rowsIn(r, face),
+                )
+            }
+            let close := if r.now() == "\\right" then ({ r.at += 1; delimiter(r) }) else ""
+            return Tex.Fence(
+                open,
+                if parts.length() == 1 then parts[0] else Tex.Row(parts.toList()),
+                close,
+            )
+        },
+        "text" => return Tex.Words(raw(r)),
+        "textrm" => return Tex.Words(raw(r)),
+        "textbf" => return Tex.Words(styledAll(raw(r), "bf")),
+        "textit" => return Tex.Words(styledAll(raw(r), "it")),
+        "texttt" => return Tex.Words(styledAll(raw(r), "tt")),
+        "mbox" => return Tex.Words(raw(r)),
+        "operatorname" => {
+            let star := r.now() == "*"; if star { r.at += 1 }; return Tex.Name(raw(r), star)
+        },
+        "overline" => return Tex.Bar(group(r, face), true, false),
+        "underline" => return Tex.Bar(group(r, face), false, false),
+        "overbrace" => return Tex.Bar(group(r, face), true, true),
+        "underbrace" => return Tex.Bar(group(r, face), false, true),
+        "overset" => { let a := group(r, face); return Tex.Stack(group(r, face), a, true) },
+        "stackrel" => { let a := group(r, face); return Tex.Stack(group(r, face), a, true) },
+        "underset" => { let a := group(r, face); return Tex.Stack(group(r, face), a, false) },
+        "xrightarrow" => {
+            let under := option(r); let a := group(r, face); return Tex.Arrow("→", a, under)
+        },
+        "xleftarrow" => {
+            let under := option(r); let a := group(r, face); return Tex.Arrow("←", a, under)
+        },
+        "boxed" => return Tex.Framed(group(r, face)),
+        "substack" => {
+            r.skip(); if r.now() == "{" { r.at += 1 }; let rows :=
+                grid(r, "}", face); if r.now() == "}" { r.at += 1 }; return Tex.Grid(
+                    rows,
+                    "c",
+                    true,
+                )
+        },
+        "not" => {
+            r.skip(); let t :=
+                r.next(); let text :=
+                if t.startsWith("\\") then (match r.known.get(t[1:]) { Some(x) => x[1], None => t })
+                else t; return Tex.Sign(
+                    match text {
+                        "=" => "≠",
+                        "∈" => "∉",
+                        "⊂" => "⊄",
+                        "⊆" => "⊈",
+                        "≡" => "≢",
+                        "<" => "≮",
+                        ">" => "≯",
+                        "∃" => "∄",
+                        _ => text + "\u{0338}",
+                    },
+                    Role.Rel,
+                )
+        },
+        "pmod" =>
+            return Tex.Row(
+                [
+                    Tex.Gap(0.5),
+                    Tex.Sign("(", Role.Open),
+                    Tex.Name("mod", false),
+                    Tex.Gap(0.2),
+                    group(r, face),
+                    Tex.Sign(")", Role.Close),
+                ],
+            ),
+        "tag" => {
+            let words := raw(r); return Tex.Row([Tex.Gap(2.0), Tex.Words("(" + words + ")")])
+        },
+        "label" => { let _ := raw(r); return Tex.Row([]) },
+        "color" => { let _ := raw(r); return Tex.Row([]) },
+        "textcolor" => { let _ := raw(r); return group(r, face) },
+        "mathop" => return Tex.Name(plain(group(r, "rm")), true),
+        "phantom" => return Tex.Phantom(group(r, face), true, true),
+        "hphantom" => return Tex.Phantom(group(r, face), true, false),
+        "vphantom" => return Tex.Phantom(group(r, face), false, true),
+        "mathstrut" => return Tex.Phantom(Tex.Sign("(", Role.Ord), false, true),
+        "mathord" => return Tex.As(group(r, face), Role.Ord),
+        "mathbin" => return Tex.As(group(r, face), Role.Bin),
+        "mathrel" => return Tex.As(group(r, face), Role.Rel),
+        "mathopen" => return Tex.As(group(r, face), Role.Open),
+        "mathclose" => return Tex.As(group(r, face), Role.Close),
+        "mathpunct" => return Tex.As(group(r, face), Role.Punct),
+        "mathinner" => return Tex.As(group(r, face), Role.Inner),
+        "dbinom" => {
+            let a := group(r, face); let b := group(r, face); return Tex.Fence("(", Tex.Frac(a, b, false, 1), ")")
+        },
+        "tbinom" => {
+            let a := group(r, face); let b := group(r, face); return Tex.Fence("(", Tex.Frac(a, b, false, 2), ")")
+        },
+        "begin" => {
+            let kind := raw(r).removesuffix("*")
+            let mut aligns := ""
+            if kind == "array" || kind == "alignedat" {
+                let spec :=
+                    raw(r); aligns = [c for c in spec if "lcr|".contains(c)].join("")
+            }
+            let rows := grid(r, "\\end", face)
+            if r.now() == "\\end" { r.at += 1; let _ := raw(r) }
+            return match kind {
+                "matrix" =>
+                    Tex.Grid(rows, "c", false), "smallmatrix" =>
+                    Tex.Grid(rows, "c", true), "array" => Tex.Grid(rows, aligns + ".", false),
+                "pmatrix" =>
+                    Tex.Fence("(", Tex.Grid(rows, "c", false), ")"), "bmatrix" =>
+                    Tex.Fence("[", Tex.Grid(rows, "c", false), "]"), "Bmatrix" =>
+                    Tex.Fence("{", Tex.Grid(rows, "c", false), "}"),
+                "vmatrix" =>
+                    Tex.Fence("|", Tex.Grid(rows, "c", false), "|"), "Vmatrix" =>
+                    Tex.Fence("‖", Tex.Grid(rows, "c", false), "‖"),
+                "dcases" =>
+                    Tex.Fence("{", Tex.Grid(rows, "l", false), ""), "cases" =>
+                    Tex.Fence("{", Tex.Grid(rows, "l", false), ""), "rcases" =>
+                    Tex.Fence("", Tex.Grid(rows, "l", false), "}"),
+                "gather" => Tex.Grid(rows, "C", false), "gathered" => Tex.Grid(rows, "C", false),
+                "equation" =>
+                    if rows.length() == 1 && rows[0].length() == 1 then rows[0][0]
+                    else Tex.Grid(rows, "RL", false),
+                _ => Tex.Grid(rows, "RL", false),
+            }
+        },
+        _ => {},
+    }
+    let size :=
+        match name.removesuffix("l").removesuffix("r").removesuffix("m") {
+            "big" => 1.2,
+            "Big" => 1.8,
+            "bigg" => 2.4,
+            "Bigg" => 3.0,
+            _ => 0.0,
+        }
+    if size > 0.0 && !r.known.contains(name) {
+        return Tex.Scaled(
+            delimiter(r),
+            size,
+            if name.endsWith("l") then Role.Open
+                else if name.endsWith("r") then Role.Close
+                else if name.endsWith("m") then Role.Rel else Role.Ord,
+        )
+    }
+    match r.known.get(name) {
+        Some((kind, sign)) =>
+            match kind {
+                "i" => Tex.Sign(styled(sign, if face == "rm" then "it" else face), Role.Ord),
+                "o" => Tex.Sign(sign, Role.Ord),
+                "b" => Tex.Sign(sign, Role.Bin),
+                "r" => Tex.Sign(sign, Role.Rel),
+                "(" => Tex.Sign(sign, Role.Open),
+                ")" => Tex.Sign(sign, Role.Close),
+                "L" => Tex.Large(sign, true),
+                "I" => Tex.Large(sign, false),
+                "n" => Tex.Name(sign, false),
+                "m" =>
+                    Tex.Name(
+                        match sign {
+                            "limsup" => "lim sup",
+                            "liminf" => "lim inf",
+                            "argmax" => "arg max",
+                            "argmin" => "arg min",
+                            _ => sign,
+                        },
+                        true,
+                    ),
+                _ => Tex.Hat(group(r, face), sign, kind == "w"),
+            },
+        None => Tex.Wrong("\\" + name),
+    }
+}
+
+function one2(mut r : Taker, face : String) : Tex { r.skip(); one(r, face) }
+
+function rowsIn(mut r : Taker, face : String) : Tex {
+    let rows := grid(r, "\\right", face)
+    if rows.length() == 1 && rows[0].length() == 1 then rows[0][0] else Tex.Grid(rows, "c", false)
+}
+
+function plain(t : Tex) : String =
+    match t {
+        Sign(text, _) => text,
+        Words(text) => text,
+        Name(text, _) => text,
+        Row(parts) => parts.map(plain).toList().join(""),
+        _ => "",
+    }
+
+// Letters of a style have their own places in Unicode, which a font for mathematics fills.
+function styledAll(text : String, face : String) : String = [styled(c, face) for c in text].join("")
+
+function styled(c : String, face : String) : String {
+    if c.byteLength() == 2 {
+        let n := c.ord()
+        if n >= 0x3B1 && n <= 0x3C9 {
+            return (
+                n - 0x3B1 + (
+                    match face { "bf" => 0x1D6C2, "bi" => 0x1D736, "it" => 0x1D6FC, _ => return c }
+                )
+            ).chr()
+        }
+        return match c { "ϵ" => "𝜖", "ϑ" => "𝜗", "ϕ" => "𝜙", "ϱ" => "𝜚", "ϖ" => "𝜛", _ => c }
+    }
+    if c.byteLength() != 1 { return c }
+    let n := c.byteAt(0)
+    if n >= 48 && n <= 57 {
+        return match face {
+            "bf" => (0x1D7CE + n - 48).chr(),
+            "bi" => (0x1D7CE + n - 48).chr(),
+            "bb" => (0x1D7D8 + n - 48).chr(),
+            "sf" => (0x1D7E2 + n - 48).chr(),
+            "tt" => (0x1D7F6 + n - 48).chr(),
+            _ => c,
+        }
+    }
+    let big := n >= 65 && n <= 90
+    if !big && !(n >= 97 && n <= 122) { return c }
+    let known :=
+        match face {
+            "it" => (match c { "h" => "ℎ", _ => "" }),
+            "bb" =>
+                (
+                    match c {
+                        "C" => "ℂ",
+                        "H" => "ℍ",
+                        "N" => "ℕ",
+                        "P" => "ℙ",
+                        "Q" => "ℚ",
+                        "R" => "ℝ",
+                        "Z" => "ℤ",
+                        _ => "",
+                    }
+                ),
+            "cal" =>
+                (
+                    match c {
+                        "B" => "ℬ",
+                        "E" => "ℰ",
+                        "F" => "ℱ",
+                        "H" => "ℋ",
+                        "I" => "ℐ",
+                        "L" => "ℒ",
+                        "M" => "ℳ",
+                        "R" => "ℛ",
+                        "e" => "ℯ",
+                        "g" => "ℊ",
+                        "o" => "ℴ",
+                        _ => "",
+                    }
+                ),
+            "frak" =>
+                (match c { "C" => "ℭ", "H" => "ℌ", "I" => "ℑ", "R" => "ℜ", "Z" => "ℨ", _ => "" }),
+            _ => "",
+        }
+    if known != "" { return known }
+    let start := match face {
+        "it" => 0x1D434,
+        "bf" => 0x1D400,
+        "bi" => 0x1D468,
+        "bb" => 0x1D538,
+        "cal" => 0x1D49C,
+        "frak" => 0x1D504,
+        "sf" => 0x1D5A0,
+        "tt" => 0x1D670,
+        _ => return c,
+    }
+    (start + (if big then n - 65 else n - 97 + 26)).chr()
+}
+
+const NAMES : Map[String, (String, String)] = names()

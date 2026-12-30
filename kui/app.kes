@@ -22,7 +22,7 @@ import kui.keyboard.{Key, physical, scan}
 import kui.session.{TRAY_FIRST, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
-    EventKind, eventIs, guardClose, stopRuntime, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
+    EventKind, eventIs, guardClose, stopRuntime, frameDue, TITLEBAR_OVERLAY, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance,
     eventHttp, httpFree, httpHeader, httpRequest, httpStatus, httpText}
 import kui.editmenu.{EditMenu}
@@ -2648,7 +2648,8 @@ public class Ui[S] {
 /// | `agents` | `AgentAccess[S]` | none | What AI agents may do with the app, from `kui.agents.offer`. The program then answers them when it starts with `--mcp`. |
 /// | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
-/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. For a value that eases to a goal, `ui.animate` is simpler. |
+/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. Call `frameIn` and return `false` for something that changes less often than the screen. For a value that eases to a goal, `ui.animate` is simpler. |
+/// | `titlebarStyle` | `Int` | `TITLEBAR_OVERLAY` | `TITLEBAR_OVERLAY` draws the app under the window's buttons, and `TITLEBAR_STANDARD` keeps the title bar of the system above it. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error` from the session, view, handlers or rendering.
@@ -2674,10 +2675,11 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
                        move agents : AgentAccess[S] = nobody(),
                        windowsMenu : Bool = true,
                        onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
-                           (mut s : S, a : AppRef, ms : double) => false) : void or Error with Effects {
+                           (mut s : S, a : AppRef, ms : double) => false,
+                       titlebarStyle : Int = TITLEBAR_OVERLAY) : void or Error with Effects {
     let messages := Actions[Int]()
     openAndLoop(title, width, height, state, (s, mut ui, mut _m) => view(s, ui), messages,
-        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, agents, windowsMenu, onFrame)
+        (mut _s : S, _m : Int) => {}, barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, agents, windowsMenu, onFrame, titlebarStyle)
 }
 
 /// Opens a window and runs an app whose controls send values of an enum you write.
@@ -2713,7 +2715,8 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 /// | `agents` | `AgentAccess[S]` | none | What AI agents may do with the app, from `kui.agents.offer`. The program then answers them when it starts with `--mcp`. |
 /// | `windowsMenu` | `Bool` | `true` | `false` keeps the framework's own items (**Settings…**, **Check for Updates…** and **About**) out of the Windows menu bar, so an app without menus of its own has no bar there. Ctrl+Comma still opens settings; offer updates with a button that sends `ui.updates.check()`. Other platforms ignore it. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | Called with each link or absolute file path the system asks the app to open: words of the command line that do not start with `-`, files and links opened from other apps, and launches handed over by a second copy. Package the app with `APP_SCHEMES` or `APP_FILE_TYPES` to receive them. |
-/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. For a value that eases to a goal, `ui.animate` is simpler. |
+/// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | Called before each `view` with the milliseconds since the last frame, to move things that never settle: a clock, a game, a simulation. Return `true` to have the next frame drawn at once, or `false` to rest until something happens. The first frame after a rest gets `0.0`. Call `frameIn` and return `false` for something that changes less often than the screen. For a value that eases to a goal, `ui.animate` is simpler. |
+/// | `titlebarStyle` | `Int` | `TITLEBAR_OVERLAY` | `TITLEBAR_OVERLAY` draws the app under the window's buttons, and `TITLEBAR_STANDARD` keeps the title bar of the system above it. |
 ///
 /// ## Return value
 /// `void` when the window closes, or the first `Error`.
@@ -2744,11 +2747,12 @@ public function runMessages[S, M : Equals + Copy](title : String, width : Int, h
         move agents : AgentAccess[S] = nobody(),
         windowsMenu : Bool = true,
         onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects =
-            (mut s : S, a : AppRef, ms : double) => false) : void or Error with Effects {
+            (mut s : S, a : AppRef, ms : double) => false,
+                       titlebarStyle : Int = TITLEBAR_OVERLAY) : void or Error with Effects {
     let messages := Actions[M]()
     openAndLoop(title, width, height, state,
         (s, mut ui, mut m) => view(s, ui, message => m.id(message)), messages, update,
-        barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, agents, windowsMenu, onFrame)
+        barColor, textColor, mode, onEvent, fontSmoothing, onStart, updates, onOpen, crashes, agents, windowsMenu, onFrame, titlebarStyle)
 }
 
 // What run and runMessages share: the window, the loop and the cleanup.
@@ -2761,7 +2765,8 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
         updates : UpdateSource,
         onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
         crashes : CrashReports, move agents : AgentAccess[S], windowsMenu : Bool,
-        onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects) : void or Error with Effects {
+        onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
+        titlebarStyle : Int) : void or Error with Effects {
     let info := appInfo()
     // An agent or a script started this copy. It answers without a window.
     if answerAgent(agents, info, title)? { return }
@@ -2774,7 +2779,7 @@ function openAndLoop[S, M : Equals + Copy](title : String, width : Int, height :
     restorePlace(PLACE, mode)
     keepPictures(info.id)
     if openedAtLogin() { startHidden() }
-    let app := beginSession(title, width, height, textColor = textColor, mode = mode)?
+    let app := beginSession(title, width, height, textColor = textColor, mode = mode, titlebarStyle = titlebarStyle)?
     if !fontSmoothing { setFontSmoothing(app, false) }
     if barColor != 0 { setChrome(app, barColor, textColor)? }
     // The platform's window material (Mica on Windows 11); false where there is none.
@@ -2883,6 +2888,7 @@ function loop[S, M : Equals + Copy](app : AppRef, mut state : S,
                  onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
                  onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects) : void or Error with Effects {
     let clock := FrameClock()
+    clock.kept = isSet("KUI_KEEP_SCENE")
     clock.quiet = openedAtLogin()
     clock.last=time(app)
     clock.tree=process.env("KUI_INSPECT_TREE") ?? ""
@@ -2951,6 +2957,10 @@ package class FrameClock {
     public var last : double = 0.0
     public var settingsAdded : Bool = false
     public var offered : Bool = false
+    public var guarded : Bool = false
+    // The last scene, which a frame of the engine's own transitions draws again without a new view.
+    public var scene : Array[Node] = Array.empty()
+    public var kept : Bool = false
     // The computer started the app, whose window may not be wanted yet.
     public var quiet : Bool = false
 }
@@ -2970,6 +2980,8 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     let playing := animating(app) || ui.moving() || clock.moving || headless(app)
     if playing { tick(app, time(app) - clock.last) }
     clock.last = time(app)
+    // Before onFrame, which may ask for the next one.
+    if frameDue(app) == 0.0 { clock.redraw = true }
     let now := frameTimeMs(app)
     clock.moving = onFrame(state, app, if clock.moving && clock.framed >= 0.0 then now - clock.framed else 0.0)?
     clock.framed = now
@@ -2980,7 +2992,10 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     for (i in range(ui.windows.length())) {
         if ui.windows[i].ui.runDue(jobTime(ui.windows[i].app, ui.simulated), state)? { clock.redraw = true }
     }
-    if clock.redraw || playing {
+    // Only the engine moves something, such as a colour or a caret: the view would say the same again.
+    let same := !clock.redraw && !ui.moving() && !clock.moving && (!headless(app) || clock.kept) && clock.scene.length() == 1
+    if playing && same { clock.redraw = drawUi(app, clock.scene[0], ui)? }
+    else if clock.redraw || playing {
         draw(app,state,view,ui,messages,clock)?
         // The question about a crash needs a window with something in it behind it.
         if !clock.offered { clock.offered = true; ui.crashes.offer(app)? }
@@ -2989,7 +3004,8 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     ui.drawWindows(state)?
     ui.startLoads(app, state)?
     for (i in range(ui.windows.length())) { ui.windows[i].ui.startLoads(ui.windows[i].app, state)? }
-    guardClose(app, ui.guarded())
+    // Only a change, so that an app that calls guardClose itself keeps what it said.
+    if ui.guarded() != clock.guarded { clock.guarded = ui.guarded(); guardClose(app, clock.guarded) }
     if ui.desk.open {
         let commands := [Offered(command.name, command.about, command.run) for command in ui.commands]
         let resting := !ui.moving() && !clock.moving && !animating(app) && !ui.pendingJobs()
@@ -3004,6 +3020,9 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     }
     if !busy && ui.dueJob(app).isSome() { return }
     let mut wait := if ui.moving() || clock.moving || animating(app) || headless(app) || ui.windowsMove() then 0.0 else if busy || ui.pendingJobs() || ui.desk.busy() then 8.0 else if ui.updates.busy() || ui.crashes.busy() then 100.0 else -1.0
+    let left := frameDue(app)
+    if left == 0.0 { clock.redraw = true }
+    if left >= 0.0 && (wait < 0.0 || left < wait) { wait = left }
     let sleep := ui.sleep(app)
     if sleep >= 0.0 && (wait < 0.0 || sleep < wait) { wait = sleep }
     let routed := ui.routes(app)
@@ -3029,7 +3048,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
             }
         }
         // The engine ended an unguarded app before this event.
-        if eventIs(app, EventKind.Close) && running(app) {
+        if eventIs(app, EventKind.Close) && running(app) && ui.guarded() {
             if ui.mayClose(app, state)? { stopRuntime(app) } else { ui.updates.stay() }
         }
         if ui.carries(app, state)? { continue }
@@ -3041,6 +3060,8 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         let _edited := ui.editText(app, state)?
         ui.editing.offer(app)
         let _handled := onEvent(state, app)?
+        // The app called guardClose itself, and has not stopped.
+        if eventIs(app, EventKind.Close) && running(app) && !ui.guarded() { ui.updates.stay() }
         if eventActivated(app) {
             match messages.resolve(eventMsg(app)) {
                 Some(message) => { update(state, message)? },
@@ -3073,12 +3094,12 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
     let start := profileClock()
     ui.beginScene(app)
     messages.beginScene()
-    let scenes : Array[Node] = Array.empty()
-    scenes.append(view(state, ui, messages)?)
+    clock.scene.clear()
+    clock.scene.append(view(state, ui, messages)?)
     if messages.full() { return RuntimeError.Arithmetic("UI message ID space exhausted") }
     if oneWindow() { ui.pageWindows(state)? }
     let built := profileClock()
-    let again := drawUi(app, scenes[0], ui)
+    let again := drawUi(app, clock.scene[0], ui)
     messages.endScene()
     let unsettled := again?
     ui.arrangeWindows(app)?

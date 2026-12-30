@@ -572,8 +572,22 @@ static void focus_key(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mods) {
     }
 }
 
-/* SDL's modifier bits as the KUI_MOD_ bits that shortcuts are stored with. */
-static int shortcut_mods(int mods) {
+static SDL_HitTestResult SDLCALL window_part(SDL_Window *window, const SDL_Point *at, void *data) {
+    (void)window;
+    KuiAppRec *app = kui_internal_app((KuiApp)(intptr_t)data);
+    if (app == NULL || !kui_drags_window(app, at->x, at->y)) return SDL_HITTEST_NORMAL;
+#if defined(SDL_PLATFORM_MACOS)
+    return kui_native_platform_drag(app) ? SDL_HITTEST_DRAGGABLE : SDL_HITTEST_NORMAL;
+#else
+    return SDL_HITTEST_DRAGGABLE;
+#endif
+}
+
+void kui_platform_window_drags(KuiAppRec *app) {
+    if (app->window != NULL && !app->headless) SDL_SetWindowHitTest(app->window, window_part, (void *)(intptr_t)app->handle);
+}
+
+int kui_platform_mods(int mods) {
     return (mods & SDL_KMOD_SHIFT ? KUI_MOD_SHIFT : 0) | (mods & SDL_KMOD_CTRL ? KUI_MOD_CTRL : 0) |
            (mods & SDL_KMOD_ALT ? KUI_MOD_ALT : 0) | (mods & SDL_KMOD_GUI ? KUI_MOD_GUI : 0);
 }
@@ -921,7 +935,7 @@ static bool key_command(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mod) {
         app->light_theme = !app->light_theme;
         return true;
     }
-    return kui_shortcut_key(app, (int)key, shortcut_mods((int)mod));
+    return kui_shortcut_key(app, (int)key, kui_platform_mods((int)mod));
 }
 
 static void key_default(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mod) {
@@ -933,7 +947,7 @@ static void key_default(KuiAppRec *app, SDL_Keycode key, SDL_Keymod mod) {
 }
 
 static void script_key_default(KuiAppRec *app, int key, int raw) {
-    int mods = shortcut_mods(raw);
+    int mods = kui_platform_mods(raw);
     if (key == SDLK_L && (mods & KUI_MOD_CTRL) && (mods & KUI_MOD_ALT)) {
         app->light_theme = !app->light_theme;
         return;
@@ -1697,7 +1711,7 @@ bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event) {
 }
 
 int kui_platform_modifiers(KuiAppRec *app) {
-    return shortcut_mods(app->event_mods);
+    return kui_platform_mods(app->event_mods);
 }
 
 void kui_platform_resolve(KuiAppRec *app, int action, bool prevent) {

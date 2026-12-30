@@ -75,7 +75,7 @@ class NativeMacOSApp(unittest.TestCase):
         self.assertTrue((app / "Contents/MacOS/testapp").is_file())
         self.assertTrue((app / "Contents/MacOS/data/hello.txt").is_file())
         self.assertEqual((app / "Contents/MacOS/NOTES.md").read_text(), "notes\n")
-        for font in ("InterVariable.ttf", "JetBrainsMono-Regular.ttf", "LexendDeca-Regular.ttf"):
+        for font in ("InterVariable.ttf", "JetBrainsMono-Regular.ttf", "LexendDeca-Regular.ttf", "NewCMMath-Regular.otf"):
             self.assertTrue((app / "Contents/Resources/assets/fonts" / font).is_file(), font)
         self.assertTrue((app / "Contents/Resources/assets/licenses/Inter-OFL.txt").is_file())
         with open(app / "Contents/Info.plist", "rb") as handle:

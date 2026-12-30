@@ -1,0 +1,167 @@
+// Formulas, and the base lines that they stand on.
+import kui.app.{ALIGN, Ui}
+import kui.markdown.{markdown}
+import kui.math.{markFormulas, math}
+import kui.session.{AppRef, TextMetrics, measureText}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, button, column, row, text, textSpan}
+import std.test.{assertEq, assertTrue}
+
+class Page {
+    public var source : String = ""
+    // measureText of a text in a size.
+    public var measured : Map[(String, double), TextMetrics] = Map()
+    new() {}
+}
+
+function top(app : TestApp[Page, Int], name : String) : double or Error with Effects =
+    match app.find(name)? { Some(item) => item.y, None => Error(f"Nothing is called {name}") }
+
+function of(app : TestApp[Page, Int], words : String, size : double) : TextMetrics or Error =
+    match app.state.measured.get((words, size)) {
+        Some(found) => found,
+        None => Error(f"Nobody measured {words}"),
+    }
+
+function near(a : double, b : double, room : double = 0.6) : void or Error {
+    if (a - b).abs() > room { return Error(f"{a} is not {b}") }
+}
+
+function measures(mut page : Page, app : AppRef) : void or Error with Effects {
+    for (
+        one in [
+            ("x", 40.0),
+            ("x", 14.0),
+            ("x", 14.5),
+            ("x", 100.0),
+            ("p", 100.0),
+            ("–", 100.0),
+            (" ", 20.0),
+        ]
+    ) { page.measured = page.measured.put(one, measureText(app, one[0], one[1])) }
+}
+
+@test
+function textsInARowStandOnOneLine() : void or Error with Effects {
+    let app :=
+        testApp(
+            Page(),
+            (_s, mut ui) =>
+                row(
+                    align = ALIGN.baseline,
+                    children =
+                        [
+                            text("Large", size = 40.0),
+                            text("small", size = 14.0),
+                            text("airy", size = 14.0, lineHeight = 3.0),
+                            button("Press", 0, height = 60.0, fontSize = 14.0),
+                            column(
+                                [text("first", size = 14.0), text("second", size = 14.0)],
+                                key = "two",
+                                role = "group",
+                                label = "two",
+                                padding = 5.0,
+                            ),
+                        ],
+                ),
+            onStart = measures,
+        )?
+    let large := of(app, "x", 40.0)?
+    let small := of(app, "x", 14.0)?
+    let line := top(app, "Large")? + large.ascent
+    near(top(app, "small")? + small.ascent, line)?
+    near(top(app, "first")? + small.ascent, line)?
+    // Three lines high: the letters are in the middle of it.
+    near(top(app, "airy")? + 21.0 + (small.ascent - small.descent) / 2.0, line)?
+    near(top(app, "Press")? + 30.0 + (small.ascent - small.descent) / 2.0, line)?
+}
+
+@test
+function aTextTellsItsInk() : void or Error with Effects {
+    let app := testApp(Page(), (_s, mut ui) => box(), onStart = measures)?
+    let x := of(app, "x", 100.0)?
+    let p := of(app, "p", 100.0)?
+    let dash := of(app, "–", 100.0)?
+    assertTrue(x.ascent > x.xHeight && x.xHeight > 40.0 && x.descent > 0.0)
+    near(x.inkAscent, x.xHeight, 2.0)?
+    near(x.inkDescent, 0.0, 1.0)?
+    assertTrue(p.inkDescent > 15.0 && dash.inkDescent < -10.0)
+    assertTrue(p.inkLeft > 0.0 && p.inkRight < p.width + 1.0)
+    // Sizes between whole points count. Inter draws small letters wider, so the size next to it is the measure.
+    let (whole, half) := (of(app, "x", 14.0)?.width, of(app, "x", 14.5)?.width)
+    assertTrue(half > whole * 1.02 && half < whole * 1.05)
+    assertEq(of(app, " ", 20.0)?.inkRight, 0.0)
+}
+
+function size(app : TestApp[Page, Int], tex : String) : (double, double) or Error with Effects =
+    match app.find(tex)? { Some(item) => (item.width, item.height), None => Error(f"No formula {tex}") }
+
+@test
+function aFormulaIsAsLargeAsItsParts() : void or Error with Effects {
+    let shown := ["x", "x^2", "\\frac{1}{2}", "\\sqrt{x}", "x + x", "\\left(\\frac{1}{2}\\right)", "{{\\frac{", "\\nope", "漢"]
+    let app := testApp(Page(), move (_s, mut ui) => column([math(t, size = 40.0) for t in shown], align = ALIGN.start))?
+    let x := size(app, "x")?
+    // The numbers of New Computer Modern: an x is 0.572 wide and 0.442 high.
+    near(x[0], 40.0 * 0.572, 0.5)?
+    near(x[1], 40.0 * 0.453, 0.5)?
+    assertTrue(size(app, "x^2")?[1] > x[1] * 1.5 && size(app, "\\frac{1}{2}")?[1] > x[1] * 2.0)
+    assertTrue(size(app, "\\left(\\frac{1}{2}\\right)")?[1] > size(app, "\\frac{1}{2}")?[1])
+    // Four eighteenths of an em on both sides of a plus.
+    assertTrue(size(app, "x + x")?[0] > 2.0 * x[0] + 40.0 * (0.7 + 0.4))
+    assertTrue(size(app, "\\nope")?[0] > 60.0 && size(app, "漢")?[0] > 30.0)
+}
+
+@test
+function aFormulaStandsOnTheLineOfItsText() : void or Error with Effects {
+    let app :=
+        testApp(
+            Page(),
+            (_s, mut ui) =>
+                row([text("small", size = 14.0), math("x", size = 40.0), math("\\frac{1}{2}", size = 40.0, display = true)], align = ALIGN.baseline),
+            onStart = measures,
+        )?
+    let line := top(app, "small")? + of(app, "x", 14.0)?.ascent
+    // An x ends just below the line, and a fraction goes far below it.
+    near(top(app, "x")? + size(app, "x")?[1], line + 0.4, 0.8)?
+    assertTrue(top(app, "\\frac{1}{2}")? + size(app, "\\frac{1}{2}")?[1] > line + 15.0)
+}
+
+@test
+function markdownDrawsFormulasAndColours() : void or Error with Effects {
+    let page := Page()
+    page.source =
+        "It costs $5 or $10, and $x^2$ is **bold**.\n\n$$\\frac{7}{8}$$\n\n```kes\nlet a := 1\n```\n"
+    let mut seen := ""
+    let mut app :=
+        testApp(
+            page,
+            (s, mut ui) =>
+                column(
+                    [
+                        markdown(
+                            ui,
+                            "note",
+                            s.source,
+                            formulas = true,
+                            highlight =
+                                move (language, code) =>
+                                if language == "kes" &&
+                                    code == "let a := 1" then [textSpan(0, 3, color = 0xFF0000FF)]
+                                else [],
+                        )?
+                    ],
+                    width = ui.width,
+                ),
+        )?
+    let outline := app.outline()
+    assertTrue(outline.contains("math \"x^2\"") && outline.contains("frac{7}{8}"))
+    assertTrue(app.shows("$5 ") && app.shows("let a := 1"))
+}
+
+@test
+function moneyAndCodeAreNoFormulas() : void or Error {
+    for (words in ["It costs $5 or $10.", "`$x$` is code", "\\$x\\$", "```\n$x$\n```", "a $ b $ c"]) {
+        assertEq(markFormulas(words), words)
+    }
+    assertTrue(markFormulas("so $x$.") != "so $x$.")
+}

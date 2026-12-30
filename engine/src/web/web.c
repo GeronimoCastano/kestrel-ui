@@ -13,6 +13,8 @@
 #define MOST_PAGES 8
 /* A page that does not give its picture in this time disappears under a dialog without one. */
 #define SHOT_MS 150
+/* How long a frame of a headless run waits for a page. */
+#define LOAD_MS 8000
 
 typedef struct Page {
     int id;
@@ -24,7 +26,8 @@ typedef struct Page {
     bool told;
     char key[KUI_KEY_CAP];
     bool shown, covered, focused;
-    Uint64 covered_at;
+    int waited_load; /* the load that a headless frame has waited for */
+    Uint64 covered_at; /* in a headless run, when it last asked for a picture */
     bool shot_wanted;
     bool offered; /* a frame had the chance to draw the picture */
     /* The newest picture, until the next frame uploads it. */
@@ -320,6 +323,30 @@ void kui_web_place(KuiAppRec *app) {
             p->offered = true;
             p->shown = false;
             kui_web_system_place(p->system, &place);
+            continue;
+        }
+        if (app->headless) {
+            /* Nobody sees the window, and a snapshot reads what the app draws: the picture stands for the page. */
+            Uint64 now = SDL_GetTicks();
+            place.shown = there;
+            p->shown = false;
+            p->offered = true;
+            kui_web_system_place(p->system, &place);
+            /* As with other pictures, the frame waits for a page that is new. */
+            bool fresh_load = there && p->now.load != p->waited_load;
+            while (fresh_load && p->now.state == KUI_WEB_LOADING && SDL_GetTicks() - now < LOAD_MS) {
+                SDL_PumpEvents();
+                SDL_Delay(4);
+            }
+            if (there && p->now.drawn && (fresh_load || now - p->covered_at >= SHOT_MS)) {
+                p->covered_at = now;
+                kui_web_system_shoot(p->system);
+                while (fresh_load && !p->fresh && SDL_GetTicks() - now < LOAD_MS + 1000) {
+                    SDL_PumpEvents();
+                    SDL_Delay(4);
+                }
+            }
+            if (there) p->waited_load = p->now.load;
             continue;
         }
         p->offered = true;

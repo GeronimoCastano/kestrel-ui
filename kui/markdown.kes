@@ -2,6 +2,7 @@
 import std.markdown.{parse, plainText, Align, Block, Inline, Item}
 import kui.app.{Ui}
 import kui.look.{look}
+import kui.math.{math, markFormulas, MARK}
 import kui.session as host
 import kui.ui.{Node, SPAN_ITALIC, SPAN_STRIKE, SPAN_UNDERLINE, TextSpan, box, button, column, image, row, scroll, text, textSpan}
 import kui.widgets.{W_APP, WidgetTheme, mark}
@@ -10,10 +11,14 @@ const START : Int = 1
 const CENTER : Int = 2
 const END : Int = 3
 const ABSOLUTE : Int = 1
+const BASELINE : Int = 5
+const WRAP : Int = 1
 const RELATIVE : Int = 3
 const POINTER : Int = 1
 const MONO : Int = 1
 const KEEP_SPACES : Int = 3
+// New Computer Modern has smaller letters than the fonts of screens at the same size.
+const MATH_SIZE : double = 1.15
 
 // The size, weight and room above of a heading, as parts of the text size. The first is `#`.
 const HEADINGS : List[(double, Int, double)] =
@@ -64,12 +69,32 @@ function spoken(words : List[Inline]) : List[Piece] {
     if first == last then [] else [Piece.Words(words[first:last])]
 }
 
+// Where the formulas are in the words of a line. `at` is where the parts start.
+function formulasIn(parts : List[Inline], at : Int) : List[(Int, Int)] {
+    let mut found : List[(Int, Int)] := []
+    let mut start := at
+    for (part in parts) {
+        let end := start + plainText([part]).byteLength()
+        found = found + match part {
+            Inline.Code(code) => if code.startsWith(MARK) then [(start, end)] else [],
+            Inline.Emphasis(inner) => formulasIn(inner, start),
+            Inline.Strike(inner) => formulasIn(inner, start),
+            Inline.Strong(inner) => formulasIn(inner, start),
+            Inline.Link(_, _, inner) => formulasIn(inner, start),
+            _ => [],
+        }
+        start = end
+    }
+    found
+}
+
 // The words of blocks without their looks.
-function plain(blocks : List[Block]) : String = blocks.map(block => match block {
+function plain(blocks : List[Block]) : String = words(blocks).replace(MARK, "")
+function words(blocks : List[Block]) : String = blocks.map(block => match block {
     Block.Heading(_, parts) => plainText(parts),
     Block.Paragraph(parts) => plainText(parts),
     Block.CodeBlock(_, code) => code,
-    Block.Quote(inner) => plain(inner),
+    Block.Quote(inner) => words(inner),
     Block.Items(start, _, items) => plainItems(start, items),
     Block.Table(_, header, rows) => plainRows([header, ..rows]),
     Block.Rule => "",
@@ -85,17 +110,20 @@ class Page {
     final key : String
     final theme : WidgetTheme
     final size : double
+    // The font of the formulas, as `math` takes it.
+    final mathFont : Int
     // The message that opens each address.
     final links : Map[String, Int]
     var count : Int = 0
     // The elements that the texts of this scene take so far.
     package var used : Int
 
-    new(key : String, theme : WidgetTheme, size : double, links : Map[String, Int], used : Int) {
+    new(key : String, theme : WidgetTheme, size : double, links : Map[String, Int], used : Int, mathFont : Int) {
         this.key = key
         this.theme = theme
         this.size = size
         this.links = links
+        this.mathFont = mathFont
         this.used = used
     }
 
@@ -118,7 +146,7 @@ class Page {
             let end := start + plainText([part]).byteLength()
             found = found + match part {
                 Inline.Text(_) => this.span(start, end, around, false),
-                Inline.Code(_) => this.span(start, end, around, true),
+                Inline.Code(code) => if code.startsWith(MARK) then [] else this.span(start, end, around, true),
                 Inline.Image(url, _, _) => this.span(start, end, around.update(link = this.links.get(url) ?? 0), false),
                 Inline.Break => [],
                 Inline.Emphasis(inner) => this.spans(inner, around.update(flags = around.flags | SPAN_ITALIC), start),
@@ -141,11 +169,69 @@ class Page {
     }
 
     mut function line(parts : List[Inline], size : double, color : Int, weight : Int = 0, role : String = "", align : Int = 0) : Node {
-        text(plainText(parts), key = this.name(), size = size, fontWeight = weight.toDouble(), textColor = color, role = role, textAlign = align,
+        let formulas := formulasIn(parts, 0)
+        if !formulas.isEmpty() && !this.isFull() { return this.mixed(parts, formulas, size, color, weight, role, align) }
+        // A line past the limit shows its formulas as they were written. The two signs are as long as the mark.
+        text(plainText(parts).replace(MARK, "$\u{AD}"), key = this.name(), size = size, fontWeight = weight.toDouble(), textColor = color, role = role, textAlign = align,
              lineHeight = if role == "heading" then 1.3 else 1.55, overflowWrap = 1, textSpans = this.spans(parts, PLAIN, 0), selectable = true)
     }
 
-    public mut function blocks[S](mut ui : Ui[S], picture : (url : String) -> Option[String], list : List[Block], color : Int, gap : double) : List[Node] or Error {
+    // A line with formulas is a row of words that wraps. What has no space between stays together.
+    mut function mixed(parts : List[Inline], formulas : List[(Int, Int)], size : double, color : Int, weight : Int, role : String, align : Int) : Node {
+        let all := plainText(parts)
+        let spans := this.spans(parts, PLAIN, 0)
+        let mut rows : List[Node] := []
+        // A line of formulas alone is as high as one of words.
+        let strut := () => text("\u{200B}", size = size, lineHeight = if role == "heading" then 1.3 else 1.55, textColor = 0, shrink = 0.0)
+        let mut kids : List[Node] := [strut()]
+        let mut near : List[Node] := []
+        let mut (from, next, at) := (0, 0, 0)
+        while at <= all.byteLength() {
+            let c := if at < all.byteLength() then all.byteAt(at) else 10
+            let atFormula := next < formulas.length() && formulas[next][0] == at
+            if atFormula || c == 32 || c == 10 {
+                let end := if !atFormula && c == 32 then at + 1 else at
+                if end > from { near = near + [this.word(all, from, end, spans, size, color, weight, role)] }
+                from = end
+            }
+            if atFormula {
+                let (start, end) := formulas[next]
+                let tex := all.byteSlice(start, end).removeprefix(MARK).trim()
+                near = near + [math(tex, size * MATH_SIZE, color, wrongColor = this.theme.danger, fontFamily = this.mathFont)]
+                this.used += 8
+                (from, at, next) = (end, end, next + 1)
+                continue
+            }
+            if c == 32 || c == 10 {
+                if !near.isEmpty() { kids = kids + [row(near, align = BASELINE, shrink = 0.0)] }
+                near = []
+                this.used += 2
+            }
+            if c == 10 {
+                rows = rows + [row(kids, align = BASELINE, flexWrap = WRAP, justify = if align == 0 then 0 else align + 1)]
+                kids = [strut()]
+                from = at + 1
+            }
+            at += 1
+        }
+        column(rows, role = role)
+    }
+
+    mut function word(all : String, from : Int, to : Int, spans : List[TextSpan], size : double, color : Int, weight : Int, role : String) : Node =
+        text(all.byteSlice(from, to), key = this.name(), size = size, fontWeight = weight.toDouble(), textColor = color, lineHeight = if role == "heading" then 1.3 else 1.55,
+             whiteSpace = KEEP_SPACES, selectable = true,
+             textSpans = [textSpan(s.startAt.max(from) - from, s.endAt.min(to) - from, family = s.family, fontSize = s.fontSize, color = s.color, background = s.background,
+                 radius = s.radius, padX = s.padX, padY = s.padY, weight = s.weight, flags = s.flags, message = s.message) for s in spans if s.startAt < to && s.endAt > from])
+
+    // A formula in a line of its own, which scrolls sideways when it is wider than the page.
+    mut function shown(tex : String, color : Int, above : double) : Node {
+        this.used += 40
+        column(marginTop = above, children = [scroll(key = this.name(), children = [
+            row([math(tex, this.size * MATH_SIZE, color, display = true, wrongColor = this.theme.danger, fontFamily = this.mathFont)], justify = CENTER, minWidthPercent = 100.0, paddingTop = this.size * 0.3, paddingBottom = this.size * 0.3
+                )])])
+    }
+
+    public mut function blocks[S](mut ui : Ui[S], picture : (url : String) -> Option[String], highlight : (language : String, code : String) -> List[TextSpan], list : List[Block], color : Int, gap : double) : List[Node] or Error {
         let mut drawn : List[Node] := []
         for ((i, block) in list.enumerate()) {
             // The first block starts at the top, and the others leave room above.
@@ -160,10 +246,11 @@ class Page {
                            marginTop = if i == 0 then 0.0 else this.size * room)
                 },
                 Block.Paragraph(parts) => this.paragraph(parts, picture, color, gap, above),
-                Block.CodeBlock(language, code) => this.code(ui, language, code, above)?,
-                Block.Quote(inner) => column(this.blocks(ui, picture, inner, this.theme.muted, gap)?, marginTop = above, paddingLeft = 16.0,
+                Block.CodeBlock(MARK, code) => this.shown(code.trim(), color, above),
+                Block.CodeBlock(language, code) => this.code(ui, highlight, language, code, above)?,
+                Block.Quote(inner) => column(this.blocks(ui, picture, highlight, inner, this.theme.muted, gap)?, marginTop = above, paddingLeft = 16.0,
                                              borderSideLeft = 3.0, borderLeftColor = this.theme.border, role = "blockquote"),
-                Block.Items(start, tight, items) => this.items(ui, picture, start, tight, items, color, above)?,
+                Block.Items(start, tight, items) => this.items(ui, picture, highlight, start, tight, items, color, above)?,
                 Block.Table(columns, header, rows) => this.table(columns, [header, ..rows], color, above),
                 Block.Rule => box(height = 1.0, marginTop = this.size * 1.4, marginBottom = this.size * 0.4, fillColor = this.theme.border),
             }]
@@ -195,7 +282,7 @@ class Page {
         column(drawn, marginTop = above, gap = gap, align = if own then START else 0)
     }
 
-    mut function code[S](mut ui : Ui[S], language : String, code : String, above : double) : Node or Error {
+    mut function code[S](mut ui : Ui[S], highlight : (language : String, code : String) -> List[TextSpan], language : String, code : String, above : double) : Node or Error {
         let name := this.name()
         let shown := if code.endsWith("\n") then code[:code.length() - 1] else code
         // A finger cannot hover, so a phone always shows the button.
@@ -205,7 +292,7 @@ class Page {
                borderColor = this.theme.border, clip = true, mirror = 1, children = [
             scroll(key = f"{name}-scroll", padding = 14.0, label = language, children = [
                 text(shown, key = f"{name}-code", size = this.size * 0.88, fontFamily = MONO, textColor = this.theme.text, lineHeight = 1.5,
-                     whiteSpace = KEEP_SPACES, selectable = true),
+                     whiteSpace = KEEP_SPACES, selectable = true, textSpans = highlight(language, shown)),
             ]),
             column(position = ABSOLUTE, top = 7.0, right = 7.0, opacity = rest, hoverScope = name, hoverOpacity = 1.0, children = [
                 button(ui.say("Copy"), ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?, key = f"{name}-copy",
@@ -215,7 +302,7 @@ class Page {
         ])
     }
 
-    mut function items[S](mut ui : Ui[S], picture : (url : String) -> Option[String], start : Option[Int], tight : Bool, items : List[Item], color : Int, above : double) : Node or Error {
+    mut function items[S](mut ui : Ui[S], picture : (url : String) -> Option[String], highlight : (language : String, code : String) -> List[TextSpan], start : Option[Int], tight : Bool, items : List[Item], color : Int, above : double) : Node or Error {
         // The numbers of a list end at the same place.
         let digits := match start { Some(first) => (first + items.length() - 1).text().length(), None => 0 }
         let room := if digits == 0 then this.size * 1.5 else this.size * (0.62 * digits.toDouble() + 0.95)
@@ -233,7 +320,7 @@ class Page {
             }
             drawn = drawn + [row(marginTop = if i == 0 then 0.0 else this.size * (if tight then 0.3 else 0.8), role = "listitem", children = [
                 row([sign], width = room, shrink = 0.0, paddingRight = this.size * 0.55, justify = END),
-                column(this.blocks(ui, picture, item.blocks, color, this.size * 0.6)?, grow = 1.0, shrink = 1.0, flexBasis = 0.0),
+                column(this.blocks(ui, picture, highlight, item.blocks, color, this.size * 0.6)?, grow = 1.0, shrink = 1.0, flexBasis = 0.0),
             ])]
         }
         column(drawn, marginTop = above, role = "list")
@@ -349,6 +436,9 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 /// | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 /// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
 /// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file or the web address to load a picture from. The picture gets a line of its own. For `None` the view shows a link with the picture's words. |
+/// | `highlight` | `(language : String, code : String) -> List[TextSpan]` | no colours | Gives the coloured parts of a code block, with `startAt` and `endAt` in bytes. `language` is what the text names after the fence, or `""`. It runs for each scene, so keep the spans of long code. |
+/// | `formulas` | `Bool` | `false` | Whether to draw the TeX between dollar signs as mathematics, as `kui.math` does. |
+/// | `mathFont` | `Int` | `0` | The font of the formulas: `0` for New Computer Modern, or `100 + slot` for a font for mathematics from `fontLoad`. |
 ///
 /// ## Return value
 /// A column with one node for each block.
@@ -364,8 +454,9 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 /// - `kui.ui.scroll`
 public function markdown[S](mut ui : Ui[S], key : String, value : String, size : double = 15.0, theme : WidgetTheme = W_APP,
                             move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
-                            move picture : (url : String) -> Option[String] = move _url => None) : Node or Error =
-    markdown(ui, key, parse(value), size, theme, onLink, picture)
+                            move picture : (url : String) -> Option[String] = move _url => None,
+                            move highlight : (language : String, code : String) -> List[TextSpan] = move (_language, _code) => [], formulas : Bool = false, mathFont : Int = 0) : Node or Error =
+    markdown(ui, key, parse(if formulas then markFormulas(value) else value), size, theme, onLink, picture, highlight, mathFont)
 
 /// Shows blocks that `parse` or `fromHtml` of `std.markdown` gave.
 ///
@@ -387,6 +478,8 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
 /// | `theme` | `WidgetTheme` | The app's | Colours of the text and the boxes. |
 /// | `onLink` | `(mut state : S, app : AppRef, url : String) -> void or Error with Effects` | opens the address | Runs when someone presses a link. |
 /// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file or the web address to load a picture from. The picture gets a line of its own. For `None` the view shows a link with the picture's words. |
+/// | `highlight` | `(language : String, code : String) -> List[TextSpan]` | no colours | Gives the coloured parts of a code block, with `startAt` and `endAt` in bytes. `language` is what the text names after the fence, or `""`. It runs for each scene, so keep the spans of long code. |
+/// | `mathFont` | `Int` | `0` | The font of the formulas: `0` for New Computer Modern, or `100 + slot` for a font for mathematics from `fontLoad`. |
 ///
 /// ## Return value
 /// A column with one node for each block.
@@ -402,13 +495,14 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
 /// - `kui.ui.scroll`
 public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], size : double = 15.0, theme : WidgetTheme = W_APP,
                             move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
-                            move picture : (url : String) -> Option[String] = move _url => None) : Node or Error {
+                            move picture : (url : String) -> Option[String] = move _url => None,
+                            move highlight : (language : String, code : String) -> List[TextSpan] = move (_language, _code) => [], mathFont : Int = 0) : Node or Error {
     let mut links : Map[String, Int] := Map()
     for (url in addresses(blocks)) {
         if url != "" { links = links.put(url, ui.on(move (s, app) => { onLink(s, app, url)? })?) }
     }
-    let page := Page(key, theme, size, links, ui.written)
-    let drawn := page.blocks(ui, picture, blocks, theme.text, size * 0.95)?
+    let page := Page(key, theme, size, links, ui.written, mathFont)
+    let drawn := page.blocks(ui, picture, highlight, blocks, theme.text, size * 0.95)?
     ui.written = page.used
     column(drawn, key = key)
 }

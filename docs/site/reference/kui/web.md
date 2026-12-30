@@ -54,6 +54,15 @@ other link opens the person's browser.
 An app can have eight pages at a time. Each one takes as much memory as a tab of a browser, so `close` those
 that nobody sees.
 
+The system draws the page above the app. While anything of the app overlaps it, also by a point at its edge, a
+still picture takes its place, and the page moves again once nothing does. Leave room between a page that
+people use and what stands beside it, such as the handle of a splitter.
+
+A system slows the scripts of a page that nobody can see, for example behind another window. Such a page gets
+its messages, and its clocks and animations wait.
+
+A headless run does not load pages. With `KUI_WEB_LIVE` set it does, and its snapshots show them.
+
 ## Availability
 macOS, Windows, Linux, iOS and Android. Windows 10 and 11 bring WebView2. Linux needs WebKitGTK 4.1, which
 most desktops have. Where it is missing, the box says so and offers the person's browser.

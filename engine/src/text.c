@@ -116,8 +116,8 @@ static const char *bundled_path(const char *relative) {
 /* Says once per run that a bundled face is missing, so its text drawing in the sans face is not
  * taken for a bug in the family. */
 static void missing_font(const char *file, int family) {
-    static bool said[8];
-    if (family < 0 || family >= 8 || said[family]) return;
+    static bool said[9];
+    if (family < 0 || family >= 9 || said[family]) return;
     said[family] = true;
     fprintf(stderr, "kui: assets/fonts/%s was not found beside the app, in %s or in %s; "
                     "font family %d draws with the sans face\n", file, KUI_SOURCE_DIR, KUI_INSTALL_DIR,
@@ -127,6 +127,11 @@ static void missing_font(const char *file, int family) {
 static const char *bundled_or(const char *relative, const char *const *fallbacks, int count) {
     const char *bundled = bundled_path(relative);
     return bundled != NULL ? bundled : first_existing(fallbacks, count);
+}
+
+const char *kui_math_bundled_path(void) {
+    const char *relative = "assets/fonts/NewCMMath-Regular.otf";
+    return bundled_or(relative, (const char *const[]){relative, "../assets/fonts/NewCMMath-Regular.otf"}, 2);
 }
 
 static const char *primary_font(KuiAppRec *app) {
@@ -707,8 +712,8 @@ static bool set_size64(KuiAppRec *app, int size64) {
     return true;
 }
 
-static bool set_size(KuiAppRec *app, int size) {
-    return set_size64(app, (size < 1 ? 1 : size) * 64);
+static bool set_size(KuiAppRec *app, double size) {
+    return set_size64(app, (int)llround(fmax(size, 1.0) * 64.0));
 }
 
 /* The element's primary face: the family's face when it is loaded. */
@@ -761,6 +766,14 @@ int kui_family_face(KuiAppRec *app, int family) {
     case 6: return app->faces[KUI_FACE_SYSTEM_ROUNDED] != NULL ? KUI_FACE_SYSTEM_ROUNDED
                                                               : (app->faces[8] != NULL ? 8 : 0);
     case 7: ensure_bundled_family(app, 7); return app->faces[KUI_FACE_DISPLAY] != NULL ? KUI_FACE_DISPLAY : 6;
+    case KUI_FONT_FAMILY_MATH:
+        if (!app->math_probed) {
+            app->math_probed = true;
+            const char *path = kui_math_bundled_path();
+            if (path == NULL) missing_font("NewCMMath-Regular.otf", family);
+            else if (load_face_at(app, KUI_FACE_MATH, path) && app->face_sizes[0] > 0) set_size64(app, app->face_sizes[0]);
+        }
+        return app->faces[KUI_FACE_MATH] != NULL ? KUI_FACE_MATH : 0;
     default: return 0;
     }
 }
@@ -788,7 +801,7 @@ static double device_round(KuiAppRec *app, double value) {
     return floor(value * density + 0.5) / density;
 }
 
-static void font_extents(KuiAppRec *app, int size, double *ascent, double *descent, double *gap) {
+static void font_extents(KuiAppRec *app, double size, double *ascent, double *descent, double *gap) {
     if (set_size(app, size) && app->face_count > 0) {
         FT_Face face = primary_face(app);
         double scale = (double)size / face->units_per_EM;
@@ -834,12 +847,12 @@ static void text_strut_leave(KuiAppRec *app, TextStrut saved) {
     app->text_face = saved.face;
 }
 
-static double run_line_height(KuiAppRec *app, int size) {
+static double run_line_height(KuiAppRec *app, double size) {
     if (app->text_line_height > 0.0) {
         /* Blink stores a line-height in 1/64 CSS px and truncates it: 11px x 1.45
          * is 15.9375, not 15.95. Truncating here keeps every later block where
          * Blink puts it, so an avatar does not snap a pixel away from its edge. */
-        return floor((double)size * app->text_line_height * 64.0 + 1e-6) / 64.0;
+        return floor(size * app->text_line_height * 64.0 + 1e-6) / 64.0;
     }
     double ascent, descent, gap;
     font_extents(app, size, &ascent, &descent, &gap);
@@ -851,7 +864,7 @@ static double run_line_height(KuiAppRec *app, int size) {
 
 /* Baseline below the line box top: the ascent plus the half-leading, which
  * Blink floors to a device pixel. */
-static double run_baseline_offset(KuiAppRec *app, int size) {
+static double run_baseline_offset(KuiAppRec *app, double size) {
     double ascent, descent, gap, density = layout_density(app);
     font_extents(app, size, &ascent, &descent, &gap);
     return ascent + floor((run_line_height(app, size) - ascent - descent) * density * 0.5 + 1e-6) / density;
@@ -859,10 +872,10 @@ static double run_baseline_offset(KuiAppRec *app, int size) {
 
 /* Above and below the baseline for a line of the run and its strut. Each side is
  * the larger of the run's and the strut's, so a line is never shorter than its strut. */
-static void line_extents(KuiAppRec *app, int size, double *above, double *below) {
+static void line_extents(KuiAppRec *app, double size, double *above, double *below) {
     double run_above = run_baseline_offset(app, size);
     double run_below = run_line_height(app, size) - run_above;
-    int strut_size = (int)app->text_strut_size;
+    double strut_size = app->text_strut_size;
     double saved_line_height = app->text_line_height;
     app->text_line_height = app->text_strut_line_height;
     double strut_above = run_baseline_offset(app, strut_size);
@@ -872,7 +885,7 @@ static void line_extents(KuiAppRec *app, int size, double *above, double *below)
     *below = fmax(run_below, strut_below);
 }
 
-static double line_height(KuiAppRec *app, int size) {
+static double line_height(KuiAppRec *app, double size) {
     if (app->text_strut_size <= 0.0) return run_line_height(app, size);
     double above, below;
     line_extents(app, size, &above, &below);
@@ -880,7 +893,7 @@ static double line_height(KuiAppRec *app, int size) {
 }
 
 /* Baseline below the line box top. With a strut it is the strut-aware ascent. */
-static double baseline_offset(KuiAppRec *app, int size) {
+static double baseline_offset(KuiAppRec *app, double size) {
     if (app->text_strut_size <= 0.0) return run_baseline_offset(app, size);
     double above, below;
     line_extents(app, size, &above, &below);
@@ -892,10 +905,24 @@ double kui_text_node_line_box(KuiAppRec *app, const KuiNodeRec *node) {
     double saved_line_height = app->text_line_height;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    double height = line_height(app, (int)node->style.font_size);
+    double height = line_height(app, node->style.font_size);
     text_strut_leave(app, strut);
     app->text_line_height = saved_line_height;
     return height;
+}
+
+/* From the top of a node's first line box to its base line. */
+double kui_text_node_baseline(KuiAppRec *app, const KuiNodeRec *node) {
+    double saved_line_height = app->text_line_height;
+    int saved_weight = app->text_font_weight;
+    app->text_line_height = node->style.line_height;
+    app->text_font_weight = node->style.font_weight;
+    TextStrut strut = text_strut_enter(app, node);
+    double baseline = baseline_offset(app, node->style.font_size);
+    text_strut_leave(app, strut);
+    app->text_line_height = saved_line_height;
+    app->text_font_weight = saved_weight;
+    return baseline;
 }
 
 static int fallback_index_for(uint32_t cp) {
@@ -1080,6 +1107,7 @@ bool kui_text_font_load(KuiAppRec *app, int slot, const char *path, int weight, 
         fprintf(stderr, "kui: the font file %s did not open; its text uses the sans face\n", path);
         return false;
     }
+    kui_math_font_path(slot, path);
     app->face_declared_weight[slot] = weight >= 1 && weight <= 1000 ? weight : 400;
     app->face_italic[slot] = italic;
     app->face_embolden[slot] = 0.0f;
@@ -1567,6 +1595,53 @@ typedef struct TextRun {
     int span, size64;
 } TextRun;
 
+/* The OpenType features that a node asks for. A set of them has a number, which text memory and measured
+ * sizes compare instead of the words. */
+#define KUI_FEATURES 16
+#define KUI_FEATURE_SETS 256
+typedef struct FeatureSet {
+    char *words;
+    int count;
+    hb_feature_t features[KUI_FEATURES];
+} FeatureSet;
+static FeatureSet g_feature_sets[KUI_FEATURE_SETS];
+static int g_feature_set_count;
+
+/* The words are those of CSS, `"calt" 0, "ss01"`, or the shorter `calt=0, ss01`. */
+int kui_font_features(const char *words) {
+    if (words == NULL || words[0] == '\0') return 0;
+    for (int i = 0; i < g_feature_set_count; i++) if (strcmp(g_feature_sets[i].words, words) == 0) return i + 1;
+    if (g_feature_set_count == KUI_FEATURE_SETS) return 0;
+    FeatureSet *set = &g_feature_sets[g_feature_set_count];
+    set->words = strdup(words);
+    if (set->words == NULL) return 0;
+    set->count = 0;
+    for (const char *at = words; *at != '\0' && set->count < KUI_FEATURES;) {
+        size_t size = strcspn(at, ",");
+        /* A word that names no feature is left out, as a browser would. */
+        if (hb_feature_from_string(at, (int)size, &set->features[set->count])) set->count++;
+        at += size + (at[size] == ',');
+    }
+    return ++g_feature_set_count;
+}
+
+int kui_text_features(const KuiStyle *style) { return style->font_features * 2 + (style->tabular_nums ? 1 : 0); }
+
+static unsigned shape_features(const KuiAppRec *app, hb_feature_t *features) {
+    unsigned count = 0;
+    #define FEATURE(a, b, c, d, on) \
+        (hb_feature_t){HB_TAG(a, b, c, d), on, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END}
+    if (app->text_letter_spacing != 0.0) {
+        features[count++] = FEATURE('l', 'i', 'g', 'a', 0);
+        features[count++] = FEATURE('c', 'l', 'i', 'g', 0);
+    }
+    if ((app->text_features & 1) != 0) features[count++] = FEATURE('t', 'n', 'u', 'm', 1);
+    #undef FEATURE
+    int set = app->text_features / 2;
+    if (set > 0) for (int i = 0; i < g_feature_sets[set - 1].count; i++) features[count++] = g_feature_sets[set - 1].features[i];
+    return count;
+}
+
 /* Working memory for one text operation: blocks that never move, released in the order they were taken.
  * A caller marks where it starts and releases back to the mark. */
 struct KuiScratchBlock {
@@ -1623,7 +1698,7 @@ void kui_scratch_free(KuiAppRec *app) {
     app->scratch_size = 0;
 }
 
-static double tab_width(KuiAppRec *app, int size) {
+static double tab_width(KuiAppRec *app, double size) {
     double space = kui_text_caret_offset(app, " ", size, 1);
     if (space > 0.0) return space * 8.0;
     return fmax(1.0, size * 0.5) * 8.0;
@@ -1650,10 +1725,10 @@ static int span_face(KuiAppRec *app, int span) {
     return kui_family_face_for(app, s->family, (app->text_italic != 0) || (s->flags & KUI_SPAN_ITALIC) != 0);
 }
 
-static int span_size64(const KuiAppRec *app, int span, int size) {
+static int span_size64(const KuiAppRec *app, int span, double size) {
     if (span >= 0 && app->text_spans[span].font_size > 0.0)
         return (int)llround(app->text_spans[span].font_size * 64.0);
-    return size * 64;
+    return (int)llround(size * 64.0);
 }
 
 static double span_inset(const KuiTextSpan *span) {
@@ -1965,7 +2040,7 @@ static void sink_glyph(KuiAppRec *app, int face_index, unsigned int glyph_id, in
     }
 }
 
-static int shape_text(KuiAppRec *app, const char *text, int start, int end, int size,
+static int shape_text(KuiAppRec *app, const char *text, int start, int end, double size,
                       double x, double y, uint32_t color, KuiQuad *out, int capacity,
                       TextGeometry *geometry, TextCuts *cuts, double *width) {
     if (geometry != NULL) {
@@ -2069,15 +2144,16 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
         bool inherited = items[i].script == HB_SCRIPT_INHERITED;
         if (items[i].script == HB_SCRIPT_COMMON || inherited) items[i].script = previous;
         else previous = items[i].script;
-        /* U+FE0F asks for the colour form of the symbol before it, such as a red heart. */
-        int color = i > 0 && chars[i] == 0xFE0F ? color_emoji_face(app) : -1;
+        /* U+FE0F asks for the colour form of the symbol before it, such as a red heart, and a skin tone has no other. */
+        bool toned = chars[i] >= 0x1F3FB && chars[i] <= 0x1F3FF;
+        int color = i > 0 && (chars[i] == 0xFE0F || toned) ? color_emoji_face(app) : -1;
         if (color > 0 && FT_Get_Char_Index(app->faces[color], chars[i - 1]) != 0) items[i - 1].face = color;
         /* A selector and a joiner have no picture, so a font may leave them out and still use them. */
         bool unseen = chars[i] == 0x200C || chars[i] == 0x200D || chars[i] == 0xFE0F;
         if (i > 0 && (inherited || unseen) &&
             (unseen || FT_Get_Char_Index(app->faces[items[i - 1].face], chars[i]) != 0)) items[i].face = items[i - 1].face;
         /* These change or follow the character before them, so no line starts here. */
-        items[i].joined = inherited || chars[i] == 0xFE0F || chars[i] == 0x200C || chars[i] == 0x200D;
+        items[i].joined = inherited || (toned && i > 0 && items[i - 1].face == items[i].face) || chars[i] == 0xFE0F || chars[i] == 0x200C || chars[i] == 0x200D;
         if (types[i] == FRIBIDI_TYPE_BS) previous = HB_SCRIPT_COMMON;
     }
     hb_script_t following = HB_SCRIPT_COMMON;
@@ -2157,14 +2233,9 @@ static int shape_text(KuiAppRec *app, const char *text, int start, int end, int 
         hb_buffer_set_direction(buffer, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
         hb_buffer_set_script(buffer, run->script);
         hb_buffer_guess_segment_properties(buffer);
-        hb_feature_t features[3] = {
-            {HB_TAG('l', 'i', 'g', 'a'), 0, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END},
-            {HB_TAG('c', 'l', 'i', 'g'), 0, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END},
-            {HB_TAG('t', 'n', 'u', 'm'), 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END},
-        };
-        unsigned first = app->text_letter_spacing != 0.0 ? 0 : 2;
-        hb_shape((hb_font_t *)app->hb_fonts[run->face], buffer, features + first,
-                 2 - first + app->text_tabular_nums);
+        hb_feature_t features[KUI_FEATURES + 3];
+        unsigned count_features = shape_features(app, features);
+        hb_shape((hb_font_t *)app->hb_fonts[run->face], buffer, features, count_features);
         unsigned int glyph_count;
         hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &glyph_count);
         hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buffer, NULL);
@@ -2337,7 +2408,7 @@ done:
     return produced;
 }
 
-static int shape_line(KuiAppRec *app, const char *text, int start, int end, int size,
+static int shape_line(KuiAppRec *app, const char *text, int start, int end, double size,
                       double x, double y, uint32_t color, KuiQuad *out, int capacity,
                       TextGeometry *geometry) {
     return shape_text(app, text, start, end, size, x, y, color, out, capacity, geometry, NULL, NULL);
@@ -2396,7 +2467,7 @@ static int span_quads(const KuiAppRec *app, KuiQuad *out, int capacity) {
 }
 
 /* One line of a text node: its span boxes first, then its glyphs, so no box covers a glyph. */
-static int emit_line(KuiAppRec *app, const char *text, int start, int end, int size, double x,
+static int emit_line(KuiAppRec *app, const char *text, int start, int end, double size, double x,
                      double y, uint32_t color, KuiQuad *out, int capacity) {
     /* Each span's box paints up to four quads: fill, border, underline and strikethrough. */
     int reserve = app->text_span_count * 4;
@@ -2410,7 +2481,7 @@ static int emit_line(KuiAppRec *app, const char *text, int start, int end, int s
     return boxes + glyphs;
 }
 
-static double measure_cuts(KuiAppRec *app, const char *text, int length, int size, TextCuts *cuts) {
+static double measure_cuts(KuiAppRec *app, const char *text, int length, double size, TextCuts *cuts) {
     if (cuts != NULL) cuts->valid = false;
     if (length <= 0) return 0.0;
     KuiScratchMark mark = kui_scratch_mark(app);
@@ -2424,7 +2495,7 @@ static double measure_cuts(KuiAppRec *app, const char *text, int length, int siz
     return width;
 }
 
-static double measure_range(KuiAppRec *app, const char *text, int length, int size) {
+static double measure_range(KuiAppRec *app, const char *text, int length, double size) {
     return measure_cuts(app, text, length, size, NULL);
 }
 
@@ -2432,7 +2503,7 @@ static double measure_range(KuiAppRec *app, const char *text, int length, int si
 
 /* Width of text[from, to), with the bound spans moved to that range's origin. `cuts`, if any, takes
  * offsets from `from`. */
-static double measure_span(KuiAppRec *app, const char *text, int from, int to, int size, TextCuts *cuts) {
+static double measure_span(KuiAppRec *app, const char *text, int from, int to, double size, TextCuts *cuts) {
     if (app->text_span_count == 0) return measure_cuts(app, text + from, to - from, size, cuts);
     KuiTextSpan moved[KUI_TEXT_SPAN_CAP];
     for (int i = 0; i < app->text_span_count; i++) {
@@ -2457,7 +2528,7 @@ static int compare_int_asc(const void *left, const void *right) {
  * max_width. Cluster boundaries come from the same HarfBuzz runs that paint
  * the line, so truncation never splits a shaping cluster. Returns -1 when the
  * full text already fits; returns 0 when only the ellipsis fits. */
-static int ellipsis_prefix(KuiAppRec *app, const char *text, int end, int size,
+static int ellipsis_prefix(KuiAppRec *app, const char *text, int end, double size,
                            double max_width, double *prefix_width) {
     if (end <= 0 || max_width <= 0.0) return -1;
     /* Text far past the edge cannot change where the cut falls, so a long line is read only that far. */
@@ -2771,7 +2842,7 @@ typedef struct {
 } ParagraphShape;
 
 /* Shapes text[start, limit) unless the shape at hand can be cut at `start`. */
-static void paragraph_line(KuiAppRec *app, ParagraphShape *shape, const char *text, int start, int limit, int size) {
+static void paragraph_line(KuiAppRec *app, ParagraphShape *shape, const char *text, int start, int limit, double size) {
     if (shape->from >= 0 && shape->to == limit) {
         const TextCuts *cuts = &shape->cuts;
         int at = start - shape->from;
@@ -2787,7 +2858,7 @@ static void paragraph_line(KuiAppRec *app, ParagraphShape *shape, const char *te
 
 /* Whether text[start, end) is so far from `limit` pixels that joining or kerning at its ends cannot change
  * the answer: 1 when it is wider, -1 when it fits, 0 when only its own shape can tell. */
-static int plainly_fits(const ParagraphShape *shape, int start, int end, int size, double limit) {
+static int plainly_fits(const ParagraphShape *shape, int start, int end, double size, double limit) {
     if (shape->from < 0 || !shape->cuts.valid || !shape->cuts.exact || kui_text_shape_each_line || end <= start) return 0;
     double width = shape->cuts.pen[end - shape->from] - shape->cuts.pen[start - shape->from];
     double doubt = 2.0 * size;
@@ -2797,7 +2868,7 @@ static int plainly_fits(const ParagraphShape *shape, int start, int end, int siz
 /* Width of text[start, end), from the paragraph's shape where it holds and from a shape of its own
  * where it does not. `exact` asks for the bits that shaping the line by itself gives. */
 static double line_width(KuiAppRec *app, const ParagraphShape *shape, const char *text, int start, int end,
-                         int size, bool exact) {
+                         double size, bool exact) {
     const TextCuts *cuts = &shape->cuts;
     if (end <= start) return 0.0;
     if (shape->from >= 0 && end <= shape->to && cuts->valid && (cuts->exact || !exact) && !kui_text_shape_each_line) {
@@ -2840,8 +2911,8 @@ struct KuiParagraph {
 
 /* What besides its characters decides how a paragraph breaks. */
 typedef struct {
-    double max_width, letter_spacing, word_spacing, density, indent;
-    int size, mode, weight, face, italic, tabular, overflow_wrap, word_break;
+    double max_width, letter_spacing, word_spacing, density, indent, size;
+    int mode, weight, face, italic, features, overflow_wrap, word_break;
 } ParagraphStyle;
 
 static size_t paragraph_bytes(int count) {
@@ -2926,7 +2997,7 @@ static void paragraph_hash(const ParagraphStyle *style, const char *text, int le
     *check = kui_hash_block(kui_hash_block(0x9E3779B97F4A7C15ull, text, (size_t)length), style, sizeof(*style));
 }
 
-static ParagraphStyle paragraph_style(KuiAppRec *app, int size, double max_width, int mode) {
+static ParagraphStyle paragraph_style(KuiAppRec *app, double size, double max_width, int mode) {
     ParagraphStyle style;
     memset(&style, 0, sizeof(style));
     style.max_width = max_width;
@@ -2938,7 +3009,7 @@ static ParagraphStyle paragraph_style(KuiAppRec *app, int size, double max_width
     style.weight = font_weight(app);
     style.face = app->text_face;
     style.italic = app->text_italic;
-    style.tabular = app->text_tabular_nums;
+    style.features = app->text_features;
     style.overflow_wrap = app->text_overflow_wrap;
     style.word_break = app->text_word_break;
     return style;
@@ -2965,7 +3036,7 @@ static int shape_part(const char *text, const ParagraphShape *shape, int start, 
 /* Breaks the paragraph text[start, limit) and appends its lines. `breaks` holds the opportunities from
  * text[breaks_from] on. */
 static void break_paragraph(KuiAppRec *app, const char *text, int start, int limit, const char *breaks,
-                            int breaks_from, int size, double max_width, int mode, double line_h,
+                            int breaks_from, double size, double max_width, int mode, double line_h,
                             const KuiWrap *wrap, TextLines *lines) {
     bool preserve = mode == KUI_WHITE_SPACE_PRE || mode == KUI_WHITE_SPACE_PRE_WRAP ||
                     mode == KUI_WHITE_SPACE_BREAK_SPACES;
@@ -3098,7 +3169,7 @@ static bool known_lines(KuiAppRec *app, uint64_t hash, uint64_t check, int lengt
 }
 
 /* Breaks a text into `lines`, which holds room for them. */
-static void break_lines(KuiAppRec *app, const char *text, int length, int size, double max_width, int mode,
+static void break_lines(KuiAppRec *app, const char *text, int length, double size, double max_width, int mode,
                         const KuiWrap *wrap, TextLines *lines) {
     if (mode == KUI_WHITE_SPACE_PRE || mode == KUI_WHITE_SPACE_NOWRAP) max_width = 0.0;
     double line_h = wrap != NULL ? line_height(app, size) : 0.0;
@@ -3162,7 +3233,7 @@ static void break_lines(KuiAppRec *app, const char *text, int length, int size, 
 }
 
 /* The width of a text on one line. A long one is kept like a paragraph. */
-static double single_line_width(KuiAppRec *app, const char *text, int length, int size) {
+static double single_line_width(KuiAppRec *app, const char *text, int length, double size) {
     if (length < KUI_LONG_TEXT || app->text_span_count > 0) return measure_range(app, text, length, size);
     ParagraphStyle style = paragraph_style(app, size, -1.0, -1);
     uint64_t hash, check;
@@ -3175,11 +3246,11 @@ static double single_line_width(KuiAppRec *app, const char *text, int length, in
     return width;
 }
 
-static uint64_t measure_hash(const char *text, int size) {
-    return kui_hash_bytes((uint64_t)(uint32_t)size + 1, text, strlen(text));
+static uint64_t measure_hash(const char *text, double size) {
+    return kui_hash_bytes((uint64_t)llround(size * 64.0) + 1, text, strlen(text));
 }
 
-static bool measure_cached(KuiAppRec *app, const char *text, int size, double max_width, int mode,
+static bool measure_cached(KuiAppRec *app, const char *text, double size, double max_width, int mode,
                            double *width, double *height) {
     if (app->text_span_count > 0) return false;
     uint64_t hash = measure_hash(text, size);
@@ -3191,7 +3262,7 @@ static bool measure_cached(KuiAppRec *app, const char *text, int size, double ma
             entry->max_width == max_width && entry->line_height == app->text_line_height &&
             entry->strut_size == app->text_strut_size &&
             entry->strut_line_height == app->text_strut_line_height &&
-            entry->tabular_nums == app->text_tabular_nums &&
+            entry->features == app->text_features &&
             entry->letter_spacing == app->text_letter_spacing &&
             entry->word_spacing == app->text_word_spacing &&
             entry->text_indent == app->text_indent && entry->white_space == mode &&
@@ -3207,7 +3278,7 @@ static bool measure_cached(KuiAppRec *app, const char *text, int size, double ma
     return false;
 }
 
-static void measure_store(KuiAppRec *app, const char *text, int size, double max_width, int mode,
+static void measure_store(KuiAppRec *app, const char *text, double size, double max_width, int mode,
                           double width, double height) {
     if (app->text_span_count > 0) return;
     size_t length = strlen(text);
@@ -3242,7 +3313,7 @@ static void measure_store(KuiAppRec *app, const char *text, int size, double max
     entry->line_height = app->text_line_height;
     entry->strut_size = app->text_strut_size;
     entry->strut_line_height = app->text_strut_line_height;
-    entry->tabular_nums = app->text_tabular_nums;
+    entry->features = app->text_features;
     entry->letter_spacing = app->text_letter_spacing;
     entry->word_spacing = app->text_word_spacing;
     entry->text_indent = app->text_indent;
@@ -3255,7 +3326,7 @@ static void measure_store(KuiAppRec *app, const char *text, int size, double max
     entry->height = height;
 }
 
-static void measure_width_mode(KuiAppRec *app, const char *text, int size, double max_width, int mode,
+static void measure_width_mode(KuiAppRec *app, const char *text, double size, double max_width, int mode,
                                const KuiWrap *wrap, double *width, double *height) {
     if (text == NULL) text = "";
     if (max_width <= 0.0) max_width = 0.0;
@@ -3291,7 +3362,7 @@ static void measure_width_mode(KuiAppRec *app, const char *text, int size, doubl
     if (kept) measure_store(app, text, size, max_width, mode, *width, *height);
 }
 
-void kui_text_measure_width(KuiAppRec *app, const char *text, int size, double max_width,
+void kui_text_measure_width(KuiAppRec *app, const char *text, double size, double max_width,
                             double *width, double *height) {
     measure_width_mode(app, text, size, max_width, KUI_WHITE_SPACE_NATIVE, NULL, width, height);
 }
@@ -3299,7 +3370,7 @@ void kui_text_measure_width(KuiAppRec *app, const char *text, int size, double m
 void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double max_width,
                                  double *width, double *height) {
     double saved = app->text_line_height;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
@@ -3311,15 +3382,15 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
     app->text_word_break = node->style.word_break;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_features = kui_text_features(&node->style);
     app->text_letter_spacing = node->style.letter_spacing;
     app->text_word_spacing = node->style.word_spacing;
     app->text_indent = node->style.text_indent;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
     if (node->style.vertical_lr) {
-        *width = line_height(app, (int)node->style.font_size);
-        *height = measure_range(app, node->text, (int)strlen(node->text), (int)node->style.font_size);
+        *width = line_height(app, node->style.font_size);
+        *height = measure_range(app, node->text, (int)strlen(node->text), node->style.font_size);
     } else if (node->span_count > 0 && !node->secure) {
         int length = (int)strlen(node->text);
         int *map = NULL;
@@ -3333,18 +3404,18 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
         KuiTextSpan spans[KUI_TEXT_SPAN_CAP];
         app->text_span_count = map_node_spans(app, node, map, length, spans);
         app->text_spans = spans;
-        measure_width_mode(app, node->text, (int)node->style.font_size, max_width,
+        measure_width_mode(app, node->text, node->style.font_size, max_width,
                            node->style.white_space, &node->style.wrap, width, height);
         app->text_spans = NULL;
         app->text_span_count = 0;
         kui_scratch_release(app, mark);
     } else {
-        measure_width_mode(app, node->text, (int)node->style.font_size, max_width,
+        measure_width_mode(app, node->text, node->style.font_size, max_width,
                            node->style.white_space, &node->style.wrap, width, height);
     }
     text_strut_leave(app, strut);
     app->text_line_height = saved;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
@@ -3379,20 +3450,20 @@ static int face_named(KuiAppRec *app, const char *families, bool italic) {
     return kui_family_face_for(app, 0, italic);
 }
 
-KuiTextOutline kui_text_outline(KuiAppRec *app, const char *text, double size, const char *families, int weight,
-                                bool italic, double letter_spacing) {
+static KuiTextOutline outline_in(KuiAppRec *app, const char *text, double size, int text_face, int weight,
+                                 bool italic, double letter_spacing) {
     KuiTextOutline out = {0};
     int saved_face = app->text_face, saved_weight = app->text_font_weight, saved_italic = app->text_italic;
     int saved_spans = app->text_span_count;
-    bool saved_tabular = app->text_tabular_nums, saved_vertical = app->text_vertical;
+    int saved_features = app->text_features, saved_vertical = app->text_vertical;
     double saved_spacing = app->text_letter_spacing, saved_word_spacing = app->text_word_spacing;
     /* The shaper counts in 64ths of a point, too coarse for the tiny units some drawings use. */
     int shaped = (int)fmin(fmax(round(size), 24.0), 200.0);
     app->text_font_weight = weight;
     app->text_italic = italic;
-    app->text_face = face_named(app, families, italic);
+    app->text_face = text_face;
     app->text_span_count = 0;
-    app->text_tabular_nums = false;
+    app->text_features = 0;
     app->text_vertical = false;
     app->text_letter_spacing = letter_spacing * shaped / size;
     app->text_word_spacing = 0.0;
@@ -3414,11 +3485,44 @@ KuiTextOutline kui_text_outline(KuiAppRec *app, const char *text, double size, c
     app->text_font_weight = saved_weight;
     app->text_italic = saved_italic;
     app->text_span_count = saved_spans;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_vertical = saved_vertical;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     return out;
+}
+
+KuiTextOutline kui_text_outline(KuiAppRec *app, const char *text, double size, const char *families, int weight,
+                                bool italic, double letter_spacing) {
+    int saved_weight = app->text_font_weight;
+    app->text_font_weight = weight;
+    int face = face_named(app, families, italic);
+    app->text_font_weight = saved_weight;
+    return outline_in(app, text, size, face, weight, italic, letter_spacing);
+}
+
+void kui_text_extent(KuiAppRec *app, const char *text, double size, int family, int weight, bool italic, double out[7]) {
+    int saved_weight = app->text_font_weight;
+    app->text_font_weight = weight;
+    int face = kui_family_face_for(app, family, italic);
+    app->text_font_weight = saved_weight;
+    KuiTextOutline shape = outline_in(app, text, size, face, weight, italic, 0.0);
+    double left = INFINITY, top = INFINITY, right = -INFINITY, bottom = -INFINITY;
+    for (int i = 0; i + 3 < shape.count;) {
+        int points = shape.points[i] == KUI_OUTLINE_CURVE ? 3 : 1;
+        for (int p = 0; p < points && i + 3 + p * 2 < shape.count; p++) {
+            double x = shape.points[i + 2 + p * 2], y = shape.points[i + 3 + p * 2];
+            left = fmin(left, x);
+            right = fmax(right, x);
+            top = fmin(top, y);
+            bottom = fmax(bottom, y);
+        }
+        i += 2 + points * 2;
+    }
+    if (left > right) left = top = right = bottom = 0.0;
+    double all[7] = {shape.ascent, shape.descent, shape.x_height, left, top, right, bottom};
+    memcpy(out, all, sizeof(all));
+    free(shape.points);
 }
 
 void kui_text_glyph_outline(KuiAppRec *app, int face_index, unsigned int glyph_id, int size64, double per_point,
@@ -3437,18 +3541,18 @@ void kui_text_glyph_outline(KuiAppRec *app, int face_index, unsigned int glyph_i
 /* Width of one unwrapped line in a font family. The family, weight and italic are the caller's, and
  * the text state the layout uses (spacing, indent, face) is set aside for the measure, so the width
  * depends on those three alone. */
-double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int family, int weight, bool italic) {
+double kui_text_measure_line(KuiAppRec *app, const char *text, double size, int family, int weight, bool italic) {
     int saved_face = app->text_face;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
     app->text_face = kui_family_face_for(app, family, italic);
     app->text_font_weight = weight;
     app->text_italic = italic;
-    app->text_tabular_nums = false;
+    app->text_features = 0;
     app->text_letter_spacing = 0.0;
     app->text_word_spacing = 0.0;
     app->text_indent = 0.0;
@@ -3458,14 +3562,14 @@ double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int fam
     app->text_face = saved_face;
     app->text_font_weight = saved_weight;
     app->text_italic = saved_italic;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
     return width;
 }
 
-int kui_text_emit_wrapped(KuiAppRec *app, const char *text, int size, double x, double y,
+int kui_text_emit_wrapped(KuiAppRec *app, const char *text, double size, double x, double y,
                           double max_width, uint32_t color, KuiQuad *out, int max_quads) {
     KuiScratchMark mark = kui_scratch_mark(app);
     int length = (int)strlen(text);
@@ -3482,7 +3586,7 @@ int kui_text_emit_wrapped(KuiAppRec *app, const char *text, int size, double x, 
     return produced;
 }
 
-void kui_text_measure(KuiAppRec *app, const char *text, int size, double *width, double *height) {
+void kui_text_measure(KuiAppRec *app, const char *text, double size, double *width, double *height) {
     if (text == NULL) text = "";
     int length = (int)strlen(text);
     if (length < KUI_LONG_TEXT && measure_cached(app, text, size, -1.0, KUI_WHITE_SPACE_NATIVE, width, height)) return;
@@ -3534,7 +3638,7 @@ void kui_text_label_measure(KuiAppRec *app, const KuiNodeRec *node, const char *
     app->text_word_spacing = node->style.word_spacing;
     app->text_font_weight = node->style.font_weight;
     app->text_italic = node->style.italic;
-    kui_text_measure(app, text, (int)node->style.font_size, width, height);
+    kui_text_measure(app, text, node->style.font_size, width, height);
     text_strut_leave(app, strut);
     app->text_line_height = saved;
     app->text_letter_spacing = saved_spacing;
@@ -3543,7 +3647,7 @@ void kui_text_label_measure(KuiAppRec *app, const KuiNodeRec *node, const char *
     app->text_italic = saved_italic;
 }
 
-int kui_text_emit(KuiAppRec *app, const char *text, int size, double x, double y, uint32_t color,
+int kui_text_emit(KuiAppRec *app, const char *text, double size, double x, double y, uint32_t color,
                   KuiQuad *out, int max_quads) {
     if (text == NULL || out == NULL || max_quads <= 0) return 0;
     return shape_line(app, text, 0, (int)strlen(text), size, x, y, color, out, max_quads, NULL);
@@ -3553,6 +3657,49 @@ int kui_text_emit(KuiAppRec *app, const char *text, int size, double x, double y
  * draws. The queue runs it after earlier frames' reads of the atlas, so nothing waits for the GPU: a
  * fence wait here used to stall a frame for several milliseconds whenever a list scrolled new
  * text into view. */
+static void draw_glyph(KuiAppRec *app, int face, unsigned int glyph_id, double size, double x, double y, uint32_t color,
+                       const char *text, const float clip[4]) {
+    int saved_weight = app->text_font_weight, saved_italic = app->text_italic;
+    app->text_font_weight = 400;
+    app->text_italic = 0;
+    int size64 = (int)llround(fmax(size, 1.0) * 64.0);
+    if (app->faces[face] != NULL && set_size64(app, size64)) {
+        double density = face_density(app, app->faces[face]), scale = density > 0.0 ? density : 1.0;
+        /* As in a line of text: parts of a pixel across, and whole pixels down. */
+        double eighth = floor(x * density * 8.0 + 0.5), anchor = floor(eighth / 8.0);
+        KuiGlyph *glyph = glyph_get(app, size64, face, glyph_id, 0, (int)(eighth - anchor * 8.0), color);
+        KuiQuad *quad = glyph != NULL && glyph->width > 0 && glyph->height > 0 ? kui_next_quad(app, clip) : NULL;
+        if (quad != NULL) {
+            quad->kind = 6;
+            quad->x = (float)(anchor / scale + glyph->bearing_x / glyph->raster_scale);
+            quad->y = (float)(floor(y * density + 0.5) / scale - glyph->bearing_y / glyph->raster_scale);
+            quad->w = (float)(glyph->width / glyph->raster_scale);
+            quad->h = (float)(glyph->height / glyph->raster_scale);
+            quad->u0 = glyph->u0; quad->v0 = glyph->v0;
+            quad->u1 = glyph->u1; quad->v1 = glyph->v1;
+            for (int c = 0; c < 4; c++) quad->color[c] = glyph->colored && c < 3 ? 1.0f : color_component(color, 24 - c * 8);
+            if (glyph->colored) quad->points[2] = 1.0f;
+            if (app->pdf != NULL) kui_pdf_glyph(app, quad, face, glyph_id, size64, x, y, text, (int)strlen(text));
+        }
+    }
+    app->text_font_weight = saved_weight;
+    app->text_italic = saved_italic;
+}
+
+void kui_text_glyph_draw(KuiAppRec *app, int family, unsigned int glyph_id, double size, double x, double y,
+                         uint32_t color, const float clip[4]) {
+    draw_glyph(app, kui_family_face(app, family), glyph_id, size, x, y, color, "", clip);
+}
+
+void kui_text_letter_draw(KuiAppRec *app, uint32_t codepoint, double size, double x, double y, uint32_t color,
+                          const float clip[4]) {
+    int face = face_for_preferred(app, 0, codepoint);
+    char text[8] = {0};
+    SDL_UCS4ToUTF8(codepoint, text);
+    if (face >= 0 && app->faces[face] != NULL)
+        draw_glyph(app, face, FT_Get_Char_Index(app->faces[face], codepoint), size, x, y, color, text, clip);
+}
+
 bool kui_text_flush(KuiAppRec *app, SDL_GPUCommandBuffer *command) {
     if (command == NULL) return false;
     if (app == NULL || app->atlas_staged_count == 0 || app->atlas_texture == NULL) {
@@ -3604,7 +3751,7 @@ bool kui_text_flush(KuiAppRec *app, SDL_GPUCommandBuffer *command) {
     return true;
 }
 
-double kui_text_caret_offset(KuiAppRec *app, const char *text, int size, int index) {
+double kui_text_caret_offset(KuiAppRec *app, const char *text, double size, int index) {
     if (text == NULL) return 0.0;
     int length = (int)strlen(text);
     if (index < 0) index = 0;
@@ -3618,7 +3765,7 @@ double kui_text_caret_offset(KuiAppRec *app, const char *text, int size, int ind
     return offset;
 }
 
-int kui_text_index_at_offset(KuiAppRec *app, const char *text, int size, double x) {
+int kui_text_index_at_offset(KuiAppRec *app, const char *text, double size, double x) {
     if (text == NULL) return 0;
     KuiScratchMark mark = kui_scratch_mark(app);
     TextGeometry geometry;
@@ -3635,7 +3782,7 @@ typedef struct NodeTextLayout {
     const char *text;
     const int *source; /* the source offset of each byte, or NULL when they are the same */
     TextLines lines;
-    int size;
+    double size;
     int length;
     double x;
     double y;
@@ -3696,7 +3843,7 @@ static void layout_follow_caret(const KuiNodeRec *node, NodeTextLayout *layout, 
 static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLayout *layout) {
     int mode = node->kind == KUI_INPUT ? (node->multiline ? KUI_WHITE_SPACE_PRE_WRAP : KUI_WHITE_SPACE_NATIVE)
                                        : node->style.white_space;
-    layout->size = (int)node->style.font_size;
+    layout->size = node->style.font_size;
     layout->height = (double)line_height(app, layout->size);
     layout->length = 0;
     layout->text = "";
@@ -3819,13 +3966,13 @@ void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_features = kui_text_features(&node->style);
     app->text_letter_spacing = node->style.letter_spacing;
     app->text_word_spacing = node->style.word_spacing;
     app->text_indent = node->style.text_indent;
@@ -3843,7 +3990,7 @@ void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
     text_strut_leave(app, strut);
     kui_scratch_release(app, mark);
     app->text_line_height = saved;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
@@ -3855,13 +4002,13 @@ int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_features = kui_text_features(&node->style);
     app->text_letter_spacing = node->style.letter_spacing;
     app->text_word_spacing = node->style.word_spacing;
     app->text_indent = node->style.text_indent;
@@ -3880,7 +4027,7 @@ int kui_text_node_index(KuiAppRec *app, const KuiNodeRec *node, double x, double
     text_strut_leave(app, strut);
     kui_scratch_release(app, mark);
     app->text_line_height = saved;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
@@ -3940,13 +4087,13 @@ int kui_text_node_ranges(KuiAppRec *app, const KuiNodeRec *node, int start, int 
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_features = kui_text_features(&node->style);
     app->text_letter_spacing = node->style.letter_spacing;
     app->text_word_spacing = node->style.word_spacing;
     app->text_indent = node->style.text_indent;
@@ -3959,7 +4106,7 @@ int kui_text_node_ranges(KuiAppRec *app, const KuiNodeRec *node, int start, int 
     text_strut_leave(app, strut);
     kui_scratch_release(app, mark);
     app->text_line_height = saved;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
@@ -4011,13 +4158,13 @@ void kui_text_field_view(KuiAppRec *app, const KuiNodeRec *node, KuiFieldView *v
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_features = kui_text_features(&node->style);
     app->text_letter_spacing = node->style.letter_spacing;
     app->text_word_spacing = node->style.word_spacing;
     app->text_indent = node->style.text_indent;
@@ -4051,7 +4198,7 @@ void kui_text_field_view(KuiAppRec *app, const KuiNodeRec *node, KuiFieldView *v
     text_strut_leave(app, strut);
     kui_scratch_release(app, mark);
     app->text_line_height = saved;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
@@ -4064,13 +4211,13 @@ int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_features = kui_text_features(&node->style);
     app->text_letter_spacing = node->style.letter_spacing;
     app->text_word_spacing = node->style.word_spacing;
     app->text_indent = node->style.text_indent;
@@ -4101,7 +4248,7 @@ int kui_text_node_preedit_geometry(KuiAppRec *app, const KuiNodeRec *node,
     text_strut_leave(app, strut);
     kui_scratch_release(app, mark);
     app->text_line_height = saved;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
@@ -4314,13 +4461,13 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     double saved = app->text_line_height;
     int saved_weight = app->text_font_weight;
     int saved_italic = app->text_italic;
-    bool saved_tabular = app->text_tabular_nums;
+    int saved_features = app->text_features;
     double saved_spacing = app->text_letter_spacing;
     double saved_word_spacing = app->text_word_spacing;
     double saved_text_indent = app->text_indent;
     app->text_line_height = node->style.line_height;
     TextStrut strut = text_strut_enter(app, node);
-    app->text_tabular_nums = node->style.tabular_nums;
+    app->text_features = kui_text_features(&node->style);
     app->text_letter_spacing = node->style.letter_spacing;
     app->text_word_spacing = node->style.word_spacing;
     app->text_indent = node->style.text_indent;
@@ -4330,7 +4477,7 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     /* A long text draws the lines near its window, in steps, so scrolling a little finds the same ones. */
     int first_line = 0, last_line = INT_MAX;
     if (app->text_windowed) {
-        double height = (double)line_height(app, (int)node->style.font_size);
+        double height = (double)line_height(app, node->style.font_size);
         double top = node->y + node->style.padding[1];
         first_line = (int)fmax(0.0, floor((app->text_window[1] - top) / height / 8.0) * 8.0 - 8.0);
         last_line = (int)fmin(1e9, fmax(0.0, ceil((app->text_window[3] - top) / height / 8.0) * 8.0 + 8.0));
@@ -4374,7 +4521,7 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
         }
         text_strut_leave(app, strut);
         app->text_line_height = saved;
-        app->text_tabular_nums = saved_tabular;
+        app->text_features = saved_features;
         app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;
@@ -4387,7 +4534,7 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
     int produced = 0;
     if (node->style.vertical_lr) {
         app->text_vertical = true;
-        produced = shape_line(app, node->text, 0, (int)strlen(node->text), (int)node->style.font_size,
+        produced = shape_line(app, node->text, 0, (int)strlen(node->text), node->style.font_size,
                               node->x, node->y, color, out, capacity, NULL);
         app->text_vertical = false;
         goto done;
@@ -4441,7 +4588,7 @@ done:
     text_strut_leave(app, strut);
     kui_scratch_release(app, mark);
     app->text_line_height = saved;
-    app->text_tabular_nums = saved_tabular;
+    app->text_features = saved_features;
     app->text_letter_spacing = saved_spacing;
     app->text_word_spacing = saved_word_spacing;
     app->text_indent = saved_text_indent;

@@ -43,6 +43,16 @@ double kk_app_event_pointer_id(double app) {
     return (double)kui_app_event_pointer_id(c_app);
 }
 
+double kk_app_frame_due(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_app_frame_due(c_app);
+}
+
+void kk_app_frame_in(double app, double ms) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_app_frame_in(c_app, ms);
+}
+
 double kk_app_frame_interval(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_app_frame_interval(c_app);
@@ -485,6 +495,11 @@ bool kk_event_repeat(double app) {
 void kk_event_resolve(double app, bool prevent) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_event_resolve(c_app, prevent);
+}
+
+double kk_event_right_mods(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_event_right_mods(c_app);
 }
 
 void kk_event_routing(double app, bool enabled) {
@@ -987,6 +1002,19 @@ bool kk_node_focus_visible(double app, double node) {
     return kui_node_focus_visible(c_app, c_node);
 }
 
+void kk_node_font_features(double app, double node, const char *features) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    kui_node_font_features(c_app, c_node, features);
+}
+
+bool kk_node_formula(double app, double node, const char *tex, double size, double family, bool display) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    int c_family = kkimpl_int_in(family);
+    return kui_node_formula(c_app, c_node, tex, size, c_family, display);
+}
+
 double kk_node_get_f32(double app, double node, double prop) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);
@@ -1439,6 +1467,14 @@ double kk_text_direction(double app, const char *text) {
     return (double)kui_text_direction(c_app, text);
 }
 
+double kk_text_extent_of(double app, const char *text, double size, double family, double weight, bool italic, double part) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_family = kkimpl_int_in(family);
+    int c_weight = kkimpl_int_in(weight);
+    int c_part = kkimpl_int_in(part);
+    return kui_text_extent_of(c_app, text, size, c_family, c_weight, italic, c_part);
+}
+
 double kk_text_file_byte(double app, double index) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_index = kkimpl_int_in(index);
@@ -1468,10 +1504,9 @@ double kk_text_index_at(double app, double node, double x, double y) {
 
 double kk_text_line_width(double app, const char *text, double size, double family, double weight, bool italic) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
-    int c_size = kkimpl_int_in(size);
     int c_family = kkimpl_int_in(family);
     int c_weight = kkimpl_int_in(weight);
-    return kui_text_line_width(c_app, text, c_size, c_family, c_weight, italic);
+    return kui_text_line_width(c_app, text, size, c_family, c_weight, italic);
 }
 
 double kk_text_range_rect_count(double app, double node, double start, double end) {
@@ -1525,6 +1560,10 @@ double kk_tree_json(double app, const char *path) {
 void kk_wake(double app) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_wake(c_app);
+}
+
+double kk_waker(void) {
+    return kui_waker();
 }
 
 double kk_window_named(double app, const char *key) {

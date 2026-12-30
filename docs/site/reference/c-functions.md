@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 631 functions in the public headers, with the comments from the source.
+The 647 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -67,6 +67,24 @@ Declared in `kui.h`.
 ```c
 uint32_t kui_app_event_pointer_id(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_app_frame_due`
+
+```c
+double kui_app_frame_due(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_app_frame_in`
+
+```c
+void kui_app_frame_in(KuiApp app, double ms);
+```
+
+Asks the loop for a frame after some milliseconds; a negative number takes it back. The second gives the time left, 0 once when it has come, and -1 when nothing was asked.
 
 Declared in `kui.h`.
 
@@ -720,6 +738,26 @@ bool kui_node_focus_visible(KuiApp app, KuiNode node);
 
 Declared in `kui.h`.
 
+### `kui_node_font_features`
+
+```c
+void kui_node_font_features(KuiApp app, KuiNode node, const char *features);
+```
+
+OpenType features for the text of the node, as in CSS: "calt" 0, "ss01".
+
+Declared in `kui.h`.
+
+### `kui_node_formula`
+
+```c
+bool kui_node_formula(KuiApp app, KuiNode node, const char *tex, double size, int family, bool display);
+```
+
+A formula for a KUI\_PATH node, once kui\_math\_keep has it. It sets the size of the node.
+
+Declared in `kui.h`.
+
 ### `kui_node_from_value`
 
 ```c
@@ -1316,6 +1354,8 @@ Declared in `kui.h`.
 int kui_event_mods(KuiApp app);
 ```
 
+The KUI\_MOD\_ bits held during the event, and those of them held on the right side of the keyboard.
+
 Declared in `kui.h`.
 
 ### `kui_event_msg`
@@ -1392,6 +1432,14 @@ Declared in `kui.h`.
 
 ```c
 void kui_event_resolve(KuiApp app, bool prevent);
+```
+
+Declared in `kui.h`.
+
+### `kui_event_right_mods`
+
+```c
+int kui_event_right_mods(KuiApp app);
 ```
 
 Declared in `kui.h`.
@@ -3000,6 +3048,16 @@ int kui_text_direction(KuiApp app, const char *text);
 
 Declared in `kui.h`.
 
+### `kui_text_extent_of`
+
+```c
+double kui_text_extent_of(KuiApp app, const char *text, double size, int family, int weight, bool italic, int part);
+```
+
+One part of a line of text, from its base line: 0 ascent, 1 descent and 2 x-height of the font, then 3 left, 4 top, 5 right and 6 bottom of the ink.
+
+Declared in `kui.h`.
+
 ### `kui_text_file_byte`
 
 ```c
@@ -3047,7 +3105,7 @@ Declared in `kui.h`.
 ### `kui_text_line_width`
 
 ```c
-double kui_text_line_width(KuiApp app, const char *text, int size, int family, int weight, bool italic);
+double kui_text_line_width(KuiApp app, const char *text, double size, int family, int weight, bool italic);
 ```
 
 Width in pixels of one unwrapped line of text in a font family. family takes the numbers that text nodes take: 0 to 6 for the built-in families, KUI\_FONT\_FAMILY\_CUSTOM + slot for a loaded file. weight and italic are the face's own, so a layout can size a label exactly as it will be drawn.
@@ -4110,6 +4168,80 @@ Declared in `kui.h`.
 
 ```c
 void kui_mac_watch_key(int code);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_constant`
+
+```c
+double kui_math_constant(int family, int which);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_family`
+
+```c
+int kui_math_family(int family);
+```
+
+What a font for mathematics says, in parts of the font size. `family` is 100 + slot, or any other for the bundled font. engine/src/math.c says what the numbers of each part mean.
+
+Declared in `kui.h`.
+
+### `kui_math_glyph`
+
+```c
+double kui_math_glyph(int family, int glyph, int part);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_keep`
+
+```c
+void kui_math_keep(const char *tex, int family, bool display, const char *marks, double width, double up, double down);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_kern`
+
+```c
+double kui_math_kern(int family, int glyph, int corner, double height);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_overlap`
+
+```c
+double kui_math_overlap(int family, bool across);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_part`
+
+```c
+double kui_math_part(int family, int glyph, bool across, int index, int part);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_shaped`
+
+```c
+double kui_math_shaped(int family, const char *text, int level, int index, int part);
+```
+
+Declared in `kui.h`.
+
+### `kui_math_variant`
+
+```c
+double kui_math_variant(int family, int glyph, bool across, int index, int part);
 ```
 
 Declared in `kui.h`.
@@ -5253,6 +5385,16 @@ void kui_wake(KuiApp app);
 ```
 
 Wake the event loop after a worker posts a message.
+
+Declared in `kui.h`.
+
+### `kui_waker`
+
+```c
+double kui_waker(void);
+```
+
+The address of kk\_wake, for a library that ends work on its own threads and only knows how to call a function.
 
 Declared in `kui.h`.
 

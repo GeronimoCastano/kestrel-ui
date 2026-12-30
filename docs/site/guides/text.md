@@ -52,13 +52,39 @@ markdown(ui, "help", s.page, onLink = move (notes, app, url) => {
 `picture` gives the file of a picture. For a text of more than a few pages, keep
 `parse(text)` from `std.markdown` in your state and pass the blocks.
 
+`formulas = true` draws the TeX between dollar signs, and `highlight` colours code:
+
+```kestrel
+markdown(ui, "note", s.text, formulas = true, highlight = move (language, code) => coloured(language, code))?
+```
+
+## Formulas
+
+`math` draws one formula. It stands on the line of the text beside it in a row with `ALIGN.baseline`:
+
+```kestrel
+import kui.math.{math}
+
+row(align = ALIGN.baseline, gap = 6.0, children = [text("The area is"), math("\\pi r^2"), text(".")])
+math("\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}", size = 24.0, display = true)
+```
+
+The letters are those of New Computer Modern, the font of LaTeX. Another OpenType font for
+mathematics, such as STIX Two Math or Libertinus Math, goes into a slot with `fontLoad`:
+
+```kestrel
+fontLoad(app, 18, "fonts/STIXTwoMath.otf")                     // in onStart
+math("e^{i\\pi} + 1 = 0", fontFamily = 118)
+markdown(ui, "note", s.text, formulas = true, mathFont = 118)?
+```
+
 ## Fonts
 
 Fonts are selected by the `fontFamily` slot. Zero is the UI sans (Inter), 1 the
 bundled mono (JetBrains Mono), 2 to 6 the serif, sans and platform faces, and 7
-the bundled display face (Lexend Deca). App-loaded fonts go through
+the bundled display face (Lexend Deca). `math` uses New Computer Modern Math. App-loaded fonts go through
 `kui.session.fontLoad`. The bundled fonts Inter, JetBrains Mono, Lexend Deca and
-Noto are OFL; see `assets/licenses`.
+Noto are OFL, and New Computer Modern has the GUST Font License; see `assets/licenses`.
 
 A character that none of them has, such as an emoji or a Thai letter, comes from the
 fonts of the system. So an emoji looks like the others on that device, and Windows
@@ -84,7 +110,10 @@ run("Typing", 1280, 800, App(), view, onStart = start)?
 // text("hello", fontFamily = 117)
 ```
 
-Use `textWidth(value, size, family)` for measurement. Put expensive shaping
+`fontFeatures` turns features of a font on and off as CSS does, such as `fontFeatures = "\"calt\" 0"` for code
+without ligatures.
+
+`measureText` tells the height of a font and where the ink of a text ends. Use `textWidth(value, size, family)` for measurement. Put expensive shaping
 outside the frame path when you can; the engine caches glyphs and text layout.
 
 Try the [live text input example](../examples/components.md#text-input).

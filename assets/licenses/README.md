@@ -18,6 +18,13 @@ Project Authors, licensed under the SIL Open Font License 1.1. See
 as stated in the header. `third_party/wuffs/wuffs.c` is copyright 2023 The Wuffs
 Authors, under the MIT license at the top of the file.
 
+`NewCMMath-Regular.otf` is the unmodified New Computer Modern Math, version 4.0,
+copyright 2019 to 2021 Antonis Tsolomitis, under the GUST Font License 1.0
+(`NewComputerModern-GFL.txt`). `kui.math` draws formulas with it. Source:
+https://ctan.org/pkg/newcomputermodern
+
+SHA-256: `925289812275068dfc9dd06ac44dcd206944ee2f58f9a08186c1fd3539520e05`.
+
 The bundled Arabic, Hebrew and Devanagari Noto fonts use SIL OFL 1.1; see
 `Noto-OFL.txt`.
 

@@ -638,6 +638,8 @@ typedef int64_t KuiDb;
 #define KUI_FLAG_MULTILINE 6
 #define KUI_FLAG_PLACEHOLDER 7
 #define KUI_FLAG_NO_FOCUS_RING 8
+/* Pressing the node, away from what it holds that takes a press, moves the window, as a title bar does. */
+#define KUI_FLAG_DRAGS_WINDOW 11
 /* transition-behavior: allow-discrete. When the node is hidden it keeps drawing, without taking input,
  * until the transitions toward its hidden style finish, so it can animate out. */
 #define KUI_FLAG_ALLOW_DISCRETE 9
@@ -930,9 +932,24 @@ bool kui_node_path_line(KuiApp app, KuiNode node, double x0, double y0, double x
  * every frame, since no texture is made. False means the data holds no path, or the frame's shapes are
  * full. */
 bool kui_node_shape(KuiApp app, KuiNode node, const char *data, double stroke_width);
+/* A formula for a KUI_PATH node, once kui_math_keep has it. It sets the size of the node. */
+bool kui_node_formula(KuiApp app, KuiNode node, const char *tex, double size, int family, bool display);
+void kui_math_keep(const char *tex, int family, bool display, const char *marks, double width, double up, double down);
+/* What a font for mathematics says, in parts of the font size. `family` is 100 + slot, or any other for the bundled
+ * font. engine/src/math.c says what the numbers of each part mean. */
+int kui_math_family(int family);
+double kui_math_constant(int family, int which);
+double kui_math_shaped(int family, const char *text, int level, int index, int part);
+double kui_math_glyph(int family, int glyph, int part);
+double kui_math_variant(int family, int glyph, bool across, int index, int part);
+double kui_math_part(int family, int glyph, bool across, int index, int part);
+double kui_math_overlap(int family, bool across);
+double kui_math_kern(int family, int glyph, int corner, double height);
 void kui_node_triangle(KuiApp app, KuiNode node, double x0, double y0, double x1, double y1, double x2, double y2);
 void kui_node_msg(KuiApp app, KuiNode node, int msg_id);
 void kui_node_role(KuiApp app, KuiNode node, const char *role);
+/* OpenType features for the text of the node, as in CSS: "calt" 0, "ss01". */
+void kui_node_font_features(KuiApp app, KuiNode node, const char *features);
 const char *kui_node_key_text(KuiApp app, KuiNode node);
 bool kui_node_key_is(KuiApp app, KuiNode node, const char *key);
 KuiNode kui_node_at(KuiApp app, double x, double y);
@@ -1091,7 +1108,9 @@ int kui_event_scancode(KuiApp app);
 bool kui_event_repeat(KuiApp app);
 /* Suppress activation dispatch for the current event only. */
 void kui_prevent_activation(KuiApp app);
+/* The KUI_MOD_ bits held during the event, and those of them held on the right side of the keyboard. */
 int kui_event_mods(KuiApp app);
+int kui_event_right_mods(KuiApp app);
 int kui_event_clicks(KuiApp app);
 bool kui_event_primary(KuiApp app);
 bool kui_event_shift(KuiApp app);
@@ -1117,7 +1136,10 @@ bool kui_font_load(KuiApp app, int slot, const char *path, int weight, bool ital
 /* Width in pixels of one unwrapped line of text in a font family. family takes the numbers that text
  * nodes take: 0 to 6 for the built-in families, KUI_FONT_FAMILY_CUSTOM + slot for a loaded file. weight
  * and italic are the face's own, so a layout can size a label exactly as it will be drawn. */
-double kui_text_line_width(KuiApp app, const char *text, int size, int family, int weight, bool italic);
+double kui_text_line_width(KuiApp app, const char *text, double size, int family, int weight, bool italic);
+/* One part of a line of text, from its base line: 0 ascent, 1 descent and 2 x-height of the font, then 3 left, 4 top,
+ * 5 right and 6 bottom of the ink. */
+double kui_text_extent_of(KuiApp app, const char *text, double size, int family, int weight, bool italic, int part);
 
 /* Text oracle. */
 int kui_text_index_at(KuiApp app, KuiNode node, double x, double y);
@@ -1841,6 +1863,12 @@ bool kui_mac_peak_key(int code);
 
 /* Wake the event loop after a worker posts a message. */
 void kui_wake(KuiApp app);
+/* Asks the loop for a frame after some milliseconds; a negative number takes it back. The second gives the time
+ * left, 0 once when it has come, and -1 when nothing was asked. */
+void kui_app_frame_in(KuiApp app, double ms);
+double kui_app_frame_due(KuiApp app);
+/* The address of kk_wake, for a library that ends work on its own threads and only knows how to call a function. */
+double kui_waker(void);
 void kui_gpu_wait(KuiApp app);
 int kui_draw_call_count(KuiApp app);
 uint32_t kui_oklch(double lightness, double chroma, double hue, double alpha);

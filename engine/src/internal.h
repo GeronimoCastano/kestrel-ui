@@ -31,7 +31,10 @@
 #define KUI_FACE_MORE_SYSTEM (KUI_FACE_DISPLAY + 1)
 #define KUI_SYSTEM_FACE_COUNT 16
 #define KUI_SYSTEM_FACE(n) ((n) < 4 ? 11 + (n) : KUI_FACE_MORE_SYSTEM + (n) - 4)
-#define KUI_FACE_COUNT (KUI_FACE_MORE_SYSTEM + KUI_SYSTEM_FACE_COUNT - 4)
+/* The bundled font for mathematics, which font family 8 draws. */
+#define KUI_FACE_MATH (KUI_FACE_MORE_SYSTEM + KUI_SYSTEM_FACE_COUNT - 4)
+#define KUI_FONT_FAMILY_MATH 8
+#define KUI_FACE_COUNT (KUI_FACE_MATH + 1)
 #define KUI_LABEL_CAP 160
 #define KUI_VALUE_CAP 48
 #define KUI_EVENT_TEXT_CAP 256
@@ -359,6 +362,7 @@ typedef struct KuiStyle {
     double line_height;
     double letter_spacing;
     bool tabular_nums;
+    int font_features; /* from kui_font_features, or 0 */
     double word_spacing;
     double text_indent;
     double text_end_reserve;
@@ -572,6 +576,7 @@ typedef struct KuiNodeRec {
     int msg;
     int class_id;
     char key[KUI_KEY_CAP];
+    const char *long_key; /* the whole key when `key` had to shorten it, in the frame's text memory */
     const char *text; /* in the frame's text memory, never NULL for a node in use */
     char tooltip[128];
     char role[KUI_ROLE_CAP];
@@ -598,6 +603,10 @@ typedef struct KuiNodeRec {
     int shape_first;
     int shape_count;
     double shape_stroke;
+    /* The font family of a list of glyphs from kui_node_glyphs, which shape_data holds in place of path data, or 0. */
+    int shape_family;
+    /* How far the base line of a formula is below its top. */
+    double shape_up;
     /* x/y are viewport coordinates. Adding these restores layout coordinates. */
     double ancestor_scroll_x;
     double ancestor_scroll_y;
@@ -634,6 +643,7 @@ typedef struct KuiNodeRec {
     bool multiline;
     bool placeholder;
     bool no_focus_ring;
+    bool drags_window;
     bool allow_discrete;
     bool selectable; /* CSS user-select: text, for this node and the text inside it */
     bool inert; /* drawn while it animates out of view, but takes no input */
@@ -671,10 +681,10 @@ typedef struct {
 
 typedef struct KuiMeasureCache {
     bool used;
-    int size;
+    double size;
     int font_weight;
     double letter_spacing;
-    bool tabular_nums;
+    int features;
     double word_spacing;
     double text_indent;
     double text_end_reserve;
@@ -1438,7 +1448,7 @@ typedef struct KuiAppRec {
     double text_strut_line_height;
     bool text_vertical;
     double text_letter_spacing;
-    bool text_tabular_nums;
+    int text_features; /* what kui_text_features gives for a node */
     /* Set while a blurred text shadow emits: its glyphs come from blurred masks. Quarter CSS px. */
     int text_blur_q;
     uint32_t accent_rgba; /* the system accent, read once; 0 until then */
@@ -1712,6 +1722,8 @@ typedef struct KuiAppRec {
     int event_text_len;
     size_t event_text_size;
     bool close_guarded;
+    double frame_due; /* when kui_app_frame_in wants a frame, or 0 */
+    bool window_drags; /* a node with KUI_FLAG_DRAGS_WINDOW has appeared */
     bool keeps_running, window_hidden; /* closing the window hides it */
     SDL_Rect normal_frame; /* the window's place while not maximized; its width is 0 until known */
     char *chosen_file;
@@ -1747,6 +1759,7 @@ typedef struct KuiAppRec {
     int face_declared_weight[KUI_FACE_COUNT];
     bool face_italic[KUI_FACE_COUNT];
     bool mono_probed, display_probed;
+    bool math_probed;
     int face_count;
     char system_face_name[KUI_SYSTEM_FACE_COUNT][256];
     struct KuiFallbackEntry { uint32_t key; int face; } *system_fallback; /* the codepoint, and whether it is bold */
@@ -2124,17 +2137,34 @@ bool kui_text_init(KuiAppRec *app);
 bool kui_text_init_fonts(KuiAppRec *app);
 bool kui_text_font_load(KuiAppRec *app, int slot, const char *path, int weight, bool italic);
 void kui_text_shutdown(KuiAppRec *app);
-void kui_text_measure(KuiAppRec *app, const char *text, int size, double *width, double *height);
+void kui_text_measure(KuiAppRec *app, const char *text, double size, double *width, double *height);
 /* The size of a line in a node's own font: the label of a button, or a field's hint. */
 void kui_text_label_measure(KuiAppRec *app, const KuiNodeRec *node, const char *text, double *width, double *height);
-int kui_text_emit(KuiAppRec *app, const char *text, int size, double x, double y, uint32_t color,
+int kui_text_emit(KuiAppRec *app, const char *text, double size, double x, double y, uint32_t color,
                   KuiQuad *out, int max_quads);
-void kui_text_measure_width(KuiAppRec *app, const char *text, int size, double max_width,
+void kui_text_measure_width(KuiAppRec *app, const char *text, double size, double max_width,
                             double *width, double *height);
 double kui_text_node_line_box(KuiAppRec *app, const KuiNodeRec *node);
+/* One glyph with its pen at x on the base line y, from the atlas of the texts. */
+void kui_text_glyph_draw(KuiAppRec *app, int family, unsigned int glyph_id, double size, double x, double y,
+                         uint32_t color, const float clip[4]);
+/* The same for a character, in the first font that has it. */
+void kui_text_letter_draw(KuiAppRec *app, uint32_t codepoint, double size, double x, double y, uint32_t color,
+                          const float clip[4]);
+const char *kui_math_bundled_path(void);
+/* The file in a slot of kui_font_load, or the bundled one for a slot below 0. */
+void kui_math_font_path(int slot, const char *path);
+/* A formula that kui/mathset.kes has set, for the font size 1. kui_math_draw says what the marks are. */
+typedef struct { int count; double width, up, down; float *marks; } KuiFormula;
+const KuiFormula *kui_math_known(const char *tex, int family, bool display);
+void kui_math_draw(KuiAppRec *app, const KuiNodeRec *node, const float clip[4], uint32_t color, uint32_t wrong);
+double kui_text_node_baseline(KuiAppRec *app, const KuiNodeRec *node);
+/* Ascent, descent and x-height of the font, then left, top, right and bottom of the ink, from the base line. A curve
+ * may reach a little further in here than its ink does. */
+void kui_text_extent(KuiAppRec *app, const char *text, double size, int family, int weight, bool italic, double out[7]);
 void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double max_width,
                                  double *width, double *height);
-int kui_text_emit_wrapped(KuiAppRec *app, const char *text, int size, double x, double y,
+int kui_text_emit_wrapped(KuiAppRec *app, const char *text, double size, double x, double y,
                           double max_width, uint32_t color, KuiQuad *out, int max_quads);
 /* The outline of one line of text, for a drawing that paints letters as shapes. `points` is a list of
  * commands: the operation, the letter it belongs to counted from the left, then one point (move, line) or
@@ -2154,12 +2184,12 @@ bool kui_pdf_begin(KuiAppRec *app, const KuiAppRec *owner, const char *title);
 void kui_pdf_free(KuiAppRec *app);
 void kui_pdf_glyph(KuiAppRec *app, KuiQuad *quad, int face_index, unsigned int glyph_id, int size64, double pen_x,
                    double baseline, const char *text, int length);
-double kui_text_measure_line(KuiAppRec *app, const char *text, int size, int family, int weight, bool italic);
+double kui_text_measure_line(KuiAppRec *app, const char *text, double size, int family, int weight, bool italic);
 bool kui_text_is_rtl(const char *text);
 bool kui_text_flush(KuiAppRec *app, SDL_GPUCommandBuffer *command);
 bool kui_text_frame_begin(KuiAppRec *app); /* true when the atlas changed and every glyph quad is stale */
-double kui_text_caret_offset(KuiAppRec *app, const char *text, int size, int index);
-int kui_text_index_at_offset(KuiAppRec *app, const char *text, int size, double x);
+double kui_text_caret_offset(KuiAppRec *app, const char *text, double size, int index);
+int kui_text_index_at_offset(KuiAppRec *app, const char *text, double size, double x);
 /* For tests: shape every candidate line by itself instead of cutting one shaped paragraph. */
 extern bool kui_text_shape_each_line;
 void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
@@ -2547,6 +2577,8 @@ void kui_node_change_kind(KuiAppRec *app, int index, int kind);
 bool kui_focus_set_rec(KuiAppRec *app, int index);
 void kui_press_focus(KuiAppRec *app, int hit);
 void kui_focus_window(KuiAppRec *app, bool active);
+int kui_font_features(const char *words);
+int kui_text_features(const KuiStyle *style);
 const char *kui_stored_key(const char *key, char buffer[KUI_KEY_CAP]);
 bool kui_focus_key_held(KuiAppRec *app, const char *key);
 /* The click (a release on the pressed node) that a `<label for>` turns into focus on its field. */
@@ -2595,6 +2627,15 @@ void kui_remote_shutdown(KuiAppRec *app);
 unsigned char *kui_image_pixels(const char *file, int *width, int *height);
 unsigned char *kui_platform_decode_image_scaled(const char *path, int max_side, int *width, int *height);
 
+/* SDL's modifier bits as KUI_MOD_ bits. */
+int kui_platform_mods(int mods);
+bool kui_drags_window(KuiAppRec *app, double x, double y);
+/* The window asks kui_drags_window about every press from now on. */
+void kui_platform_window_drags(KuiAppRec *app);
+#if defined(SDL_PLATFORM_MACOS)
+/* A press on such a place: moves the window, or does what a double click on a title bar does. */
+bool kui_native_platform_drag(KuiAppRec *app);
+#endif
 /* KUI_MOD_PRIMARY as the platform's command modifier: GUI on Apple platforms, CTRL elsewhere. */
 int kui_resolve_mods(int mods);
 

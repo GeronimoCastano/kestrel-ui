@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- `math` of the new module `kui.math` draws a formula written in TeX, and `markdown(..., formulas = true)` draws those between
+  dollar signs. `markFormulas` does it for blocks that you keep. Formulas look as LaTeX sets them: New Computer Modern Math
+  comes with the framework, and any other OpenType font for mathematics works through `fontLoad`.
+- `markdown(..., highlight = ...)` colours code blocks with the spans that your function gives.
+- `ALIGN.baseline` lines texts up on the line that their letters stand on. It lined up the bottoms of their boxes. Fields,
+  buttons and boxes with texts inside follow.
+- `measureText` gives the ascent, descent and x-height of a font, and where the ink of a text starts and ends.
+- A text may have a size between whole points, such as `14.5`. It was rounded.
+- `fontFeatures` of `text`, `input` and boxes turns OpenType features on and off, as CSS writes them: `"calt" 0` draws code
+  without ligatures.
+- An emoji with a skin tone shows as one picture. Some showed a box for the tone.
+- A line thinner than a pixel, such as a rule 0.6 points high, always shows. It vanished on some rows.
+- `frameIn` asks for one frame after some time, for a clock or a caret that changes less often than the screen.
+- An animation that the engine runs by itself no longer calls your view for each frame.
+- `run(..., titlebarStyle = ...)` chooses how the title bar looks, and `dragsWindow` makes a box move the window as a title
+  bar does.
+- `eventMods` says which modifiers are held as `MOD_SHIFT`, `MOD_CTRL`, `MOD_ALT` and `MOD_GUI`, as its page said. It gave the
+  numbers of the windowing library. `eventRightMods` tells the keys on the right.
+- `nodeKey` gives a long key back whole.
+- An app that calls `guardClose` itself gets the `Close` event and stays open until it stops. `run` took the guard away.
+- A task of `std.wake` wakes an app that sleeps.
+- A headless run with `KUI_WEB_LIVE` waits for its web pages, and its snapshots show them.
+- `tools/package/macos_app.kes` takes `--link`, `--scheme`, `--file-type` and `--opens-folders`.
+
 ## 1.6.0 - 2026-12-28
 
 This release targets Kestrel 0.12.0.

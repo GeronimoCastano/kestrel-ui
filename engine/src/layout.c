@@ -79,6 +79,22 @@ static void fit_picture(const KuiStyle *s, float room_w, float room_h, YGSize *s
     size->height *= scale;
 }
 
+/* Where ALIGN_BASELINE puts a text: its first line. Yoga would take the bottom of the box. */
+static float node_baseline(YGNodeConstRef ynode, float width, float height) {
+    const KuiNodeRec *node = (const KuiNodeRec *)YGNodeGetContext(ynode);
+    (void)width;
+    if (node != NULL && node->kind == KUI_PATH) return (float)node->shape_up;
+    if (node == NULL || node->owner == NULL || (node->kind != KUI_TEXT && node->kind != KUI_BUTTON && node->kind != KUI_INPUT))
+        return height;
+    KuiAppRec *app = (KuiAppRec *)node->owner;
+    const KuiStyle *s = &node->style;
+    double above = s->padding[0] + s->border[0], below = s->padding[2] + s->border[2];
+    /* A button and a field of one line put their line in the middle. */
+    if (node->kind != KUI_TEXT && !node->multiline)
+        above += (height - above - below - kui_text_node_line_box(app, node)) / 2.0;
+    return (float)(above + kui_text_node_baseline(app, node));
+}
+
 static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode width_mode,
                            float height, YGMeasureMode height_mode) {
     KuiNodeRec *node = (KuiNodeRec *)YGNodeGetContext(ynode);
@@ -285,12 +301,15 @@ static YGNodeRef build_node(KuiAppRec *app, int index, YGNodeRef parent, bool in
                                                             : YGAlignStretch);
         YGNodeStyleSetJustifyContent(ynode, to_justify(s->justify_content));
         YGNodeSetMeasureFunc(ynode, NULL);
+        YGNodeSetBaselineFunc(ynode, NULL);
         YGNodeStyleSetOverflow(ynode, node->clip ? YGOverflowHidden : YGOverflowVisible);
     } else {
         YGNodeSetMeasureFunc(ynode, measure_node);
+        YGNodeSetBaselineFunc(ynode, node_baseline);
         /* Text/image content is external to Yoga's style cache. */
         YGNodeMarkDirty(ynode);
     }
+    if (node->kind == KUI_PATH && node->shape_family > 0) YGNodeSetBaselineFunc(ynode, node_baseline);
     if (s->has_width_percent && s->width <= 0.0)
         YGNodeStyleSetWidthPercent(ynode, (float)s->width_percent);
     else

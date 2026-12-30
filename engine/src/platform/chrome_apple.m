@@ -108,6 +108,21 @@ static void chrome_watch_window(NSWindow *window, KuiAppRec *app) {
                 }];
 }
 
+bool kui_native_platform_drag(KuiAppRec *app) {
+    NSWindow *window = chrome_window(app);
+    NSEvent *event = NSApp.currentEvent;
+    if (window == nil || event.type != NSEventTypeLeftMouseDown || event.window != window) return false;
+    /* SDL may ask twice about one press. */
+    static NSInteger answered;
+    if (event.eventNumber == answered) return true;
+    answered = event.eventNumber;
+    if (event.clickCount == 1) { [window performWindowDragWithEvent:event]; return true; }
+    NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+    if ([action isEqualToString:@"Minimize"]) [window performMiniaturize:nil];
+    else if (![action isEqualToString:@"None"]) [window performZoom:nil];
+    return true;
+}
+
 static void wheel_install(void);
 
 void kui_platform_apply_chrome(KuiAppRec *app) {

@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 594 functions. Not exposed: 31.
+ * Exposed: 610 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -69,6 +69,8 @@ double kk_app_create_agent(const char *name);
 double kk_app_create_with_font(const char *title, double width, double height, double flags, const char *font);
 void kk_app_destroy(double app);
 double kk_app_event_pointer_id(double app);
+double kk_app_frame_due(double app);
+void kk_app_frame_in(double app, double ms);
 double kk_app_frame_interval(double app);
 void kk_app_guard_close(double app, bool guarded);
 bool kk_app_headless(double app);
@@ -273,6 +275,7 @@ double kk_event_press_focus(double app);
 bool kk_event_primary(double app);
 bool kk_event_repeat(double app);
 void kk_event_resolve(double app, bool prevent);
+double kk_event_right_mods(double app);
 void kk_event_routing(double app, bool enabled);
 double kk_event_scale(double app);
 double kk_event_scancode(double app);
@@ -376,6 +379,15 @@ double kk_mac_peak_count(void);
 bool kk_mac_peak_key(double code);
 double kk_mac_text_byte(double index);
 void kk_mac_watch_key(double code);
+double kk_math_constant(double family, double which);
+double kk_math_family(double family);
+double kk_math_glyph(double family, double glyph, double part);
+void kk_math_keep(const char *tex, double family, bool display, const char *marks, double width, double up, double down);
+double kk_math_kern(double family, double glyph, double corner, double height);
+double kk_math_overlap(double family, bool across);
+double kk_math_part(double family, double glyph, bool across, double index, double part);
+double kk_math_shaped(double family, const char *text, double level, double index, double part);
+double kk_math_variant(double family, double glyph, bool across, double index, double part);
 void kk_midi_close(void);
 void kk_midi_mix(double volume, double reverb);
 void kk_midi_note(double pitch, double velocity);
@@ -435,6 +447,8 @@ double kk_node_find(double app, const char *key);
 void kk_node_flag(double app, double node, double flag, bool on);
 void kk_node_focus_scope(double app, double node, const char *key);
 bool kk_node_focus_visible(double app, double node);
+void kk_node_font_features(double app, double node, const char *features);
+bool kk_node_formula(double app, double node, const char *tex, double size, double family, bool display);
 double kk_node_get_f32(double app, double node, double prop);
 double kk_node_h(double app, double node);
 void kk_node_hint(double app, double node, const char *hint);
@@ -598,6 +612,7 @@ double kk_text_caret_h(double app, double node, double index);
 double kk_text_caret_x(double app, double node, double index);
 double kk_text_caret_y(double app, double node, double index);
 double kk_text_direction(double app, const char *text);
+double kk_text_extent_of(double app, const char *text, double size, double family, double weight, bool italic, double part);
 double kk_text_file_byte(double app, double index);
 double kk_text_file_length(double app);
 bool kk_text_file_load(double app, const char *path);
@@ -627,6 +642,7 @@ bool kk_update_prepare(double app, const char *file, const char *sha512, double 
 double kk_update_state(void);
 bool kk_update_verify(const char *text, const char *signature, const char *key);
 void kk_wake(double app);
+double kk_waker(void);
 bool kk_web_can_move(double id, double step);
 void kk_web_close(double id);
 void kk_web_go(double id, const char *address);

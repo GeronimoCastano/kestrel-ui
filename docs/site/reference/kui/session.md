@@ -4945,6 +4945,107 @@ All platforms with the text/font backend.
 ## See also
 - `fontLoad`
 
+## `TextMetrics`
+
+```kestrel
+public record TextMetrics(width : double, ascent : double, descent : double, xHeight : double, inkLeft : double, inkAscent : double, inkRight : double, inkDescent : double)
+```
+
+The room that a line of text takes, measured from its base line, on which letters such as `x` stand.
+
+### `width`
+
+```kestrel
+width : double
+```
+
+The width that the line moves the pen by.
+
+### `ascent`
+
+```kestrel
+ascent : double
+```
+
+How far the font reaches above the base line.
+
+### `descent`
+
+```kestrel
+descent : double
+```
+
+How far the font reaches below the base line.
+
+### `xHeight`
+
+```kestrel
+xHeight : double
+```
+
+The height of a small `x`.
+
+### `inkLeft`
+
+```kestrel
+inkLeft : double
+```
+
+Where the ink of this text starts, from the left of the line; `0.0` for a text without ink.
+
+### `inkAscent`
+
+```kestrel
+inkAscent : double
+```
+
+How far this text's ink reaches above the base line. It is negative for a sign that lies below it.
+
+### `inkRight`
+
+```kestrel
+inkRight : double
+```
+
+Where the ink ends, from the left of the line.
+
+### `inkDescent`
+
+```kestrel
+inkDescent : double
+```
+
+How far this text's ink reaches below the base line. It is negative for a sign that stays above it.
+
+## `measureText`
+
+```kestrel
+public function measureText(app : AppRef, text : String, size : double, fontFamily : Int = 0, weight : Int = 400, italic : Bool = false) : TextMetrics with Effects
+```
+
+Measures one unwrapped line of text: its width, its font and its ink.
+
+## Discussion
+Use it to place text by its base line, or to centre a letter by its ink. In a row, `ALIGN.baseline` lines texts up
+without measuring.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `text` | `String` | Required | The line. A line break counts as a space. |
+| `size` | `double` | Required | Font size in points, which may have a fraction. |
+| `fontFamily` | `Int` | `0` | A family as in `text`, or `100 + slot` for a font from `fontLoad`. |
+| `weight` | `Int` | `400` | From `1` to `1000`. |
+| `italic` | `Bool` | `false` | Whether to measure the italic face. |
+
+## Return value
+The sizes in points. A colour emoji has no ink here.
+
+## See also
+- `textWidth`
+- `fontLoad`
+
 ## `eventDx`
 
 ```kestrel
@@ -5996,13 +6097,33 @@ Returns the keyboard modifier bitmask active for the current event.
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 
 ## Return value
-Bitmask using the same bits as `MOD_*`: `1` Shift, `2` Ctrl, `4` Alt, `8` GUI, plus platform
-modifier bits; `0` when none or invalid handle.
+The sum of `MOD_SHIFT`, `MOD_CTRL`, `MOD_ALT` and `MOD_GUI` for the keys that are held, or `0` when none is
+or the handle is invalid. Caps Lock and other locks do not count.
 
 ## See also
+- `eventRightMods`
 - `eventShift`
 - `eventPrimary`
 - `MOD_SHIFT`
+
+## `eventRightMods`
+
+```kestrel
+public function eventRightMods(app : AppRef) : Int with Effects
+```
+
+Returns which of the held modifiers are the ones on the right side of the keyboard.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+The same bits as `eventMods`, each set while the right key is down. With both keys down, the bit is set too.
+
+## See also
+- `eventMods`
 
 ## `eventClicks`
 
@@ -6024,6 +6145,28 @@ multi-click count is set or for an invalid handle.
 ## See also
 - `eventIs:EventKind`
 - `editInput`
+
+## `frameIn`
+
+```kestrel
+public function frameIn(app : AppRef, ms : double) : void with Effects
+```
+
+Asks for one frame after some time, for something that changes by itself but not at every refresh of the screen.
+
+## Discussion
+`run` sleeps until then, calls `onFrame` and draws. A clock that shows seconds asks for the next second, and a
+caret that blinks for its next change. Call it again in `onFrame` to go on. A later call replaces the time.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+| `ms` | `double` | Required | Milliseconds from now; a negative value takes the request back. |
+
+## See also
+- `animating`
+- `kui.app.run`
 
 ## `eventStep`
 

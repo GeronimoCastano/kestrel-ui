@@ -3,8 +3,9 @@ import std.fs
 import std.json
 import std.path
 import std.process
+import std.regex
 
-function usage() : String = "usage: kestrel run tools/package/macos_app.kes -- SOURCE --name NAME --bundle-id ID [--executable NAME] [--version V] [--build-version N] [--minimum-os V] [--out DIR] [--root DIR] [--ui-root DIR] [--kestrel BIN] [--icon FILE.icns] [--extra-resource PATH] [--microphone REASON] [--camera REASON] [--location REASON]"
+function usage() : String = "usage: kestrel run tools/package/macos_app.kes -- SOURCE --name NAME --bundle-id ID [--executable NAME] [--version V] [--build-version N] [--minimum-os V] [--out DIR] [--root DIR] [--ui-root DIR] [--kestrel BIN] [--icon FILE.icns] [--extra-resource PATH] [--link LIBRARY] [--scheme NAME] [--file-type EXTENSION] [--opens-folders] [--microphone REASON] [--camera REASON] [--location REASON]"
 
 function xml(value : String) : String =
     value.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split("\"").join("&quot;")
@@ -44,12 +45,13 @@ function safeRelative(value : String) : Bool {
     true
 }
 
-function extraPaths() : List[String] {
+// The values of an option that may come more than once.
+function each(option : String) : List[String] {
     let words := process.args
     let mut found : List[String] = []
     let mut i := 0
     while i + 1 < words.length() {
-        if words[i] == "--extra-resource" { found = found + [words[i + 1]]; i += 2 }
+        if words[i] == "--" + option { found = found + [words[i + 1]]; i += 2 }
         else { i += 1 }
     }
     found
@@ -83,7 +85,7 @@ function manifestResources(manifest : String) : List[String] or Error with Effec
     }
 }
 
-function plist(args : Map[String,String], executable : String, icon : String) : String {
+function plist(args : Map[String,String], executable : String, icon : String, schemes : List[String], types : List[String], folders : Bool) : String {
     let name := args.get("name") ?? ""
     let bundle := args.get("bundle-id") ?? ""
     let version := args.get("version") ?? "1.0.0"
@@ -118,6 +120,17 @@ function plist(args : Map[String,String], executable : String, icon : String) : 
     if location != "" {
         lines = lines + ["<key>NSLocationUsageDescription</key><string>" + xml(location) + "</string>"]
     }
+    if !schemes.isEmpty() {
+        lines = lines + ["<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>" + xml(bundle) + "</string>",
+            "<key>CFBundleTypeRole</key><string>Editor</string><key>CFBundleURLSchemes</key><array>",
+            ..schemes.map(scheme => "<string>" + xml(scheme) + "</string>"), "</array></dict></array>"]
+    }
+    if !types.isEmpty() || folders {
+        lines = lines + ["<key>CFBundleDocumentTypes</key><array>",
+            ..types.map(ending => f"<dict><key>CFBundleTypeName</key><string>{xml(name)} {ending} file</string><key>CFBundleTypeExtensions</key><array><string>{ending}</string></array><key>CFBundleTypeRole</key><string>Editor</string><key>LSHandlerRank</key><string>Alternate</string></dict>"),
+            ..(if folders then ["<dict><key>CFBundleTypeName</key><string>Folder</string><key>LSItemContentTypes</key><array><string>public.folder</string></array><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string></dict>"] else []),
+            "</array>"]
+    }
     lines = lines + ["</dict></plist>"]
     lines.join("\n") + "\n"
 }
@@ -125,7 +138,7 @@ function plist(args : Map[String,String], executable : String, icon : String) : 
 function main() : void or Error with Effects {
     let parsed := args.parse(process.args,valued = [
         "name","bundle-id","executable","version","build-version","minimum-os",
-        "out","root","ui-root","kestrel","icon","extra-resource","microphone","camera","location",
+        "out","root","ui-root","kestrel","icon","extra-resource","microphone","camera","location","link","scheme","file-type",
     ])
     let positional := parsed.positional()
     if positional.isEmpty() { fail(usage()) }
@@ -146,6 +159,18 @@ function main() : void or Error with Effects {
         Some(value) => value,
         None => process.env("KESTREL_BIN") ?? "kestrel",
     }
+    // The system uses these itself, and a browser needs them.
+    let reserved := ["http","https","file","content","javascript","data","about","blob"]
+    let schemes := each("scheme")
+    let schemeForm := regex.compile("[a-z][a-z0-9+.-]*")?
+    for (scheme in schemes) {
+        if !schemeForm.fullMatch(scheme) || reserved.contains(scheme) { fail(f"--scheme {scheme}: an app cannot own this scheme") }
+    }
+    let types := each("file-type")
+    let typeForm := regex.compile("[A-Za-z0-9][A-Za-z0-9_+-]*")?
+    for (ending in types) {
+        if !typeForm.fullMatch(ending) { fail(f"--file-type {ending}: write an extension without its dot, such as md") }
+    }
     fs.createDirs(out)?
     let work := path.join(out,"." + name + ".package")
     let bundle := path.join(work,name + ".app")
@@ -156,7 +181,7 @@ function main() : void or Error with Effects {
     if fs.exists(work) { removeTree(work)? }
     fs.createDirs(macos)?
 
-    let build := [compiler,"build","--root",root,source,"-o",path.join(macos,executable),"--manifest",manifest]
+    let build := [compiler,"build","--root",root,source,"-o",path.join(macos,executable),"--manifest",manifest,..[word for library in each("link") for word in ["--link",library]]]
     let (built, buildOutput) := process.run(build)?
     if built != 0 {
         print(buildOutput)
@@ -166,13 +191,13 @@ function main() : void or Error with Effects {
         if !safeRelative(item) { return RuntimeError.Io("unsafe resource path: " + item) }
         copyTree(path.join(root,item),path.join(macos,item))?
     }
-    for (extra in extraPaths()) {
+    for (extra in each("extra-resource")) {
         if !safeRelative(extra) { return RuntimeError.Io("unsafe extra resource path: " + extra) }
         copyTree(path.join(root,extra),path.join(macos,extra))?
     }
 
     fs.createDirs(path.join(resources,"assets/fonts"))?
-    for (font in ["InterVariable.ttf","JetBrainsMono-Regular.ttf","LexendDeca-Regular.ttf"]) {
+    for (font in ["InterVariable.ttf","JetBrainsMono-Regular.ttf","LexendDeca-Regular.ttf","NewCMMath-Regular.otf"]) {
         let from := path.join(uiRoot,path.join("assets/fonts",font))
         if !fs.exists(from) { return RuntimeError.Io("Kestrel UI font is missing: " + from) }
         fs.copy(from,path.join(resources,path.join("assets/fonts",font)))?
@@ -193,7 +218,7 @@ function main() : void or Error with Effects {
         "minimum-os" => parsed.optionOr("minimum-os","13.0"),
         "microphone" => parsed.optionOr("microphone",""),
         "camera" => parsed.optionOr("camera",""),
-        "location" => parsed.optionOr("location","")),executable,iconName))?
+        "location" => parsed.optionOr("location","")),executable,iconName,schemes,types,process.args.contains("--opens-folders")))?
 
     // kui.updates and an About page read the app's name and version here.
     fs.writeFile(path.join(resources,"app.json"),json.pretty(json.Json.JObject([

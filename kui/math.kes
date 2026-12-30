@@ -1,0 +1,194 @@
+// Mathematics in TeX, and finding it in Markdown.
+import kui.ui.{KIND_FORMULA, Node}
+
+// The packager takes the font into an app that draws formulas.
+package const FONT : String = "assets/fonts/NewCMMath-Regular.otf"
+
+/// Draws a formula written in TeX.
+///
+/// ## Discussion
+/// It reads the mathematics of LaTeX: letters and signs by name, fractions, roots, sums and integrals with their
+/// limits, matrices, `cases`, `align`, accents, brackets that grow, and text. It does not read macros or packages. A
+/// command that it does not know shows in `wrongColor`, and the rest of the formula is drawn as usual.
+///
+/// The formula stands on the base line of a text beside it in a row with `ALIGN.baseline`. `kui.markdown` draws the
+/// formulas between dollar signs that way.
+///
+/// The letters are those of New Computer Modern, the font of LaTeX, which comes with Kestrel UI. Its table for
+/// mathematics says how high a power stands and how thick the line of a fraction is, and `math` places every part by
+/// those numbers and the rules of TeX. To use another OpenType font for mathematics, such as STIX Two Math, load it
+/// with `fontLoad` and pass `100 + slot`. A font without that table leaves New Computer Modern in place.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `tex` | `String` | Required | The formula, without dollar signs. |
+/// | `size` | `double` | `16.0` | The size of its letters in points. |
+/// | `color` | `Int` | `0x000000FF` | The colour as `0xRRGGBBAA`. |
+/// | `display` | `Bool` | `false` | `true` draws it as TeX does in a line of its own: larger sums and fractions, with limits above and below. |
+/// | `fontFamily` | `Int` | `0` | `0` for New Computer Modern, or `100 + slot` for a font from `fontLoad`. |
+/// | `wrongColor` | `Int` | `0xD03030FF` | The colour of commands that it does not know. |
+///
+/// ## Return value
+/// A node as large as the formula. A screen reader says the formula's text.
+///
+/// ## See also
+/// - `kui.markdown.markdown`
+/// - `kui.session.fontLoad`
+/// - `kui.session.measureText`
+public function math(
+    tex : String,
+    size : double = 16.0,
+    color : Int = 0x000000FF,
+    display : Bool = false,
+    fontFamily : Int = 0,
+    wrongColor : Int = 0xD03030FF,
+) : Node =
+    Node(
+        KIND_FORMULA,
+        text = (if display then "D" else "T") + tex,
+        fontSize = size,
+        fontFamily = fontFamily,
+        fillColor = color,
+        borderColor = wrongColor,
+        role = "math",
+        label = tex,
+        mirror = 1,
+        shrink = 0.0,
+    )
+
+// Finding formulas in Markdown.
+
+// Marks code that is a formula.
+package const MARK : String = "\u{E000}"
+/// Marks the formulas in a Markdown text, so that `kui.markdown` draws them.
+///
+/// ## Discussion
+/// `markdown` does this itself for a text and `formulas = true`. Call it before `parse` from `std.markdown` when you
+/// keep the blocks of a text. Formulas stand between dollar signs, as in `$x^2$`, or on lines of their own between
+/// two of them or in an environment such as `align`. A sum of money such as `$5 or $10` stays text.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `text` | `String` | Required | The Markdown source. |
+///
+/// ## Return value
+/// The source with each formula as code that carries a mark.
+///
+/// ## See also
+/// - `kui.math.math`
+/// - `kui.markdown.markdown`
+public function markFormulas(text : String) : String {
+    if !text.contains("$") && !text.contains("\\begin{") { return text }
+    let out : Array[String] = Array.empty()
+    let mut fence := ""
+    let mut shown := ""
+    for (one in text.split("\n")) {
+        let words := one.trim()
+        if shown != "" {
+            // Inside of a formula that has lines of its own.
+            if shown == "$$" && words.endsWith("$$") {
+                if words != "$$" { out.append(words.removesuffix("$$")) }; out.append("````"); out.append(
+                    "",
+                ); shown =
+                    ""
+            } else {
+                out.append(if words == "" then "%" else one); if shown != "$$" &&
+                    words.contains(shown) { out.append("````"); out.append(""); shown = "" }
+            }
+            continue
+        }
+        if fence != "" {
+            if words.startsWith(fence) { fence = "" }; out.append(one); continue
+        }
+        if words.startsWith("```") || words.startsWith("~~~") {
+            fence = words[0:3]; out.append(one); continue
+        }
+        if one.startsWith("    ") && !one.trim().startsWith("$$") && !one.contains("$") {
+            out.append(one); continue
+        }
+        let indent := one[0:one.length() - one.lstrip().length()]
+        if words.startsWith("$$") {
+            let rest := words[2:]
+            let end := rest.find("$$")
+            if end >= 0 && rest[end + 2:].trim().removesuffix(".").removesuffix(",") == "" {
+                out.append(""); out.append(indent + "````" + MARK); out.append(indent + rest[0:end]); out.append(
+                    indent + "````",
+                ); out.append(""); continue
+            }
+            if end < 0 {
+                out.append(""); out.append(indent + "````" + MARK); if rest.trim() != "" {
+                    out.append(indent + rest)
+                }; shown = "$$"; continue
+            }
+        }
+        if words.startsWith("\\begin{") {
+            let kind := words[7:].split("}")[0]
+            if [
+                "align",
+                "align*",
+                "equation",
+                "equation*",
+                "gather",
+                "gather*",
+                "aligned",
+                "eqnarray",
+                "eqnarray*",
+                "multline",
+                "multline*",
+            ].contains(kind) {
+                out.append(""); out.append(indent + "````" + MARK); out.append(one)
+                if words.contains("\\end{" + kind + "}") { out.append("````"); out.append("") } else {
+                    shown = "\\end{" + kind + "}"
+                }
+                continue
+            }
+        }
+        out.append(if one.contains("$") then inside(one) else one)
+    }
+    if shown != "" { out.append("````") }
+    out.toList().join("\n")
+}
+// The formulas inside of one line.
+function inside(line : String) : String {
+    let n := line.byteLength()
+    let out : Array[String] = Array.empty()
+    let mut from := 0
+    let mut i := 0
+    while i < n {
+        let c := line.byteAt(i)
+        if c == 92 { i += 2; continue }
+        if c == 96 {
+            // Code keeps its dollar signs.
+            let mut ticks := 0
+            while i < n && line.byteAt(i) == 96 { ticks += 1; i += 1 }
+            let mut run := 0
+            let mut p := i
+            while p < n && run < ticks {
+                if line.byteAt(p) == 96 { run += 1 } else { run = 0 }; p += 1
+            }
+            if run == ticks { i = p }
+            continue
+        }
+        if c != 36 { i += 1; continue }
+        let twice := i + 1 < n && line.byteAt(i + 1) == 36
+        let start := if twice then i + 2 else i + 1
+        let mut end := start
+        while end < n && line.byteAt(end) != 36 { end += if line.byteAt(end) == 92 then 2 else 1 }
+        let fits :=
+            end < n &&
+                end > start &&
+                line.byteAt(start) != 32 &&
+                line.byteAt(end - 1) != 32 &&
+                (twice || end + 1 >= n || line.byteAt(end + 1) < 48 || line.byteAt(end + 1) > 57) &&
+                (!twice || (end + 1 < n && line.byteAt(end + 1) == 36))
+        if !fits { i = start; continue }
+        out.append(line.byteSlice(from, i))
+        out.append("``" + MARK + line.byteSlice(start, end).replace("`", "'") + " ``")
+        i = end + (if twice then 2 else 1)
+        from = i
+    }
+    out.append(line.byteSlice(from.min(n), n))
+    out.toList().join("")
+}

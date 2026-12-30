@@ -113,6 +113,11 @@ the packager is invoked from outside this repository. `--extra-resource PATH`
 copies a source-owned file or folder beside the executable and may be repeated;
 use it for font source notes and licences. `--icon FILE.icns` sets the app icon.
 
+`--link z` adds a library that the app's own
+[native code](../guides/native-code.md) calls. `--scheme counter` makes the app open `counter://` links,
+`--file-type md` puts it in the Open With menu of `.md` files, and `--opens-folders` in that of folders.
+All but the last may be repeated. The links and paths arrive in `onOpen`.
+
 When `dylibbundler` is installed, non-system libraries are copied into
 `Contents/Frameworks` and their install names are rewritten to
 `@executable_path/../Frameworks`. On macOS the bundle is then signed ad hoc and

@@ -26,6 +26,7 @@ for font in "$dest"/assets/fonts/*; do
         JetBrainsMono*) cp assets/licenses/JetBrainsMono-OFL.txt "$dest/assets/licenses/" ;;
         Lexend*) cp assets/licenses/Lexend-OFL.txt "$dest/assets/licenses/" ;;
         NotoSansCJK*) cp assets/licenses/NotoCJK-OFL.txt "$dest/assets/licenses/" ;;
+        NewCM*) cp assets/licenses/NewComputerModern-GFL.txt "$dest/assets/licenses/" ;;
         Noto*) cp assets/licenses/Noto-OFL.txt "$dest/assets/licenses/" ;;
     esac
 done
