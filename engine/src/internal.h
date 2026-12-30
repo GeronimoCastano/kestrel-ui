@@ -2035,6 +2035,7 @@ double kui_uikit_frame_sample_time(void);
 void kui_platform_order_window_back(KuiAppRec *app);
 void kui_native_platform_document_edited(KuiAppRec *app, bool edited); /* macOS */
 void kui_platform_limit_drawables(KuiAppRec *app); /* macOS */
+void kui_platform_place_presses(void); /* macOS */
 void kui_platform_trim_drawables(KuiAppRec *app);  /* macOS */
 #if defined(__ANDROID__)
 /* Sends stdout and stderr to logcat (tag "kui"); Android otherwise discards them. */

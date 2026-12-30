@@ -1224,6 +1224,7 @@ bool kui_gpu_init(KuiAppRec *app) {
         app->gpu_window_claimed = true;
 #if defined(SDL_PLATFORM_MACOS)
         kui_platform_limit_drawables(app);
+        kui_platform_place_presses();
 #endif
         app->gpu_format = SDL_GetGPUSwapchainTextureFormat(app->gpu, app->window);
     } else if (app->headless) {

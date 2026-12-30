@@ -85,6 +85,21 @@ int main(void) {
         /* A bar that stays visible, whatever the machine's own setting is. */
         scroll.scrollerStyle = NSScrollerStyleLegacy;
         for (int i = 0; i < 3; i++) turn(app);
+        /* A press goes where it happened, though no move told of the pointer coming there. */
+        double height = window.contentView.bounds.size.height;
+        for (int i = 0; i < 2; i++) {
+            double x = i == 0 ? 40.0 : 90.0, y = i == 0 ? 30.0 : 120.0;
+            int presses = 0;
+            mouse(window, NSEventTypeLeftMouseDown, NSMakePoint(x, height - y));
+            mouse(window, NSEventTypeLeftMouseUp, NSMakePoint(x, height - y));
+            for (int n = 0; n < 40 && presses < 2; n++) {
+                if (!kui_event_poll(app, 20.0)) continue;
+                if (!kui_event_is(app, KUI_EVENT_POINTER_DOWN) && !kui_event_is(app, KUI_EVENT_POINTER_UP)) continue;
+                CHECK(fabs(rec->event_x - x) < 1.0 && fabs(rec->event_y - y) < 1.0);
+                presses++;
+            }
+            CHECK(presses == 2);
+        }
         NSScroller *bar = scroll.verticalScroller;
         double track = [bar rectForPart:NSScrollerKnobSlot].size.height;
         double knob = [bar rectForPart:NSScrollerKnob].size.height;

@@ -21,6 +21,7 @@
 - `eventMods` says which modifiers are held as `MOD_SHIFT`, `MOD_CTRL`, `MOD_ALT` and `MOD_GUI`, as its page said. It gave the
   numbers of the windowing library. `eventRightMods` tells the keys on the right.
 - `nodeKey` gives a long key back whole.
+- On macOS a press lands where it happened when no move of the pointer came before it. It landed where the pointer was last seen.
 - On macOS a label no longer offers assistive technology a press that does nothing.
 - An app that calls `guardClose` itself gets the `Close` event and stays open until it stops. `run` took the guard away.
 - A task of `std.wake` wakes an app that sleeps.

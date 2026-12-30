@@ -279,6 +279,29 @@ void kui_platform_wheel_record(void *event_ptr) {
     }
 }
 
+/* SDL gives a press the place where it last saw the pointer move. A press can come without a move before
+ * it: into a window that lay behind others, or from assistive technology that clicks for its user. The
+ * press then landed somewhere else, or on nothing. The native event knows where it happened. */
+static bool SDLCALL press_place(void *unused, SDL_Event *event) {
+    (void)unused;
+    if (event->type != SDL_EVENT_MOUSE_BUTTON_DOWN && event->type != SDL_EVENT_MOUSE_BUTTON_UP) return true;
+    NSEvent *native = NSThread.isMainThread ? NSApp.currentEvent : nil;
+    NSEventMask presses = NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown |
+                          NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp;
+    if (native == nil || !(NSEventMaskFromType(native.type) & presses) || native.window == nil ||
+        (event->button.windowID != 0 && window_id(native.window) != event->button.windowID)) return true;
+    NSView *view = native.window.contentView;
+    NSPoint at = [view convertPoint:native.locationInWindow fromView:nil];
+    event->button.x = (float)at.x;
+    event->button.y = (float)(view.isFlipped ? at.y : view.bounds.size.height - at.y);
+    return true;
+}
+
+void kui_platform_place_presses(void) {
+    static bool placing;
+    if (!placing) placing = SDL_AddEventWatch(press_place, NULL);
+}
+
 static void wheel_install(void) {
     static id monitor;
     if (monitor != nil) return;
