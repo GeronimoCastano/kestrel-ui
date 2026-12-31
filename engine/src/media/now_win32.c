@@ -54,8 +54,8 @@ static HRESULT STDMETHODCALLTYPE press_invoke(OnPress *self, Controls *controls,
     case SystemMediaTransportControlsButton_Stop: kui_now_command(KUI_NOW_PAUSE, 0.0); break;
     case SystemMediaTransportControlsButton_Next: kui_now_command(KUI_NOW_NEXT, 0.0); break;
     case SystemMediaTransportControlsButton_Previous: kui_now_command(KUI_NOW_PREVIOUS, 0.0); break;
-    case SystemMediaTransportControlsButton_FastForward: kui_now_command(KUI_NOW_MOVE, 15.0); break;
-    case SystemMediaTransportControlsButton_Rewind: kui_now_command(KUI_NOW_MOVE, -15.0); break;
+    case SystemMediaTransportControlsButton_FastForward: kui_now_command(KUI_NOW_LEAP, 1.0); break;
+    case SystemMediaTransportControlsButton_Rewind: kui_now_command(KUI_NOW_LEAP, -1.0); break;
     default: break;
     }
     return S_OK;

@@ -528,7 +528,7 @@ double kk_player_problem_byte(double id, double index);
 double kk_player_problem_length(double id);
 void kk_player_rate(double id, double rate);
 void kk_player_seek(double id, double seconds);
-void kk_player_show(double id, const char *title, const char *artist, const char *album, const char *cover, bool skips);
+void kk_player_show(double id, const char *title, const char *artist, const char *album, const char *cover, bool skips, double leap);
 double kk_player_skip(double id);
 double kk_player_state(double id);
 void kk_player_volume(double id, double volume);

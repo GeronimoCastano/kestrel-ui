@@ -4533,10 +4533,10 @@ Declared in `kui.h`.
 ### `kui_player_show`
 
 ```c
-void kui_player_show(int id, const char *title, const char *artist, const char *album, const char *cover, bool skips);
+void kui_player_show(int id, const char *title, const char *artist, const char *album, const char *cover, bool skips, double leap);
 ```
 
-Shows a player on the lock screen, in the media controls of the system and to the media keys, which then play, pause and seek it. An empty title takes it away. `cover` is a picture file or empty. A phone app keeps playing it behind other apps. With `skips` the system has buttons for the next and the previous sound; a press posts the player's message, and kui\_player\_skip then returns 1 or -1 once, and else 0.
+Shows a player on the lock screen, in the media controls of the system and to the media keys, which then play, pause and seek it. An empty title takes it away. `cover` is a picture file or empty. A phone app keeps playing it behind other apps. With `skips` the system has buttons for the next and the previous sound; a press posts the player's message, and kui\_player\_skip then returns 1 or -1 once, and else 0. Without `skips` there are buttons that go `leap` seconds forward and back; less than a second means 15.
 
 Declared in `kui.h`.
 

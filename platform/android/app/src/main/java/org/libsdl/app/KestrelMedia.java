@@ -33,7 +33,7 @@ import com.geronimocastano.kestrelui.R;
  * the main thread.
  */
 public final class KestrelMedia extends Service {
-    private static final int PLAY = 0, PAUSE = 1, NEXT = 3, PREVIOUS = 4, SEEK = 5, MOVE = 6; // KUI_NOW_ in now.h
+    private static final int PLAY = 0, PAUSE = 1, NEXT = 3, PREVIOUS = 4, SEEK = 5, LEAP = 7; // KUI_NOW_ in now.h
     private static final String CHANNEL = "kestrel.media";
     private static final int NOTICE = 0x6b75;
     private static final long REST = 10 * 60 * 1000; // paused this long, the app no longer asks to stay awake
@@ -142,8 +142,8 @@ public final class KestrelMedia extends Service {
             @Override public void onStop() { returns = false; nativeCommand(PAUSE, 0); }
             @Override public void onSkipToNext() { nativeCommand(NEXT, 0); }
             @Override public void onSkipToPrevious() { nativeCommand(PREVIOUS, 0); }
-            @Override public void onFastForward() { nativeCommand(MOVE, 15); }
-            @Override public void onRewind() { nativeCommand(MOVE, -15); }
+            @Override public void onFastForward() { nativeCommand(LEAP, 1); }
+            @Override public void onRewind() { nativeCommand(LEAP, -1); }
             @Override public void onSeekTo(long at) { nativeCommand(SEEK, at / 1000.0); }
         }, main);
         context.registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));

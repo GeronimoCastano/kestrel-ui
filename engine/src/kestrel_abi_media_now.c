@@ -3,7 +3,7 @@
 #include "kestrel_abi_internal.h"
 #include "kui/kui_kestrel.h"
 
-void kk_player_show(double id, const char *title, const char *artist, const char *album, const char *cover, bool skips) {
+void kk_player_show(double id, const char *title, const char *artist, const char *album, const char *cover, bool skips, double leap) {
     int c_id = kkimpl_int_in(id);
-    kui_player_show(c_id, title, artist, album, cover, skips);
+    kui_player_show(c_id, title, artist, album, cover, skips, leap);
 }

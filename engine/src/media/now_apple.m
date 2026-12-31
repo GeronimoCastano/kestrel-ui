@@ -36,10 +36,7 @@ static void on(MPRemoteCommand *command, int what) {
     [command addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *event) {
         double seconds = 0.0;
         if (what == KUI_NOW_SEEK) seconds = ((MPChangePlaybackPositionCommandEvent *)event).positionTime;
-        if (what == KUI_NOW_MOVE) {
-            seconds = ((MPSkipIntervalCommandEvent *)event).interval;
-            if (event.command == center().skipBackwardCommand) seconds = -seconds;
-        }
+        if (what == KUI_NOW_LEAP) seconds = event.command == center().skipBackwardCommand ? -1.0 : 1.0;
         kui_now_command(what, seconds);
         return MPRemoteCommandHandlerStatusSuccess;
     }];
@@ -58,17 +55,17 @@ static bool open_library(void) {
     on(all.nextTrackCommand, KUI_NOW_NEXT);
     on(all.previousTrackCommand, KUI_NOW_PREVIOUS);
     on(all.changePlaybackPositionCommand, KUI_NOW_SEEK);
-    all.skipForwardCommand.preferredIntervals = all.skipBackwardCommand.preferredIntervals = @[@15];
-    on(all.skipForwardCommand, KUI_NOW_MOVE);
-    on(all.skipBackwardCommand, KUI_NOW_MOVE);
+    on(all.skipForwardCommand, KUI_NOW_LEAP);
+    on(all.skipBackwardCommand, KUI_NOW_LEAP);
 #if defined(SDL_PLATFORM_IOS)
     /* A call pauses the sound, and the system says after it whether the person expects it back. */
     [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
         NSUInteger kind = [note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
         NSUInteger options = [note.userInfo[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
-        if (kind == AVAudioSessionInterruptionTypeEnded && (options & AVAudioSessionInterruptionOptionShouldResume) != 0)
-            kui_now_command(KUI_NOW_PLAY, 0.0);
+        if (kind == AVAudioSessionInterruptionTypeBegan) kui_now_command(KUI_NOW_BREAK, 0.0);
+        else if (kind == AVAudioSessionInterruptionTypeEnded && (options & AVAudioSessionInterruptionOptionShouldResume) != 0)
+            kui_now_command(KUI_NOW_RESUME, 0.0);
     }];
 #endif
     return true;
@@ -108,6 +105,7 @@ void kui_now_system_show(KuiAppRec *app, const KuiNowShown *now, bool words) {
         else info[key("MPNowPlayingInfoPropertyIsLiveStream")] = @YES;
         info[key("MPNowPlayingInfoPropertyElapsedPlaybackTime")] = @(now->position);
         info[key("MPNowPlayingInfoPropertyPlaybackRate")] = @(now->rate);
+        if (words) center().skipForwardCommand.preferredIntervals = center().skipBackwardCommand.preferredIntervals = @[@(now->leap)];
         enable(true, now->skips, now->duration > 0.0);
         MPNowPlayingInfoCenter *shown = (id)[class_of(@"MPNowPlayingInfoCenter") defaultCenter];
         shown.nowPlayingInfo = info;

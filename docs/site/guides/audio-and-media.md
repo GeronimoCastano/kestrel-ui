@@ -62,7 +62,8 @@ Under `kestrel test` no player opens. The app sees a video of one minute that fo
 
 `nowPlaying` shows the sound on the lock screen and in the media controls of the system. The keys of a
 keyboard and the buttons of a headset work too. Play, pause and seek need no code in the app. With
-`skips = true` there are buttons for the next and the previous sound, and the app decides what follows:
+`skips = true` there are buttons for the next and the previous sound, and the app decides what follows.
+Without it there are buttons that go 15 seconds forward and back, or as many as `leap` says:
 
 ```kestrel
 --8<-- "examples/ui/player/songs.kes"
@@ -74,7 +75,7 @@ from the lock screen again.
 An app that calls `nowPlaying` keeps playing on a phone when the person opens another app or turns the
 screen off. The packaging scripts see the call and ask iOS and Android for this, so there is nothing to set.
 The next song starts there too, and the app draws nothing meanwhile. A ringing phone or another app with
-sound pauses yours, and so do headphones that come out.
+sound pauses yours, and so do headphones that come out. After a call the sound goes on if it played before.
 
 | | Where it shows |
 | --- | --- |

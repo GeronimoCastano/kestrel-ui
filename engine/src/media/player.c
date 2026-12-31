@@ -29,6 +29,8 @@ typedef struct Player {
     KuiLiveTexture picture;
     unsigned long long drawn; /* the frame that last showed the picture */
     int want_w, want_h;
+    double sounded_ms; /* when it last played */
+    bool broken; /* a call or another app took the sound while it played */
     int skip; /* 1 or -1 when the person asked for the next or the previous sound */
     bool pretend; /* a headless run plays a minute of nothing by the app's clock */
     double pretend_ms;
@@ -188,6 +190,7 @@ void kui_player_play(int id, bool playing) {
     if (p == NULL || p->now.state == KUI_PLAYER_FAILED) return;
     if (playing && p->now.state == KUI_PLAYER_ENDED) kui_player_seek(id, 0.0);
     p->wanted = playing;
+    p->broken = false;
     if (p->system != NULL) kui_player_system_play(p->system, playing);
     if (p->pretend) {
         KuiAppRec *app = kui_internal_app(p->app);
@@ -255,6 +258,15 @@ static void obey(Player *p, int command, double seconds) {
     case KUI_NOW_TOGGLE: kui_player_play(p->id, !p->wanted || p->now.state == KUI_PLAYER_ENDED); break;
     case KUI_NOW_SEEK: kui_player_seek(p->id, seconds); break;
     case KUI_NOW_MOVE: kui_player_seek(p->id, p->now.position + seconds); break;
+    case KUI_NOW_LEAP: kui_player_seek(p->id, p->now.position + seconds * kui_now_leap()); break;
+    case KUI_NOW_BREAK:
+        /* The player of the system may have stopped a moment before the system says why. */
+        p->broken = p->wanted && (p->now.state == KUI_PLAYER_PLAYING || p->now.state == KUI_PLAYER_WAITING ||
+                                  (p->sounded_ms > 0.0 && clock_ms() - p->sounded_ms < 1000.0));
+        break;
+    case KUI_NOW_RESUME:
+        if (p->broken) kui_player_play(p->id, true);
+        break;
     case KUI_NOW_PREVIOUS:
         /* As in every player: the start of this one first, then the one before it. */
         if (p->now.position > 3.0) { kui_player_seek(p->id, 0.0); break; }
@@ -295,6 +307,7 @@ void kui_player_step(KuiAppRec *app) {
             p->now.state = KUI_PLAYER_PLAYING;
         }
         double now = p->pretend ? app->time_ms : clock_ms();
+        if (p->now.state == KUI_PLAYER_PLAYING) p->sounded_ms = clock_ms();
         kui_now_step(app, p->id, &p->now, p->wanted, p->rate, now);
         bool news = !p->told || before.state != p->now.state || before.duration != p->now.duration ||
                     before.width != p->now.width || before.height != p->now.height ||

@@ -20,6 +20,7 @@ static struct {
     bool told;         /* the system knows about it, which a test keeps from happening */
     bool playing;
     double position, duration, rate, told_ms;
+    double leap;
     double hide_ms; /* when to take it away, or 0 */
 } g_now;
 
@@ -67,6 +68,7 @@ static void hide(void) {
 }
 
 int kui_now_player(void) { return g_now.player; }
+double kui_now_leap(void) { return g_now.leap; }
 
 /* Another program reads the cover, and it runs in another folder. */
 static char *whole_path(const char *file) {
@@ -77,7 +79,8 @@ static char *whole_path(const char *file) {
 #endif
 }
 
-void kui_player_show(int id, const char *title, const char *artist, const char *album, const char *cover, bool skips) {
+void kui_player_show(int id, const char *title, const char *artist, const char *album, const char *cover, bool skips,
+                     double leap) {
     if (kui_player_state(id) == KUI_PLAYER_FAILED) return;
     if (title == NULL || title[0] == '\0') {
         if (id == g_now.player) hide();
@@ -90,8 +93,10 @@ void kui_player_show(int id, const char *title, const char *artist, const char *
     words = set(&g_now.album, album) || words;
     words = set(&g_now.cover, file) || words;
     free(file);
-    g_now.words = g_now.words || words || g_now.skips != skips || g_now.player != id;
+    leap = isfinite(leap) && leap >= 1.0 ? leap : 15.0;
+    g_now.words = g_now.words || words || g_now.skips != skips || g_now.leap != leap || g_now.player != id;
     g_now.skips = skips;
+    g_now.leap = leap;
     g_now.player = id;
     g_now.hide_ms = 0.0;
     kui_player_woke();
@@ -117,7 +122,7 @@ void kui_now_step(KuiAppRec *app, int id, const KuiPlayerNow *now, bool wanted, 
     double expected = g_now.position + (now_ms - g_now.told_ms) / 1000.0 * g_now.rate;
     if (g_now.shown && !g_now.words && !g_now.moved && playing == g_now.playing && moves == g_now.rate &&
         now->duration == g_now.duration && fabs(expected - now->position) < 1.5) return;
-    KuiNowShown shown = {g_now.title, g_now.artist, g_now.album, g_now.cover, g_now.skips, playing,
+    KuiNowShown shown = {g_now.title, g_now.artist, g_now.album, g_now.cover, g_now.skips, g_now.leap, playing,
                          now->position, now->duration, moves};
     if (!app->headless || app->live != NULL || getenv("KUI_PLAYER_LIVE") != NULL) {
         kui_now_system_show(app, &shown, g_now.words || !g_now.shown);

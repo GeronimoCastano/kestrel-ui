@@ -42,7 +42,7 @@ public class Player {
     public mut function setVolume(volume : double) : void with Effects
     public mut function mute(muted : Bool) : void with Effects
     public mut function setRate(rate : double) : void with Effects
-    public mut function nowPlaying(title : String, artist : String = "", album : String = "", cover : String = "", skips : Bool = false) : void with Effects
+    public mut function nowPlaying(title : String, artist : String = "", album : String = "", cover : String = "", skips : Bool = false, leap : double = 15.0) : void with Effects
     public function wantsNext() : Bool
     public function wantsPrevious() : Bool
     public mut function handle(app : host.AppRef) : Bool or Error with Effects
@@ -278,7 +278,7 @@ Sets the speed. Voices keep their pitch.
 ### `nowPlaying`
 
 ```kestrel
-public mut function nowPlaying(title : String, artist : String = "", album : String = "", cover : String = "", skips : Bool = false) : void with Effects
+public mut function nowPlaying(title : String, artist : String = "", album : String = "", cover : String = "", skips : Bool = false, leap : double = 15.0) : void with Effects
 ```
 
 Shows the sound on the lock screen, in the media controls of the system and to the media keys.
@@ -302,6 +302,7 @@ player and open the next. The controls stay for the three seconds in between.
 | `album` | `String` | `""` | What it belongs to, such as the name of a podcast. |
 | `cover` | `String` | `""` | A picture file, as for an image. |
 | `skips` | `Bool` | `false` | Whether there is a next and a previous sound. `wantsNext` and `wantsPrevious` then report a press. |
+| `leap` | `double` | `15.0` | Without `skips`, how many seconds the buttons for forward and back go. Less than 1 means 15. iOS draws the number on them. |
 
 ## Availability
 macOS, Windows, Linux desktops with MPRIS such as GNOME and KDE, iOS and Android.
