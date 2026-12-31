@@ -129,6 +129,7 @@ macOS and iOS bring thousands of symbols that match their own apps. The symbol i
 outline at the size it shows at, and `tint` colours all of it. It takes the room that its shape needs,
 so a wide symbol is wider than a tall one of the same `size`. Two of a kind line up when a box of a
 fixed width centres each.
+Like any image it stretches in a row or column without an `align`, and grows with it.
 
 Apple allows these symbols only on its own systems. Windows, Linux and Android therefore draw
 `svgIcon(fallback)` in a square of `size` points, and leave that square empty without a fallback.
