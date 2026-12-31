@@ -424,7 +424,7 @@ public class Ui[S] {
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
-    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
+    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
     public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0) : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
@@ -882,7 +882,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `input`
 
 ```kestrel
-public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text) : Node
+public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0) : Node
 ```
 
 Creates a text field for text that your state holds.
@@ -920,6 +920,8 @@ Use `textField` with a `TextBinding` when the app itself needs the selection.
 | `radius` | `double` | `8.0` | Corner radius in points. |
 | `paddingX` | `double` | `-1.0` | Room beside the text in points. Below zero takes the default. |
 | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
+| `focusRing` | `Bool` | `true` | `false` shows neither ring nor glow while the field has the focus. Show it in another way, or people on a keyboard cannot tell where they are. |
+| `fontFamily` | `Int` | `0` | Font from `fontLoad` or one of the built-in families. `0` takes the app's font. |
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
