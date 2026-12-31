@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 610 functions. Not exposed: 31.
+ * Exposed: 621 functions. Not exposed: 31.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -340,7 +340,9 @@ void kk_js_set_storage_from_env(double js);
 void kk_js_set_storage_path(double js, const char *path);
 void kk_js_set_viewport(double js, double width, double height, double pixel_ratio);
 void kk_js_tick(double js, double delta_ms);
+void kk_keep_awake(double app, bool awake);
 void kk_keep_running(double app, bool keep);
+bool kk_kept_awake(double app);
 double kk_key_byte(double app, double node, double index);
 double kk_key_character_byte(double scancode, double modifiers, double index);
 double kk_key_length(double app, double node);
@@ -411,7 +413,7 @@ bool kk_native_haptic(double app, double style);
 double kk_native_list(double app, const char *title, const char *items, double initial);
 bool kk_native_menu_add(double app, const char *menu, const char *item, double key, double mods, double msg);
 void kk_native_menu_clear(double app);
-bool kk_native_notify(double app, const char *title, const char *body, const char *link, const char *key, double at);
+bool kk_native_notify(double app, const char *title, const char *body, const char *link, const char *key, double at, double days);
 bool kk_native_notify_cancel(double app, const char *key);
 double kk_native_picker(double app, const char *title, const char *items, double initial);
 double kk_native_popup_menu(double app, const char *items, double x, double y);
@@ -548,6 +550,7 @@ double kk_pty_rows(void);
 bool kk_pty_start(double app, const char *command, double cols, double rows);
 void kk_pty_stop(double app);
 double kk_pty_write(double app, const char *data);
+void kk_pull_ready(double app, const char *key);
 void kk_push_close(void);
 double kk_push_open(double app, bool ask, double msg);
 double kk_push_state(void);
@@ -561,6 +564,11 @@ double kk_record_level(void);
 double kk_record_seconds(void);
 double kk_record_start(double app, const char *path, double rate);
 double kk_record_state(void);
+double kk_region_byte(double app, double index);
+double kk_region_length(double app);
+void kk_region_set(double app, const char *region);
+double kk_said_byte(double app, double index, double field, double byte);
+double kk_said_length(double app, double index, double field);
 double kk_save_file(double app, const char *path);
 double kk_script(double app, const char *path);
 void kk_scroll_into_view(double app, double node);
@@ -590,6 +598,9 @@ double kk_socket_reason_byte(double app, double id, double index);
 bool kk_socket_send(double app, double id, const char *text);
 void kk_socket_shutdown(double app);
 double kk_socket_state(double app, double id);
+bool kk_speech_say(double app, const char *text, const char *language, double rate);
+void kk_speech_stop(double app);
+bool kk_speech_voice(double app, const char *language);
 void kk_store_buy(const char *product);
 void kk_store_finish(const char *purchase);
 double kk_store_open(double app, const char *products, double msg);

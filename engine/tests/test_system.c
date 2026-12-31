@@ -71,18 +71,99 @@ static bool notice_is(KuiApp app, int index, int field, const char *expected) {
 
 static void test_notices(KuiApp app) {
     CHECK(kui_notice_length(app, 0, 0) == -1);
-    CHECK(!kui_native_notify(app, "", "", "", "", 0));
+    CHECK(!kui_native_notify(app, "", "", "", "", 0, 0));
     CHECK(strstr(kui_native_error(app), "no text") != NULL);
-    CHECK(kui_native_notify(app, "One", "Body", "note:1", "k", 0));
-    CHECK(kui_native_notify(app, NULL, "Two", NULL, NULL, (double)time(NULL) - 5));
+    CHECK(kui_native_notify(app, "One", "Body", "note:1", "k", 0, 0));
+    CHECK(kui_native_notify(app, NULL, "Two", NULL, NULL, (double)time(NULL) - 5, 0));
     CHECK(notice_is(app, 0, 0, "One") && notice_is(app, 0, 2, "note:1") && notice_is(app, 0, 3, "k") && notice_is(app, 0, 4, "0"));
     CHECK(notice_is(app, 1, 1, "Two") && notice_is(app, 1, 4, "0") && kui_notice_length(app, 1, 3) > 0);
-    CHECK(kui_native_notify(app, "Three", "", "", "k", 4102444800.0));
+    CHECK(kui_native_notify(app, "Three", "", "", "k", 4102444800.0, 0));
     CHECK(notice_is(app, 1, 0, "Three") && notice_is(app, 1, 4, "4102444800"));
     CHECK(kui_native_notify_cancel(app, "k") && kui_native_notify_cancel(app, "k"));
     CHECK(!kui_native_notify_cancel(app, ""));
     CHECK(kui_notice_length(app, 1, 0) == -1);
-    CHECK(kui_notice_length(app, 0, 5) == -1 && kui_notice_length(app, -1, 0) == -1);
+    CHECK(kui_notice_length(app, 0, 6) == -1 && kui_notice_length(app, -1, 0) == -1);
+}
+
+static struct tm on_clock(double at) {
+    time_t moment = (time_t)at;
+    struct tm local = {0};
+#if defined(_WIN32)
+    localtime_s(&local, &moment);
+#else
+    localtime_r(&moment, &local);
+#endif
+    return local;
+}
+
+/* A message that comes back keeps its time of day over the change of the clocks. */
+static void test_returning(KuiApp app) {
+    double now = (double)time(NULL), past = now - 400 * 86400.0 + 60;
+    struct tm wanted = on_clock(past);
+    for (int days = 1; days <= 7; days += 6) {
+        double at = kui_notice_next(past, days, now);
+        CHECK(at > now && at <= now + days * 86400.0 + 3600);
+        for (int i = 0; i < 400; i++) {
+            struct tm local = on_clock(at);
+            CHECK(local.tm_hour == wanted.tm_hour && local.tm_min == wanted.tm_min);
+            CHECK(days == 1 || local.tm_wday == wanted.tm_wday);
+            double next = kui_notice_next(at, days, at);
+            CHECK(next > at + days * 86400.0 - 7200 && next < at + days * 86400.0 + 7200);
+            at = next;
+        }
+    }
+    /* The first time comes within a week, also when the app gives a later date. */
+    CHECK(kui_notice_next(now + 70 * 86400.0, 7, now) <= now + 7 * 86400.0 + 3600);
+    CHECK(kui_native_notify(app, "Back", "", "", "back", past, 7));
+    int last = 0;
+    while (kui_notice_length(app, last + 1, 0) >= 0) last++;
+    CHECK(notice_is(app, last, 5, "7") && !notice_is(app, last, 4, "0"));
+    CHECK(kui_native_notify_cancel(app, "back"));
+    CHECK(!kui_native_notify(app, "Back", "", "", "back", past, 2));
+    CHECK(!kui_native_notify(app, "Back", "", "", "back", 0, 1));
+}
+
+static bool region_is(KuiApp app, const char *expected) {
+    if (kui_region_length(app) != (int)strlen(expected)) return false;
+    for (int i = 0; expected[i] != '\0'; i++)
+        if (kui_region_byte(app, i) != (unsigned char)expected[i]) return false;
+    return kui_region_byte(app, -1) == 0 && kui_region_byte(app, 100) == 0;
+}
+
+static void test_region(KuiApp app) {
+    char text[24] = "";
+    int first = -1, hours = 0;
+    CHECK(region_is(app, "US 6 12"));
+    kui_region_set(app, "DE 0 24");
+    CHECK(region_is(app, "DE 0 24"));
+    kui_region_set(app, "");
+    CHECK(region_is(app, "US 6 12"));
+    CHECK(kui_system_region(text, sizeof(text)));
+    /* The region comes first and may be empty. */
+    const char *rest = strchr(text, ' ');
+    CHECK(rest != NULL && (rest == text || rest == text + 2) && sscanf(rest, "%d %d", &first, &hours) == 2);
+    CHECK(first >= 0 && first <= 6 && (hours == 12 || hours == 24));
+    printf("region of this system: %s\n", text);
+}
+
+static void test_speech(KuiApp app) {
+    CHECK(kui_speech_match("ru", "ru-RU") == 1 && kui_speech_match("ru-RU", "ru_ru") == 2 && kui_speech_match("ru", "ru") == 2);
+    CHECK(kui_speech_match("en-GB", "en-US") == 1 && kui_speech_match("en", "es-ES") == 0 && kui_speech_match("fi", "fil-PH") == 0);
+    CHECK(kui_speech_match("fil", "fi-FI") == 0 && kui_speech_match("", "ru") == 0 && kui_speech_match("ru", "") == 0);
+    CHECK(!kui_speech_say(app, "", "ru", 1) && !kui_speech_say(app, "a", "ru", 0) && !kui_speech_say(app, "a", "ru", 11));
+    CHECK(kui_speech_say(app, "a", "ru", 0.5) && kui_said_length(app, 0, 0) == 1 && kui_said_byte(app, 0, 0, 0) == 'a');
+    CHECK(kui_said_length(app, 1, 0) == -1 && kui_said_length(app, 0, 3) == -1 && kui_said_byte(app, 0, 0, 1) == 0);
+    /* The real voices of this computer, without a sound. */
+    KuiAppRec *rec = kui_internal_app(app);
+    printf("voices here: ru %d, en-GB %d, none for tlh %d\n", kui_system_voice(rec, "ru"), kui_system_voice(rec, "en-GB"), !kui_system_voice(rec, "tlh"));
+}
+
+static void test_awake(KuiApp app) {
+    CHECK(!kui_kept_awake(app));
+    kui_keep_awake(app, true);
+    CHECK(kui_kept_awake(app));
+    kui_keep_awake(app, false);
+    CHECK(!kui_kept_awake(app));
 }
 
 static void test_sharing(KuiApp app) {
@@ -188,6 +269,10 @@ int main(void) {
     CHECK(app != 0);
     test_answers(app);
     test_notices(app);
+    test_returning(app);
+    test_region(app);
+    test_awake(app);
+    test_speech(app);
     test_sharing(app);
     test_pictures(app);
     test_unlock(app);

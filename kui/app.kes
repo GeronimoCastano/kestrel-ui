@@ -19,7 +19,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
+import kui.session.{TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, frameDue, TITLEBAR_OVERLAY, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -28,13 +28,13 @@ import kui.session.{TRAY_FIRST, backPage, keepPictures, setWords, leaveApp, comm
 import kui.editmenu.{EditMenu}
 import kui.history.{History}
 import kui.sorting.{GLIDE_MS, Move, Sorted, Sorting}
-import kui.layers.{Placed, Spot, beside, PAGE_BAR, hint, inkOn, label, layer, page, panel, shade, sheet, stage, tray}
+import kui.layers.{Placed, Spot, beside, PAGE_BAR, grip, hint, inkOn, label, layer, page, panel, shade, sheet, slab, stage, tray}
 import kui.look.{look}
 import kui.widgets.{WidgetTheme, W_DARK, themed}
 import kui.list.{visibleRows}
 import kui.bindings.{TextBinding, FIELD_FILL, FIELD_INK, FIELD_FOCUS}
 import kui.actions.{Actions}
-import kui.ui.{InputKind, inputKindSecret, Node, Ease, EASE, KIND_SCROLL, column, spacer}
+import kui.ui.{cubicBezier, InputKind, inputKindSecret, Node, Ease, EASE, KIND_SCROLL, column, spacer}
 import kui.updates.{Updates, UpdateSource, fromUrl}
 import kui.appinfo.{appInfo, AppInfo}
 import kui.agents.{AgentAccess, Desk, Offered, answerAgent, nobody}
@@ -390,6 +390,41 @@ class Field {
 }
 
 // A menu, a picker or a dialog above the scene. Its content waits in `Ui.contents`.
+// A sheet that shows, or that the view gave up and that still slides out.
+class Sheet {
+    public final key : String
+    public var content : Node
+    // Whether this scene asked for it.
+    public var wanted : Bool = true
+    public var leaves : Bool = false
+    // The part of it that shows, from 0 to 1.
+    public var motion : Motion
+    // The points that a finger has pulled it down.
+    public var pull : double = 0.0
+    public var height : double
+    public var full : Bool
+    public var fill : Int = 0
+    public var radius : double = 0.0
+    public var handle : Bool = true
+    public var dim : Int = 0
+    new(key : String, move content : Node, motion : Motion, height : double, full : Bool) {
+        this.key = key
+        this.content = content
+        this.motion = motion
+        this.height = height
+        this.full = full
+    }
+    public function at(now : double) : double = (valueAt(this.motion, now) - this.pull / this.height.max(1.0)).max(0.0)
+    public mut function goes(to : double, now : double, ms : double) : void {
+        this.motion = Motion(this.at(now), to, now, ms, SLIDES)
+        this.pull = 0.0
+    }
+}
+// The curve and the time of a sheet, and the speed in points a millisecond that throws it down.
+const SLIDES : Ease = cubicBezier(0.2, 0.9, 0.3, 1.0)
+const SLIDE_MS : double = 420.0
+const THROWN : double = 0.5
+
 class Layer {
     public final key : String
     public final anchor : String
@@ -408,6 +443,8 @@ class Layer {
     // A window of the app that shows as a page, with its title.
     public var page : Bool = false
     public var title : String = ""
+    // Its place in `Ui.sheets`, or -1.
+    public var sheet : Int = -1
     new(key : String, anchor : String, spot : Spot, width : double, height : double, modal : Bool, dim : Int,
         dismiss : Int, opened : String, first : String) {
         this.key = key
@@ -549,6 +586,7 @@ public class Ui[S] {
     package var commands : List[Command]
     // What this scene wants of the desktop, and what the last one asked for.
     package var keeps : Bool = false
+    package var awake : Bool = false
     var trayPicture : String = ""
     // Whether this scene, and the one around its window, runs from right to left.
     package var mirrored : Bool = false
@@ -600,6 +638,10 @@ public class Ui[S] {
     var inWindow : Bool = false
     // The layers that hold the keyboard focus, from the lowest.
     private var trapped : Array[String]
+    // All layers in the order in which they opened, with the sheets that slide out.
+    private var order : Array[String] = Array.empty()
+    private var sheets : Array[Sheet] = Array.empty()
+    private var still : Bool = false
     // The time of this scene, in milliseconds.
     /// The timestamp in milliseconds of the current scene (`frameTimeMs`).
     public var now : double
@@ -619,6 +661,14 @@ public class Ui[S] {
     /// The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
     /// the best of the ones that the app has. The app draws again when the system's setting changes.
     public var languages : List[String] = []
+    /// The person's region as two letters, such as `DE`, or `""` where the system does not say. It is a setting of its
+    /// own: someone in Germany may read English. Use it for units and formats, and `languages` for words.
+    public var region : String = ""
+    /// The first day of the person's week, from `0` for Monday to `6` for Sunday, as `weekday()` of `std.datetime` counts.
+    /// It follows the person's own setting where the system has one, and the region otherwise.
+    public var firstWeekday : Int = 0
+    /// `24` when the person reads 18:30 and `12` when they read 6:30 pm.
+    public var clockHours : Int = 24
     /// Whether the person's system shows dark windows. Write `ui.theme = if ui.dark then W_DARK else W_LIGHT`
     /// at the top of the view, and the app follows. The app draws again when the setting changes, and paper
     /// is never dark. A system that has no such setting counts as dark.
@@ -1587,11 +1637,12 @@ public class Ui[S] {
             if this.windows[i].ui.mayClose(app, state)? { let _ := this.dispatch(this.windows[i].close, state)? }
             return
         }
+        if this.windows[i].ui.pulls(app, state)? { return }
         if this.windows[i].ui.carries(app, state)? { return }
         if this.windows[i].ui.routes(app) && this.windows[i].ui.routeEvent(app, state)? { return }
         if this.windows[i].ui.lifts(app, state)? { return }
         if this.windows[i].ui.escape(app, state)? || this.windows[i].ui.shortcut(app, state)? { return }
-        if this.windows[i].ui.layers.length() == 0 && this.shortcut(app, state)? { return }
+        if this.windows[i].ui.top() < 0 && this.shortcut(app, state)? { return }
         if this.windows[i].ui.goBack(app, state)? { return }
         let _ := this.windows[i].ui.editText(app, state)?
         this.windows[i].ui.editing.offer(app)
@@ -1803,6 +1854,19 @@ public class Ui[S] {
     /// - `kui.system.openAtLogin`
     public mut function keepRunning() : void { this.keeps = true }
 
+    /// Keeps the screen on while the view calls it, for a recipe, a map or a player that someone looks at from afar.
+    ///
+    /// ## Discussion
+    /// Call it in each frame that needs it: `if s.cooking { ui.keepAwake() }`. The next frame without the call lets the
+    /// screen turn off again after the time that the person set. It turns off sooner when they lock the device.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android. Tests read it with `isAwake` of `kui.testing`.
+    ///
+    /// ## See also
+    /// - `keepRunning`
+    public mut function keepAwake() : void { this.awake = true }
+
     /// Chooses the picture of the tray icon, in place of the app's own icon.
     ///
     /// ## Discussion
@@ -1924,6 +1988,7 @@ public class Ui[S] {
         let changed := refused != this.refused
         this.refused = refused
         keepRunning(app, this.keeps)
+        keepAwake(app, this.awake)
         let items := [oneLine(command.name) for command in this.commands if command.tray]
         let shown := !items.isEmpty() || (this.keeps && !hasDock())
         let tray := if shown then f"{this.tongue}\n{this.trayPicture}\n{items.join("\n")}" else ""
@@ -2017,6 +2082,131 @@ public class Ui[S] {
         let dismiss := this.on(onClose)?
         this.layers.append(Layer(key, "", Spot(0.0, 0.0, 0.0, 0.0), 0.0, 0.0, true, shade, dismiss, "", ""))
         this.contents.append(content)
+    }
+
+    /// Slides a page up over the scene, until someone pulls it down or closes it.
+    ///
+    /// ## Example
+    /// [A list with its details](../../examples/ui/sheet/recipes.kes)
+    ///
+    /// ## Discussion
+    /// Call it while building the view, for as long as the sheet is open. A pull with a finger, Escape and a press above
+    /// the sheet run `onClose`, where you set the state that keeps it open. The sheet then slides out by itself, with what
+    /// it showed last. When `onClose` leaves the state as it is, it slides back.
+    ///
+    /// A list in the sheet scrolls as usual. A pull that finds it at its top moves the sheet. A control that keeps the
+    /// finger, such as a slider or one that calls `capturePointer`, keeps it here too.
+    ///
+    /// The sheet takes the keyboard focus, Tab stays inside it, and closing it gives the focus back. Leave `ui.safeBottom`
+    /// free at its end. In a wide window it is 640 points wide.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Name of the sheet, one for each. |
+    /// | `content` | `Node` | required | What the sheet shows. It gets the size of the sheet. |
+    /// | `onClose` | `(mut state : S) -> void or Error with Effects` | required | Runs when someone closes the sheet. |
+    /// | `height` | `double` | `0.0` | Height in points. `0.0` leaves only the clock at the top free, or 24 points without one. |
+    /// | `full` | `Bool` | `false` | Whether it covers the whole window, as a player or a game does. Such a page has no handle, and only a button of yours, Escape or Back closes it. |
+    /// | `handle` | `Bool` | `true` | Whether a small bar at the top shows that it can be pulled. It lies over the first 14 points of the content. |
+    /// | `fillColor` | `Int` | `0` | Colour of the sheet, as `0xRRGGBBAA`. `0` takes the surface of `ui.theme`. |
+    /// | `radius` | `double` | `20.0` | Radius of its two upper corners in points. |
+    /// | `shade` | `Int` | `0x00000066` | Colour over the scene, as `0xRRGGBBAA`. |
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android. A mouse closes it with a press above it.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.dialog`
+    /// - `kui.app.Ui.popover`
+    public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects,
+            height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0,
+            shade : Int = 0x00000066) : void or Error {
+        let dismiss := this.on(onClose)?
+        let tall := if full then this.height else if height > 0.0 then height.min(this.height) else this.height - this.safeTop.max(24.0)
+        let mut at := 0
+        while at < this.sheets.length() && this.sheets[at].key != key { at += 1 }
+        if at == this.sheets.length() {
+            this.sheets.append(Sheet(key, content, Motion(0.0, 1.0, this.now, if this.still then 0.0 else SLIDE_MS, SLIDES), tall, full))
+        } else { this.sheets[at].content = content }
+        if this.sheets[at].leaves { this.sheets[at].goes(1.0, this.now, SLIDE_MS) }
+        this.sheets[at].leaves = false
+        this.sheets[at].wanted = true
+        this.sheets[at].height = tall
+        this.sheets[at].full = full
+        this.sheets[at].handle = handle && !full
+        this.sheets[at].fill = fillColor
+        this.sheets[at].radius = if full then 0.0 else radius
+        this.sheets[at].dim = if full then 0 else shade
+        this.addSheet(at, dismiss)
+    }
+
+    mut function addSheet(at : Int, dismiss : Int) : void {
+        let layer := Layer(this.sheets[at].key, "", Spot(0.0, 0.0, 0.0, 0.0), 0.0, 0.0, true, this.sheets[at].dim, dismiss, "", "")
+        layer.sheet = at
+        this.layers.append(layer)
+        // The sheet itself has the content, since it outlives the scene.
+        this.contents.append(spacer(0.0))
+    }
+
+    // Keeps the sheets that the view gave up until they are out of sight.
+    mut function leaveSheets() : void {
+        let mut n := 0
+        while n < this.sheets.length() {
+            if !this.sheets[n].wanted && !this.sheets[n].leaves {
+                this.sheets[n].goes(0.0, this.now, if this.still then 0.0 else SLIDE_MS)
+                this.sheets[n].leaves = true
+            }
+            if this.sheets[n].leaves && this.sheets[n].at(this.now) <= 0.0 {
+                this.sheets.swap(n, this.sheets.length() - 1)
+                let _ := this.sheets.pop()
+            } else { n += 1 }
+        }
+        // The places have moved, so the layers find theirs again.
+        for (k in range(this.layers.length())) {
+            if this.layers[k].sheet < 0 { continue }
+            for (i in range(this.sheets.length())) { if this.sheets[i].key == this.layers[k].key { this.layers[k].sheet = i } }
+        }
+        for (i in range(this.sheets.length())) {
+            if this.sheets[i].leaves { this.addSheet(i, 0) }
+            if this.now - this.sheets[i].motion.start < this.sheets[i].motion.ms { this.inFlight = true }
+        }
+    }
+
+    // Whether a layer takes input. A sheet that slides out no longer does.
+    function takes(i : Int) : Bool = this.layers[i].sheet < 0 || !this.sheets[this.layers[i].sheet].leaves
+    // The highest layer that takes input, or -1.
+    function top() : Int {
+        let mut at := this.layers.length() - 1
+        while at >= 0 && !this.takes(at) { at -= 1 }
+        at
+    }
+
+    // The sheet on top, which a finger can pull, or -1.
+    function pullable() : Int {
+        let top := this.top()
+        if top < 0 { return -1 }
+        let at := this.layers[top].sheet
+        if at < 0 || this.sheets[at].full then -1 else at
+    }
+    package function pullKey() : String = if this.pullable() < 0 then "" else f"{this.sheets[this.pullable()].key}-panel"
+
+    // Moves the sheet under a finger that pulls it. Returns whether the event was for that.
+    package mut function pulls(app : AppRef, mut state : S) : Bool or Error with Effects {
+        let Some(finger) := pulledDown(app) otherwise { return false }
+        let at := this.pullable()
+        if at < 0 { return true }
+        this.sheets[at].pull = finger.way
+        if finger.left {
+            this.sheets[at].goes(1.0, this.now, if this.still then 0.0 else SLIDE_MS)
+            if finger.speed > THROWN || (finger.speed > -THROWN && finger.way > this.sheets[at].height / 4.0) {
+                let _ := this.dispatch(this.layers[this.top()].dismiss, state)?
+            }
+        }
+        true
     }
 
     /// Keeps another window of the app open while the view calls this.
@@ -2186,7 +2376,7 @@ public class Ui[S] {
     // of `dialog`, so a list or a question that opens in it comes first in the view.
     mut function orderLayers() : void {
         let mut placed := 0
-        for (key in this.trapped) {
+        for (key in this.order) {
             let mut at := placed
             while at < this.layers.length() && this.layers[at].key != key { at += 1 }
             if at < this.layers.length() {
@@ -2198,10 +2388,13 @@ public class Ui[S] {
                 placed += 1
             }
         }
+        while let Some(_) := this.order.pop() {}
+        for (i in range(this.layers.length())) { this.order.append(this.layers[i].key) }
     }
 
     // Where the open layers go, by the geometry of the last frame.
     package mut function placeLayers(app : AppRef) : List[Placed] with Effects {
+        this.leaveSheets()
         this.orderLayers()
         let free := this.free()
         let mut places : List[Placed] := []
@@ -2226,7 +2419,21 @@ public class Ui[S] {
         let paint := themed(this.theme)
         for (i in range(this.layers.length())) {
             let key := this.layers[i].key
-            let above := emitNode(app, layer(key, free, this.width, this.height, i), root, paint)?
+            let at := this.layers[i].sheet
+            let above := emitNode(app, layer(key, free, this.width, this.height, i, reached = this.takes(i)), root, paint)?
+            if at >= 0 {
+                let part := this.sheets[at].at(this.now)
+                let fill := if this.sheets[at].fill == 0 then this.theme.surface else this.sheets[at].fill
+                if !this.sheets[at].full {
+                    let _ := emitNode(app, shade(key, this.say("Close"), this.width, this.height, this.layers[i].dismiss, this.layers[i].dim, part), above, paint)?
+                }
+                let space := emitNode(app, slab(key, this.width, this.height, this.sheets[at].height, part, fill, this.sheets[at].radius,
+                    role = if this.sheets[at].content.role == "dialog" then "" else "dialog"), above, paint)?
+                let _ := emitNode(app, this.sheets[at].content, space, paint)?
+                if this.sheets[at].handle { let _ := emitNode(app, grip(key), space, paint)? }
+                if i == this.top() { this.drawEditing(app, above, Spot(0.0, 0.0, 0.0, 0.0))? }
+                continue
+            }
             if this.layers[i].page {
                 // Without a colour of its own it has the dark one of an empty window, which the usual light text is for.
                 let own := this.ground(this.contents[i])
@@ -2242,9 +2449,9 @@ public class Ui[S] {
             } else { emitNode(app, panel(key, places.at(i)), above, paint)? }
             let _ := emitNode(app, this.contents[i], space, paint)?
             // The keyboard and the pointer stay in the layer on top, and so does the menu.
-            if i == this.layers.length() - 1 { this.drawEditing(app, above, Spot(0.0, 0.0, 0.0, 0.0))? }
+            if i == this.top() { this.drawEditing(app, above, Spot(0.0, 0.0, 0.0, 0.0))? }
         }
-        if this.layers.length() == 0 { this.drawEditing(app, root, free)? }
+        if this.top() < 0 { this.drawEditing(app, root, free)? }
         for (i in range(this.floats.length())) {
             let space := emitNode(app, tray(this.floatKeys.at(i), free.width, this.layers.length() + i), root, paint)?
             let _ := emitNode(app, this.floats[i], space, paint)?
@@ -2388,18 +2595,36 @@ public class Ui[S] {
         ran
     }
 
+    // Gives the focus back from the layers above `count`. The engine does it for one that is gone, but a sheet that slides
+    // out is still there.
+    mut function release(app : AppRef, count : Int) : void with Effects {
+        while this.trapped.length() > count {
+            if let Some(key) := this.trapped.pop() { if !nodeIsNull(nodeFind(app, f"{key}-layer")) { restoreFocus(app) } }
+        }
+    }
+
     // Keeps the focus inside a layer that just opened. The engine gives it back when the layer is
     // gone. Returns whether the focus moved, which the next frame shows.
     package mut function focusLayers(app : AppRef) : Bool with Effects {
         let mut same := 0
-        while same < this.trapped.length() && same < this.layers.length() && this.trapped[same] == this.layers[same].key { same += 1 }
-        let moved := same < this.trapped.length() || same < this.layers.length()
-        while this.trapped.length() > same { let _ := this.trapped.pop() }
-        while same < this.layers.length() && trapFocus(app, f"{this.layers[same].key}-layer") {
-            this.trapped.append(this.layers[same].key)
-            if focusKey(app, this.layers[same].first) { scrollIntoView(app, nodeFind(app, this.layers[same].first)) }
+        let mut moved := false
+        for (i in range(this.layers.length())) {
+            if !this.takes(i) { continue }
+            let key := this.layers[i].key
+            if same < this.trapped.length() && this.trapped[same] != key {
+                this.release(app, same)
+                moved = true
+            }
+            if same == this.trapped.length() {
+                moved = true
+                if !trapFocus(app, f"{key}-layer") { return moved }
+                this.trapped.append(key)
+                if focusKey(app, this.layers[i].first) { scrollIntoView(app, nodeFind(app, this.layers[i].first)) }
+            }
             same += 1
         }
+        if this.trapped.length() > same { moved = true }
+        this.release(app, same)
         moved
     }
 
@@ -2412,7 +2637,7 @@ public class Ui[S] {
 
     // Runs the command of a shortcut, unless a menu or a dialog is open. Returns whether there was one.
     package mut function shortcut(app : AppRef, mut state : S) : Bool or Error with Effects {
-        if this.layers.length() > 0 || !eventIs(app, EventKind.KeyDown) { return false }
+        if this.top() >= 0 || !eventIs(app, EventKind.KeyDown) { return false }
         let e := Event(app, Kind.KeyDown, "", Map())
         if !e.primary || e.repeat { return false }
         let pressed := typedKey(e)
@@ -2446,7 +2671,7 @@ public class Ui[S] {
 
     // Whether a swipe from the edge goes back: from a page, but not from a menu or a dialog over it.
     package function hasBack() : Bool {
-        let top := this.layers.length() - 1
+        let top := this.top()
         if top < 0 then this.backHandler != 0 else this.layers[top].page
     }
 
@@ -2461,9 +2686,9 @@ public class Ui[S] {
 
     // Escape and Back close the layer on top. Returns whether there was one.
     package mut function escape(app : AppRef, mut state : S) : Bool or Error with Effects {
-        if this.layers.length() == 0 { return false }
+        let top := this.top()
+        if top < 0 { return false }
         if !eventIs(app, EventKind.Back) && (!eventIs(app, EventKind.KeyDown) || eventKey(app) != ESCAPE) { return false }
-        let top := this.layers.length() - 1
         if this.layers[top].opened != "" { this.components.update(this.layers[top].opened, "") }
         else { let _ := this.dispatch(this.layers[top].dismiss, state)? }
         true
@@ -2526,6 +2751,9 @@ public class Ui[S] {
         this.history.beginScene()
         this.commands = []
         this.keeps = false
+        this.awake = false
+        this.still = reducedMotion(app)
+        for (i in range(this.sheets.length())) { this.sheets[i].wanted = false }
         this.trayPicture = ""
         this.written = 0
         this.mirrored = false
@@ -2546,6 +2774,10 @@ public class Ui[S] {
         this.safeTop = safeTop(app)
         this.safeBottom = safeBottom(app)
         this.languages = languages(app)
+        let own := habits(app)
+        this.region = own.region
+        this.firstWeekday = own.firstWeekday
+        this.clockHours = own.clockHours
         this.dark = darkSystem(app)
         this.theme = W_DARK
     }
@@ -3053,6 +3285,7 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         if eventIs(app, EventKind.Close) && running(app) && ui.guarded() {
             if ui.mayClose(app, state)? { stopRuntime(app) } else { ui.updates.stay() }
         }
+        if ui.pulls(app, state)? { continue }
         if ui.carries(app, state)? { continue }
         if routed && ui.routeEvent(app, state)? { continue }
         if ui.lifts(app, state)? { continue }
@@ -3125,6 +3358,7 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
 function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error with Effects {
     let places := ui.placeLayers(app)
     backPage(app, ui.backPage(), ui.hasBack())
+    pullReady(app, ui.pullKey())
     beginFrame(app)
     mirrorWindow(app, ui.mirrored)
     if ui.tongue != Said.tongue {

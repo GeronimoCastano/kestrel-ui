@@ -6,6 +6,8 @@
 
 #include <ctype.h>
 #include <dlfcn.h>
+#include <langinfo.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -283,6 +285,7 @@ typedef struct Kept {
     KuiApp app;
     char *title, *body, *link, *key;
     double at;
+    int days;
     unsigned id; /* the desktop's number for it, 0 before it shows */
     bool waiting, closing;
 } Kept;
@@ -364,7 +367,8 @@ static void show(GBus *bus, Kept *kept) {
     SDL_free(hints);
     SDL_free(title);
     SDL_free(body);
-    kept->waiting = false;
+    kept->waiting = kept->days != 0 && kept->id != 0;
+    if (kept->waiting) kept->at = kui_notice_next(kept->at, kept->days, (double)time(NULL));
 }
 
 static Uint32 SDLCALL wake(void *data, SDL_TimerID timer, Uint32 interval) {
@@ -405,7 +409,7 @@ static int SDLCALL keep_notices(void *data) {
                 continue;
             }
             if (kept->waiting && kept->at <= now) show(bus, kept);
-            else if (kept->waiting && (next == 0 || kept->at < next)) next = kept->at;
+            if (kept->waiting && (next == 0 || kept->at < next)) next = kept->at;
             /* The desktop refused it, so nothing will ever close it. */
             if (!kept->waiting && kept->id == 0) drop(at);
             else at = &kept->next;
@@ -463,6 +467,7 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
         kept->body = body;
         kept->link = link;
         kept->at = notice->at;
+        kept->days = notice->days;
         kept->waiting = true;
     }
     SDL_UnlockMutex(g_notices.lock);
@@ -477,5 +482,27 @@ bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     if (kept != NULL) kept->closing = true;
     SDL_UnlockMutex(g_notices.lock);
     kui_gio.context_wakeup(g_notices.context);
+    return true;
+}
+
+bool kui_system_region(char *text, size_t size) {
+    const char *name = getenv("LC_ALL");
+    if (name == NULL || name[0] == '\0') name = getenv("LC_TIME");
+    if (name == NULL || name[0] == '\0') name = getenv("LANG");
+    const char *country = name != NULL ? strchr(name, '_') : NULL;
+    bool known = country != NULL && isupper((unsigned char)country[1]) && isupper((unsigned char)country[2]);
+    int first = 0, hours = 24;
+    locale_t locale = newlocale(LC_TIME_MASK, "", (locale_t)0);
+    if (locale != (locale_t)0) {
+        const char *format = nl_langinfo_l(T_FMT, locale);
+        if (strstr(format, "%r") != NULL || strstr(format, "%I") != NULL || strstr(format, "%l") != NULL) hours = 12;
+#if defined(__GLIBC__)
+        /* The first day counts from the weekday of a date, which is a Sunday or a Monday. */
+        union { const char *text; unsigned number; } day = {.text = nl_langinfo_l(_NL_TIME_WEEK_1STDAY, locale)};
+        first = ((day.number == 19971130 ? 6 : 0) + nl_langinfo_l(_NL_TIME_FIRST_WEEKDAY, locale)[0] + 6) % 7;
+#endif
+        freelocale(locale);
+    }
+    SDL_snprintf(text, size, "%.2s %d %d", known ? country + 1 : "", first, hours);
     return true;
 }

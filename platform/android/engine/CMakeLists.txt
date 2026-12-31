@@ -33,6 +33,7 @@ add_library(kui STATIC
     ../../../engine/src/platform/chrome_android.c
     ../../../engine/src/platform/instrument_synth.c
     ../../../engine/src/platform/secret_android.c
+    ../../../engine/src/platform/speech_android.c
     ../../../engine/src/platform/system_android.c
     ../../../engine/src/media/player_android.c
     ../../../engine/src/media/decode_android.c

@@ -25,9 +25,10 @@ double kk_locate(double app) {
     return (double)kui_locate(c_app);
 }
 
-bool kk_native_notify(double app, const char *title, const char *body, const char *link, const char *key, double at) {
+bool kk_native_notify(double app, const char *title, const char *body, const char *link, const char *key, double at, double days) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
-    return kui_native_notify(c_app, title, body, link, key, at);
+    int c_days = kkimpl_int_in(days);
+    return kui_native_notify(c_app, title, body, link, key, at, c_days);
 }
 
 bool kk_native_notify_cancel(double app, const char *key) {

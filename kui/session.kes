@@ -2503,6 +2503,10 @@ public function cameraStop(app : AppRef) : void with Effects {  kk_camera_stop(a
 /// service, so there the app has to be open. Send it again at launch with the same `key`, which replaces
 /// the one that waits. Android may move the moment by some minutes to save power.
 ///
+/// `days = 7` shows the message every week and `days = 1` every day, at the time of day of `at`, also after the clocks
+/// change. A reminder for Monday and Thursday is two messages with a key each. Windows plans the next 60 times and
+/// needs the app to send the message again by then.
+///
 /// macOS and iOS need the packaged app.
 ///
 /// ## Parameters
@@ -2514,6 +2518,7 @@ public function cameraStop(app : AppRef) : void with Effects {  kk_camera_stop(a
 /// | `link` | `String` | `""` | What `onOpen` receives after a tap. Empty only brings the app forward. |
 /// | `at` | `Int` | `0` | Unix time in seconds, such as `localZone()?.toUnix(date)` from `std.datetime`. `0` or a time that has passed means now. |
 /// | `key` | `String` | `""` | Names the message. The next one with the same key takes its place, and `cancelNotification` takes it back. |
+/// | `days` | `Int` | `0` | `7` shows it every week, `1` every day and `0` once. Another number returns `false`. With `7` or `1`, `at` gives the weekday and the time, and the message shows for the first time when they next come, which can be before `at`. |
 ///
 /// ## Return value
 /// `false` when the system shows none, or when the person turned notifications off for this app. A
@@ -2526,8 +2531,9 @@ public function cameraStop(app : AppRef) : void with Effects {  kk_camera_stop(a
 /// ## See also
 /// - `cancelNotification`
 /// - `kui.app.run`
-public function notify(app : AppRef, title : String, body : String, link : String = "", at : Int = 0, key : String = "") : Bool with Effects =
-    kk_native_notify(app.toDouble(), forEngine(title), forEngine(body), forEngine(link), forEngine(key), at.toDouble())
+public function notify(app : AppRef, title : String, body : String, link : String = "", at : Int = 0, key : String = "",
+                       days : Int = 0) : Bool with Effects =
+    kk_native_notify(app.toDouble(), forEngine(title), forEngine(body), forEngine(link), forEngine(key), at.toDouble(), days.toDouble())
 
 /// Takes back a message that `notify` sent with this key, whether it waits or still shows.
 ///
@@ -4886,6 +4892,27 @@ package function languages(app : AppRef) : List[String] with Effects {
 }
 package function setLanguages(app : AppRef, tags : List[String]) : void with Effects { kk_languages_set(app.toDouble(), forEngine(tags.join(","))) }
 
+// The person's region, the first day of their week and the hours of their clock.
+package record Habits(region : String, firstWeekday : Int, clockHours : Int)
+package function habits(app : AppRef) : Habits with Effects {
+    let length := intFromNative(kk_region_length(app.toDouble()))
+    let words := [intFromNative(kk_region_byte(app.toDouble(), i.toDouble())).chr() for i in range(length)].join("").split(" ")
+    let number := (i : Int, other : Int) => match parseInt(words.get(i) ?? "") { Error(_) => other, n => n }
+    Habits(words.get(0) ?? "", number(1, 0), number(2, 24))
+}
+package function setHabits(app : AppRef, given : Habits) : void with Effects {
+    kk_region_set(app.toDouble(), forEngine(f"{given.region} {given.firstWeekday} {given.clockHours}"))
+}
+
+package function keepAwake(app : AppRef, awake : Bool) : void with Effects { kk_keep_awake(app.toDouble(), awake) }
+package function keptAwake(app : AppRef) : Bool with Effects = kk_kept_awake(app.toDouble())
+
+// The engine side of kui.speech.
+package function sayAloud(app : AppRef, text : String, language : String, rate : double) : Bool with Effects =
+    kk_speech_say(app.toDouble(), forEngine(text), forEngine(language), rate)
+package function stopSaying(app : AppRef) : void with Effects { kk_speech_stop(app.toDouble()) }
+package function voiceFor(app : AppRef, language : String) : Bool with Effects = kk_speech_voice(app.toDouble(), forEngine(language))
+
 // Whether the system shows dark windows. A system that does not say counts as dark, as the controls do.
 package function darkSystem(app : AppRef) : Bool with Effects = systemTheme(app) != 1
 package function setDark(app : AppRef, dark : Bool) : void with Effects { kk_app_system_theme_set(app.toDouble(), if dark then 2.0 else 1.0) }
@@ -4934,6 +4961,13 @@ package function openArgument(word : String) : void with Effects = kk_open_argum
 package function claimInstance(id : String, title : String, single : Bool) : Bool with Effects = kk_instance_claim(forEngine(id), forEngine(title), single)
 package function listenForOpens(app : AppRef) : void with Effects = kk_instance_listen(app.toDouble())
 package function releaseInstance() : void with Effects = kk_instance_release()
+
+// The engine side of `ui.sheet`: how far a finger has pulled the sheet, how fast it goes, and whether it has left.
+const PULL_EVENT : Int = 29
+package record Pulled(way : double, speed : double, left : Bool)
+package function pullReady(app : AppRef, key : String) : void with Effects { kk_pull_ready(app.toDouble(), forEngine(key)) }
+package function pulledDown(app : AppRef) : Option[Pulled] with Effects =
+    if !eventIs(app, PULL_EVENT) then None else Some(Pulled(kk_event_y(app.toDouble()), eventDy(app), kk_event_x(app.toDouble()) > 0.5))
 
 // The engine side of kui.agents: requests of AI agents to this app, and the other end of the line for
 // the copy that an agent starts.

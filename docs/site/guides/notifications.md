@@ -30,6 +30,19 @@ Android may move it by some minutes to save power.
 Linux desktops have no such service. There the message shows only while your app is open. Send it again
 in `onStart` with the same `key`: it replaces the one that waits, on every system.
 
+### Every week or every day
+
+`days = 7` brings the message back every week and `days = 1` every day. `at` gives the weekday and the time of
+day, which stay the same when the clocks change:
+
+```kestrel
+let monday := datetime.localZone()?.toUnix(DateTime(2027, 3, 8, 18, 30, 0))
+notify(app, "Lesson", "Unit 12 is waiting.", at = monday, days = 7, key = "monday")
+```
+
+For Monday and Thursday, send two messages with a key each. Windows plans the next 60 times, so send the message
+again now and then, for example in `onStart`.
+
 ## Change or take back
 
 The next message with the same `key` takes the place of the last one, whether it still waits or is

@@ -6,7 +6,7 @@ import kui.testing.{Notification, TestApp, testApp}
 import kui.ui.{Node, column, text}
 import kui.widgets.{button}
 import std.fs as fs
-import std.test.{assertEq, assertTrue}
+import std.test.{assertEq, assertFalse, assertTrue}
 
 class Trip {
     public var photos : List[String] = []
@@ -332,4 +332,32 @@ function aHandlerCanTakeTheApp() : void or Error with Effects {
     assertEq([n.key for n in window.notifications()?], ["tea"])
     window.click("Hush")?
     assertEq(window.notifications()?, [])
+}
+
+@test
+function aNotificationComesBackEachWeek() : void or Error with Effects {
+    let window := testApp(Reminders(), (_s, mut ui) => text("Notes"), onStart = (mut s, app) => { s.app = Some(app) })?
+    let app := window.state.app.okOr("No window")?
+    // Long past, so the next one comes within a week and on the same weekday.
+    assertTrue(notify(app, "Lesson", "", at = 1000000000, key = "monday", days = 7))
+    let next := window.notifications()?[0]
+    assertEq((next.days, next.key), (7, "monday"))
+    assertTrue(next.at > 1000000000)
+    assertFalse(notify(app, "Lesson", "", at = 1000000000, days = 3))
+    assertFalse(notify(app, "Lesson", "", days = 7))
+}
+
+class Kitchen { public var cooking : Bool = false }
+
+@test
+function theScreenStaysOnWhileTheViewAsksForIt() : void or Error with Effects {
+    let mut app := testApp(Kitchen(), (s, mut ui) => {
+        if s.cooking { ui.keepAwake() }
+        button("Cook", ui.on(move (mut t) => { t.cooking = !t.cooking })?)
+    })?
+    assertFalse(app.isAwake())
+    app.click("Cook")?
+    assertTrue(app.isAwake())
+    app.click("Cook")?
+    assertFalse(app.isAwake())
 }

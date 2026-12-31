@@ -1,0 +1,134 @@
+// Sheets: they slide in, a finger pulls them down, and they slide out after the view gave them up.
+import kui.app.{Ui}
+import kui.keyboard.{Key}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column, scroll, text}
+import std.test.{assertEq, assertFalse, assertTrue}
+
+class Book {
+    public var open : Bool = false
+    public var full : Bool = false
+    public var over : Bool = false
+    public var stays : Bool = false
+    public var pressed : Int = -1
+}
+
+function view(s : Book, mut ui : Ui[Book]) : Node or Error {
+    if s.open {
+        ui.sheet("recipe", column(children = [
+            button("Title", ui.on(move (mut b) => { b.pressed = 100 })?, key = "title", height = 60.0),
+            scroll(key = "steps", height = 300.0, children = [
+                button(f"Step {i}", ui.on(move (mut b) => { b.pressed = i })?, key = f"step-{i}", height = 50.0, shrink = 0.0) for i in 0..30]),
+        ]), (mut b) => { if !b.stays { b.open = false } }, full = s.full)?
+    }
+    if s.over { ui.dialog("sure", text("Sure?", width = 100.0), (mut b) => { b.over = false })? }
+    column(children = [button("Open", ui.on(move (mut b) => { b.open = true })?)])
+}
+
+function open() : TestApp[Book, Int] or Error with Effects {
+    let mut app := testApp(Book(), view, width = 300, height = 600)?
+    app.click("Open")?
+    app.wait(1000.0)?
+    app
+}
+
+function top(app : TestApp[Book, Int], key : String) : double or Error with Effects = match app.find(key)? {
+    Some(item) => item.y,
+    None => Error(f"{key} is not there"),
+}
+
+@test
+function aSheetSlidesInAndOut() : void or Error with Effects {
+    let mut app := testApp(Book(), view, width = 300, height = 600)?
+    app.click("Open")?
+    app.wait(50.0)?
+    let first := top(app, "title")?
+    assertTrue(first > 24.0 && first < 600.0)
+    app.wait(1000.0)?
+    assertEq(top(app, "title")?, 24.0)
+    app.press(Key.Escape)?
+    assertFalse(app.state.open)
+    app.wait(50.0)?
+    // It still shows what it had, on its way out.
+    assertTrue(app.shows("Title") && top(app, "title")? > 24.0)
+    // The scene behind it already takes presses, and the sheet turns round.
+    app.click("Open")?
+    assertTrue(app.state.open)
+    app.press(Key.Escape)?
+    app.wait(1000.0)?
+    assertFalse(app.shows("Title"))
+    app.click("Open")?
+    app.wait(1000.0)?
+    assertEq(top(app, "title")?, 24.0)
+}
+
+@test
+function aPullClosesIt() : void or Error with Effects {
+    let mut app := open()?
+    // A short one lets it slide back, and the button under the finger lets go.
+    app.swipe("title", down = 60.0)?
+    app.wait(1000.0)?
+    assertTrue(app.state.open)
+    assertEq((app.state.pressed, top(app, "title")?), (-1, 24.0))
+    app.swipe("title", down = 300.0)?
+    assertEq((app.state.open, app.state.pressed), (false, -1))
+    app.wait(1000.0)?
+    assertFalse(app.shows("Title"))
+}
+
+@test
+function aFlickThrowsItDown() : void or Error with Effects {
+    let mut app := open()?
+    // Not a quarter of the way, but fast.
+    app.swipe("title", down = 140.0, flick = true)?
+    assertFalse(app.state.open)
+}
+
+@test
+function aListAtItsTopLetsThePullPass() : void or Error with Effects {
+    let mut app := open()?
+    app.swipe("step-3", down = -100.0)?
+    app.wait(1000.0)?
+    let moved := top(app, "step-3")?
+    assertEq(top(app, "title")?, 24.0)
+    // The list has something above, so it scrolls back.
+    app.swipe("step-4", down = 250.0)?
+    app.wait(1000.0)?
+    assertTrue(app.state.open && top(app, "step-3")? > moved)
+    app.swipe("step-1", down = 300.0)?
+    assertFalse(app.state.open)
+}
+
+@test
+function aSheetThatStaysSlidesBack() : void or Error with Effects {
+    let mut app := open()?
+    app.state.stays = true
+    app.swipe("title", down = 300.0)?
+    app.wait(1000.0)?
+    assertTrue(app.state.open)
+    assertEq(top(app, "title")?, 24.0)
+}
+
+@test
+function onlyTheLayerOnTopCanBePulled() : void or Error with Effects {
+    let mut app := open()?
+    app.state.over = true
+    app.wait(500.0)?
+    app.press(Key.Escape)?
+    assertEq((app.state.over, app.state.open), (false, true))
+}
+
+@test
+function aFullPageHasNoPull() : void or Error with Effects {
+    let mut app := testApp(Book(), view, width = 300, height = 600)?
+    app.state.full = true
+    app.click("Open")?
+    app.wait(1000.0)?
+    assertEq(top(app, "title")?, 0.0)
+    app.swipe("title", down = 400.0)?
+    app.wait(1000.0)?
+    assertTrue(app.state.open)
+    app.press(Key.Escape)?
+    app.wait(1000.0)?
+    assertFalse(app.shows("Title"))
+}

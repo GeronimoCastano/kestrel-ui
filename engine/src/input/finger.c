@@ -277,6 +277,31 @@ bool kui_finger_back(KuiAppRec *app, double ms) {
     return way > 0.0 && speed > -KUI_BACK_SPEED && (way > app->width * KUI_BACK_PART || speed > KUI_BACK_SPEED);
 }
 
+void kui_pull_ready(KuiApp handle, const char *key) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app != NULL) SDL_strlcpy(app->pull_key, key != NULL ? key : "", sizeof(app->pull_key));
+}
+
+bool kui_finger_pulls(KuiAppRec *app, double x, double y) {
+    int top = app->pull_key[0] != '\0' ? kui_node_index(app, app->pull_key) : -1;
+    if (top < 0) return false;
+    for (int index = kui_hover_test(app, x, y); index >= 0; index = app->nodes[index].parent) {
+        Axis axis;
+        if (axis_of(app, index, false, &axis) && *axis.at > 0.5) return false;
+        if (index == top) return true;
+    }
+    return false;
+}
+
+/* The way counts from where the drag was decided, so the element does not jump. */
+static void pulled(KuiAppRec *app, double way, double speed, bool left) {
+    app->event_kind = KUI_EVENT_PULL;
+    app->event_node = -1;
+    app->event_x = left ? 1.0 : 0.0;
+    app->event_y = fmax(0.0, way - KUI_FINGER_SLOP);
+    app->event_dy = speed;
+}
+
 void kui_back_leave(KuiApp handle) {
 #if defined(SDL_PLATFORM_ANDROID)
     KuiAppRec *app = kui_internal_app(handle);
@@ -304,6 +329,10 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
             kui_slide_follow(app, inward(app, dx) - KUI_FINGER_SLOP);
             return KUI_FINGER_TAKEN;
         }
+        if (!across && dy > 0.0 && !finger->holds_y && kui_finger_pulls(app, finger->x, finger->y)) {
+            finger->state = KUI_FINGER_PULLS;
+            return KUI_FINGER_TAKEN;
+        }
         int view = (across ? finger->holds_x : finger->holds_y) ? -1 : choose(app, across, across ? dx : dy);
         finger->state = view >= 0 ? KUI_FINGER_SCROLLS : KUI_FINGER_LEAVES;
         if (view < 0) return KUI_FINGER_APPS;
@@ -319,6 +348,10 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
         kui_slide_follow(app, inward(app, dx) - KUI_FINGER_SLOP);
         return KUI_FINGER_SILENT;
     }
+    if (finger->state == KUI_FINGER_PULLS) {
+        pulled(app, dy, 0.0, false);
+        return KUI_FINGER_MOVES;
+    }
     if (finger->state != KUI_FINGER_SCROLLS) return KUI_FINGER_APPS;
     finger->x = x;
     finger->y = y;
@@ -327,9 +360,14 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
     return KUI_FINGER_MOVES;
 }
 
-/* The finger leaves. True when it scrolled, and then no element got a press or a swipe. */
+/* The finger leaves. True when it scrolled or pulled, and then no element got a press or a swipe. */
 bool kui_finger_up(KuiAppRec *app, double ms, bool canceled) {
     KuiFinger *finger = &app->finger;
+    if (finger->state == KUI_FINGER_PULLS) {
+        finger->state = KUI_FINGER_AWAY;
+        pulled(app, canceled ? 0.0 : finger->to_y[finger->samples - 1] - finger->y, canceled ? 0.0 : finger_speed(finger, ms), true);
+        return true;
+    }
     bool scrolls = finger->state == KUI_FINGER_SCROLLS;
     finger->state = KUI_FINGER_AWAY;
     if (!scrolls) return false;

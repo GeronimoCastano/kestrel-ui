@@ -191,3 +191,17 @@ packaged app that opens the microphone without a reason.
 
 Under `kestrel test` no microphone opens. The file holds silence for as long as the test
 waited, so a test can check the whole flow.
+
+## Read a text aloud
+
+`kui.speech` reads with the voices of the person's device:
+
+```kestrel
+import kui.speech as speech
+
+button("Listen", ui.on(move (mut s, app) => { speech.say(app, s.word, language = "ru")? })?)
+```
+
+`rate = 0.5` reads slowly, and the next text takes the place of the one before. Not every device has a voice for every
+language: `speech.hasVoice(app, "ru")` tells you, and people add voices in the settings of their system. Linux needs Speech
+Dispatcher. In a test `window.said()` lists the texts, and nothing makes a sound.

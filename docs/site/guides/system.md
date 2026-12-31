@@ -74,6 +74,17 @@ to copy the text or to send it by email.
 `clipboard.writeImage(app, path)` in `kui.clipboard` copies a picture for other apps, and
 `clipboard.readImage(app, path)` saves the copied one as a PNG. Both return `false` when there is none.
 
+## Keeping the screen on
+
+A phone turns its screen off after a while without a touch. A recipe or a map asks it to stay on:
+
+```kestrel
+if s.cooking { ui.keepAwake() }
+```
+
+Call it in each frame that needs it. The next frame without the call gives the screen back to the system. This works
+on every system.
+
 ## Test it
 
 A test gives the answer before the click that asks:

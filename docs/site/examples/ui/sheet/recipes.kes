@@ -1,0 +1,29 @@
+// A list whose details slide up in a sheet.
+import kui.app.{run, Ui}
+import kui.ui.{Node, column, scroll, text}
+import kui.widgets.{W_DARK, button}
+
+record Recipe(name : String, steps : List[String])
+
+class Book {
+    public var recipes : List[Recipe] = [
+        Recipe("Pancakes", ["Whisk milk, eggs and flour.", "Rest the batter for twenty minutes.", "Bake them one by one."]),
+        Recipe("Tomato soup", ["Roast the tomatoes.", "Add stock and simmer.", "Blend and season."]),
+    ]
+    public var open : Int = -1
+}
+
+function details(recipe : Recipe) : Node =
+    scroll(key = "steps", grow = 1.0, children = [column(padding = 24.0, gap = 12.0, children = [
+        text(recipe.name, size = 24.0, fontWeight = 700.0, textColor = W_DARK.text),
+    ] + [text(f"{i + 1}. {step}", textColor = W_DARK.muted) for (i, step) in recipe.steps.enumerate()])])
+
+function view(book : Book, mut ui : Ui[Book]) : Node or Error {
+    if let Some(recipe) := book.recipes.get(book.open) {
+        ui.sheet("recipe", details(recipe), (mut b) => { b.open = -1 })?
+    }
+    column(width = ui.width, height = ui.height, padding = 24.0, gap = 12.0, fillColor = W_DARK.canvas, children = [
+        button(recipe.name, ui.on(move (mut b) => { b.open = i })?) for (i, recipe) in book.recipes.enumerate()])
+}
+
+run("Recipes", 390, 640, Book(), view)?

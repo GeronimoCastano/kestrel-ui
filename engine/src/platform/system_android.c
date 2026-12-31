@@ -94,9 +94,10 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     jclass type = env != NULL ? (*env)->FindClass(env, "org/libsdl/app/KestrelNotices") : NULL;
     if (type == NULL || (*env)->PushLocalFrame(env, 32) != 0) return false;
     jmethodID send = (*env)->GetStaticMethodID(env, type, "send",
-        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Ljava/lang/String;");
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JI)Ljava/lang/String;");
     jstring why = send == NULL ? NULL : (*env)->CallStaticObjectMethod(env, type, send, java_text(env, notice->key),
-        java_text(env, notice->title), java_text(env, notice->body), java_text(env, notice->link), (jlong)notice->at);
+        java_text(env, notice->title), java_text(env, notice->body), java_text(env, notice->link), (jlong)notice->at,
+        (jint)notice->days);
     return done(app, env, why);
 }
 
@@ -110,6 +111,21 @@ bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     bool gone = clean(env) && cancel != NULL;
     (*env)->PopLocalFrame(env, NULL);
     return gone;
+}
+
+bool kui_system_region(char *text, size_t size) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL || (*env)->PushLocalFrame(env, 8) != 0) return false;
+    jmethodID region = (*env)->GetStaticMethodID(env, type, "region", "()Ljava/lang/String;");
+    jstring found = region != NULL ? (*env)->CallStaticObjectMethod(env, type, region) : NULL;
+    const char *words = clean(env) && found != NULL ? (*env)->GetStringUTFChars(env, found, NULL) : NULL;
+    if (words != NULL) {
+        SDL_strlcpy(text, words, size);
+        (*env)->ReleaseStringUTFChars(env, found, words);
+    }
+    (*env)->PopLocalFrame(env, NULL);
+    return words != NULL;
 }
 
 bool kui_system_photos(KuiAppRec *app, int id, int limit) {

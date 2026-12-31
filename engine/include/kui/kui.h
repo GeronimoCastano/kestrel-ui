@@ -700,6 +700,9 @@ typedef int64_t KuiDb;
 #define KUI_EVENT_ANSWER 27
 /* A shortcut of kui_hotkeys_set, or from 1000 on an item of kui_tray_set. eventMsg is its number. */
 #define KUI_EVENT_COMMAND 28
+/* A finger pulls down the element of kui_pull_ready: `y` is how far and `dy` how fast, in points a millisecond. `x` is 1
+ * once the finger has left. */
+#define KUI_EVENT_PULL 29
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4
@@ -1070,6 +1073,9 @@ void kui_app_multi_pointer(KuiApp app, bool enabled);
 /* Keeps the drag of the finger that is down for the app, along one axis or both, so the list around it does
  * not scroll with it. Call it while the app handles the pointer-down event. */
 void kui_touch_hold(KuiApp app, bool sideways, bool up_down);
+/* The element that a finger can pull down, such as a sheet, or "" for none. A drag that starts downwards inside it makes
+ * KUI_EVENT_PULL, unless a list under the finger still has something above. What was pressed lets go. */
+void kui_pull_ready(KuiApp app, const char *key);
 /* Whether the app has a page to go back to. A swipe from the edge on iOS then makes KUI_EVENT_BACK. */
 void kui_back_ready(KuiApp app, bool ready);
 /* The same, with the name of the page that the next frame shows, or "" for the first page and for one without a
@@ -1357,6 +1363,15 @@ void kui_app_system_theme_set(KuiApp app, int theme);
 int kui_languages_length(KuiApp app);
 int kui_languages_byte(KuiApp app, int index);
 void kui_languages_set(KuiApp app, const char *languages);
+/* The person's region, the first day of their week, with 0 for Monday, and the hours of their clock, 12 or 24, such
+ * as "DE 0 24". The region is empty where the system does not say. kui_region_set stands in for it; "" ends that. */
+int kui_region_length(KuiApp app);
+int kui_region_byte(KuiApp app, int index);
+void kui_region_set(KuiApp app, const char *region);
+/* Keeps the screen on while a window of the program asks for it. The system otherwise turns it off as the person
+ * set it. */
+void kui_keep_awake(KuiApp app, bool awake);
+bool kui_kept_awake(KuiApp app);
 /* True on Apple platforms, where MOD_PRIMARY is Command: for showing shortcuts as ⌘N, not Ctrl+N. */
 bool kui_platform_apple_keys(void);
 
@@ -1628,12 +1643,22 @@ int kui_native_picker(KuiApp app, const char *title, const char *items, int init
 int kui_native_toggle(KuiApp app, const char *title, const char *message, int initial);
 int kui_native_list(KuiApp app, const char *title, const char *items, int initial);
 int kui_native_tabs(KuiApp app, const char *title, const char *items, int initial);
+/* Reads a text aloud in place of the one before. `language` is a tag such as "ru" and "" the person's own; `rate` 1 is
+ * the usual speed, above 0 and at most 10. Returns false without a voice for the language, and kui_native_error says so. */
+bool kui_speech_say(KuiApp app, const char *text, const char *language, double rate);
+void kui_speech_stop(KuiApp app);
+/* Whether the device has a voice for the language. */
+bool kui_speech_voice(KuiApp app, const char *language);
+/* What a headless app said: field 0 text, 1 language, 2 rate. -1 past the last text. */
+int kui_said_length(KuiApp app, int index, int field);
+int kui_said_byte(KuiApp app, int index, int field, int byte);
 /* Shows a message outside the app's window, now or at a time in Unix seconds. A tap opens `link` through
- * KUI_EVENT_OPEN. A message with the same key takes the place of the earlier one. */
-bool kui_native_notify(KuiApp app, const char *title, const char *body, const char *link, const char *key, double at);
+ * KUI_EVENT_OPEN. A message with the same key takes the place of the earlier one. With `days` 1 or 7 it comes back
+ * every day or every week, whenever the clock shows the time of `at`; 0 shows it once. */
+bool kui_native_notify(KuiApp app, const char *title, const char *body, const char *link, const char *key, double at, int days);
 /* Takes back a message that waits or still shows. */
 bool kui_native_notify_cancel(KuiApp app, const char *key);
-/* What a headless app sent: field 0 title, 1 body, 2 link, 3 key, 4 time. -1 past the last message. */
+/* What a headless app sent: field 0 title, 1 body, 2 link, 3 key, 4 time, 5 days. -1 past the last message. */
 int kui_notice_length(KuiApp app, int index, int field);
 int kui_notice_byte(KuiApp app, int index, int field, int byte);
 bool kui_native_sheet(KuiApp app, const char *title, const char *body);

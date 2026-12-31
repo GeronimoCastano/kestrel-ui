@@ -791,7 +791,7 @@ typedef struct KuiFling {
 } KuiFling;
 
 /* What the finger on the glass does. It waits until it has moved enough to say. */
-enum { KUI_FINGER_AWAY, KUI_FINGER_WAITS, KUI_FINGER_LEAVES /* the drag to the app */, KUI_FINGER_SCROLLS, KUI_FINGER_BACK };
+enum { KUI_FINGER_AWAY, KUI_FINGER_WAITS, KUI_FINGER_LEAVES /* the drag to the app */, KUI_FINGER_SCROLLS, KUI_FINGER_BACK, KUI_FINGER_PULLS };
 typedef enum KuiFingerMove { KUI_FINGER_APPS, KUI_FINGER_TAKEN, KUI_FINGER_MOVES, KUI_FINGER_SILENT } KuiFingerMove;
 typedef struct KuiFinger {
     int state;
@@ -1364,6 +1364,8 @@ typedef struct KuiAppRec {
     char native_error[192];
     char languages[256]; /* the person's languages, read when first asked for */
     bool languages_known, languages_given;
+    char region[24];
+    bool region_known, region_given, awake;
     int theme_given; /* 1 light or 2 dark, set by a test in place of the system; 0 asks the system */
     /* A window that another one opened. `owner` polls for both, and `event_window` says which of its windows the
      * event that it got belongs to. The fonts that an app loads reach all its windows. */
@@ -1701,6 +1703,7 @@ typedef struct KuiAppRec {
     KuiSlide slide;
     bool finger_edge_back; /* a swipe from the edge goes back, as on iOS */
     bool back_ready;       /* the app has a page to go back to */
+    char pull_key[128];    /* the element that a finger can pull down, or "" */
     bool finger_bounces; /* content pulled past its edge follows and springs back, as on iOS */
     Uint64 finger_primary;
     Uint64 finger_secondary;
@@ -2260,12 +2263,24 @@ bool kui_window_unseen(const KuiAppRec *app); /* hidden or minimized, so nothing
 void kui_desktop_layout_changed(KuiAppRec *app);
 /* system.c: an id for a question, and its answer from any thread. */
 int kui_answer_open(void);
-/* A message outside the window. No text is NULL, the key is not empty, and `at` is 0 for now. */
+/* A message outside the window. No text is NULL, the key is not empty, and `at` is 0 for now. One that comes back
+ * every `days` has its next time in `at`. */
 typedef struct {
     const char *title, *body, *link, *key;
     double at;
+    int days;
 } KuiNotice;
+/* The first time after `after` that is a whole number of `days` from `at` on the person's calendar, so the clock
+ * shows the same time in summer and in winter. */
+double kui_notice_next(double at, int days, double after);
+/* Writes "DE 0 24", as kui_region_length describes. */
+bool kui_system_region(char *text, size_t size);
 bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice);
+/* speech.c: how well a voice's tag fits the wanted one. 2 is the same, 1 the same language and 0 another. */
+int kui_speech_match(const char *wanted, const char *voice);
+bool kui_system_say(KuiAppRec *app, const char *text, const char *language, double rate);
+void kui_system_hush(KuiAppRec *app);
+bool kui_system_voice(KuiAppRec *app, const char *language);
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key);
 void kui_answer_push(KuiApp app, int id, int state, const char *text);
 /* Answers with "latitude longitude metres". */
@@ -2517,6 +2532,8 @@ bool kui_finger_down(KuiAppRec *app, double x, double y, double ms);
 KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms);
 bool kui_finger_up(KuiAppRec *app, double ms, bool canceled);
 bool kui_finger_back(KuiAppRec *app, double ms);
+/* Whether a drag down from here pulls the element of kui_pull_ready. */
+bool kui_finger_pulls(KuiAppRec *app, double x, double y);
 void kui_slide_follow(KuiAppRec *app, double way);
 void kui_slide_release(KuiAppRec *app, bool goes);
 void kui_slide_step(KuiAppRec *app);

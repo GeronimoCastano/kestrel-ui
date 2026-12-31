@@ -413,6 +413,9 @@ public class Ui[S] {
     public var safeTop : double
     public var safeBottom : double
     public var languages : List[String] := []
+    public var region : String := ""
+    public var firstWeekday : Int := 0
+    public var clockHours : Int := 24
     public var dark : Bool := true
     public var theme : WidgetTheme := W_DARK
     new()
@@ -438,12 +441,14 @@ public class Ui[S] {
     public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
     public mut function undoable[T : Equals + Copy](key : String, move read : (state : S) -> T, move restore : (mut state : S, value : T) -> void or Error with Effects) : Steps or Error
     public mut function keepRunning() : void
+    public mut function keepAwake() : void
     public mut function trayIcon(file : String) : void
     public mut function mirror(on : Bool) : void
     public mut function language(l : Locale, words : Map[String, String] = Map()) : void
     public function refusedShortcuts() : List[String]
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
+    public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066) : void or Error
     public mut function window(key : String, title : String, width : Int, height : Int, move view : (state : S, mut ui : Ui[S]) -> Node or Error, move onClose : (mut state : S) -> void or Error with Effects, resizable : Bool = true) : void or Error
 }
 ```
@@ -555,6 +560,32 @@ public var languages : List[String] := []
 
 The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
 the best of the ones that the app has. The app draws again when the system's setting changes.
+
+### `region`
+
+```kestrel
+public var region : String := ""
+```
+
+The person's region as two letters, such as `DE`, or `""` where the system does not say. It is a setting of its
+own: someone in Germany may read English. Use it for units and formats, and `languages` for words.
+
+### `firstWeekday`
+
+```kestrel
+public var firstWeekday : Int := 0
+```
+
+The first day of the person's week, from `0` for Monday to `6` for Sunday, as `weekday()` of `std.datetime` counts.
+It follows the person's own setting where the system has one, and the region otherwise.
+
+### `clockHours`
+
+```kestrel
+public var clockHours : Int := 24
+```
+
+`24` when the person reads 18:30 and `12` when they read 6:30 pm.
 
 ### `dark`
 
@@ -1452,6 +1483,24 @@ macOS, Windows and Linux. Phones decide for themselves, so it has no effect ther
 - `trayIcon`
 - `kui.system.openAtLogin`
 
+### `keepAwake`
+
+```kestrel
+public mut function keepAwake() : void
+```
+
+Keeps the screen on while the view calls it, for a recipe, a map or a player that someone looks at from afar.
+
+## Discussion
+Call it in each frame that needs it: `if s.cooking { ui.keepAwake() }`. The next frame without the call lets the
+screen turn off again after the time that the person set. It turns off sooner when they lock the device.
+
+## Availability
+macOS, Windows, Linux, iOS and Android. Tests read it with `isAwake` of `kui.testing`.
+
+## See also
+- `keepRunning`
+
 ### `trayIcon`
 
 ```kestrel
@@ -1640,6 +1689,51 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.app.Ui.popover`
 - `kui.widgets.dialog`
+
+### `sheet`
+
+```kestrel
+public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066) : void or Error
+```
+
+Slides a page up over the scene, until someone pulls it down or closes it.
+
+## Example
+[A list with its details](../../examples/ui/sheet/recipes.kes)
+
+## Discussion
+Call it while building the view, for as long as the sheet is open. A pull with a finger, Escape and a press above
+the sheet run `onClose`, where you set the state that keeps it open. The sheet then slides out by itself, with what
+it showed last. When `onClose` leaves the state as it is, it slides back.
+
+A list in the sheet scrolls as usual. A pull that finds it at its top moves the sheet. A control that keeps the
+finger, such as a slider or one that calls `capturePointer`, keeps it here too.
+
+The sheet takes the keyboard focus, Tab stays inside it, and closing it gives the focus back. Leave `ui.safeBottom`
+free at its end. In a wide window it is 640 points wide.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Name of the sheet, one for each. |
+| `content` | `Node` | required | What the sheet shows. It gets the size of the sheet. |
+| `onClose` | `(mut state : S) -> void or Error with Effects` | required | Runs when someone closes the sheet. |
+| `height` | `double` | `0.0` | Height in points. `0.0` leaves only the clock at the top free, or 24 points without one. |
+| `full` | `Bool` | `false` | Whether it covers the whole window, as a player or a game does. Such a page has no handle, and only a button of yours, Escape or Back closes it. |
+| `handle` | `Bool` | `true` | Whether a small bar at the top shows that it can be pulled. It lies over the first 14 points of the content. |
+| `fillColor` | `Int` | `0` | Colour of the sheet, as `0xRRGGBBAA`. `0` takes the surface of `ui.theme`. |
+| `radius` | `double` | `20.0` | Radius of its two upper corners in points. |
+| `shade` | `Int` | `0x00000066` | Colour over the scene, as `0xRRGGBBAA`. |
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android. A mouse closes it with a press above it.
+
+## See also
+- `kui.app.Ui.dialog`
+- `kui.app.Ui.popover`
 
 ### `window`
 

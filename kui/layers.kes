@@ -96,19 +96,32 @@ public function beside(anchor : Spot, window : Spot, windowHeight : double, widt
 // One layer over the whole window. The keyboard and the pointer stay inside the layer on top, so
 // it holds what a press beside its content lands on. A scene starts below the bar with the clock, and `safe` leads back
 // to the corner of the window, from which everything in the layer counts.
-package function layer(key : String, safe : Spot, width : double, height : double, index : Int) : Node =
-    box(key = f"{key}-layer", position = FIXED, left = -safe.left, top = -safe.top, width = width, height = height, zIndex = FIRST_Z + index)
+package function layer(key : String, safe : Spot, width : double, height : double, index : Int, reached : Bool = true) : Node =
+    box(pointerEvents = reached, key = f"{key}-layer", position = FIXED, left = -safe.left, top = -safe.top, width = width, height = height, zIndex = FIRST_Z + index)
 
 // What a press beside the content lands on. A dialog dims the scene with it.
-package function shade(key : String, close : String, width : double, height : double, dismiss : Int, color : Int) : Node =
+package function shade(key : String, close : String, width : double, height : double, dismiss : Int, color : Int, part : double = 1.0) : Node =
     box(key = f"{key}-shade", position = ABSOLUTE, left = 0.0, top = 0.0, width = width, height = height, msg = dismiss,
-        label = close, fillColor = color, startOpacity = 0.0, transitionMs = 160.0)
+        label = close, fillColor = color, opacity = part, startOpacity = 0.0, transitionMs = if part < 1.0 then 0.0 else 160.0)
 
 // The space of a popover, at its place.
 package function panel(key : String, at : Placed) : Node =
     column([], key = f"{key}-panel", position = ABSOLUTE, left = at.left, top = at.top, bottom = at.bottom, width = at.width,
            maxHeight = at.maxHeight, startOpacity = 0.0, startOffsetY = if at.top == INSET_UNSET then 4.0 else -4.0,
            transitionMs = 140.0, ease = SETTLE)
+
+// The space of a sheet, of which `part` shows. In a wide window it stands in the middle. Its lower corners are below the
+// window.
+package function slab(key : String, width : double, height : double, tall : double, part : double, fill : Int, radius : double, role : String) : Node {
+    let wide := if tall >= height then width else width.min(640.0)
+    column([], key = f"{key}-panel", role = role, position = ABSOLUTE, left = (width - wide) / 2.0, top = height - tall * part, width = wide,
+           height = tall + radius, paddingBottom = radius, clip = true, radius = radius, fillColor = fill)
+}
+
+// The small bar that shows that a sheet can be pulled.
+package function grip(key : String) : Node =
+    row(position = ABSOLUTE, left = 0.0, right = 0.0, top = 6.0, justify = CENTER, pointerEvents = false, children = [
+        box(key = f"{key}-handle", width = 36.0, height = 5.0, radius = 2.5, fillColor = 0x8E8E93AA)])
 
 // The whole window, with the space of a dialog in the middle. The pointer passes beside the dialog.
 package function stage(key : String, width : double, height : double) : Node =

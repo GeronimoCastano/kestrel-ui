@@ -206,7 +206,7 @@ int kui_unlock(KuiApp handle, const char *reason) {
 typedef struct Kept {
     struct Kept *next;
     KuiApp app;
-    char *field[5];
+    char *field[6];
 } Kept;
 static Kept *g_kept;
 
@@ -215,7 +215,7 @@ static bool forget(KuiApp app, const char *key) {
         Kept *kept = *at;
         if (kept->app != app || strcmp(kept->field[3], key) != 0) continue;
         *at = kept->next;
-        for (int i = 0; i < 5; i++) SDL_free(kept->field[i]);
+        for (int i = 0; i < 6; i++) SDL_free(kept->field[i]);
         SDL_free(kept);
         return true;
     }
@@ -223,20 +223,21 @@ static bool forget(KuiApp app, const char *key) {
 }
 
 static bool keep(KuiApp app, const KuiNotice *notice) {
-    char at[32];
+    char at[32], days[12];
     SDL_snprintf(at, sizeof(at), "%lld", (long long)notice->at);
-    const char *fields[5] = {notice->title, notice->body, notice->link, notice->key, at};
+    SDL_snprintf(days, sizeof(days), "%d", notice->days);
+    const char *fields[6] = {notice->title, notice->body, notice->link, notice->key, at, days};
     Kept *kept = SDL_calloc(1, sizeof(*kept)), **end = &g_kept;
     if (kept == NULL) return false;
     kept->app = app;
-    for (int i = 0; i < 5; i++) kept->field[i] = SDL_strdup(fields[i]);
+    for (int i = 0; i < 6; i++) kept->field[i] = SDL_strdup(fields[i]);
     while (*end != NULL) end = &(*end)->next;
     *end = kept;
     return true;
 }
 
 static const char *kept_field(KuiApp app, int index, int field) {
-    if (index < 0 || field < 0 || field > 4) return NULL;
+    if (index < 0 || field < 0 || field > 5) return NULL;
     for (Kept *kept = g_kept; kept != NULL; kept = kept->next)
         if (kept->app == app && index-- == 0) return kept->field[field];
     return NULL;
@@ -251,20 +252,44 @@ int kui_notice_byte(KuiApp app, int index, int field, int byte) {
     return byte >= 0 && byte < kui_notice_length(app, index, field) ? (unsigned char)kept_field(app, index, field)[byte] : 0;
 }
 
-bool kui_native_notify(KuiApp handle, const char *title, const char *body, const char *link, const char *key, double at) {
+double kui_notice_next(double at, int days, double after) {
+    time_t start = (time_t)at;
+    struct tm first;
+    if (days < 1) return at;
+#if defined(_WIN32)
+    if (localtime_s(&first, &start) != 0) return at;
+#else
+    if (localtime_r(&start, &first) == NULL) return at;
+#endif
+    /* Two steps early, because a day can have 23 or 25 hours. */
+    long long steps = (long long)floor((after - at) / (days * 86400.0)) - 2;
+    for (;; steps++) {
+        struct tm next = first;
+        next.tm_mday += (int)(steps * days);
+        next.tm_isdst = -1;
+        time_t moment = mktime(&next);
+        if (moment == (time_t)-1) return at;
+        if ((double)moment > after) return (double)moment;
+    }
+}
+
+bool kui_native_notify(KuiApp handle, const char *title, const char *body, const char *link, const char *key, double at, int days) {
     static SDL_AtomicInt sent;
     char own[32];
     KuiAppRec *app = asking(handle);
     if (app == NULL) return false;
-    KuiNotice notice = {title != NULL ? title : "", body != NULL ? body : "", link != NULL ? link : "", key, at};
+    KuiNotice notice = {title != NULL ? title : "", body != NULL ? body : "", link != NULL ? link : "", key, at, days};
     if (notice.title[0] == '\0' && notice.body[0] == '\0') return finish(app, false, "the notification has no text");
     if (key == NULL || key[0] == '\0') {
         /* Unique across launches, since a message may outlive this one. */
         SDL_snprintf(own, sizeof(own), "%llx.%x", (unsigned long long)time(NULL), (unsigned)SDL_AddAtomicInt(&sent, 1));
         notice.key = own;
     }
+    if (days != 0 && days != 1 && days != 7) return finish(app, false, "a notification comes back every day or every week");
+    if (days != 0 && !(at > 0 && at < 1e11)) return finish(app, false, "a notification that comes back needs a time");
+    if (days != 0) notice.at = kui_notice_next(at, days, (double)time(NULL));
     /* A time that has passed means now. */
-    if (!(at > (double)time(NULL))) notice.at = 0;
+    else if (!(at > (double)time(NULL))) notice.at = 0;
     if (app->headless) {
         forget(handle, notice.key);
         return keep(handle, &notice);

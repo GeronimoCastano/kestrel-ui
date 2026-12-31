@@ -49,6 +49,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/render.c
     ${CMAKE_CURRENT_LIST_DIR}/src/shape.c
     ${CMAKE_CURRENT_LIST_DIR}/src/secret.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/speech.c
     ${CMAKE_CURRENT_LIST_DIR}/src/svgfilter.c
     ${CMAKE_CURRENT_LIST_DIR}/src/testing.c
     ${CMAKE_CURRENT_LIST_DIR}/src/text.c
@@ -93,6 +94,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_push_push.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_record.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_secret.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_speech.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_store_store.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_system.c
     ${CMAKE_CURRENT_LIST_DIR}/src/kestrel_abi_testing.c

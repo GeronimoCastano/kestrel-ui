@@ -19,6 +19,17 @@ six; a form that you leave out gives `other`.
 
 To add a language, write one more value, add its tag to `among` and give it a line in the `match`.
 
+## The region, the week and the clock
+
+Someone in Germany may read English and still start the week on Monday. Their system knows that apart from the
+language, and so does the view:
+
+- `ui.region` is two letters, such as `DE`.
+- `ui.firstWeekday` counts from `0` for Monday, as `weekday()` of `std.datetime` does.
+- `ui.clockHours` is `24` for 18:30 and `12` for 6:30 pm.
+
+A test gives its own with `testApp(..., region = "DE", firstWeekday = 0, clockHours = 24)`.
+
 ## The words that Kestrel UI writes
 
 Some words come from Kestrel UI: Copy and Paste in the menu of a field, the question about unsaved work, the

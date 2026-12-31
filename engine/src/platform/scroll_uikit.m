@@ -91,6 +91,9 @@ static int touch_region_at(KuiAppRec *app, CGPoint kui);
         if (self.hidden || self.app == NULL || recognizer.view == nil) return NO;
         CGPoint point = [recognizer locationInView:recognizer.view];
         if (touch_region_at(self.app, point) != self.nodeIndex) return NO;
+        /* A sheet takes a pull that finds this list at its top. */
+        CGPoint speed = [self.panGestureRecognizer velocityInView:recognizer.view];
+        if (speed.y > fabs(speed.x) && kui_finger_pulls(self.app, point.x, point.y)) return NO;
     }
     return [super gestureRecognizerShouldBegin:recognizer];
 }

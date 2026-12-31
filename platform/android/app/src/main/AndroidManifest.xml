@@ -6,6 +6,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Android hides the services of other apps from one that does not name them. This one reads text aloud. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
     <!-- Android 16 stops calling onBackPressed, which SDLActivity uses, unless enableOnBackInvokedCallback is false. -->
     <application
         android:label="${kuiAppName}"

@@ -653,6 +653,16 @@ double kk_hit_test_node(double app, double x, double y) {
     return kkimpl_node_out(kui_hit_test_node(c_app, x, y));
 }
 
+void kk_keep_awake(double app, bool awake) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_keep_awake(c_app, awake);
+}
+
+bool kk_kept_awake(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_kept_awake(c_app);
+}
+
 double kk_key_byte(double app, double node, double index) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);
@@ -1416,6 +1426,22 @@ double kk_profile_allocations(double app) {
 
 double kk_profile_clock(void) {
     return kui_profile_clock();
+}
+
+double kk_region_byte(double app, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_region_byte(c_app, c_index);
+}
+
+double kk_region_length(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_region_length(c_app);
+}
+
+void kk_region_set(double app, const char *region) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_region_set(c_app, region);
 }
 
 double kk_script(double app, const char *path) {

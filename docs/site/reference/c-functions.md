@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 647 functions in the public headers, with the comments from the source.
+The 658 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1747,10 +1747,10 @@ Declared in `kui.h`.
 ### `kui_native_notify`
 
 ```c
-bool kui_native_notify(KuiApp app, const char *title, const char *body, const char *link, const char *key, double at);
+bool kui_native_notify(KuiApp app, const char *title, const char *body, const char *link, const char *key, double at, int days);
 ```
 
-Shows a message outside the app's window, now or at a time in Unix seconds. A tap opens `link` through KUI\_EVENT\_OPEN. A message with the same key takes the place of the earlier one.
+Shows a message outside the app's window, now or at a time in Unix seconds. A tap opens `link` through KUI\_EVENT\_OPEN. A message with the same key takes the place of the earlier one. With `days` 1 or 7 it comes back every day or every week, whenever the clock shows the time of `at`; 0 shows it once.
 
 Declared in `kui.h`.
 
@@ -3840,6 +3840,16 @@ void kui_instance_release(void);
 
 Declared in `kui.h`.
 
+### `kui_keep_awake`
+
+```c
+void kui_keep_awake(KuiApp app, bool awake);
+```
+
+Keeps the screen on while a window of the program asks for it. The system otherwise turns it off as the person set it.
+
+Declared in `kui.h`.
+
 ### `kui_keep_running`
 
 ```c
@@ -3847,6 +3857,14 @@ void kui_keep_running(KuiApp app, bool keep);
 ```
 
 Closing the window hides it, where the person can bring it back.
+
+Declared in `kui.h`.
+
+### `kui_kept_awake`
+
+```c
+bool kui_kept_awake(KuiApp app);
+```
 
 Declared in `kui.h`.
 
@@ -4328,7 +4346,7 @@ Declared in `kui.h`.
 int kui_notice_length(KuiApp app, int index, int field);
 ```
 
-What a headless app sent: field 0 title, 1 body, 2 link, 3 key, 4 time. -1 past the last message.
+What a headless app sent: field 0 title, 1 body, 2 link, 3 key, 4 time, 5 days. -1 past the last message.
 
 Declared in `kui.h`.
 
@@ -4698,6 +4716,16 @@ int kui_pty_write(KuiApp app, const char *data);
 
 Declared in `kui.h`.
 
+### `kui_pull_ready`
+
+```c
+void kui_pull_ready(KuiApp app, const char *key);
+```
+
+The element that a finger can pull down, such as a sheet, or "" for none. A drag that starts downwards inside it makes KUI\_EVENT\_PULL, unless a list under the finger still has something above. What was pressed lets go.
+
+Declared in `kui.h`.
+
 ### `kui_push_close`
 
 ```c
@@ -4806,11 +4834,55 @@ int kui_record_state(void);
 
 Declared in `kui.h`.
 
+### `kui_region_byte`
+
+```c
+int kui_region_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_region_length`
+
+```c
+int kui_region_length(KuiApp app);
+```
+
+The person's region, the first day of their week, with 0 for Monday, and the hours of their clock, 12 or 24, such as "DE 0 24". The region is empty where the system does not say. kui\_region\_set stands in for it; "" ends that.
+
+Declared in `kui.h`.
+
+### `kui_region_set`
+
+```c
+void kui_region_set(KuiApp app, const char *region);
+```
+
+Declared in `kui.h`.
+
 ### `kui_render_allocations`
 
 ```c
 unsigned long long kui_render_allocations(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_said_byte`
+
+```c
+int kui_said_byte(KuiApp app, int index, int field, int byte);
+```
+
+Declared in `kui.h`.
+
+### `kui_said_length`
+
+```c
+int kui_said_length(KuiApp app, int index, int field);
+```
+
+What a headless app said: field 0 text, 1 language, 2 rate. -1 past the last text.
 
 Declared in `kui.h`.
 
@@ -5067,6 +5139,34 @@ Declared in `kui.h`.
 ```c
 int kui_socket_state(KuiApp app, int id);
 ```
+
+Declared in `kui.h`.
+
+### `kui_speech_say`
+
+```c
+bool kui_speech_say(KuiApp app, const char *text, const char *language, double rate);
+```
+
+Reads a text aloud in place of the one before. `language` is a tag such as "ru" and "" the person's own; `rate` 1 is the usual speed, above 0 and at most 10. Returns false without a voice for the language, and kui\_native\_error says so.
+
+Declared in `kui.h`.
+
+### `kui_speech_stop`
+
+```c
+void kui_speech_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_speech_voice`
+
+```c
+bool kui_speech_voice(KuiApp app, const char *language);
+```
+
+Whether the device has a voice for the language.
 
 Declared in `kui.h`.
 
