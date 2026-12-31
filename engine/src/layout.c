@@ -139,7 +139,8 @@ static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode widt
         kui_image_intrinsic(owner, key, &iw, &ih);
         size.width = (float)iw;
         size.height = (float)ih;
-        if (iw > 0 && ih > 0) {
+        /* A symbol is sized as a letter is, so a row that stretches its children does not enlarge it. */
+        if (iw > 0 && ih > 0 && !kui_image_is_symbol(node->image_path)) {
             if (width_mode == YGMeasureModeExactly && height_mode != YGMeasureModeExactly)
                 size.height = width * ih / iw;
             if (height_mode == YGMeasureModeExactly && width_mode != YGMeasureModeExactly)

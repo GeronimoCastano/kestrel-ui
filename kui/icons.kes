@@ -198,6 +198,8 @@ public function svgIcon(name : String, key : String, size : double = 20.0, tint 
 /// Apple allows these symbols only on its own systems. Windows, Linux and Android therefore draw
 /// `svgIcon(fallback)` in a square of `size` points, and leave that square empty without a fallback.
 ///
+/// A row that stretches its children does not enlarge the symbol. It stands at the top left, as a text does.
+///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
@@ -220,7 +222,8 @@ public function svgIcon(name : String, key : String, size : double = 20.0, tint 
 public function systemIcon(name : String, key : String, size : double = 20.0, weight : Int = 400,
                            tint : Int = ICON_INK, fallback : String = "") : Node {
     when target.os == "macos" || target.os == "ios" {
-        return image(key, f"symbol:{size}:{weight}:{name}", tint = tint)
+        // A box that stretches the symbol leaves it at its size, at the top left as a text stands.
+        return image(key, f"symbol:{size}:{weight}:{name}", tint = tint, fit = 4, objectPositionX = 0.0, objectPositionY = 0.0)
     }
     if fallback == "" { return image(key, "", width = size, height = size) }
     svgIcon(fallback, key, size, tint)

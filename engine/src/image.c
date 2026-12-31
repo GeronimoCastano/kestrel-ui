@@ -355,6 +355,8 @@ static const char *system_symbol(const char *path) {
     return strncmp(path, "symbol:", 7) == 0 ? path + 7 : NULL;
 }
 
+bool kui_image_is_symbol(const char *path) { return system_symbol(path) != NULL; }
+
 bool kui_image_vector(const char *path) { return svg_path(path) || system_symbol(path) != NULL; }
 
 /* Reads the natural size of an image file into the cache. Passing an existing

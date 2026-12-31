@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Text on an iPhone or iPad is as heavy as in other apps. It was drawn with the thicker strokes of a Mac.
+- `systemIcon` keeps its size in a row that stretches its children. It grew with the row.
 - `ui.load`, `httpRequest` and `Live` take `certificate`, the SHA-256 of the one certificate that the server may show. An app can now
   talk to a computer at home that has a certificate of its own.
 - On macOS and iOS an app lives on after a live connection ends. It crashed up to 30 seconds later.
