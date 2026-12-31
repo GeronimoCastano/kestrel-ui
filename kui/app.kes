@@ -391,7 +391,6 @@ class Field {
     new(move binding : TextBinding) { this.binding = binding }
 }
 
-// A menu, a picker or a dialog above the scene. Its content waits in `Ui.contents`.
 // A sheet that shows, or that the view gave up and that still slides out.
 class Sheet {
     public final key : String
@@ -427,6 +426,7 @@ const SLIDES : Ease = cubicBezier(0.2, 0.9, 0.3, 1.0)
 const SLIDE_MS : double = 420.0
 const THROWN : double = 0.5
 
+// A menu, a picker or a dialog above the scene. Its content waits in `Ui.contents`.
 class Layer {
     public final key : String
     public final anchor : String

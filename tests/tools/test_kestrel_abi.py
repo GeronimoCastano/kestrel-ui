@@ -26,6 +26,12 @@ def build_list(path):
 
 
 class KestrelAbiTests(unittest.TestCase):
+    def test_every_event_has_a_number_of_its_own(self):
+        header = (ROOT / "engine" / "include" / "kui" / "kui.h").read_text(encoding="utf-8")
+        kinds = re.findall(r"^#define (KUI_EVENT_\w+) (\d+)$", header, re.M)
+        self.assertGreater(len(kinds), 25)
+        self.assertEqual(len({number for _, number in kinds}), len(kinds))
+
     def test_numbers_and_handles_become_doubles(self):
         functions, _ = parse("bool kui_probe(KuiApp app, int count, uint32_t color, double ms, const char *label);")
         header = abi.render_header(list(functions.values()), {})

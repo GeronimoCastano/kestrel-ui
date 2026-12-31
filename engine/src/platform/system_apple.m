@@ -106,7 +106,6 @@ bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     return true;
 }
 
-/* The text, as a link when all of it is one, and then the files. */
 bool kui_system_region(char *text, size_t size) {
     @autoreleasepool {
         NSLocale *locale = NSLocale.autoupdatingCurrentLocale;
@@ -118,6 +117,7 @@ bool kui_system_region(char *text, size_t size) {
     return true;
 }
 
+/* The text, as a link when all of it is one, and then the files. */
 static NSArray *shared_items(const char *text, const char *files) {
     NSMutableArray *items = [NSMutableArray array];
     NSString *words = [NSString stringWithUTF8String:text];
