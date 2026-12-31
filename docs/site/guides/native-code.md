@@ -94,7 +94,19 @@ Both build the C file. A function outside the libraries that Kestrel UI links ne
 ## Answers that come later
 
 A handler waits for your function, and the window waits with it. Start slow work, return at once and keep the
-answer in the native file under a lock. Let the app look for it with `ui.after`, and stop when it is there.
+answer in the native file under a lock. Then wake the app, from any thread, and your `view` runs and collects the
+answer:
+
+```c
+void kk_wake(double app); /* from Kestrel UI */
+
+static double window;
+void lock_watch(double app) { window = app; }
+static void lock_opened(void) { kk_wake(window); }
+```
+
+`lock_watch(app.toDouble())` in the `boundary` file hands over the app that `onStart` receives. When you
+cannot tell that an answer came, let the app look for it with `ui.after`, and stop when it is there.
 
 Your functions run with the rights of the app, and Kestrel cannot check them. Check sizes and null pointers there,
 and test the Kestrel function beside it with `kestrel test`.
