@@ -222,11 +222,15 @@ static void refresh_safe_area(KuiAppRec *app) {
  * for its next event reads late. app.c handles both for a window, and the default ends the others. */
 static void keep_stop_signals(void) { SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); }
 
+/* SDL is made for games and would keep the screen on in every app. kui_keep_awake asks for that. */
+static void let_screen_sleep(void) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1", SDL_HINT_DEFAULT); }
+
 /* Opens a headless app that draws into a GPU texture and has no window at all. */
 static bool open_offscreen(KuiAppRec *app, double trace_start) {
     kui_clipboard_apart = true;
     if (g_sdl_users == 0) {
         keep_stop_signals();
+        let_screen_sleep();
         /* Without this, SDL adds a Dock icon and brings the process to the front on macOS. */
         SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
         /* GPU device creation insists that SDL's video subsystem exists, but headless output
@@ -296,6 +300,7 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
     }
     if (g_sdl_users == 0) {
         keep_stop_signals();
+        let_screen_sleep();
         if (window_background_requested()) {
             /* Both hints must be set before SDL_Init and before the window is created. */
             SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
@@ -1534,6 +1539,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     case SDL_EVENT_LOCALE_CHANGED:
         /* The person changed the system's language or region, so the app draws its texts again. */
         if (!app->languages_given) app->languages_known = false;
+        if (!app->region_given) app->region_known = false;
         set_event_base(app, KUI_EVENT_RESIZE);
         app->event_x = app->width;
         app->event_y = app->height;

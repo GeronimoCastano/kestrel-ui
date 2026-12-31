@@ -15,6 +15,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import com.geronimocastano.kestrelui.R;
+import java.util.Calendar;
 import java.util.Map;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -28,13 +29,13 @@ public final class KestrelNotices extends BroadcastReceiver {
     private static final String STORE = "kestrel.notices", CHANNEL = "kestrel", KEY = "key";
     private static final String REFUSED = "notifications are turned off for this app in the system's settings";
 
-    /** Shows a message at a time in Unix seconds, or now for 0. Returns why it could not, or an empty text. */
-    public static String send(String key, String title, String body, String link, long at) {
+    /** Shows a message at a time in Unix seconds, or now for 0, and again every so many days unless they are 0. Returns why it could not, or an empty text. */
+    public static String send(String key, String title, String body, String link, long at, int days) {
         final Activity activity = SDLActivity.mSingleton;
         if (activity == null) return "the app has no window";
         final JSONObject notice = new JSONObject();
         try {
-            notice.put("title", title).put("body", body).put("link", link).put("at", at);
+            notice.put("title", title).put("body", body).put("link", link).put("at", at).put("days", days);
         } catch (JSONException impossible) {
             return "the notification has no text";
         }
@@ -110,7 +111,19 @@ public final class KestrelNotices extends BroadcastReceiver {
     private static void due(Context context, String key) {
         JSONObject notice = read(store(context).getString(KEY + key, null));
         store(context).edit().remove(KEY + key).apply();
-        if (notice != null) show(context, key, notice);
+        if (notice == null) return;
+        show(context, key, notice);
+        int days = notice.optInt("days");
+        if (days == 0) return;
+        /* The calendar keeps the time of day when the clocks change. */
+        Calendar next = Calendar.getInstance();
+        next.setTimeInMillis(notice.optLong("at") * 1000);
+        do next.add(Calendar.DATE, days); while (next.getTimeInMillis() <= System.currentTimeMillis());
+        try {
+            accept(context, key, notice.put("at", next.getTimeInMillis() / 1000));
+        } catch (JSONException impossible) {
+            /* A number always fits. */
+        }
     }
 
     private static JSONObject read(Object text) {

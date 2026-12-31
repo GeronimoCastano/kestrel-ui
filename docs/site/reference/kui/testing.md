@@ -13,7 +13,7 @@ One thing on screen, as `find` and `all` return it. `kui.screen.Shown` describes
 ## `Notification`
 
 ```kestrel
-public record Notification(title : String, body : String, link : String, key : String, at : Int)
+public record Notification(title : String, body : String, link : String, key : String, at : Int, days : Int := 0)
 ```
 
 A message that the app sent with `notify`.
@@ -62,7 +62,15 @@ The app's own key, or one the engine made up.
 at : Int
 ```
 
-When it shows, in Unix seconds, or `0` when it showed at once.
+When it shows, in Unix seconds, or `0` when it showed at once. For one that comes back this is the next time.
+
+### `days`
+
+```kestrel
+days : Int := 0
+```
+
+`7` when it comes back every week, `1` every day and `0` when it shows once.
 
 ## `TestApp`
 
@@ -96,6 +104,7 @@ public class TestApp[S, M : Equals + Copy] {
     public function windows() : List[String]
     public mut function useWindow(key : String) : void or Error
     public function isVisible() : Bool with Effects
+    public function isAwake() : Bool with Effects
     public function notifications() : List[Notification] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
     public mut function safeArea(top : double = 0.0, right : double = 0.0, bottom : double = 0.0, left : double = 0.0) : void or Error with Effects
@@ -539,6 +548,14 @@ public function isVisible() : Bool with Effects
 
 Whether the window shows. `false` after someone closed it and `ui.keepRunning` kept the app.
 
+### `isAwake`
+
+```kestrel
+public function isAwake() : Bool with Effects
+```
+
+Whether the app keeps the screen on with `ui.keepAwake`.
+
 ### `notifications`
 
 ```kestrel
@@ -628,7 +645,7 @@ Writes the last frame as a PNG file.
 ## `testApp`
 
 ```kestrel
-public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, move server : mut (Request -> Response or Error with Effects) = q => Error("No server")) : TestApp[S, Int] or Error with Effects
+public function testApp[S](move state : S, move view : (state : S, mut ui : Ui[S]) -> Node or Error, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, move server : mut (Request -> Response or Error with Effects) = q => Error("No server"), region : String = "US", firstWeekday : Int = 6, clockHours : Int = 12) : TestApp[S, Int] or Error with Effects
 ```
 
 Opens an app for a test, without a window.
@@ -665,6 +682,9 @@ stores, so a test never sees what another left behind and never changes the app 
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
 | `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |
+| `region` | `String` | `"US"` | What `ui.region` gives, such as `"DE"`. |
+| `firstWeekday` | `Int` | `6` | What `ui.firstWeekday` gives, with `0` for Monday. |
+| `clockHours` | `Int` | `12` | What `ui.clockHours` gives, `12` or `24`. |
 
 ## Return value
 The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -672,7 +692,7 @@ The app with its first frame drawn, or an Error from `onStart` or `view`.
 ## `testMessages`
 
 ```kestrel
-public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, move server : mut (Request -> Response or Error with Effects) = q => Error("No server")) : TestApp[S, M] or Error with Effects
+public function testMessages[S, M : Equals + Copy](move state : S, move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error, move update : (mut state : S, message : M) -> void or Error with Effects, width : Int = 800, height : Int = 600, languages : List[String] = ["en-US"], dark : Bool = true, move onEvent : (mut state : S, app : AppRef) -> Bool or Error with Effects = (mut s : S, a : AppRef) => false, onStart : (mut state : S, app : AppRef) -> void or Error with Effects = (mut s : S, a : AppRef) => {}, move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects = (mut s : S, a : AppRef, ms : double) => false, move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects = (mut s : S, a : AppRef, w : String) => {}, move server : mut (Request -> Response or Error with Effects) = q => Error("No server"), region : String = "US", firstWeekday : Int = 6, clockHours : Int = 12) : TestApp[S, M] or Error with Effects
 ```
 
 Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -692,3 +712,6 @@ Opens an app that uses `runMessages` for a test. The arguments are the ones `run
 | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
 | `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |
+| `region` | `String` | `"US"` | What `ui.region` gives, such as `"DE"`. |
+| `firstWeekday` | `Int` | `6` | What `ui.firstWeekday` gives, with `0` for Monday. |
+| `clockHours` | `Int` | `12` | What `ui.clockHours` gives, `12` or `24`. |

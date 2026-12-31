@@ -58,3 +58,12 @@ function theCalendarHasTheWordsAndTheWeekOfTheLanguage() : void or Error with Ef
     arabic.click("day")?
     assertTrue(arabic.shows("مارس ٢٠٢٦"))
 }
+
+@test
+function theRegionIsApartFromTheLanguage() : void or Error with Effects {
+    assertTrue(testApp(Trip(), habits)?.shows("US/6/12"))
+    assertTrue(testApp(Trip(), habits, region = "DE", firstWeekday = 0, clockHours = 24)?.shows("DE/0/24"))
+    assertTrue(testApp(Trip(), habits, region = "", firstWeekday = 5)?.shows("/5/12"))
+}
+
+function habits(_s : Trip, mut ui : Ui[Trip]) : Node or Error = text(f"{ui.region}/{ui.firstWeekday}/{ui.clockHours}")

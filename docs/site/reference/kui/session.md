@@ -2711,7 +2711,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `notify`
 
 ```kestrel
-public function notify(app : AppRef, title : String, body : String, link : String = "", at : Int = 0, key : String = "") : Bool with Effects
+public function notify(app : AppRef, title : String, body : String, link : String = "", at : Int = 0, key : String = "", days : Int = 0) : Bool with Effects
 ```
 
 Shows a message outside the app's window, now or later.
@@ -2725,6 +2725,10 @@ A message for later waits with the system and shows even when the app is closed.
 service, so there the app has to be open. Send it again at launch with the same `key`, which replaces
 the one that waits. Android may move the moment by some minutes to save power.
 
+`days = 7` shows the message every week and `days = 1` every day, at the time of day of `at`, also after the clocks
+change. A reminder for Monday and Thursday is two messages with a key each. Windows plans the next 60 times and
+needs the app to send the message again by then.
+
 macOS and iOS need the packaged app.
 
 ## Parameters
@@ -2736,6 +2740,7 @@ macOS and iOS need the packaged app.
 | `link` | `String` | `""` | What `onOpen` receives after a tap. Empty only brings the app forward. |
 | `at` | `Int` | `0` | Unix time in seconds, such as `localZone()?.toUnix(date)` from `std.datetime`. `0` or a time that has passed means now. |
 | `key` | `String` | `""` | Names the message. The next one with the same key takes its place, and `cancelNotification` takes it back. |
+| `days` | `Int` | `0` | `7` shows it every week, `1` every day and `0` once. Another number returns `false`. With `7` or `1`, `at` gives the weekday and the time, and the message shows for the first time when they next come, which can be before `at`. |
 
 ## Return value
 `false` when the system shows none, or when the person turned notifications off for this app. A

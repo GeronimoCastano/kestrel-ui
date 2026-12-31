@@ -413,6 +413,9 @@ public class Ui[S] {
     public var safeTop : double
     public var safeBottom : double
     public var languages : List[String] := []
+    public var region : String := ""
+    public var firstWeekday : Int := 0
+    public var clockHours : Int := 24
     public var dark : Bool := true
     public var theme : WidgetTheme := W_DARK
     new()
@@ -438,6 +441,7 @@ public class Ui[S] {
     public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
     public mut function undoable[T : Equals + Copy](key : String, move read : (state : S) -> T, move restore : (mut state : S, value : T) -> void or Error with Effects) : Steps or Error
     public mut function keepRunning() : void
+    public mut function keepAwake() : void
     public mut function trayIcon(file : String) : void
     public mut function mirror(on : Bool) : void
     public mut function language(l : Locale, words : Map[String, String] = Map()) : void
@@ -555,6 +559,32 @@ public var languages : List[String] := []
 
 The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
 the best of the ones that the app has. The app draws again when the system's setting changes.
+
+### `region`
+
+```kestrel
+public var region : String := ""
+```
+
+The person's region as two letters, such as `DE`, or `""` where the system does not say. It is a setting of its
+own: someone in Germany may read English. Use it for units and formats, and `languages` for words.
+
+### `firstWeekday`
+
+```kestrel
+public var firstWeekday : Int := 0
+```
+
+The first day of the person's week, from `0` for Monday to `6` for Sunday, as `weekday()` of `std.datetime` counts.
+It follows the person's own setting where the system has one, and the region otherwise.
+
+### `clockHours`
+
+```kestrel
+public var clockHours : Int := 24
+```
+
+`24` when the person reads 18:30 and `12` when they read 6:30 pm.
 
 ### `dark`
 
@@ -1451,6 +1481,24 @@ macOS, Windows and Linux. Phones decide for themselves, so it has no effect ther
 ## See also
 - `trayIcon`
 - `kui.system.openAtLogin`
+
+### `keepAwake`
+
+```kestrel
+public mut function keepAwake() : void
+```
+
+Keeps the screen on while the view calls it, for a recipe, a map or a player that someone looks at from afar.
+
+## Discussion
+Call it in each frame that needs it: `if s.cooking { ui.keepAwake() }`. The next frame without the call lets the
+screen turn off again after the time that the person set. It turns off sooner when they lock the device.
+
+## Availability
+macOS, Windows, Linux, iOS and Android. Tests read it with `isAwake` of `kui.testing`.
+
+## See also
+- `keepRunning`
 
 ### `trayIcon`
 

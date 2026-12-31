@@ -1364,6 +1364,8 @@ typedef struct KuiAppRec {
     char native_error[192];
     char languages[256]; /* the person's languages, read when first asked for */
     bool languages_known, languages_given;
+    char region[24];
+    bool region_known, region_given, awake;
     int theme_given; /* 1 light or 2 dark, set by a test in place of the system; 0 asks the system */
     /* A window that another one opened. `owner` polls for both, and `event_window` says which of its windows the
      * event that it got belongs to. The fonts that an app loads reach all its windows. */
@@ -2260,11 +2262,18 @@ bool kui_window_unseen(const KuiAppRec *app); /* hidden or minimized, so nothing
 void kui_desktop_layout_changed(KuiAppRec *app);
 /* system.c: an id for a question, and its answer from any thread. */
 int kui_answer_open(void);
-/* A message outside the window. No text is NULL, the key is not empty, and `at` is 0 for now. */
+/* A message outside the window. No text is NULL, the key is not empty, and `at` is 0 for now. One that comes back
+ * every `days` has its next time in `at`. */
 typedef struct {
     const char *title, *body, *link, *key;
     double at;
+    int days;
 } KuiNotice;
+/* The first time after `after` that is a whole number of `days` from `at` on the person's calendar, so the clock
+ * shows the same time in summer and in winter. */
+double kui_notice_next(double at, int days, double after);
+/* Writes "DE 0 24", as kui_region_length describes. */
+bool kui_system_region(char *text, size_t size);
 bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice);
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key);
 void kui_answer_push(KuiApp app, int id, int state, const char *text);

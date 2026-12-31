@@ -2225,6 +2225,7 @@ void kui_app_destroy(KuiApp handle) {
     if (app == NULL) {
         return;
     }
+    kui_keep_awake(handle, false);
     for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, NULL)) kui_app_destroy(w->handle);
     for (int i = 0; i < KUI_FONT_SLOT_COUNT; i++) free(app->loaded_fonts[i].path);
     free(app->window_key);
@@ -2441,6 +2442,48 @@ void kui_languages_set(KuiApp app_handle, const char *text) {
     app->languages_given = app->languages_known = text != NULL && text[0] != '\0';
     SDL_strlcpy(app->languages, text != NULL ? text : "", sizeof(app->languages));
 }
+
+static const char *region(KuiAppRec *app) {
+    if (app == NULL) return "";
+    if (app->owner != 0) return region(app_from(app->owner));
+    if (app->region_known) return app->region;
+    app->region_known = true;
+    /* KUI_REGION="DE 0 24" stands in for the system's, for tests and headless runs. */
+    const char *forced = getenv("KUI_REGION");
+    if (forced != NULL || app->headless) SDL_strlcpy(app->region, forced != NULL ? forced : "US 6 12", sizeof(app->region));
+    else if (!kui_system_region(app->region, sizeof(app->region))) SDL_strlcpy(app->region, " 0 24", sizeof(app->region));
+    return app->region;
+}
+
+int kui_region_length(KuiApp app) { return (int)strlen(region(app_from(app))); }
+
+int kui_region_byte(KuiApp app, int index) {
+    const char *text = region(app_from(app));
+    return index < 0 || index >= (int)strlen(text) ? 0 : (unsigned char)text[index];
+}
+
+void kui_region_set(KuiApp app_handle, const char *text) {
+    KuiAppRec *app = app_from(app_handle);
+    if (app == NULL) return;
+    app->region_given = app->region_known = text != NULL && text[0] != '\0';
+    SDL_strlcpy(app->region, text != NULL ? text : "", sizeof(app->region));
+}
+
+void kui_keep_awake(KuiApp app_handle, bool awake) {
+    KuiAppRec *app = app_from(app_handle);
+    if (app == NULL || app->awake == awake) return;
+    app->awake = awake;
+    bool any = false;
+    for (KuiApp each = 1; each <= KUI_MAX_APPS && !any; each++) {
+        KuiAppRec *other = app_from(each);
+        any = other != NULL && other->awake && !other->headless;
+    }
+    if (app->headless || any != SDL_ScreenSaverEnabled()) return;
+    if (any) SDL_DisableScreenSaver();
+    else SDL_EnableScreenSaver();
+}
+
+bool kui_kept_awake(KuiApp app) { return app_from(app) != NULL && app_from(app)->awake; }
 
 bool kui_platform_apple_keys(void) {
 #if defined(__APPLE__)

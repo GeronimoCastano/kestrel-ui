@@ -764,6 +764,8 @@ static Notifier *notifier_of(Toasts **toasts, HSTRING *id) {
     return NULL;
 }
 
+enum { AHEAD = 60 };
+
 bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     Toasts *toasts;
     HSTRING id;
@@ -781,6 +783,12 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
         waiting(notifier, tag, true);
         if (document != NULL) {
             shown = notice->at > 0 ? show_later(notifier, document, tag, notice->at) : show_now(notifier, document, tag);
+            /* Windows has no messages that come back, so the next ones are planned too. */
+            double at = notice->at;
+            for (int i = 1; shown && notice->days != 0 && i < AHEAD; i++) {
+                at = kui_notice_next(at, notice->days, at);
+                shown = show_later(notifier, document, tag, at);
+            }
             document->lpVtbl->Release(document);
         }
         kui_winrt.release(tag);
@@ -828,4 +836,21 @@ int kui_system_win32_waiting(const char *key) {
     toasts->lpVtbl->Release(toasts);
     kui_winrt.release(id);
     return count;
+}
+
+bool kui_system_region(char *text, size_t size) {
+    wchar_t region[16] = L"", first[8] = L"0", format[80] = L"HH";
+    int (WINAPI *named)(LPWSTR, int) = NULL;
+    HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+    /* Windows 10 has the region apart from the formats since version 1709. */
+    if (kernel != NULL) *(FARPROC *)&named = GetProcAddress(kernel, "GetUserDefaultGeoName");
+    if (named == NULL || named(region, 16) == 0) GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SISO3166CTRYNAME, region, 16);
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IFIRSTDAYOFWEEK, first, 8);
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTTIME, format, 80);
+    /* A number such as 150 stands for a part of the world. */
+    bool country = wcslen(region) == 2;
+    SDL_snprintf(text, size, "%c%c %d %d", country ? (char)region[0] : ' ', country ? (char)region[1] : ' ', (int)(first[0] - L'0') % 7,
+                 wcschr(format, L'H') != NULL ? 24 : 12);
+    if (!country) SDL_memmove(text, text + 2, strlen(text + 2) + 1);
+    return true;
 }

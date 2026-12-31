@@ -8,7 +8,7 @@ import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
 import kui.requests.{Post, Sent, asServed}
-import kui.session.{AppRef, destroy, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, setLanguages, setSafeArea, windowVisible}
+import kui.session.{AppRef, destroy, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, Habits, keptAwake, setHabits, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
 import std.http.{Request, Response}
 import std.json
@@ -37,8 +37,10 @@ public record Notification(
     link : String,
     /// The app's own key, or one the engine made up.
     key : String,
-    /// When it shows, in Unix seconds, or `0` when it showed at once.
+    /// When it shows, in Unix seconds, or `0` when it showed at once. For one that comes back this is the next time.
     at : Int,
+    /// `7` when it comes back every week, `1` every day and `0` when it shows once.
+    days : Int = 0,
 )
 
 record Opening(type : String, what : String)
@@ -512,6 +514,9 @@ public class TestApp[S, M : Equals + Copy] {
     /// Whether the window shows. `false` after someone closed it and `ui.keepRunning` kept the app.
     public function isVisible() : Bool with Effects = windowVisible(this.app)
 
+    /// Whether the app keeps the screen on with `ui.keepAwake`.
+    public function isAwake() : Bool with Effects = keptAwake(this.app)
+
     /// The notifications that wait or show, oldest first.
     ///
     /// ## Discussion
@@ -522,7 +527,7 @@ public class TestApp[S, M : Equals + Copy] {
         while intFromNative(kk_notice_length(this.app.toDouble(), all.length().toDouble(), 0.0)) >= 0 {
             let i := all.length()
             all = all + [Notification(this.noticeText(i, 0)?, this.noticeText(i, 1)?, this.noticeText(i, 2)?, this.noticeText(i, 3)?,
-                parseInt(this.noticeText(i, 4)?)?)]
+                parseInt(this.noticeText(i, 4)?)?, parseInt(this.noticeText(i, 5)?)?)]
         }
         all
     }
@@ -660,6 +665,9 @@ public class TestApp[S, M : Equals + Copy] {
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
 /// | `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |
+/// | `region` | `String` | `"US"` | What `ui.region` gives, such as `"DE"`. |
+/// | `firstWeekday` | `Int` | `6` | What `ui.firstWeekday` gives, with `0` for Monday. |
+/// | `clockHours` | `Int` | `12` | What `ui.clockHours` gives, `12` or `24`. |
 ///
 /// ## Return value
 /// The app with its first frame drawn, or an Error from `onStart` or `view`.
@@ -679,6 +687,9 @@ public function testApp[S](
     move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
         (mut s : S, a : AppRef, w : String) => {},
     move server : mut (Request -> Response or Error with Effects) = q => Error("No server"),
+    region : String = "US",
+    firstWeekday : Int = 6,
+    clockHours : Int = 12,
 ) : TestApp[S, Int] or Error with Effects =
     open(
         state,
@@ -693,6 +704,7 @@ public function testApp[S](
         onFrame,
         onOpen,
         server,
+        Habits(region, firstWeekday, clockHours),
     )
 
 /// Opens an app that uses `runMessages` for a test. The arguments are the ones `runMessages` takes.
@@ -712,6 +724,9 @@ public function testApp[S](
 /// | `onFrame` | `(mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects` | returns `false` | As in `run`; `elapsedMs` is 16 for each frame that follows another. |
 /// | `onOpen` | `(mut state : S, app : AppRef, what : String) -> void or Error with Effects` | does nothing | As in `run`. `TestApp.open` calls it. |
 /// | `server` | `mut (Request -> Response or Error with Effects)` | fails | Answers what the app asks the network, at the next `wait`. It is written like a handler of `http.serve`, with the name of the server in `q.header("Host")`. An Error stands for a network that is down. |
+/// | `region` | `String` | `"US"` | What `ui.region` gives, such as `"DE"`. |
+/// | `firstWeekday` | `Int` | `6` | What `ui.firstWeekday` gives, with `0` for Monday. |
+/// | `clockHours` | `Int` | `12` | What `ui.clockHours` gives, `12` or `24`. |
 public function testMessages[S, M : Equals + Copy](
     move state : S,
     move view : (state : S, mut ui : Ui[S], mut send : (M) -> Int) -> Node or Error,
@@ -729,6 +744,9 @@ public function testMessages[S, M : Equals + Copy](
     move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects =
         (mut s : S, a : AppRef, w : String) => {},
     move server : mut (Request -> Response or Error with Effects) = q => Error("No server"),
+    region : String = "US",
+    firstWeekday : Int = 6,
+    clockHours : Int = 12,
 ) : TestApp[S, M] or Error with Effects =
     open(
         state,
@@ -743,6 +761,7 @@ public function testMessages[S, M : Equals + Copy](
         onFrame,
         onOpen,
         server,
+        Habits(region, firstWeekday, clockHours),
     )
 
 function open[S, M : Equals + Copy](
@@ -758,6 +777,7 @@ function open[S, M : Equals + Copy](
     move onFrame : (mut state : S, app : AppRef, elapsedMs : double) -> Bool or Error with Effects,
     move onOpen : (mut state : S, app : AppRef, what : String) -> void or Error with Effects,
     move server : mut (Request -> Response or Error with Effects),
+    own : Habits,
 ) : TestApp[S, M] or Error with Effects {
     kk_test_prepare()
     kk_test_serve(true)
@@ -767,6 +787,7 @@ function open[S, M : Equals + Copy](
     let app := testSession("Test", width, height, opened, ui, onStart)?
     setLanguages(app, languages)
     setDark(app, dark)
+    setHabits(app, own)
     let mut test := TestApp[S, M](opened, app, ui, view, update, onEvent, onFrame, onOpen, server)
     test.step()?
     test

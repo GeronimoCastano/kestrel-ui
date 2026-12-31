@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The screen turns off after the time that the person set. An open app kept it on. `ui.keepAwake()` asks for that.
+- `ui.region`, `ui.firstWeekday` and `ui.clockHours` give the person's region, the first day of their week and whether they
+  read 18:30 or 6:30 pm. `testApp` takes them too.
+- `notify` takes `days`: `7` brings a message back every week and `1` every day.
 - `nowPlaying` takes `leap`, the seconds that the buttons for forward and back go on the lock screen. It was always 15.
 - On iOS a sound that was paused before a call stays paused after it. It started to play.
 - A tap that a slow frame kept waiting is a tap. It became a long press.

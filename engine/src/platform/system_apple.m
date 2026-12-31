@@ -77,6 +77,12 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     content.sound = UNNotificationSound.defaultSound;
     double wait = notice->at > 0 ? notice->at - NSDate.date.timeIntervalSince1970 : 0;
     UNNotificationTrigger *trigger = wait > 0 ? [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:wait repeats:NO] : nil;
+    if (notice->days != 0) {
+        NSCalendarUnit parts = NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond | (notice->days == 7 ? NSCalendarUnitWeekday : 0);
+        NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+        NSDateComponents *moment = [calendar components:parts fromDate:[NSDate dateWithTimeIntervalSince1970:notice->at]];
+        trigger = [UNCalendarNotificationTrigger triggerWithDateMatchingComponents:moment repeats:YES];
+    }
     UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:[NSString stringWithUTF8String:notice->key]
                                                                           content:content
                                                                           trigger:trigger];
@@ -101,6 +107,17 @@ bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
 }
 
 /* The text, as a link when all of it is one, and then the files. */
+bool kui_system_region(char *text, size_t size) {
+    @autoreleasepool {
+        NSLocale *locale = NSLocale.autoupdatingCurrentLocale;
+        /* "j" becomes the hours that the person chose, with an "a" for the half of the day. */
+        NSString *hours = [NSDateFormatter dateFormatFromTemplate:@"j" options:0 locale:locale];
+        SDL_snprintf(text, size, "%s %d %d", locale.countryCode.UTF8String ?: "", ((int)NSCalendar.autoupdatingCurrentCalendar.firstWeekday + 5) % 7,
+                     [hours containsString:@"a"] ? 12 : 24);
+    }
+    return true;
+}
+
 static NSArray *shared_items(const char *text, const char *files) {
     NSMutableArray *items = [NSMutableArray array];
     NSString *words = [NSString stringWithUTF8String:text];

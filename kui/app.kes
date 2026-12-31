@@ -19,7 +19,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
+import kui.session.{TRAY_FIRST, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, frameDue, TITLEBAR_OVERLAY, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -549,6 +549,7 @@ public class Ui[S] {
     package var commands : List[Command]
     // What this scene wants of the desktop, and what the last one asked for.
     package var keeps : Bool = false
+    package var awake : Bool = false
     var trayPicture : String = ""
     // Whether this scene, and the one around its window, runs from right to left.
     package var mirrored : Bool = false
@@ -619,6 +620,14 @@ public class Ui[S] {
     /// The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
     /// the best of the ones that the app has. The app draws again when the system's setting changes.
     public var languages : List[String] = []
+    /// The person's region as two letters, such as `DE`, or `""` where the system does not say. It is a setting of its
+    /// own: someone in Germany may read English. Use it for units and formats, and `languages` for words.
+    public var region : String = ""
+    /// The first day of the person's week, from `0` for Monday to `6` for Sunday, as `weekday()` of `std.datetime` counts.
+    /// It follows the person's own setting where the system has one, and the region otherwise.
+    public var firstWeekday : Int = 0
+    /// `24` when the person reads 18:30 and `12` when they read 6:30 pm.
+    public var clockHours : Int = 24
     /// Whether the person's system shows dark windows. Write `ui.theme = if ui.dark then W_DARK else W_LIGHT`
     /// at the top of the view, and the app follows. The app draws again when the setting changes, and paper
     /// is never dark. A system that has no such setting counts as dark.
@@ -1803,6 +1812,19 @@ public class Ui[S] {
     /// - `kui.system.openAtLogin`
     public mut function keepRunning() : void { this.keeps = true }
 
+    /// Keeps the screen on while the view calls it, for a recipe, a map or a player that someone looks at from afar.
+    ///
+    /// ## Discussion
+    /// Call it in each frame that needs it: `if s.cooking { ui.keepAwake() }`. The next frame without the call lets the
+    /// screen turn off again after the time that the person set. It turns off sooner when they lock the device.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android. Tests read it with `isAwake` of `kui.testing`.
+    ///
+    /// ## See also
+    /// - `keepRunning`
+    public mut function keepAwake() : void { this.awake = true }
+
     /// Chooses the picture of the tray icon, in place of the app's own icon.
     ///
     /// ## Discussion
@@ -1924,6 +1946,7 @@ public class Ui[S] {
         let changed := refused != this.refused
         this.refused = refused
         keepRunning(app, this.keeps)
+        keepAwake(app, this.awake)
         let items := [oneLine(command.name) for command in this.commands if command.tray]
         let shown := !items.isEmpty() || (this.keeps && !hasDock())
         let tray := if shown then f"{this.tongue}\n{this.trayPicture}\n{items.join("\n")}" else ""
@@ -2526,6 +2549,7 @@ public class Ui[S] {
         this.history.beginScene()
         this.commands = []
         this.keeps = false
+        this.awake = false
         this.trayPicture = ""
         this.written = 0
         this.mirrored = false
@@ -2546,6 +2570,10 @@ public class Ui[S] {
         this.safeTop = safeTop(app)
         this.safeBottom = safeBottom(app)
         this.languages = languages(app)
+        let own := habits(app)
+        this.region = own.region
+        this.firstWeekday = own.firstWeekday
+        this.clockHours = own.clockHours
         this.dark = darkSystem(app)
         this.theme = W_DARK
     }

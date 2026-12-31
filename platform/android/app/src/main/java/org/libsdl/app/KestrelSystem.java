@@ -32,6 +32,7 @@ import android.print.PrintManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.format.DateFormat;
 import android.webkit.MimeTypeMap;
 import androidx.core.content.FileProvider;
 import java.io.File;
@@ -41,6 +42,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,6 +58,16 @@ public final class KestrelSystem {
 
     static native void nativeAnswer(int id, int state, String text);
     static native void nativeOpened(String what);
+
+    /** The region, the first day of the week with 0 for Monday, and the hours of the clock, such as "DE 0 24". */
+    public static String region() {
+        Locale locale = Locale.getDefault();
+        /* The language can stay with another region, as in "en-US-u-rg-dezzzz". */
+        String chosen = locale.getUnicodeLocaleType("rg");
+        String region = chosen != null && chosen.length() > 2 ? chosen.substring(0, 2).toUpperCase(Locale.ROOT) : locale.getCountry();
+        return region + " " + (Calendar.getInstance().getFirstDayOfWeek() + 5) % 7 + " "
+            + (DateFormat.is24HourFormat(SDL.getContext()) ? 24 : 12);
+    }
 
     /** Offers text and files to other apps. Returns why it could not, or an empty text. */
     public static String share(String text, String files) {
