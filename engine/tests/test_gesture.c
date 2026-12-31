@@ -65,6 +65,20 @@ int main(void) {
     CHECK(kui_event_is(app, KUI_EVENT_POINTER_UP));
     CHECK(kui_event_msg(app) == 0);
 
+    /* A tap that a slow frame kept waiting is still a tap. */
+    while (kui_event_poll(app, 0.0)) {}
+    CHECK(finger(app, SDL_EVENT_FINGER_DOWN, 5, 20.0f, 20.0f));
+    SDL_Event left;
+    SDL_zero(left);
+    left.type = SDL_EVENT_FINGER_UP;
+    left.tfinger.fingerID = 5;
+    left.tfinger.x = 20.0f / 400.0f;
+    left.tfinger.y = 20.0f / 300.0f;
+    CHECK(SDL_PushEvent(&left));
+    SDL_Delay(600);
+    CHECK(kui_event_poll(app, 1.0) || kui_event_poll(app, 1.0));
+    CHECK(kui_event_is(app, KUI_EVENT_POINTER_UP) && kui_event_msg(app) == 7);
+
     kui_app_touch_down(app, 100.0, 100.0);
     kui_app_touch2_down(app, 200.0, 100.0);
     kui_app_touch2_move(app, 300.0, 100.0);

@@ -2547,6 +2547,7 @@ void kui_edit_leave(KuiAppRec *app, double x, double y);
 void kui_edit_event(KuiAppRec *app, int kind, double x, double y);
 /* The clock of touches in milliseconds. Under kui.testing it goes on with the frames. */
 double kui_touch_clock(const KuiAppRec *app);
+bool kui_platform_finger_waits(double ms);
 int kui_script_load(KuiAppRec *app, const char *path);
 bool kui_script_line(KuiAppRec *app, char *line);
 KuiNode kui_node_handle(int index);

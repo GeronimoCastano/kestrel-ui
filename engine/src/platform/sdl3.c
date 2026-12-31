@@ -1180,8 +1180,17 @@ void kui_window_raise(KuiApp handle) {
     SDL_RaiseWindow(app->window);
 }
 
-/* A finger on the glass, in window points. `ms` is when it was there. */
-static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx, double fy, double ms) {
+/* Whether a finger did something before `ms` that the app has not read yet. */
+bool kui_platform_finger_waits(double ms) {
+    SDL_PumpEvents();
+    SDL_Event next[64];
+    int count = SDL_PeepEvents(next, SDL_arraysize(next), SDL_PEEKEVENT, SDL_EVENT_FINGER_DOWN, SDL_EVENT_FINGER_CANCELED);
+    for (int i = 0; i < count; i++) if ((double)next[i].tfinger.timestamp / 1e6 < ms) return true;
+    return false;
+}
+
+/* A finger on the glass, in window points. `ms` is when it was there, and `late` how long a slow frame kept it. */
+static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx, double fy, double ms, double late) {
     if (app->raw_fingers) {
         uint32_t pid = (uint32_t)id + 1u;
         if (pid == 0u) pid = 1u;
@@ -1265,7 +1274,7 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
             app->touch_long_sent = false;
             app->touch_start_x = fx;
             app->touch_start_y = fy;
-            app->touch_start_ms = kui_touch_clock(app);
+            app->touch_start_ms = kui_touch_clock(app) - late;
             set_event_base(app, KUI_EVENT_POINTER_DOWN);
             app->event_x = fx;
             app->event_y = fy;
@@ -1417,7 +1426,7 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
         app->event_dy = dy;
         if (canceled || swipe || app->touch_long_sent) app->tap_count = 0;
         app->event_clicks = app->tap_count;
-        app->tap_ms = kui_touch_clock(app);
+        app->tap_ms = kui_touch_clock(app) - late;
         app->tap_x = fx;
         app->tap_y = fy;
         int hit = kui_hit_test(app, fx, fy);
@@ -1562,7 +1571,8 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_CANCELED:
         return finger_event(app, event->type, event->tfinger.fingerID, (double)event->tfinger.x * (double)app->width,
-                            (double)event->tfinger.y * (double)app->height, (double)event->tfinger.timestamp / 1e6);
+                            (double)event->tfinger.y * (double)app->height, (double)event->tfinger.timestamp / 1e6,
+                            kui_simulated_time ? 0.0 : fmax((double)SDL_GetTicksNS() - (double)event->tfinger.timestamp, 0.0) / 1e6);
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (app->touch_active) return false;
         if (event->button.button == SDL_BUTTON_RIGHT
@@ -1774,7 +1784,7 @@ bool kui_platform_script(KuiAppRec *app) {
     if (scripted->finger) {
         Uint32 type = scripted->kind == KUI_EVENT_POINTER_DOWN ? SDL_EVENT_FINGER_DOWN
                     : scripted->kind == KUI_EVENT_POINTER_MOVE ? SDL_EVENT_FINGER_MOTION : SDL_EVENT_FINGER_UP;
-        return finger_event(app, type, (SDL_FingerID)scripted->finger, x, y, app->time_ms);
+        return finger_event(app, type, (SDL_FingerID)scripted->finger, x, y, app->time_ms, 0.0);
     }
     set_event_base(app, scripted->kind);
     switch (scripted->kind) {

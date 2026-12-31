@@ -7616,6 +7616,8 @@ static bool long_press_waits(const KuiAppRec *app) {
 
 static bool long_press_due(KuiAppRec *app) {
     if (!long_press_waits(app) || kui_touch_clock(app) - app->touch_start_ms < 500.0) return false;
+    /* After a slow frame the finger may have left or moved in time, and the queue still holds that. */
+    if (!kui_simulated_time && kui_platform_finger_waits(app->touch_start_ms + 500.0)) return false;
     app->touch_long_sent = true;
     kui_edit_leave(app, app->touch_start_x, app->touch_start_y);
     app->event_activated = false;

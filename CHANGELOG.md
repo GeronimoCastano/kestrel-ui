@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `nowPlaying` takes `leap`, the seconds that the buttons for forward and back go on the lock screen. It was always 15.
+- On iOS a sound that was paused before a call stays paused after it. It started to play.
+- A tap that a slow frame kept waiting is a tap. It became a long press.
+- `fontFamily = 6` draws the rounded letters of iOS on a phone, where it drew the plain system font. The simulator draws
+  the fonts of iOS too. It took those of the Mac, which are wider.
+- A stress mark or accent of its own sits on its letter in the system fonts of Apple. It stood a little to the right.
+- A package carries the pictures and sounds that an app in a project of its own names under `assets/`. It left them out
+  without a word.
 - `systemIcon` of `kui.icons` draws Apple's SF Symbols on macOS and iOS, and an SVG that you name elsewhere.
 - `ui.input` takes `focusRing` and `fontFamily`, as `input` of `kui.ui` does. `TextBinding.input` takes `fontFamily` too.
 - An iOS app starts when it is installed over a version made with another framework, such as SwiftUI. Its screen stayed black.
