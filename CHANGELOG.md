@@ -4,6 +4,7 @@
 
 - `systemIcon` of `kui.icons` draws Apple's SF Symbols on macOS and iOS, and an SVG that you name elsewhere.
 - `ui.input` takes `focusRing` and `fontFamily`, as `input` of `kui.ui` does. `TextBinding.input` takes `fontFamily` too.
+- An iOS app starts when it is installed over a version made with another framework, such as SwiftUI. Its screen stayed black.
 - `math` of the new module `kui.math` draws a formula written in TeX, and `markdown(..., formulas = true)` draws those between
   dollar signs. `markFormulas` does it for blocks that you keep. Formulas look as LaTeX sets them: New Computer Modern Math
   comes with the framework, and any other OpenType font for mathematics works through `fontLoad`.

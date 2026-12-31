@@ -13,6 +13,19 @@ static UIColor *chrome_color(uint32_t color) {
 /* The app whose chrome applies. There is one app per process. */
 static KuiAppRec *chrome_app;
 
+/* iOS keeps the last scene session with the name of its delegate's class. After an update from an app that was
+ * written with another framework, that class is gone: SDL's delegate is never made, main never runs and the screen
+ * stays black. UIKit reads the session when it starts, so it goes before main. Kestrel UI restores no scenes. */
+__attribute__((constructor)) static void forget_scene_sessions(void) {
+    @autoreleasepool {
+        NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
+        NSString *library = NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject;
+        if (bundle.length == 0 || library == nil) return;
+        NSString *state = [NSString stringWithFormat:@"%@/Saved Application State/%@.savedState", library, bundle];
+        [NSFileManager.defaultManager removeItemAtPath:state error:nil];
+    }
+}
+
 void kui_platform_order_window_back(KuiAppRec *app) {
     (void)app;
 }
