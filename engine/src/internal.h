@@ -1747,6 +1747,7 @@ typedef struct KuiAppRec {
     void *hb_fonts[KUI_FACE_COUNT];
     int face_sizes[KUI_FACE_COUNT];
     int face_weights[KUI_FACE_COUNT];
+    double face_tracking[KUI_FACE_COUNT]; /* what the shaper adds to each letter, in ems */
     void *face_variations[KUI_FACE_COUNT];
     /* The file each face loaded from, and its face index within that file, for the platform's
      * advances (text.c, apply_platform_advances). */

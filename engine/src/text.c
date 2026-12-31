@@ -217,6 +217,28 @@ static const char *cjk_fonts[] = {
 
 static void unload_face(KuiAppRec *app, int index);
 
+/* The faces that take their advances from the platform, in apply_platform_advances. */
+static bool platform_spaced(int face) {
+    return face == 8 || face == 15 || face == KUI_FACE_MONO_BOLD || face == KUI_FACE_SYSTEM_ROUNDED || face == KUI_FACE_COLOR_EMOJI;
+}
+
+/* HarfBuzz spaces the letters of some Apple fonts by their tracking table, always by the same part of the size, and no
+ * feature turns that off. This is what it adds to each letter, in ems. */
+static double shaper_tracking(hb_face_t *face) {
+    hb_font_t *font = hb_font_create(face);
+    hb_buffer_t *buffer = hb_buffer_create();
+    hb_buffer_add_utf8(buffer, "n", 1, 0, 1);
+    hb_buffer_guess_segment_properties(buffer);
+    hb_shape(font, buffer, NULL, 0);
+    unsigned int count = 0;
+    const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
+    const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions(buffer, NULL);
+    double added = count == 1 ? pos[0].x_advance - hb_font_get_glyph_h_advance(font, info[0].codepoint) : 0.0;
+    hb_buffer_destroy(buffer);
+    hb_font_destroy(font);
+    return added / hb_face_get_upem(face);
+}
+
 static bool load_face_index_at(KuiAppRec *app, int index, const char *path, int face_index) {
     if (path == NULL || index < 0 || index >= KUI_FACE_COUNT) {
         return false;
@@ -253,6 +275,7 @@ static bool load_face_index_at(KuiAppRec *app, int index, const char *path, int 
     /* Keep layout advances fractional. Raster hinting must not change wraps,
      * caret stops or the width of a run at each integer font size. */
     hb_ft_font_set_load_flags(hb, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP);
+    app->face_tracking[index] = platform_spaced(index) && index != KUI_FACE_COLOR_EMOJI ? shaper_tracking(hb_font_get_face(hb)) : 0.0;
     app->hb_fonts[index] = hb;
     app->face_data[index] = data;
     if (FT_HAS_MULTIPLE_MASTERS(face)) {
@@ -1829,21 +1852,21 @@ static void span_box(KuiAppRec *app, int span, double left, double right, double
  * as Chromium's macOS layout does. CoreText adds a size-dependent tracking term that the font's own
  * advances lack.
  * The shaper's kerning stays: it is the part of each advance that differs from the glyph's
- * nominal advance. A zero advance (a mark the shaper gave none) stays zero, and the mark keeps its
+ * nominal advance and from the tracking of the shaper itself, which the platform's advances replace. A zero advance (a mark the shaper gave none) stays zero, and the mark keeps its
  * place on the letter before it, whose advance the mark's offset counts back from. */
 static void apply_platform_advances(KuiAppRec *app, int face, int size64, const hb_glyph_info_t *info,
                                     hb_glyph_position_t *pos, int count) {
     /* Face 8 is the platform UI face, faces 15 and 16 the platform monospace faces, and the rounded
      * face the platform rounded UI face. kui_text_init_fonts loads them all. Apple widens small emoji,
      * so theirs come from the platform too. */
-    if ((face != 8 && face != 15 && face != KUI_FACE_MONO_BOLD && face != KUI_FACE_SYSTEM_ROUNDED && face != KUI_FACE_COLOR_EMOJI) ||
-        app->face_path[face][0] == '\0') {
+    if (!platform_spaced(face) || app->face_path[face][0] == '\0') {
         return;
     }
     hb_font_t *font = (hb_font_t *)app->hb_fonts[face];
     /* HarfBuzz gives the widths of a fixed picture in the picture's pixels. */
     FT_Face ft = app->faces[face];
     double strike = !FT_IS_SCALABLE(ft) && ft->size && ft->size->metrics.y_ppem ? size64 / (64.0 * ft->size->metrics.y_ppem) : 1.0;
+    hb_position_t tracked = (hb_position_t)lround(app->face_tracking[face] * size64);
     enum { PART = 512 };
     int letter = -1;
     hb_position_t wider = 0;
@@ -1864,7 +1887,7 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
             }
             hb_position_t nominal = (hb_position_t)lround(hb_font_get_glyph_h_advance(font, glyphs[g]) * strike);
             letter = from + g;
-            wider = (hb_position_t)lround(advances[g] * 64.0) - nominal;
+            wider = (hb_position_t)lround(advances[g] * 64.0) - nominal - tracked;
             at->x_advance += wider;
         }
     }

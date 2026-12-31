@@ -60,6 +60,16 @@ int main(void) {
     if (fabs(place[0] - place[1]) >= 0.004) fprintf(stderr, "mark at %f and %f\n", place[0], place[1]);
     CHECK(fabs(place[0] - place[1]) < 0.004);
 
+#if defined(__APPLE__)
+    /* Apple's rounded letters take as much room as its plain ones, within a hundredth. */
+    KuiTextOutline round = kui_text_outline(app, "First conversations", 34.0, "ui-rounded", 600, false, 0.0);
+    KuiTextOutline plain = kui_text_outline(app, "First conversations", 34.0, "system-ui", 600, false, 0.0);
+    if (fabs(round.width / plain.width - 1.0) >= 0.01) fprintf(stderr, "rounded %f, plain %f\n", round.width, plain.width);
+    CHECK(fabs(round.width / plain.width - 1.0) < 0.01);
+    free(round.points);
+    free(plain.points);
+#endif
+
     const char *paragraph = "One two three four five six seven eight nine ten.";
     kui_text_measure_width(app, paragraph, 18, 90.0, &width, &height);
     kui_text_measure_width(app, paragraph, 18, 300.0, &width2, &height2);
