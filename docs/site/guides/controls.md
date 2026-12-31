@@ -168,6 +168,19 @@ are open, and `onClose` tells you that someone closed them.
 --8<-- "examples/ui/dialog/confirm.kes"
 ```
 
+### Sheets
+
+`ui.sheet` slides a page up over the scene, as phone apps do for details and settings. People pull it down with a finger,
+press above it or press Escape, and `onClose` runs:
+
+```kestrel title="recipes.kes"
+--8<-- "examples/ui/sheet/recipes.kes"
+```
+
+Stop calling it and it slides out by itself. A list in the sheet scrolls, and a pull that finds the list at its top moves the
+sheet. `height` makes it lower, and `full = true` covers the whole window, for a player or a game that has its own button to
+close.
+
 A press beside a popover only closes it. It does not reach what is below.
 
 ## Messages that leave

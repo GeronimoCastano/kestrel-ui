@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 657 functions in the public headers, with the comments from the source.
+The 658 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4713,6 +4713,16 @@ Declared in `kui.h`.
 ```c
 int kui_pty_write(KuiApp app, const char *data);
 ```
+
+Declared in `kui.h`.
+
+### `kui_pull_ready`
+
+```c
+void kui_pull_ready(KuiApp app, const char *key);
+```
+
+The element that a finger can pull down, such as a sheet, or "" for none. A drag that starts downwards inside it makes KUI\_EVENT\_PULL, unless a list under the finger still has something above. What was pressed lets go.
 
 Declared in `kui.h`.
 

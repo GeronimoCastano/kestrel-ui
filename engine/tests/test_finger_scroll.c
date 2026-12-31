@@ -399,6 +399,34 @@ int main(void) {
     CHECK(edge_swipe(5, 1, 200, 0) && aside->phase == KUI_SLIDE_NONE);
     settle();
 
+    /* A pull at the top of the list moves the sheet around it, and otherwise the list. */
+    app_offset = 0.0;
+    kui_pull_ready(app, "list");
+    slide(150, &y, 0, 1);
+    settle();
+    y = 350;
+    touch("pointer_down", 150, y);
+    slide(150, &y, -200, 10);
+    for (int i = 0; i < 10; i++) frame();
+    touch("pointer_up", 150, y);
+    settle();
+    double below = at(list);
+    CHECK(below > 100.0 && !kui_finger_pulls(state, 150, 350));
+    y = 100;
+    touch("pointer_down", 150, y);
+    slide(150, &y, 300, 10);
+    CHECK(!kui_event_is(app, KUI_EVENT_PULL) && at(list) < below);
+    touch("pointer_up", 150, y);
+    settle();
+    CHECK(at(list) == 0.0);
+    touch("pointer_down", 150, 310);
+    CHECK(touch("pointer_move", 150, 325) && kui_event_is(app, KUI_EVENT_POINTER_CANCEL) && state->press_node < 0);
+    CHECK(touch("pointer_move", 150, 368) && kui_event_is(app, KUI_EVENT_PULL) && kui_event_y(app) == 50.0 && kui_event_x(app) == 0.0);
+    CHECK(touch("pointer_up", 150, 368) && kui_event_is(app, KUI_EVENT_PULL) && kui_event_x(app) == 1.0 && !kui_event_activated(app));
+    kui_pull_ready(app, "");
+    CHECK(!kui_finger_pulls(state, 150, 310));
+    settle();
+
     /* A frame that found no surface is drawn again: soon, then less often, and after a while no more. */
     kui_frame_missed(state);
     CHECK(kui_missed_wait_ms(state) > 0.0 && kui_missed_wait_ms(state) <= 8.0);

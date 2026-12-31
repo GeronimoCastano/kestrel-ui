@@ -4962,6 +4962,13 @@ package function claimInstance(id : String, title : String, single : Bool) : Boo
 package function listenForOpens(app : AppRef) : void with Effects = kk_instance_listen(app.toDouble())
 package function releaseInstance() : void with Effects = kk_instance_release()
 
+// The engine side of `ui.sheet`: how far a finger has pulled the sheet, how fast it goes, and whether it has left.
+const PULL_EVENT : Int = 29
+package record Pulled(way : double, speed : double, left : Bool)
+package function pullReady(app : AppRef, key : String) : void with Effects { kk_pull_ready(app.toDouble(), forEngine(key)) }
+package function pulledDown(app : AppRef) : Option[Pulled] with Effects =
+    if !eventIs(app, PULL_EVENT) then None else Some(Pulled(kk_event_y(app.toDouble()), eventDy(app), kk_event_x(app.toDouble()) > 0.5))
+
 // The engine side of kui.agents: requests of AI agents to this app, and the other end of the line for
 // the copy that an agent starts.
 const AGENT_EVENT : Int = 26

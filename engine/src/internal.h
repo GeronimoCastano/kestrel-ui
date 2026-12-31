@@ -791,7 +791,7 @@ typedef struct KuiFling {
 } KuiFling;
 
 /* What the finger on the glass does. It waits until it has moved enough to say. */
-enum { KUI_FINGER_AWAY, KUI_FINGER_WAITS, KUI_FINGER_LEAVES /* the drag to the app */, KUI_FINGER_SCROLLS, KUI_FINGER_BACK };
+enum { KUI_FINGER_AWAY, KUI_FINGER_WAITS, KUI_FINGER_LEAVES /* the drag to the app */, KUI_FINGER_SCROLLS, KUI_FINGER_BACK, KUI_FINGER_PULLS };
 typedef enum KuiFingerMove { KUI_FINGER_APPS, KUI_FINGER_TAKEN, KUI_FINGER_MOVES, KUI_FINGER_SILENT } KuiFingerMove;
 typedef struct KuiFinger {
     int state;
@@ -1703,6 +1703,7 @@ typedef struct KuiAppRec {
     KuiSlide slide;
     bool finger_edge_back; /* a swipe from the edge goes back, as on iOS */
     bool back_ready;       /* the app has a page to go back to */
+    char pull_key[128];    /* the element that a finger can pull down, or "" */
     bool finger_bounces; /* content pulled past its edge follows and springs back, as on iOS */
     Uint64 finger_primary;
     Uint64 finger_secondary;
@@ -2531,6 +2532,8 @@ bool kui_finger_down(KuiAppRec *app, double x, double y, double ms);
 KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms);
 bool kui_finger_up(KuiAppRec *app, double ms, bool canceled);
 bool kui_finger_back(KuiAppRec *app, double ms);
+/* Whether a drag down from here pulls the element of kui_pull_ready. */
+bool kui_finger_pulls(KuiAppRec *app, double x, double y);
 void kui_slide_follow(KuiAppRec *app, double way);
 void kui_slide_release(KuiAppRec *app, bool goes);
 void kui_slide_step(KuiAppRec *app);

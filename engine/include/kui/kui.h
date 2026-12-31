@@ -700,6 +700,9 @@ typedef int64_t KuiDb;
 #define KUI_EVENT_ANSWER 27
 /* A shortcut of kui_hotkeys_set, or from 1000 on an item of kui_tray_set. eventMsg is its number. */
 #define KUI_EVENT_COMMAND 28
+/* A finger pulls down the element of kui_pull_ready: `y` is how far and `dy` how fast, in points a millisecond. `x` is 1
+ * once the finger has left. */
+#define KUI_EVENT_PULL 29
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4
@@ -1070,6 +1073,9 @@ void kui_app_multi_pointer(KuiApp app, bool enabled);
 /* Keeps the drag of the finger that is down for the app, along one axis or both, so the list around it does
  * not scroll with it. Call it while the app handles the pointer-down event. */
 void kui_touch_hold(KuiApp app, bool sideways, bool up_down);
+/* The element that a finger can pull down, such as a sheet, or "" for none. A drag that starts downwards inside it makes
+ * KUI_EVENT_PULL, unless a list under the finger still has something above. What was pressed lets go. */
+void kui_pull_ready(KuiApp app, const char *key);
 /* Whether the app has a page to go back to. A swipe from the edge on iOS then makes KUI_EVENT_BACK. */
 void kui_back_ready(KuiApp app, bool ready);
 /* The same, with the name of the page that the next frame shows, or "" for the first page and for one without a

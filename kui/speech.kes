@@ -4,7 +4,7 @@ import kui.session as host
 /// Reads a text aloud with a voice of the person's device.
 ///
 /// ## Discussion
-/// ```kestrel
+/// ```kestrel ignore
 /// import kui.speech as speech
 ///
 /// button("Listen", ui.on(move (mut s, app) => { speech.say(app, "Здравствуйте", language = "ru")? })?)

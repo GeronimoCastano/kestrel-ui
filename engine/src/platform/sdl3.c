@@ -1418,7 +1418,7 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
             set_event_base(app, KUI_EVENT_BACK);
             return goes;
         }
-        if (app->finger.state == KUI_FINGER_SCROLLS) {
+        if (app->finger.state == KUI_FINGER_SCROLLS || app->finger.state == KUI_FINGER_PULLS) {
             set_event_base(app, KUI_EVENT_SCROLL);
             return kui_finger_up(app, ms, canceled);
         }

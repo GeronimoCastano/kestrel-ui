@@ -84,6 +84,7 @@ write nothing for this.
 The first eight points of a drag decide who gets it, and that stays so until the finger leaves:
 
 - A control that keeps its drags, such as a slider for a sideways one.
+- A sheet that is pulled down, when the list under the finger is at its top.
 - Otherwise the innermost list that can move that way. The button under the finger lets go, so a drag never
   presses it.
 - Otherwise the app, as `Pan` and `Swipe` events.
