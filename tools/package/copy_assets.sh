@@ -15,11 +15,19 @@ cd "$ROOT"
 if [ -n "${APP_NAME:-}" ]; then
     python3 tools/package/app_info.py "$dest/app.json"
 fi
+copy() {
+    printf '%s\n' "$2" | while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        mkdir -p "$dest/$(dirname "$path")"
+        if [ -d "$1/$path" ]; then mkdir -p "$dest/$path" && cp -R "$1/$path/." "$dest/$path"
+        else cp "$1/$path" "$dest/$path"; fi
+    done
+}
 paths=$(python3 tools/package/assets.py "$source")
-printf '%s\n' "$paths" | while IFS= read -r path; do
-    mkdir -p "$dest/$(dirname "$path")"
-    cp -R "$path" "$dest/$path"
-done
+copy . "$paths"
+# An app in a project of its own keeps its pictures and sounds there.
+paths=$(python3 tools/package/assets.py "$source" --project)
+copy "${KUI_PROJECT:-.}" "$paths"
 for font in "$dest"/assets/fonts/*; do
     case $(basename "$font") in
         Inter*) cp assets/licenses/Inter-OFL.txt "$dest/assets/licenses/" ;;
