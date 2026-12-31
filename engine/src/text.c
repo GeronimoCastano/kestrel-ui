@@ -492,6 +492,10 @@ bool kui_text_init_fonts(KuiAppRec *app) {
     if (system_ui == NULL || system_ui[0] == '\0') {
         /* system-ui elsewhere: Segoe UI on Windows, Roboto on Android, and GNOME's Cantarell or
          * Noto Sans on Linux. */
+#if defined(SDL_PLATFORM_IOS)
+        /* The simulator can also read the fonts of the Mac, which differ from those of iOS. */
+        load_platform_system_face(app, 8, false);
+#endif
         const char *const candidates[] = {
             "/System/Library/Fonts/SFNS.ttf",
             "C:\\Windows\\Fonts\\segoeui.ttf",
@@ -502,7 +506,7 @@ bool kui_text_init_fonts(KuiAppRec *app) {
             "/usr/share/fonts/noto/NotoSans-Regular.ttf",
         };
         for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
-            if (load_face_at(app, 8, candidates[i])) break;
+            if (app->faces[8] != NULL || load_face_at(app, 8, candidates[i])) break;
         }
         if (app->faces[8] == NULL) load_platform_system_face(app, 8, false);
     } else {
@@ -510,9 +514,10 @@ bool kui_text_init_fonts(KuiAppRec *app) {
     }
     /* The platform's rounded UI face, for font-family index 6, has a slot of its own past the custom
      * range. Where it is not installed, index 6 draws from the platform UI face. */
-    if (!load_face_at(app, KUI_FACE_SYSTEM_ROUNDED, "/System/Library/Fonts/SFNSRounded.ttf")) {
+#if !defined(SDL_PLATFORM_IOS)
+    if (!load_face_at(app, KUI_FACE_SYSTEM_ROUNDED, "/System/Library/Fonts/SFNSRounded.ttf"))
+#endif
         load_platform_system_face(app, KUI_FACE_SYSTEM_ROUNDED, true);
-    }
     /* Face 15 is the monospace face. Chromium resolves the design's ui-monospace, Menlo stack to
      * Menlo on macOS, and SF Mono's advances differ from it, so Menlo is the one loaded. Family
      * index 5 uses it where it is installed. */
@@ -1824,7 +1829,8 @@ static void span_box(KuiAppRec *app, int span, double left, double right, double
  * as Chromium's macOS layout does. CoreText adds a size-dependent tracking term that the font's own
  * advances lack.
  * The shaper's kerning stays: it is the part of each advance that differs from the glyph's
- * nominal advance. A zero advance (a mark the shaper gave none) stays zero. */
+ * nominal advance. A zero advance (a mark the shaper gave none) stays zero, and the mark keeps its
+ * place on the letter before it, whose advance the mark's offset counts back from. */
 static void apply_platform_advances(KuiAppRec *app, int face, int size64, const hb_glyph_info_t *info,
                                     hb_glyph_position_t *pos, int count) {
     /* Face 8 is the platform UI face, faces 15 and 16 the platform monospace faces, and the rounded
@@ -1839,6 +1845,8 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
     FT_Face ft = app->faces[face];
     double strike = !FT_IS_SCALABLE(ft) && ft->size && ft->size->metrics.y_ppem ? size64 / (64.0 * ft->size->metrics.y_ppem) : 1.0;
     enum { PART = 512 };
+    int letter = -1;
+    hb_position_t wider = 0;
     for (int from = 0; from < count; from += PART) {
         uint32_t glyphs[PART];
         double advances[PART];
@@ -1850,9 +1858,14 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
         }
         for (int g = 0; g < part; g++) {
             hb_glyph_position_t *at = &pos[from + g];
-            if (at->x_advance == 0) continue;
+            if (at->x_advance == 0) {
+                if (letter >= 0 && info[letter].cluster == info[from + g].cluster) at->x_offset -= wider;
+                continue;
+            }
             hb_position_t nominal = (hb_position_t)lround(hb_font_get_glyph_h_advance(font, glyphs[g]) * strike);
-            at->x_advance = (hb_position_t)lround(advances[g] * 64.0) + (at->x_advance - nominal);
+            letter = from + g;
+            wider = (hb_position_t)lround(advances[g] * 64.0) - nominal;
+            at->x_advance += wider;
         }
     }
 }

@@ -39,6 +39,27 @@ int main(void) {
         CHECK(width2 == width);
     }
 
+    /* A stress mark sits on its letter, however the system spaces letters of this size. */
+    double place[2];
+    for (int i = 0; i < 2; i++) {
+        double size = i == 0 ? 11.0 : 44.0, right[2];
+        for (int marked = 0; marked < 2; marked++) {
+            KuiTextOutline ink = kui_text_outline(app, marked ? "\xD0\xBE\xCC\x81" : "\xD0\xBE", size, "ui-rounded", 600, false, 0.0);
+            double highest = 0.0;
+            right[marked] = 0.0;
+            for (int p = 0; p < ink.count;) {
+                int points = ink.points[p] == KUI_OUTLINE_CURVE ? 3 : 1;
+                for (const float *at = &ink.points[p + 2]; points > 0; points--, at += 2)
+                    if (at[1] < highest) { highest = at[1]; right[marked] = at[0]; }
+                p += ink.points[p] == KUI_OUTLINE_CURVE ? 8 : 4;
+            }
+            free(ink.points);
+        }
+        place[i] = (right[1] - right[0]) / size;
+    }
+    if (fabs(place[0] - place[1]) >= 0.004) fprintf(stderr, "mark at %f and %f\n", place[0], place[1]);
+    CHECK(fabs(place[0] - place[1]) < 0.004);
+
     const char *paragraph = "One two three four five six seven eight nine ten.";
     kui_text_measure_width(app, paragraph, 18, 90.0, &width, &height);
     kui_text_measure_width(app, paragraph, 18, 300.0, &width2, &height2);

@@ -37,6 +37,16 @@ bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacit
     if (font == NULL) return false;
     NSURL *url = (__bridge_transfer NSURL *)CTFontCopyAttribute(font, kCTFontURLAttribute);
     CFRelease(font);
+#if TARGET_OS_IPHONE
+    /* iOS names no file for its rounded design. It keeps the file beside the others. */
+    if (rounded && url == nil) {
+        char plain[1024];
+        if (!kui_platform_system_font_path(false, plain, sizeof(plain))) return false;
+        NSString *fonts = [NSString stringWithUTF8String:plain].stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
+        url = [NSURL fileURLWithPath:[fonts stringByAppendingPathComponent:@"CoreUI/SFUIRounded.ttf"]];
+        if (![NSFileManager.defaultManager isReadableFileAtPath:url.path]) return false;
+    }
+#endif
     if (![url isKindOfClass:[NSURL class]] || !url.isFileURL) return false;
     const char *file = url.fileSystemRepresentation;
     if (file == NULL || strlen(file) >= path_capacity) return false;
