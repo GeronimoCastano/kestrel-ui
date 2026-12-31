@@ -134,6 +134,8 @@ Like any image it stretches in a row or column without an `align`, and grows wit
 Apple allows these symbols only on its own systems. Windows, Linux and Android therefore draw
 `svgIcon(fallback)` in a square of `size` points, and leave that square empty without a fallback.
 
+A row that stretches its children does not enlarge the symbol. It stands at the top left, as a text does.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |

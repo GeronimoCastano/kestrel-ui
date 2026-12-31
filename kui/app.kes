@@ -298,6 +298,7 @@ class Loading {
     public final method : String
     public final body : String
     public final headers : Map[String, String]
+    public final certificate : String
     // When it may leave, on the clock of the timers.
     public final due : double
     public var request : Int = 0
@@ -305,12 +306,13 @@ class Loading {
     public var shown : Bool = true
     // The place of its handler in the scene.
     public var run : Int = 0
-    new(key : String, url : String, method : String, body : String, headers : Map[String, String], due : double) {
+    new(key : String, url : String, method : String, body : String, headers : Map[String, String], certificate : String, due : double) {
         this.key = key
         this.url = url
         this.method = method
         this.body = body
         this.headers = headers
+        this.certificate = certificate
         this.due = due
     }
 }
@@ -1249,6 +1251,7 @@ public class Ui[S] {
     /// | `body` | `String` | `""` | What to send. A change of it alone does not ask again. |
     /// | `headers` | `Map[String, String]` | `Map()` | Such as `Map("Authorization" => f"Bearer {s.token}")`. A line break in a value is an `Error`. A change of them alone does not ask again. |
     /// | `wait` | `double` | `0.0` | How long the view has to name the same key and address before the request leaves, in milliseconds. |
+    /// | `certificate` | `String` | `""` | SHA-256 of the one certificate that the server may show, as for `httpRequest`. With another one nothing is sent, and the reply is an `Error`. |
     ///
     /// ## Availability
     /// macOS, Windows, Linux, iOS and Android. A test answers with the `server` of `testApp`.
@@ -1257,10 +1260,11 @@ public class Ui[S] {
     /// - `kui.app.Ui.after`
     /// - `kui.testing.testApp`
     public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects,
-                             method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0) : void {
+                             method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0,
+                             certificate : String = "") : void {
         let mut at := 0
         while at < this.loads.length() && (this.loads[at].key != key || this.loads[at].url != url) { at += 1 }
-        if at == this.loads.length() { this.loads.append(Loading(key, url, method, body, headers, this.clock + wait.max(0.0))) }
+        if at == this.loads.length() { this.loads.append(Loading(key, url, method, body, headers, certificate, this.clock + wait.max(0.0))) }
         this.loads[at].shown = true
         this.loads[at].run = this.loaded.length()
         this.loaded.append(run)
@@ -1275,7 +1279,8 @@ public class Ui[S] {
             match headerLines(this.loads[i].headers) {
                 Error(e) => { this.loaded[this.loads[i].run](state, e)? },
                 lines => {
-                    this.loads[i].request = httpRequest(app, this.loads[i].method, this.loads[i].url, lines, this.loads[i].body, msg = LOADED)?
+                    this.loads[i].request = httpRequest(app, this.loads[i].method, this.loads[i].url, lines, this.loads[i].body, msg = LOADED,
+                        certificate = this.loads[i].certificate)?
                     if this.loads[i].request == 0 { this.loaded[this.loads[i].run](state, Error(unanswered()))? }
                 },
             }

@@ -7,6 +7,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import javax.net.ssl.HttpsURLConnection;
 
 /**
  * One HTTP request for the Kestrel engine (engine/src/net/http.c), sent by the system's own client, so the
@@ -27,11 +29,21 @@ public final class KestrelRequest {
         body = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
     }
 
-    /** Sends the request and waits for the response's headers. Headers are "Name: value" lines. */
-    public static KestrelRequest open(byte[] method, byte[] url, byte[] headers, byte[] body) throws IOException {
+    /**
+     * Sends the request and waits for the response's headers. Headers are "Name: value" lines. `sha256` is
+     * null, or it names the one certificate that will do.
+     */
+    public static KestrelRequest open(byte[] method, byte[] url, byte[] headers, byte[] body, byte[] sha256)
+            throws IOException, GeneralSecurityException {
         /* The cast refuses file:, jar: and the like. */
         HttpURLConnection connection = (HttpURLConnection) new URL(text(url)).openConnection();
         try {
+            if (sha256 != null) {
+                /* The cast refuses http:. The certificate says who the server is, so its name does not matter. */
+                HttpsURLConnection secure = (HttpsURLConnection) connection;
+                secure.setSSLSocketFactory(new KestrelPin(sha256).factory());
+                secure.setHostnameVerifier((host, session) -> true);
+            }
             String verb = text(method);
             connection.setConnectTimeout(SILENT_MS);
             connection.setReadTimeout(SILENT_MS);
@@ -50,7 +62,7 @@ public final class KestrelRequest {
                 }
             }
             return new KestrelRequest(connection);
-        } catch (IOException | RuntimeException failure) {
+        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             connection.disconnect();
             throw failure;
         }

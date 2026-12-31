@@ -36,6 +36,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/menu.c
     ${CMAKE_CURRENT_LIST_DIR}/src/mock.c
     ${CMAKE_CURRENT_LIST_DIR}/src/net/http.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/net/pin.c
     ${CMAKE_CURRENT_LIST_DIR}/src/net/remote.c
     ${CMAKE_CURRENT_LIST_DIR}/src/net/socket.c
     ${CMAKE_CURRENT_LIST_DIR}/src/net/socket_stream.c

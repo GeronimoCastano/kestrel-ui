@@ -20,6 +20,86 @@ const KEEP_SPACES : Int = 3
 // New Computer Modern has smaller letters than the fonts of screens at the same size.
 const MATH_SIZE : double = 1.15
 
+/// How `markdown` sets a text: its font, sizes and room.
+///
+/// ## Example
+/// ```kestrel
+/// let chat := MarkdownLook(fontFamily = 4, lineHeight = 1.3, gap = 0.6, codeBar = true, fitTables = true, boxBorder = 0.0)
+/// ```
+///
+/// ## Discussion
+/// The defaults suit a page to read. A chat or a small screen may want less room. Every length but those of
+/// the boxes is a part of the text size, so a text keeps its look at another `size`. Colours come from the theme.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `fontFamily` | `Int` | `0` | Font of the words, as `text` of `kui.ui` takes it. |
+/// | `lineHeight` | `double` | `1.55` | Height of a line. |
+/// | `headings` | `List[(double, Int, double)]` | six | Size, weight and room above of each level. The first is `#`. A level past the end takes the last. |
+/// | `headingLine` | `double` | `1.3` | Height of a line in a heading, as a part of the heading's size. |
+/// | `gap` | `double` | `0.95` | Room between blocks. |
+/// | `itemGap` | `double` | `0.3` | Room between the items of a list. A list with empty lines between its items has 0.5 more. |
+/// | `itemRoom` | `double` | `1.5` | Width of the place for the sign of an item, with the room after it. |
+/// | `signAtStart` | `Bool` | `false` | Whether the sign stands at the start of its place in place of the end. |
+/// | `underline` | `Bool` | `true` | Whether links are underlined. |
+/// | `codeSize` | `double` | `0.88` | Size of code. |
+/// | `codeFont` | `Int` | `1` | Font of code, as `text` of `kui.ui` takes it. |
+/// | `codeLine` | `double` | `1.5` | Height of a line in a code block, as a part of the code's size. |
+/// | `codeBar` | `Bool` | `false` | Whether a bar over a code block shows its language and the Copy button. |
+/// | `tableSize` | `double` | `0.95` | Size of the text in a table. |
+/// | `fitTables` | `Bool` | `false` | Whether a column is as wide as its longest cell, on one line. Otherwise a table fills the width and its cells wrap. |
+/// | `tableFill` | `Int` | `0` | Background of a table with `fitTables` as `0xRRGGBBAA`. `0` takes `surface` of the theme, as code blocks have. |
+/// | `boxPad` | `double` | `14.0` | Room in points inside the box of a code block or of a table with `fitTables`. |
+/// | `boxRadius` | `double` | `8.0` | Corners of the boxes in points. |
+/// | `boxBorder` | `double` | `1.0` | Border of the boxes in points. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.markdown.markdown`
+public record MarkdownLook(
+    /// Font of the words, as `text` of `kui.ui` takes it.
+    fontFamily : Int = 0,
+    /// Height of a line.
+    lineHeight : double = 1.55,
+    /// Size, weight and room above of each level. The first is `#`. A level past the end takes the last.
+    headings : List[(double, Int, double)] = HEADINGS,
+    /// Height of a line in a heading, as a part of the heading's size.
+    headingLine : double = 1.3,
+    /// Room between blocks.
+    gap : double = 0.95,
+    /// Room between the items of a list. A list with empty lines between its items has 0.5 more.
+    itemGap : double = 0.3,
+    /// Width of the place for the sign of an item, with the room after it.
+    itemRoom : double = 1.5,
+    /// Whether the sign stands at the start of its place in place of the end.
+    signAtStart : Bool = false,
+    /// Whether links are underlined.
+    underline : Bool = true,
+    /// Size of code.
+    codeSize : double = 0.88,
+    /// Font of code, as `text` of `kui.ui` takes it.
+    codeFont : Int = MONO,
+    /// Height of a line in a code block, as a part of the code's size.
+    codeLine : double = 1.5,
+    /// Whether a bar over a code block shows its language and the Copy button.
+    codeBar : Bool = false,
+    /// Size of the text in a table.
+    tableSize : double = 0.95,
+    /// Whether a column is as wide as its longest cell, on one line. Otherwise a table fills the width and its cells wrap.
+    fitTables : Bool = false,
+    /// Background of a table with `fitTables` as `0xRRGGBBAA`. `0` takes `surface` of the theme, as code blocks have.
+    tableFill : Int = 0,
+    /// Room in points inside the box of a code block or of a table with `fitTables`.
+    boxPad : double = 14.0,
+    /// Corners of the boxes in points.
+    boxRadius : double = 8.0,
+    /// Border of the boxes in points.
+    boxBorder : double = 1.0,
+)
+
 // The size, weight and room above of a heading, as parts of the text size. The first is `#`.
 const HEADINGS : List[(double, Int, double)] =
     [(1.8, 700, 1.5), (1.45, 700, 1.4), (1.2, 650, 1.2), (1.05, 650, 1.0), (1.0, 650, 0.9), (0.9, 650, 0.9)]
@@ -110,6 +190,7 @@ class Page {
     final key : String
     final theme : WidgetTheme
     final size : double
+    final form : MarkdownLook
     // The font of the formulas, as `math` takes it.
     final mathFont : Int
     // The message that opens each address.
@@ -118,20 +199,23 @@ class Page {
     // The elements that the texts of this scene take so far.
     package var used : Int
 
-    new(key : String, theme : WidgetTheme, size : double, links : Map[String, Int], used : Int, mathFont : Int) {
+    new(key : String, theme : WidgetTheme, size : double, links : Map[String, Int], used : Int, mathFont : Int, form : MarkdownLook) {
         this.key = key
         this.theme = theme
         this.size = size
         this.links = links
         this.mathFont = mathFont
+        this.form = form
         this.used = used
     }
 
     function isFull() : Bool = this.used >= MOST_ELEMENTS
 
+    function lines(role : String) : double = if role == "heading" then this.form.headingLine else this.form.lineHeight
+
     // What did not fit, as one text.
     mut function rest(words : String, color : Int, above : double) : Node =
-        text(words, key = this.name(), size = this.size, textColor = color, lineHeight = 1.55, overflowWrap = 1, marginTop = above, selectable = true)
+        text(words, key = this.name(), size = this.size, textColor = color, fontFamily = this.form.fontFamily, lineHeight = this.form.lineHeight, overflowWrap = 1, marginTop = above, selectable = true)
 
     mut function name() : String {
         this.count += 1
@@ -161,8 +245,8 @@ class Page {
 
     function span(start : Int, end : Int, style : Style, code : Bool) : List[TextSpan] {
         if end == start || !code && style == PLAIN { return [] }
-        let flags := if style.link != 0 then style.flags | SPAN_UNDERLINE else style.flags
-        [if code then textSpan(start, end, family = MONO, fontSize = this.size * 0.88, background = this.theme.raised, radius = 4.0,
+        let flags := if style.link != 0 && this.form.underline then style.flags | SPAN_UNDERLINE else style.flags
+        [if code then textSpan(start, end, family = this.form.codeFont, fontSize = this.size * this.form.codeSize, background = this.theme.raised, radius = 4.0,
                                padX = 4.0, padY = 1.5, weight = style.weight, flags = flags, message = style.link)
          else textSpan(start, end, weight = style.weight, flags = flags, message = style.link,
                        color = if style.link != 0 then this.theme.accentHover else 0)]
@@ -172,8 +256,8 @@ class Page {
         let formulas := formulasIn(parts, 0)
         if !formulas.isEmpty() && !this.isFull() { return this.mixed(parts, formulas, size, color, weight, role, align) }
         // A line past the limit shows its formulas as they were written. The two signs are as long as the mark.
-        text(plainText(parts).replace(MARK, "$\u{AD}"), key = this.name(), size = size, fontWeight = weight.toDouble(), textColor = color, role = role, textAlign = align,
-             lineHeight = if role == "heading" then 1.3 else 1.55, overflowWrap = 1, textSpans = this.spans(parts, PLAIN, 0), selectable = true)
+        text(plainText(parts).replace(MARK, "$\u{AD}"), key = this.name(), size = size, fontFamily = this.form.fontFamily, fontWeight = weight.toDouble(), textColor = color, role = role, textAlign = align,
+             lineHeight = this.lines(role), overflowWrap = 1, textSpans = this.spans(parts, PLAIN, 0), selectable = true)
     }
 
     // A line with formulas is a row of words that wraps. What has no space between stays together.
@@ -182,7 +266,7 @@ class Page {
         let spans := this.spans(parts, PLAIN, 0)
         let mut rows : List[Node] := []
         // A line of formulas alone is as high as one of words.
-        let strut := () => text("\u{200B}", size = size, lineHeight = if role == "heading" then 1.3 else 1.55, textColor = 0, shrink = 0.0)
+        let strut := () => text("\u{200B}", size = size, fontFamily = this.form.fontFamily, lineHeight = this.lines(role), textColor = 0, shrink = 0.0)
         let mut kids : List[Node] := [strut()]
         let mut near : List[Node] := []
         let mut (from, next, at) := (0, 0, 0)
@@ -218,7 +302,7 @@ class Page {
     }
 
     mut function word(all : String, from : Int, to : Int, spans : List[TextSpan], size : double, color : Int, weight : Int, role : String) : Node =
-        text(all.byteSlice(from, to), key = this.name(), size = size, fontWeight = weight.toDouble(), textColor = color, lineHeight = if role == "heading" then 1.3 else 1.55,
+        text(all.byteSlice(from, to), key = this.name(), size = size, fontFamily = this.form.fontFamily, fontWeight = weight.toDouble(), textColor = color, lineHeight = this.lines(role),
              whiteSpace = KEEP_SPACES, selectable = true,
              textSpans = [textSpan(s.startAt.max(from) - from, s.endAt.min(to) - from, family = s.family, fontSize = s.fontSize, color = s.color, background = s.background,
                  radius = s.radius, padX = s.padX, padY = s.padY, weight = s.weight, flags = s.flags, message = s.message) for s in spans if s.startAt < to && s.endAt > from])
@@ -242,7 +326,7 @@ class Page {
             this.used += match block { Block.CodeBlock(_, _) => 5, _ => 2 }
             drawn = drawn + [match block {
                 Block.Heading(level, parts) => {
-                    let (scale, weight, room) := HEADINGS.at(level - 1)
+                    let (scale, weight, room) := this.form.headings.get(level - 1) ?? this.form.headings.last() ?? (1.0, 700, this.form.gap)
                     column([this.line(parts, this.size * scale, color, weight = weight, role = "heading")],
                            marginTop = if i == 0 then 0.0 else this.size * room)
                 },
@@ -286,27 +370,31 @@ class Page {
     mut function code[S](mut ui : Ui[S], highlight : (language : String, code : String) -> List[TextSpan], language : String, code : String, above : double) : Node or Error {
         let name := this.name()
         let shown := if code.endsWith("\n") then code[:code.length() - 1] else code
+        let pad := this.form.boxPad
+        let words := scroll(key = f"{name}-scroll", padding = pad, label = language, children = [
+            text(shown, key = f"{name}-code", size = this.size * this.form.codeSize, fontFamily = this.form.codeFont, textColor = this.theme.text, lineHeight = this.form.codeLine,
+                 whiteSpace = KEEP_SPACES, selectable = true, textSpans = highlight(language, shown)),
+        ])
+        let copy := button(ui.say("Copy"), ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?, key = f"{name}-copy",
+                           width = 52.0, height = 26.0, radius = 6.0, fontSize = 12.0, fontFamily = this.form.fontFamily, textColor = this.theme.muted, hoverTextColor = this.theme.text,
+                           fillColor = if this.form.codeBar then 0 else this.theme.raised, cursor = POINTER)
         // A finger cannot hover, so a phone always shows the button.
         let rest := if look().hover then 0.0 else 1.0
         // Code reads from left to right in every language.
-        column(key = name, marginTop = above, radius = 8.0, position = RELATIVE, fillColor = this.theme.surface, borderWidth = 1.0,
-               borderColor = this.theme.border, clip = true, mirror = 1, children = [
-            scroll(key = f"{name}-scroll", padding = 14.0, label = language, children = [
-                text(shown, key = f"{name}-code", size = this.size * 0.88, fontFamily = MONO, textColor = this.theme.text, lineHeight = 1.5,
-                     whiteSpace = KEEP_SPACES, selectable = true, textSpans = highlight(language, shown)),
-            ]),
-            column(position = ABSOLUTE, top = 7.0, right = 7.0, opacity = rest, hoverScope = name, hoverOpacity = 1.0, children = [
-                button(ui.say("Copy"), ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?, key = f"{name}-copy",
-                       width = 52.0, height = 26.0, radius = 6.0, fontSize = 12.0, textColor = this.theme.muted, hoverTextColor = this.theme.text,
-                       fillColor = this.theme.raised, cursor = POINTER),
-            ]),
+        column(key = name, marginTop = above, radius = this.form.boxRadius, position = RELATIVE, fillColor = this.theme.surface, borderWidth = this.form.boxBorder,
+               borderColor = this.theme.border, clip = true, mirror = 1, children = if this.form.codeBar then [
+            row([text(language, size = 11.0, fontFamily = this.form.codeFont, textColor = this.theme.muted), box(grow = 1.0), copy], align = CENTER, paddingLeft = pad),
+            words,
+        ] else [
+            words,
+            column(position = ABSOLUTE, top = 7.0, right = 7.0, opacity = rest, hoverScope = name, hoverOpacity = 1.0, children = [copy]),
         ])
     }
 
     mut function items[S](mut ui : Ui[S], picture : (url : String) -> Option[String], highlight : (language : String, code : String) -> List[TextSpan], start : Option[Int], tight : Bool, items : List[Item], color : Int, above : double) : Node or Error {
         // The numbers of a list end at the same place.
         let digits := match start { Some(first) => (first + items.length() - 1).text().length(), None => 0 }
-        let room := if digits == 0 then this.size * 1.5 else this.size * (0.62 * digits.toDouble() + 0.95)
+        let room := if digits == 0 then this.size * this.form.itemRoom else this.size * (0.62 * digits.toDouble() + 0.95)
         let mut drawn : List[Node] := []
         for ((i, item) in items.enumerate()) {
             if this.isFull() {
@@ -317,10 +405,10 @@ class Page {
             let sign := match item.done {
                 Some(done) => this.tick(done, ui.say(if done then "Done" else "Not done")),
                 None => text(match start { Some(first) => f"{first + i}.", None => "•" }, key = this.name(), size = this.size,
-                             lineHeight = 1.55, textColor = this.theme.muted, tabularNums = true),
+                             fontFamily = this.form.fontFamily, lineHeight = this.form.lineHeight, textColor = this.theme.muted, tabularNums = true),
             }
-            drawn = drawn + [row(marginTop = if i == 0 then 0.0 else this.size * (if tight then 0.3 else 0.8), role = "listitem", children = [
-                row([sign], width = room, shrink = 0.0, paddingRight = this.size * 0.55, justify = END),
+            drawn = drawn + [row(marginTop = if i == 0 then 0.0 else this.size * (this.form.itemGap + (if tight then 0.0 else 0.5)), role = "listitem", children = [
+                row([sign], width = room, shrink = 0.0, paddingRight = if this.form.signAtStart then 0.0 else this.size * 0.55, justify = if this.form.signAtStart then START else END),
                 column(this.blocks(ui, picture, highlight, item.blocks, color, this.size * 0.6)?, grow = 1.0, shrink = 1.0, flexBasis = 0.0),
             ])]
         }
@@ -331,7 +419,7 @@ class Page {
     mut function tick(done : Bool, label : String) : Node {
         let name := this.name()
         let side := this.size.round()
-        column(key = name, width = side, height = side, marginTop = this.size * 0.28, radius = 4.0, align = CENTER, justify = CENTER,
+        column(key = name, width = side, height = side, marginTop = this.size * (this.form.lineHeight - 1.0) / 2.0, radius = 4.0, align = CENTER, justify = CENTER,
                borderWidth = if done then 0.0 else 1.5, borderColor = this.theme.control, fillColor = if done then this.theme.accent else 0,
                role = "checkbox", label = label, selected = done,
                children = [if done { mark([5.0, 12.5, 10.0, 17.5, 10.0, 17.5, 19.0, 7.0], f"{name}-tick", side - 3.0, this.theme.onAccent) }])
@@ -339,6 +427,7 @@ class Page {
 
     // `rows` starts with the titles.
     mut function table(columns : List[Align], rows : List[List[List[Inline]]], color : Int, above : double) : Node {
+        if this.form.fitTables { return this.fitted(columns, rows, color, above) }
         // A column gets room for its longest cell, within limits, and the cells wrap.
         let shares := [(rows.map(cells => plainText(cells.at(at)).length()).toList().max() ?? 0).max(4).min(48).toDouble()
                        for at in range(columns.length())].toList()
@@ -356,7 +445,7 @@ class Page {
             let mut line : List[Node] := []
             for ((at, cell) in cells.enumerate()) {
                 let align := match columns.at(at) { Align.Center => 1, Align.End => 2, _ => 0 }
-                line = line + [column([this.line(cell, this.size * 0.95, color, weight = if title then 650 else 0, align = align)],
+                line = line + [column([this.line(cell, this.size * this.form.tableSize, color, weight = if title then 650 else 0, align = align)],
                                       grow = shares.at(at), shrink = 1.0, flexBasis = 0.0, minWidth = least.at(at), padding = 8.0, paddingLeft = 12.0, paddingRight = 12.0,
                                       role = if title then "columnheader" else "cell")]
             }
@@ -364,7 +453,30 @@ class Page {
                                  fillColor = if title then this.theme.surface else 0)]
         }
         let name := this.name()
-        column([scroll(drawn, key = f"{name}-scroll")], key = name, marginTop = above, radius = 8.0, clip = true, borderWidth = 1.0,
+        column([scroll(drawn, key = f"{name}-scroll")], key = name, marginTop = above, radius = this.form.boxRadius, clip = true, borderWidth = this.form.boxBorder,
+               borderColor = this.theme.border, role = "table")
+    }
+
+    // A table drawn column by column, so each is as wide as its longest cell. The cells of a row line up, being one line high.
+    mut function fitted(columns : List[Align], rows : List[List[List[Inline]]], color : Int, above : double) : Node {
+        let size := this.size * this.form.tableSize
+        let mut drawn : List[Node] := []
+        for ((at, side) in columns.enumerate()) {
+            if this.isFull() { break }
+            this.used += 2 + 2 * rows.length()
+            let align := match side { Align.Center => 1, Align.End => 2, _ => 0 }
+            let after := if at == columns.length() - 1 then 0.0 else size * 1.08
+            let mut cells : List[Node] := []
+            for ((r, found) in rows.enumerate()) {
+                if r == 1 { cells = cells + [box(height = 0.5, fillColor = this.theme.border)] }
+                cells = cells + [column([this.line(found.at(at), size, color, weight = if r == 0 then 700 else 0, align = align)],
+                                        paddingRight = after, role = if r == 0 then "columnheader" else "cell")]
+            }
+            drawn = drawn + [column(cells, gap = size * 0.46, shrink = 0.0)]
+        }
+        let name := this.name()
+        column([scroll([row(drawn)], key = f"{name}-scroll", padding = this.form.boxPad)], key = name, marginTop = above, radius = this.form.boxRadius, clip = true,
+               fillColor = if this.form.tableFill == 0 then this.theme.surface else this.form.tableFill, borderWidth = this.form.boxBorder,
                borderColor = this.theme.border, role = "table")
     }
 }
@@ -440,6 +552,7 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 /// | `highlight` | `(language : String, code : String) -> List[TextSpan]` | no colours | Gives the coloured parts of a code block, with `startAt` and `endAt` in bytes. `language` is what the text names after the fence, or `""`. It runs for each scene, so keep the spans of long code. |
 /// | `formulas` | `Bool` | `false` | Whether to draw the TeX between dollar signs as mathematics, as `kui.math` does. |
 /// | `mathFont` | `Int` | `0` | The font of the formulas: `0` for New Computer Modern, or `100 + slot` for a font for mathematics from `fontLoad`. |
+/// | `form` | `MarkdownLook` | a page to read | The font, sizes and room of the text. |
 ///
 /// ## Return value
 /// A column with one node for each block.
@@ -456,8 +569,8 @@ function openOutside(app : host.AppRef, url : String) : void with Effects {
 public function markdown[S](mut ui : Ui[S], key : String, value : String, size : double = 15.0, theme : WidgetTheme = W_APP,
                             move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
                             move picture : (url : String) -> Option[String] = move _url => None,
-                            move highlight : (language : String, code : String) -> List[TextSpan] = move (_language, _code) => [], formulas : Bool = false, mathFont : Int = 0) : Node or Error =
-    markdown(ui, key, parse(if formulas then markFormulas(value) else value), size, theme, onLink, picture, highlight, mathFont)
+                            move highlight : (language : String, code : String) -> List[TextSpan] = move (_language, _code) => [], formulas : Bool = false, mathFont : Int = 0, form : MarkdownLook = MarkdownLook()) : Node or Error =
+    markdown(ui, key, parse(if formulas then markFormulas(value) else value), size, theme, onLink, picture, highlight, mathFont, form)
 
 /// Shows blocks that `parse` or `fromHtml` of `std.markdown` gave.
 ///
@@ -481,6 +594,7 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
 /// | `picture` | `(url : String) -> Option[String]` | `None` for each | Gives the file or the web address to load a picture from. The picture gets a line of its own. For `None` the view shows a link with the picture's words. |
 /// | `highlight` | `(language : String, code : String) -> List[TextSpan]` | no colours | Gives the coloured parts of a code block, with `startAt` and `endAt` in bytes. `language` is what the text names after the fence, or `""`. It runs for each scene, so keep the spans of long code. |
 /// | `mathFont` | `Int` | `0` | The font of the formulas: `0` for New Computer Modern, or `100 + slot` for a font for mathematics from `fontLoad`. |
+/// | `form` | `MarkdownLook` | a page to read | The font, sizes and room of the text. |
 ///
 /// ## Return value
 /// A column with one node for each block.
@@ -497,13 +611,13 @@ public function markdown[S](mut ui : Ui[S], key : String, value : String, size :
 public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], size : double = 15.0, theme : WidgetTheme = W_APP,
                             move onLink : (mut state : S, app : host.AppRef, url : String) -> void or Error with Effects = move (_s, app, url) => openOutside(app, url),
                             move picture : (url : String) -> Option[String] = move _url => None,
-                            move highlight : (language : String, code : String) -> List[TextSpan] = move (_language, _code) => [], mathFont : Int = 0) : Node or Error {
+                            move highlight : (language : String, code : String) -> List[TextSpan] = move (_language, _code) => [], mathFont : Int = 0, form : MarkdownLook = MarkdownLook()) : Node or Error {
     let mut links : Map[String, Int] := Map()
     for (url in addresses(blocks)) {
         if url != "" { links = links.put(url, ui.on(move (s, app) => { onLink(s, app, url)? })?) }
     }
-    let page := Page(key, theme, size, links, ui.written, mathFont)
-    let drawn := page.blocks(ui, picture, highlight, blocks, theme.text, size * 0.95)?
+    let page := Page(key, theme, size, links, ui.written, mathFont, form)
+    let drawn := page.blocks(ui, picture, highlight, blocks, theme.text, size * form.gap)?
     ui.written = page.used
     column(drawn, key = key)
 }

@@ -1,20 +1,25 @@
 // The app that tools/android_network_smoke.py runs on an Android device. Each line it prints that starts
-// with NET is one result. `adb reverse` brings port 58300 of the device to the computer.
+// with NET is one result. `adb reverse` brings the ports 58300 and 58301 of the device to the computer.
 import kui.app.{run, Ui}
 import kui.live.{Live}
 import kui.session.{AppRef, eventHttp, eventMsg, httpFree, httpHeader, httpRequest, httpStatus, httpText}
 import kui.ui.{Node, column, text}
 
 const HOME : String = "http://127.0.0.1:58300"
+// The same server behind a certificate of its own. HOME tells its SHA-256.
+const OWN : String = "https://127.0.0.1:58301"
 const ANSWER : Int = 101
 
 class Page {
     public var line : Live = Live("ws://127.0.0.1:58300/room")
+    public var own : Live = Live(OWN)
+    public var stranger : Live = Live(OWN)
     public var said : String = ""
     public var names : List[String] = []
     new() {}
-    public mut function ask(app : AppRef, name : String, method : String, url : String, headers : String = "", body : String = "") : void or Error with Effects {
-        this.names = this.names + [f"{httpRequest(app, method, url, headers = headers, body = body, msg = ANSWER)?}:{name}"]
+    public mut function ask(app : AppRef, name : String, method : String, url : String, headers : String = "", body : String = "",
+                               certificate : String = "") : void or Error with Effects {
+        this.names = this.names + [f"{httpRequest(app, method, url, headers = headers, body = body, msg = ANSWER, certificate = certificate)?}:{name}"]
     }
 }
 
@@ -31,7 +36,20 @@ function start(mut page : Page, app : AppRef) : void or Error with Effects {
     page.ask(app, "nobody listens", "GET", "http://127.0.0.1:58399/")?
     page.ask(app, "plain", "GET", "http://example.com/")?
     page.ask(app, "file", "GET", "file:///system/etc/hosts")?
+    page.ask(app, "sha256", "GET", HOME + "/sha256")?
     page.line.open(app, headers = "Authorization: Bearer s1")?
+}
+
+function askOwn(mut page : Page, app : AppRef, sha256 : String) : void or Error with Effects {
+    let other := ["ab" for _i in 0..32].join("")
+    page.ask(app, "own", "POST", OWN + "/echo", body = "safe", certificate = sha256)?
+    page.ask(app, "own moved", "GET", OWN + "/moved", certificate = sha256)?
+    page.ask(app, "stranger", "POST", OWN + "/echo", body = "secret", certificate = other)?
+    page.ask(app, "untrusted", "POST", OWN + "/echo", body = "secret")?
+    page.own = Live("wss://127.0.0.1:58301/own", certificate = sha256)
+    page.own.open(app, headers = "Authorization: Bearer s1")?
+    page.stranger = Live("wss://127.0.0.1:58301/own", certificate = other)
+    page.stranger.open(app, headers = "Authorization: Bearer s1")?
 }
 
 function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
@@ -43,8 +61,11 @@ function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
         print(f"NET heard {message.length()} {message.slice(0, 20)}")
         if message == "close" { page.line.close() } else { let _ := page.line.send(message) }
     }
+    if page.own.handle(app)? { print(f"NET own {page.own.status} {page.own.messages.join("")}"); return true }
+    if page.stranger.handle(app)? { print(f"NET stranger {page.stranger.status} {page.stranger.code}"); return true }
     if handled || eventMsg(app) != ANSWER { return handled }
     let id := eventHttp(app)
+    if page.names.any(name => name == f"{id}:sha256") { askOwn(page, app, httpText(app, id)?)? }
     for (name in page.names) {
         if name.startsWith(f"{id}:") {
             print(f"NET {name.split(":")[1]} {httpStatus(app, id)?} [{httpHeader(app, id, "X-Reply")?}] {httpText(app, id)?}")

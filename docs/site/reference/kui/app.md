@@ -429,7 +429,7 @@ public class Ui[S] {
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
     public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
-    public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0) : void
+    public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0, certificate : String = "") : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
     public mut function saveFile(name : String, move write : (mut state : S, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
@@ -993,7 +993,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `load`
 
 ```kestrel
-public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0) : void
+public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0, certificate : String = "") : void
 ```
 
 Loads something from a server while the view shows its key, and hands the answer to `run`.
@@ -1026,6 +1026,7 @@ new address, and only one that stays for that long asks the server.
 | `body` | `String` | `""` | What to send. A change of it alone does not ask again. |
 | `headers` | `Map[String, String]` | `Map()` | Such as `Map("Authorization" => f"Bearer {s.token}")`. A line break in a value is an `Error`. A change of them alone does not ask again. |
 | `wait` | `double` | `0.0` | How long the view has to name the same key and address before the request leaves, in milliseconds. |
+| `certificate` | `String` | `""` | SHA-256 of the one certificate that the server may show, as for `httpRequest`. With another one nothing is sent, and the reply is an `Error`. |
 
 ## Availability
 macOS, Windows, Linux, iOS and Android. A test answers with the `server` of `testApp`.

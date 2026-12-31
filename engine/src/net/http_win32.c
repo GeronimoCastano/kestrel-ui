@@ -1,6 +1,7 @@
 /* HTTP on Windows through WinHTTP: the system's proxies and certificate store apply, and no extra
  * library ships with the app. */
 #include "net/http.h"
+#include "net/pin_win32.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +43,7 @@ static char *response_headers(HINTERNET call) {
     return out;
 }
 
-static HINTERNET open_call(const KuiHttpRequest *request, HINTERNET *connection) {
+static HINTERNET open_call(const KuiHttpRequest *request, HINTERNET session, HINTERNET *connection) {
     wchar_t *url = wide(request->url), *method = wide(request->method), *host = NULL;
     HINTERNET call = NULL;
     URL_COMPONENTS parts = {.dwStructSize = sizeof(parts), .dwHostNameLength = (DWORD)-1,
@@ -54,7 +55,7 @@ static HINTERNET open_call(const KuiHttpRequest *request, HINTERNET *connection)
         wchar_t *path = parts.lpszUrlPath;
         wchar_t *fragment = path != NULL ? wcschr(path, L'#') : NULL;
         if (fragment != NULL) *fragment = L'\0';
-        *connection = host != NULL ? WinHttpConnect(g_session, host, parts.nPort, 0) : NULL;
+        *connection = host != NULL ? WinHttpConnect(session, host, parts.nPort, 0) : NULL;
         if (*connection != NULL) {
             call = WinHttpOpenRequest(*connection, method, path, NULL, WINHTTP_NO_REFERER,
                                       WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -79,10 +80,45 @@ static void add_headers(HINTERNET call, const char *headers) {
     free(lines);
 }
 
+static HINTERNET open_session(void) {
+    HINTERNET session = WinHttpOpen(L"KestrelUI", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                                    WINHTTP_NO_PROXY_BYPASS, 0);
+    if (session == NULL) /* before Windows 8.1 */
+        session = WinHttpOpen(L"KestrelUI", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+                              WINHTTP_NO_PROXY_BYPASS, 0);
+    if (session != NULL) WinHttpSetTimeouts(session, 60000, 60000, 60000, 60000);
+    return session;
+}
+
+typedef struct {
+    KuiHttpRequest *request;
+    SDL_IOStream *file;
+    char *temp;
+} PinCheck;
+
+/* Ends the thread and the request when the server has another certificate. See pin_win32.h. */
+static void CALLBACK check_certificate(HINTERNET call, DWORD_PTR context, DWORD status, void *info, DWORD length) {
+    (void)info; (void)length;
+    PinCheck *check = (PinCheck *)context;
+    if (check == NULL || status != WINHTTP_CALLBACK_STATUS_SENDING_REQUEST || pin_accepts(call, &check->request->pin)) return;
+    if (check->file != NULL) {
+        SDL_CloseIO(check->file);
+        SDL_RemovePath(check->temp);
+    }
+    SDL_free(check->temp);
+    SDL_SignalSemaphore(g_slots);
+    kui_http_finish(check->request, 0, NULL, 0, NULL, 0);
+    ExitThread(0);
+}
+
 static int win_main(void *data) {
     KuiHttpRequest *request = data;
     SDL_WaitSemaphore(g_slots);
-    HINTERNET connection = NULL, call = g_session != NULL ? open_call(request, &connection) : NULL;
+    /* A pinned request has a session of its own, so no other request travels over a connection that the
+     * system would not trust. */
+    bool pinned = request->pin.kind != KUI_PIN_NONE;
+    HINTERNET session = pinned ? open_session() : g_session, connection = NULL;
+    HINTERNET call = session != NULL ? open_call(request, session, &connection) : NULL;
     unsigned char *body = NULL;
     size_t length = 0, cap = 0;
     char *headers = NULL, *temp = NULL;
@@ -91,6 +127,8 @@ static int win_main(void *data) {
     if (request->save_path != NULL && SDL_asprintf(&temp, "%s.part", request->save_path) > 0)
         file = SDL_IOFromFile(temp, "wb");
     bool ok = call != NULL && (request->save_path == NULL || file != NULL);
+    PinCheck check = {request, file, temp};
+    if (ok && pinned) ok = pin_prepare(call, check_certificate, &check);
     if (ok) {
         /* Windows 8.1 and later unpack gzip themselves; older systems get plain bodies. */
         DWORD all = 3;
@@ -127,6 +165,7 @@ static int win_main(void *data) {
     }
     if (call != NULL) WinHttpCloseHandle(call);
     if (connection != NULL) WinHttpCloseHandle(connection);
+    if (pinned && session != NULL) WinHttpCloseHandle(session);
     if (file != NULL) {
         bool closed = SDL_CloseIO(file);
         if (closed && status >= 200 && status < 300 && SDL_RenamePath(temp, request->save_path)) {
@@ -148,12 +187,7 @@ void kui_http_backend_start(KuiHttpRequest *request) {
     /* Requests start on the app's thread, so this runs before any request thread. */
     if (g_slots == NULL) {
         g_slots = SDL_CreateSemaphore(6);
-        g_session = WinHttpOpen(L"KestrelUI", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
-                                WINHTTP_NO_PROXY_BYPASS, 0);
-        if (g_session == NULL) /* before Windows 8.1 */
-            g_session = WinHttpOpen(L"KestrelUI", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
-                                    WINHTTP_NO_PROXY_BYPASS, 0);
-        if (g_session != NULL) WinHttpSetTimeouts(g_session, 60000, 60000, 60000, 60000);
+        g_session = open_session();
     }
     SDL_Thread *thread = SDL_CreateThread(win_main, "kui-http", request);
     if (thread == NULL) kui_http_finish(request, 0, NULL, 0, NULL, 0);

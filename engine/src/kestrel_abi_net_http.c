@@ -56,10 +56,10 @@ double kk_http_received(double app, double id) {
     return kui_http_received(c_app, c_id);
 }
 
-double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, double msg) {
+double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, const char *certificate, double msg) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_msg = kkimpl_int_in(msg);
-    return (double)kui_http_request(c_app, method, url, headers, body, save_path, c_msg);
+    return (double)kui_http_request(c_app, method, url, headers, body, save_path, certificate, c_msg);
 }
 
 void kk_http_shutdown(double app) {

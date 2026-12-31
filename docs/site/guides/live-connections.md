@@ -68,6 +68,18 @@ if s.line.connections != s.seen {
 `Live` does not try again after a refusal such as status 401 or a close with a reason. `code`
 and `problem` say why.
 
+## A server with its own certificate
+
+Name the certificate of a computer at home when you make the connection:
+
+```kestrel
+Live("wss://192.168.1.20:8443/room", certificate = fingerprint)
+```
+
+Only a server with that certificate hears from the app. With another one `code` is 1015, `status` is
+`Closed`, and the headers never leave. [Requests](networking.md#a-server-with-its-own-certificate) take the
+same argument, and that page says where the value comes from.
+
 ## Signed-in people
 
 Pass the header of `kui.signin`, and let the server check it before it sends anything:

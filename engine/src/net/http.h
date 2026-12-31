@@ -2,6 +2,7 @@
 #define KUI_NET_HTTP_H
 
 #include "kui/kui.h"
+#include "net/pin.h"
 
 #include <SDL3/SDL.h>
 #include <stdbool.h>
@@ -16,6 +17,7 @@ typedef struct KuiHttpRequest {
     char *headers;  /* "Name: value" lines separated by \n */
     char *body;
     char *save_path;
+    KuiPin pin;     /* never bad once a backend has the request */
     int status;     /* -1 while running, 0 when the network failed, else the HTTP status */
     unsigned char *data;
     size_t length;

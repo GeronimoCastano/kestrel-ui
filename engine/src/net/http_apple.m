@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 
 #include "net/http.h"
+#include "net/pin_apple.h"
 
 static NSData *response_header_block(NSURLResponse *response) {
     if (![response isKindOfClass:NSHTTPURLResponse.class]) return nil;
@@ -29,15 +30,38 @@ static NSData *response_header_block(NSURLResponse *response) {
 }
 @end
 
+/* The delegate of a request with a pinned certificate. It has a session of its own, so no other request
+ * travels over a connection that the system would not trust. */
+@interface KuiPinned : KuiRedirects
+@end
+
+@implementation KuiPinned {
+    KuiPin _pin;
+}
+- (instancetype)initWithPin:(KuiPin)pin {
+    if ((self = [super init])) _pin = pin;
+    return self;
+}
+- (void)URLSession:(NSURLSession *)session
+    didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge
+      completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))completionHandler {
+    (void)session;
+    pin_answer(&_pin, challenge, completionHandler);
+}
+@end
+
+static NSURLSessionConfiguration *configured(NSURLSessionConfiguration *config) {
+    config.HTTPMaximumConnectionsPerHost = 6;
+    config.timeoutIntervalForRequest = 60;
+    config.URLCache = nil;  /* apps keep their own caches; responses carry tokens */
+    return config;
+}
+
 static NSURLSession *shared_session(void) {
     static NSURLSession *session;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSURLSessionConfiguration *config = [NSURLSessionConfiguration defaultSessionConfiguration];
-        config.HTTPMaximumConnectionsPerHost = 6;
-        config.timeoutIntervalForRequest = 60;
-        config.URLCache = nil;  /* apps keep their own caches; responses carry tokens */
-        session = [NSURLSession sessionWithConfiguration:config delegate:[KuiRedirects new] delegateQueue:nil];
+        session = [NSURLSession sessionWithConfiguration:configured(NSURLSessionConfiguration.defaultSessionConfiguration) delegate:[KuiRedirects new] delegateQueue:nil];
     });
     return session;
 }
@@ -69,10 +93,15 @@ void kui_http_backend_start(KuiHttpRequest *request) {
             return error == nil && [response isKindOfClass:NSHTTPURLResponse.class]
                 ? (int)((NSHTTPURLResponse *)response).statusCode : 0;
         };
+        bool pinned = request->pin.kind != KUI_PIN_NONE;
+        NSURLSession *session = pinned
+            ? [NSURLSession sessionWithConfiguration:configured(NSURLSessionConfiguration.ephemeralSessionConfiguration)
+                                            delegate:[[KuiPinned alloc] initWithPin:request->pin] delegateQueue:nil]
+            : shared_session();
         NSURLSessionTask *task;
         if (save != nil) {
             /* A download goes straight to disk, so a large file never sits in memory. */
-            task = [shared_session() downloadTaskWithRequest:call
+            task = [session downloadTaskWithRequest:call
                 completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
                     int status = status_of(response, error);
                     if (status >= 200 && status < 300 && rename(location.fileSystemRepresentation, save.fileSystemRepresentation) != 0) {
@@ -84,7 +113,7 @@ void kui_http_backend_start(KuiHttpRequest *request) {
                     kui_http_finish(request, status, NULL, 0, headers.bytes, headers.length);
                 }];
         } else {
-            task = [shared_session() dataTaskWithRequest:call
+            task = [session dataTaskWithRequest:call
                 completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
                     NSData *headers = response_header_block(response);
                     kui_http_finish(request, status_of(response, error), data.bytes, data.length,
@@ -93,6 +122,7 @@ void kui_http_backend_start(KuiHttpRequest *request) {
         }
         request->task = (void *)CFBridgingRetain(task);
         [task resume];
+        if (pinned) [session finishTasksAndInvalidate];
     }
 }
 

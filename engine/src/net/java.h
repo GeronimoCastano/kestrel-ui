@@ -2,6 +2,8 @@
 #define KUI_NET_JAVA_H
 #if defined(__ANDROID__)
 
+#include "net/pin.h"
+
 #include <SDL3/SDL_system.h>
 #include <jni.h>
 #include <stdbool.h>
@@ -36,6 +38,11 @@ static inline jbyteArray java_bytes(JNIEnv *env, const char *data, size_t length
     jbyteArray bytes = (*env)->NewByteArray(env, (jsize)length);
     if (bytes != NULL) (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)length, (const jbyte *)data);
     return bytes;
+}
+
+/* The SHA-256 of the one certificate that will do, or NULL. */
+static inline jbyteArray java_pin(JNIEnv *env, const KuiPin *pin) {
+    return pin->kind == KUI_PIN_SET ? java_bytes(env, (const char *)pin->sha256, KUI_PIN_BYTES) : NULL;
 }
 
 /* The same text as a Java string. NewStringUTF wants Java's own encoding, which differs above U+FFFF. */

@@ -314,7 +314,7 @@ double kk_http_header_byte(double app, double id, const char *name, double index
 double kk_http_header_length(double app, double id, const char *name);
 double kk_http_length(double app, double id);
 double kk_http_received(double app, double id);
-double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, double msg);
+double kk_http_request(double app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, const char *certificate, double msg);
 void kk_http_shutdown(double app);
 double kk_http_status(double app, double id);
 double kk_image_accent_color(const char *path);
@@ -593,7 +593,7 @@ double kk_socket_byte(double app, double id, double index);
 void kk_socket_close(double app, double id);
 double kk_socket_code(double app, double id);
 double kk_socket_next(double app, double id);
-double kk_socket_open(double app, const char *url, const char *headers, double msg);
+double kk_socket_open(double app, const char *url, const char *headers, const char *certificate, double msg);
 double kk_socket_reason_byte(double app, double id, double index);
 bool kk_socket_send(double app, double id, const char *text);
 void kk_socket_shutdown(double app);

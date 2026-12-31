@@ -58,6 +58,13 @@ markdown(ui, "help", s.page, onLink = move (notes, app, url) => {
 markdown(ui, "note", s.text, formulas = true, highlight = move (language, code) => coloured(language, code))?
 ```
 
+The parts have the sizes and distances of a page to read. A chat wants less room, and tables that are as
+wide as their cells. `form` says so:
+
+```kestrel
+markdown(ui, "note", s.text, form = MarkdownLook(gap = 0.6, lineHeight = 1.3, fitTables = true, codeBar = true))?
+```
+
 ## Formulas
 
 `math` draws one formula. It stands on the line of the text beside it in a row with `ALIGN.baseline`:

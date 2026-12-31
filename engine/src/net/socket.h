@@ -2,6 +2,7 @@
 #define KUI_NET_SOCKET_H
 
 #include "kui/kui.h"
+#include "net/pin.h"
 
 #include <SDL3/SDL.h>
 #include <stdbool.h>
@@ -13,6 +14,8 @@
 /* A server that sent nothing for this long, not even the answer to a ping, is gone. */
 #define KUI_SOCKET_SILENT_MS 75000
 #define KUI_SOCKET_CLOSE_MS 2000
+/* RFC 6455 keeps this code for a failed TLS handshake. Here the server had another certificate than the pinned one. */
+#define KUI_SOCKET_WRONG_CERTIFICATE 1015
 
 typedef struct KuiSocketMessage {
     struct KuiSocketMessage *next;
@@ -27,6 +30,7 @@ typedef struct KuiSocket {
     KuiApp app;
     char *url;     /* http or https, without a fragment */
     char *headers; /* "Name: value" lines separated by \n */
+    KuiPin pin;    /* never bad once a backend has the record */
     void *backend; /* set by kui_socket_backend_start and read by the two calls after it */
     /* Under the lock of socket.c. */
     int references;

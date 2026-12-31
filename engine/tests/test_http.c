@@ -39,7 +39,7 @@ int main(void) {
     if (app == 0) return 1;
 
     /* Headless runs stay offline. */
-    int offline = kui_http_request(app, "GET", "https://example.com/", "", NULL, NULL, 9);
+    int offline = kui_http_request(app, "GET", "https://example.com/", "", NULL, NULL, NULL, 9);
     CHECK(offline > 0 && kui_http_status(app, offline) == 0);
     kui_http_free(app, offline);
 
@@ -62,8 +62,8 @@ int main(void) {
     CHECK(kui_loopback_start(app, port, 7, "<p>Signed in</p>"));
     char url[128];
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/callback?code=abc&state=xyz", port);
-    int id = kui_http_request(app, "GET", url, "Accept: text/html\nX-Test: 1", NULL, NULL, 8);
-    int closed = kui_http_request(app, "GET", "http://127.0.0.1:1/", "", NULL, NULL, 10);
+    int id = kui_http_request(app, "GET", url, "Accept: text/html\nX-Test: 1", NULL, NULL, NULL, 8);
+    int closed = kui_http_request(app, "GET", "http://127.0.0.1:1/", "", NULL, NULL, NULL, 10);
     CHECK(id > 0 && closed > 0);
     bool got_redirect = false, got_response = false, got_closed = false;
     for (int tick = 0; tick < 1000 && !(got_redirect && got_response && got_closed); tick++) {
@@ -108,7 +108,7 @@ int main(void) {
     CHECK(bind(server, (struct sockaddr *)&address, size) == 0 && listen(server, 1) == 0);
     CHECK(getsockname(server, (struct sockaddr *)&address, &size) == 0);
     snprintf(url, sizeof(url), "http://127.0.0.1:%d/", ntohs(address.sin_port));
-    int asked = kui_http_request(app, "GET", url, "X-One: 1\r\nX-Two: 2\nX-Three: 3\r\n", NULL, NULL, 11);
+    int asked = kui_http_request(app, "GET", url, "X-One: 1\r\nX-Two: 2\nX-Three: 3\r\n", NULL, NULL, NULL, 11);
     int visitor = accept(server, NULL, NULL);
     char request[4096] = "";
     size_t seen = 0;
@@ -124,11 +124,18 @@ int main(void) {
     close(visitor);
     close(server);
     kui_http_free(app, asked);
+    /* A pin that no certificate can match ends the request at once, also for an address without TLS. */
+    const char *digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    int unreadable = kui_http_request(app, "GET", "https://127.0.0.1:1/", "", NULL, NULL, "ba:78", 13);
+    int unencrypted = kui_http_request(app, "GET", "http://127.0.0.1:1/", "", NULL, NULL, digest, 13);
+    CHECK(kui_http_status(app, unreadable) == 0 && kui_http_status(app, unencrypted) == 0);
+    kui_http_free(app, unreadable);
+    kui_http_free(app, unencrypted);
     /* A test that serves answers the requests itself. */
     setenv("KUI_HEADLESS", "1", 1);
     unsetenv("KUI_HTTP_LIVE");
     kui_test_serve(true);
-    int served = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, 12);
+    int served = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, NULL, 12);
     CHECK(kui_http_status(app, served) == -1);
     CHECK(kui_test_answer(app, served, 201, "X-One: 1", "made"));
     CHECK(kui_http_status(app, served) == 201);
@@ -138,12 +145,12 @@ int main(void) {
     CHECK(!kui_test_answer(app, served, 200, "", "again"));
     kui_http_free(app, served);
     /* The app gave this one up, so the answer goes nowhere. */
-    int dropped = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, 12);
+    int dropped = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, NULL, 12);
     kui_http_free(app, dropped);
     CHECK(kui_test_answer(app, dropped, 200, "", "late"));
     CHECK(!kui_test_answer(app, dropped, 200, "", "late"));
     kui_test_serve(false);
-    int refused = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, 12);
+    int refused = kui_http_request(app, "GET", "https://example.org/", "", NULL, NULL, NULL, 12);
     CHECK(kui_http_status(app, refused) == 0);
     kui_http_free(app, refused);
     kui_loopback_stop(app);

@@ -1,0 +1,25 @@
+// The size of Apple's symbols in a layout.
+import kui.app.{ALIGN, Ui}
+import kui.icons.{systemIcon}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, row}
+import std.test.{assertEq, assertTrue}
+
+class Page { new() {} }
+
+function view(_page : Page, mut _ui : Ui[Page]) : Node or Error =
+    box(width = 300.0, children = [
+        row([systemIcon("circle", "stretched", 17.0), box(key = "tall", width = 40.0, height = 80.0)]),
+        row([systemIcon("circle", "centred", 17.0)], align = ALIGN.center),
+    ])
+
+// A symbol is as large as its text size says, also in a row that stretches its children.
+@test
+function aTallRowDoesNotEnlargeASymbol() : void or Error with Effects {
+    when target.os == "macos" {
+        let app := testApp(Page(), view)?
+        let (Some(a), Some(b)) := (app.find("stretched")?, app.find("centred")?) otherwise { return Error("A symbol is missing") }
+        assertTrue(b.width > 10.0 && b.width < 30.0)
+        assertEq(a.width, b.width)
+    }
+}

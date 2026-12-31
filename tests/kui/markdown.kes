@@ -1,7 +1,7 @@
 // Markdown on screen: what a person reads, clicks, reaches with the keyboard and copies.
 import kui.app.{Ui}
 import kui.keyboard.{Key}
-import kui.markdown.{markdown}
+import kui.markdown.{MarkdownLook, markdown}
 import kui.testing.{TestApp, testApp}
 import kui.ui.{Node, column, scroll}
 import std.markdown.{parse}
@@ -147,4 +147,20 @@ function hugeTextsShareTheScene() : void or Error with Effects {
     app.wait(50.0)?
     assertTrue(app.shows("end"))
     app.close()?
+}
+
+function place(app : TestApp[Page, Int], name : String) : (double, double) or Error with Effects =
+    match app.find(name)? { Some(item) => (item.x, item.y), None => Error(f"Nothing is called {name}") }
+
+// The look changes sizes and distances. The words stay.
+@test
+function theLookSetsTheRoomOfEachPart() : void or Error with Effects {
+    let words := "# Bread\n\nMix it.\n\n| Part | Grams |\n|---|---:|\n| Salt | 10 |\n\n```sh\nmake\n```"
+    let page := (form : MarkdownLook) => testApp(Page(words), move (p, mut ui) => column([markdown(ui, "note", p.text, form = form)?], width = ui.width, padding = 20.0))
+    let plain := page(MarkdownLook())?
+    let small := page(MarkdownLook(headings = [(1.2, 600, 0.5)], headingLine = 1.2, gap = 0.5, tableSize = 0.8, fitTables = true, codeBar = true, boxPad = 10.0))?
+    assertTrue(place(small, "Mix it.")?[1] < place(plain, "Mix it.")?[1])
+    // A table that fits its cells keeps its columns together, and the bar of a code block names the language.
+    assertTrue(place(small, "Grams")?[0] < place(plain, "Grams")?[0] / 2.0)
+    assertTrue(small.shows("sh") && small.shows("make") && small.shows("Salt"))
 }

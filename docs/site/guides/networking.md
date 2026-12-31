@@ -42,11 +42,31 @@ request and returns its id. Poll the id with `httpStatus`, `httpText` and
 `httpFree`; the result arrives as an event. `httpReceived` counts the bytes so
 far, for a progress bar, and `savePath` writes the answer to a file.
 
+## A server with its own certificate
+
+A computer at home or a device on the local network has no certificate that a system trusts. Let it
+make one, and give the app its SHA-256 over a path that nobody can change, such as a QR code on that
+computer's screen:
+
+```kestrel
+ui.load("status", "https://192.168.1.20:8443/status", move (s, reply) => s.show(reply), certificate = s.fingerprint)
+```
+
+That certificate will do then, also when it is self-signed or made for another name, and no other
+will. A server that shows another one gets nothing: the request fails before the address, the headers or
+the body leave. A plain `http` address and a text that is not a SHA-256 fail too. `httpRequest` takes the
+same argument, and so does `Live` for [live connections](live-connections.md).
+
+`openssl x509 -in cert.pem -noout -fingerprint -sha256` prints the value. When the server gets a new
+certificate, the app needs the new value, so this doesn't suit a public website.
+
+On Linux a request needs libcurl 7.80 or later for this. With an older one it fails.
+
 ## On each system
 
 Requests use NSURLSession on Apple platforms, WinHTTP
 on Windows, `HttpURLConnection` on Android and libcurl on Linux, and never block the
-frame loop. HTTPS uses the certificates that the system trusts.
+frame loop. HTTPS uses the certificates that the system trusts, unless you name one.
 
 The Android template asks for the network permission. On phones, plain `http://` and
 `ws://` addresses work only for the device itself. To reach a test server on your

@@ -2398,6 +2398,8 @@ int kui_render_collect(KuiAppRec *app);
 void kui_apply_box_transitions(KuiAppRec *app);
 
 /* image.c */
+/* Whether the path asks for a symbol of the system, which stands at the size of its text. */
+bool kui_image_is_symbol(const char *path);
 bool kui_image_intrinsic_size(const char *path, double *width, double *height);
 /* The key a node's image is cached under: its file path, or "inline-svg:<hash>". */
 bool kui_node_image_key(const KuiNodeRec *node, char *out, size_t size);

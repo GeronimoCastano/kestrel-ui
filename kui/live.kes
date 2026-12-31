@@ -28,8 +28,8 @@ const LATEST : double = 30000.0
 /// After `handle` returns `true`, `messages` holds what has just arrived.
 ///
 /// A lost connection comes back by itself: the app tries again after a second, and then waits longer each
-/// time, up to 30 seconds. It does not try again after a refusal such as status 401, or after the server
-/// closed the connection on purpose.
+/// time, up to 30 seconds. It does not try again after a refusal such as status 401, after the server
+/// closed the connection on purpose, or when the server has another certificate than the one you named.
 ///
 /// Messages that others sent while the app was away are not repeated. `connections` grows with each
 /// successful connection, so ask the server for what you missed when it changes.
@@ -60,6 +60,7 @@ public class Live {
     public var code : Int
     private var window : Option[host.AppRef]
     private var url : String
+    private var certificate : String
     private var headers : String
     private var id : Int
     private var timer : Int
@@ -71,7 +72,8 @@ public class Live {
     /// | Name | Type | Default | Unit and edge cases |
     /// | --- | --- | --- | --- |
     /// | `url` | `String` | Required | The address, such as `wss://chat.example/rooms/7`. It must use `wss` or `https`, except on the same computer. |
-    new(url : String) {
+    /// | `certificate` | `String` | `""` | SHA-256 of the one certificate that the server may show, as 64 hexadecimal digits with or without colons. That one will do even when it is self-signed. Any other ends the connection before the headers leave, with `code` 1015. Empty trusts what the system trusts. |
+    new(url : String, certificate : String = "") {
         this.status = LiveStatus.Closed
         this.messages = []
         this.connections = 0
@@ -79,6 +81,7 @@ public class Live {
         this.code = 0
         this.window = None
         this.url = url
+        this.certificate = certificate
         this.headers = ""
         this.id = 0
         this.timer = 0
@@ -183,7 +186,7 @@ public class Live {
 
     private mut function connect(app : host.AppRef) : void or Error with Effects {
         this.status = LiveStatus.Connecting
-        this.id = host.socketOpen(app, this.url, this.headers, NEWS)?
+        this.id = host.socketOpen(app, this.url, this.headers, this.certificate, NEWS)?
     }
 
     private mut function ended(app : host.AppRef) : void or Error with Effects {
@@ -191,6 +194,11 @@ public class Live {
         let reason := host.socketReason(app, this.id)
         host.socketClose(app, this.id)
         this.id = 0
+        if this.code == 1015 && this.certificate != "" {
+            this.status = LiveStatus.Closed
+            this.problem = said("The server showed another certificate than this app expects.")
+            return
+        }
         if this.code == 1000 || !passing(this.code) {
             this.status = LiveStatus.Closed
             this.problem = if this.code == 1000 then reason else if reason != "" then reason else said("The server closed the connection.")

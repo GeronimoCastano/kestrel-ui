@@ -2,7 +2,7 @@
 // answers the messages that tell it to do something.
 import kui.app.{run, Ui}
 import kui.live.{Live}
-import kui.session.{AppRef, stopRuntime}
+import kui.session.{AppRef, eventHttp, eventIs, eventMsg, EventKind, httpFree, httpRequest, httpStatus, httpText, stopRuntime}
 import kui.ui.{Node, column, text}
 import std.fs as fs
 import std.process
@@ -11,8 +11,10 @@ import std.time as clock
 class Page {
     public var line : Live
     public var said : String = ""
-    new(server : String) { this.line = Live(server) }
+    new(server : String, certificate : String) { this.line = Live(server, certificate = certificate) }
 }
+
+const ANSWER : Int = 6
 
 function setting(name : String) : String with Effects = process.env(name) ?? ""
 
@@ -24,6 +26,11 @@ function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
     // Headless frames pass faster than the server answers.
     clock.sleep(0.002)
     let handled := page.line.handle(app)?
+    if eventIs(app, EventKind.Worker) && eventMsg(app) == ANSWER {
+        let id := eventHttp(app)
+        say(f"answer {httpStatus(app, id)?} {httpText(app, id)?}")?
+        httpFree(app, id)?
+    }
     let stands := f"{page.line.status}|{page.line.connections}|{page.line.code}|{page.line.problem}"
     if stands != page.said { page.said = stands; say(stands)? }
     for (i in range(page.line.messages.length())) {
@@ -38,5 +45,12 @@ function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
     handled
 }
 
-run("live", 200, 300, Page(setting("KUI_TEST_SERVER")), view,
-    onStart = (mut p, app) => p.line.open(app, headers = "Authorization: Bearer s1\nX-Test: a: b")?, onEvent = event)?
+run("live", 200, 300, Page(setting("KUI_TEST_SERVER"), setting("KUI_TEST_CERTIFICATE")), view,
+    onStart = (mut p, app) => {
+        let page := setting("KUI_TEST_PAGE")
+        if page == "" { p.line.open(app, headers = "Authorization: Bearer s1\nX-Test: a: b")? }
+        else {
+            let _ := httpRequest(app, "POST", page, headers = "Authorization: Bearer s1", body = "secret", msg = ANSWER,
+                certificate = setting("KUI_TEST_CERTIFICATE"))?
+        }
+    }, onEvent = event)?

@@ -1740,9 +1740,13 @@ int kui_tree_json(KuiApp app, const char *path);
  * written to that file (only on a 2xx status) instead of kept in memory. When the response is
  * complete the app receives a worker event with message msg; kui_event_http gives the request id.
  * The status is -1 while the request runs, 0 when the network failed, else the HTTP status. Free
- * every request once read. Headless runs never reach the network unless KUI_HTTP_LIVE is set. */
+ * every request once read. Headless runs never reach the network unless KUI_HTTP_LIVE is set.
+ *
+ * certificate is NULL for the certificates that the system trusts. Or it is the SHA-256 of the one certificate
+ * that the server may show, as 64 hexadecimal digits with or without colons: then that one will do whatever
+ * the system thinks of it, and any other ends the request with status 0 before a byte of it is sent. */
 int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers,
-                     const char *body, const char *save_path, int msg);
+                     const char *body, const char *save_path, const char *certificate, int msg);
 int kui_event_http(KuiApp app);
 int kui_http_status(KuiApp app, int id);
 /* The bytes of the body received so far, also for a request with a save path. */
@@ -1764,8 +1768,9 @@ void kui_http_shutdown(KuiApp app);
  * it was open), then call kui_socket_next until it returns -1. It gives the byte length of the
  * next message, which kui_socket_byte reads. Once over, kui_socket_code is the WebSocket close code, the HTTP status of a
  * refusal, or 0 when the network failed. kui_socket_send queues text and returns at once. Close
- * every connection, also one that is over. Headless runs stay offline as for requests. */
-int kui_socket_open(KuiApp app, const char *url, const char *headers, int msg);
+ * every connection, also one that is over. Headless runs stay offline as for requests. certificate is as for
+ * kui_http_request, and code 1015 says that the server showed another one. */
+int kui_socket_open(KuiApp app, const char *url, const char *headers, const char *certificate, int msg);
 int kui_socket_state(KuiApp app, int id);
 int kui_socket_code(KuiApp app, int id);
 int kui_socket_reason_byte(KuiApp app, int id, int index);

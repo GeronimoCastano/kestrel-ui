@@ -96,7 +96,7 @@ void kui_socket_over(KuiSocket *live, int code, const char *reason, size_t lengt
     SDL_UnlockMutex(g_lock);
 }
 
-int kui_socket_open(KuiApp app, const char *url, const char *headers, int msg) {
+int kui_socket_open(KuiApp app, const char *url, const char *headers, const char *certificate, int msg) {
     if (app == 0 || url == NULL) return 0;
     /* ws and wss name the same connections as http and https. */
     const char *rest = strstr(url, "://");
@@ -118,6 +118,7 @@ int kui_socket_open(KuiApp app, const char *url, const char *headers, int msg) {
     strcpy(live->url, secure ? "https" : "http");
     strncat(live->url, rest, length);
     strcpy(live->headers, headers != NULL ? headers : "");
+    live->pin = kui_pin_read(certificate, url);
     live->app = app;
     live->msg = msg;
     live->references = 2;
@@ -140,6 +141,8 @@ int kui_socket_open(KuiApp app, const char *url, const char *headers, int msg) {
     if (getenv("KUI_HEADLESS") != NULL && getenv("KUI_HTTP_LIVE") == NULL) {
         /* Headless runs are tests: they never reach the network. */
         kui_socket_over(live, 0, "", 0);
+    } else if (live->pin.kind == KUI_PIN_BAD) {
+        kui_socket_over(live, KUI_SOCKET_WRONG_CERTIFICATE, "", 0);
     } else {
         kui_socket_backend_start(live);
     }
