@@ -1,6 +1,9 @@
 #include <TargetConditionals.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #import <CoreText/CoreText.h>
 #import <Foundation/Foundation.h>
@@ -39,4 +42,84 @@ bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacit
     if (file == NULL || strlen(file) >= path_capacity) return false;
     strcpy(path, file);
     return true;
+}
+
+#if TARGET_OS_IPHONE
+typedef UIImage KuiSymbolImage;
+#else
+typedef NSImage KuiSymbolImage;
+#endif
+
+/* "20:600:tv.fill" at `scale` times its size. */
+static KuiSymbolImage *symbol_image(const char *symbol, double scale) {
+    double points = 0.0;
+    int css = 0, name = 0;
+    if (sscanf(symbol, "%lf:%d:%n", &points, &css, &name) != 2 || name == 0 || !(points > 0.0)) return nil;
+    NSString *title = [NSString stringWithUTF8String:symbol + name];
+    if (title.length == 0) return nil;
+    int step = css < 150 ? 0 : css < 250 ? 1 : css < 350 ? 2 : css < 450 ? 3 : css < 550 ? 4 : css < 650 ? 5 : css < 750 ? 6 : css < 850 ? 7 : 8;
+#if TARGET_OS_IPHONE
+    const UIImageSymbolWeight weights[] = {
+        UIImageSymbolWeightUltraLight, UIImageSymbolWeightThin, UIImageSymbolWeightLight,
+        UIImageSymbolWeightRegular, UIImageSymbolWeightMedium, UIImageSymbolWeightSemibold,
+        UIImageSymbolWeightBold, UIImageSymbolWeightHeavy, UIImageSymbolWeightBlack,
+    };
+    return [[UIImage systemImageNamed:title
+                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:points * scale weight:weights[step]]]
+        imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+#else
+    const NSFontWeight weights[] = {
+        NSFontWeightUltraLight, NSFontWeightThin, NSFontWeightLight, NSFontWeightRegular, NSFontWeightMedium,
+        NSFontWeightSemibold, NSFontWeightBold, NSFontWeightHeavy, NSFontWeightBlack,
+    };
+    return [[NSImage imageWithSystemSymbolName:title accessibilityDescription:nil]
+        imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:points * scale weight:weights[step]]];
+#endif
+}
+
+bool kui_platform_symbol_size(const char *symbol, double *width, double *height) {
+    *width = *height = 0.0;
+    @autoreleasepool {
+        KuiSymbolImage *image = symbol_image(symbol, 1.0);
+        if (image == nil) return false;
+        *width = image.size.width;
+        *height = image.size.height;
+    }
+    return *width > 0.0 && *height > 0.0;
+}
+
+unsigned char *kui_platform_symbol_pixels(const char *symbol, int width, int height) {
+    double w = 0.0, h = 0.0;
+    if (width <= 0 || height <= 0 || width > 2048 || height > 2048 || !kui_platform_symbol_size(symbol, &w, &h)) return NULL;
+    unsigned char *pixels = calloc((size_t)width * (size_t)height, 4);
+    if (pixels == NULL) return NULL;
+    @autoreleasepool {
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGContextRef context = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, space,
+                                                     (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGColorSpaceRelease(space);
+        if (context == NULL) {
+            free(pixels);
+            return NULL;
+        }
+        /* The symbol is asked for at the size it fills, so its edges are drawn for these pixels. */
+        KuiSymbolImage *image = symbol_image(symbol, fmax(width / w, height / h));
+        CGRect whole = CGRectMake(0, 0, width, height);
+#if TARGET_OS_IPHONE
+        CGContextTranslateCTM(context, 0, height);
+        CGContextScaleCTM(context, 1, -1);
+        UIGraphicsPushContext(context);
+        [image drawInRect:whole];
+        UIGraphicsPopContext();
+#else
+        NSGraphicsContext *before = NSGraphicsContext.currentContext;
+        NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:NO];
+        [image drawInRect:whole];
+        NSGraphicsContext.currentContext = before;
+#endif
+        CGContextRelease(context);
+    }
+    /* Only the coverage counts: the image is tinted when it is drawn. */
+    for (size_t i = 0; i < (size_t)width * (size_t)height * 4; i += 4) pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
+    return pixels;
 }

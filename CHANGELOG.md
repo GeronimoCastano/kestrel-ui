@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `systemIcon` of `kui.icons` draws Apple's SF Symbols on macOS and iOS, and an SVG that you name elsewhere.
 - `math` of the new module `kui.math` draws a formula written in TeX, and `markdown(..., formulas = true)` draws those between
   dollar signs. `markFormulas` does it for blocks that you keep. Formulas look as LaTeX sets them: New Computer Modern Math
   comes with the framework, and any other OpenType font for mathematics works through `fontLoad`.

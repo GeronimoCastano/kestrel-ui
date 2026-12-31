@@ -2425,7 +2425,7 @@ KuiQuad *kui_next_quad(KuiAppRec *app, const float clip[4]);
 /* Draws a node's shape in device space, so its quads carry no transform. */
 void kui_shape_draw(KuiAppRec *app, const KuiNodeRec *node, const float clip[4], const float fill[4],
                     const float stroke[4]);
-/* Whether an image path names an SVG file. */
+/* Whether an image path names a drawing: an SVG file or a symbol of the system. */
 bool kui_image_vector(const char *path);
 void kui_image_shutdown(KuiAppRec *app);
 
@@ -2612,6 +2612,10 @@ bool kui_unpack(const void *data, size_t length, void *out, size_t capacity, siz
  * a picture whose longer side is about max_side; NULL when the platform always decodes all of it. */
 bool kui_platform_image_size(const char *path, int *width, int *height);
 unsigned char *kui_platform_decode_image(const char *path, int *width, int *height);
+/* A symbol of Apple's systems, named "<points>:<weight>:<name>": its size in points, and its shape in white as
+ * malloc'd straight-alpha RGBA. Other systems have none. */
+bool kui_platform_symbol_size(const char *symbol, double *width, double *height);
+unsigned char *kui_platform_symbol_pixels(const char *symbol, int width, int height);
 /* The file that an asset's path stands for, and all its pixels as malloc'd straight-alpha RGBA. */
 const char *kui_image_file(const char *path);
 /* net/remote.c: pictures from the web. A node keeps the short key of its address. */

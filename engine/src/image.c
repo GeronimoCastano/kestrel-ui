@@ -350,7 +350,12 @@ static bool svg_path(const char *path) {
     return length >= 4 && strcasecmp(path + length - 4, ".svg") == 0;
 }
 
-bool kui_image_vector(const char *path) { return svg_path(path); }
+/* The symbol that "symbol:<points>:<weight>:<name>" asks for, or NULL for any other path. */
+static const char *system_symbol(const char *path) {
+    return strncmp(path, "symbol:", 7) == 0 ? path + 7 : NULL;
+}
+
+bool kui_image_vector(const char *path) { return svg_path(path) || system_symbol(path) != NULL; }
 
 /* Reads the natural size of an image file into the cache. Passing an existing
  * entry re-reads it in place; passing NULL adds one. */
@@ -369,8 +374,11 @@ static KuiIntrinsicEntry *probe_intrinsic(const char *path, KuiIntrinsicEntry *e
     entry->width = 0.0;
     entry->height = 0.0;
     entry->ok = false;
-    const char *asset = resolved_asset(path);
-    if (svg_path(asset)) {
+    const char *symbol = system_symbol(path);
+    const char *asset = symbol == NULL ? resolved_asset(path) : path;
+    if (symbol != NULL) {
+        entry->ok = kui_platform_symbol_size(symbol, &entry->width, &entry->height);
+    } else if (svg_path(asset)) {
         NSVGimage *svg = nsvgParseFromFile(asset, "px", 96.0f);
         if (svg != NULL) {
             entry->ok = svg->width > 0.0f && svg->height > 0.0f;
@@ -1184,11 +1192,16 @@ SDL_GPUTexture *kui_image_get(KuiAppRec *app, const KuiNodeRec *owner, const cha
         frame.image = animated;
         document = &frame;
     }
-    const char *asset = document == NULL ? resolved_asset(path) : path;
-    bool svg = document != NULL || svg_path(asset);
+    const char *symbol = system_symbol(path);
+    const char *asset = document == NULL && symbol == NULL ? resolved_asset(path) : path;
+    bool svg = document != NULL || symbol != NULL || svg_path(asset);
     unsigned char *pixels = NULL;
     if (qr != NULL) {
         pixels = kui_qr_pixels(qr, target_width, target_height, &w, &h);
+    } else if (symbol != NULL) {
+        w = target_width;
+        h = target_height;
+        pixels = kui_platform_symbol_pixels(symbol, w, h);
     } else if (document != NULL) {
         app->svg_rasters++;
         pixels = svg_document_pixels(document, strchr(path, '#') ? atoi(strchr(path, '#') + 1) : 0,

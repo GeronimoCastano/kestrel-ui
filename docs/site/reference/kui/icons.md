@@ -116,6 +116,43 @@ every platform.
 - `kui.icons.svgIconButton`
 - `kui.ui.image`
 
+## `systemIcon`
+
+```kestrel
+public function systemIcon(name : String, key : String, size : double = 20.0, weight : Int = 400, tint : Int = ICON_INK, fallback : String = "") : Node
+```
+
+`systemIcon` draws a symbol of Apple's systems, an SF Symbol, and an SVG icon of yours elsewhere.
+
+## Discussion
+macOS and iOS bring thousands of symbols that match their own apps. The symbol is drawn from its
+outline at the size it shows at, and `tint` colours all of it. It takes the room that its shape needs,
+so a wide symbol is wider than a tall one of the same `size`. Two of a kind line up when a box of a
+fixed width centres each.
+
+Apple allows these symbols only on its own systems. Windows, Linux and Android therefore draw
+`svgIcon(fallback)` in a square of `size` points, and leave that square empty without a fallback.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `name` | `String` | required | Name from Apple's app SF Symbols, such as `"speaker.wave.2.fill"`. A name that this version of the system does not have draws the placeholder of a missing image. |
+| `key` | `String` | required | Stable node key for tests, preview lookup and the source map; empty means the node has no public identity. |
+| `size` | `double` | `20.0` | Point size of the text that the symbol would stand beside, as for a font. |
+| `weight` | `Int` | `400` | Weight from 100 to 900, as for a font. |
+| `tint` | `Int` | `0xB5BAC1FF`, or `muted` of the app's theme | Colour as `0xRRGGBBAA`. |
+| `fallback` | `String` | `""` | Name of the SVG in `assets/icons/`, without its extension, for systems without these symbols. |
+
+## Return value
+An image node.
+
+## Availability
+macOS and iOS draw the symbol. Windows, Linux and Android draw the fallback.
+
+## See also
+- `kui.icons.svgIcon`
+- `kui.ui.image`
+
 ## `svgIconButton`
 
 ```kestrel

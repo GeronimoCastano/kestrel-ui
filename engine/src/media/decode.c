@@ -24,3 +24,18 @@ unsigned char *kui_platform_decode_image_scaled(const char *path, int max_side, 
     return NULL;
 }
 #endif
+
+#if !defined(__APPLE__)
+bool kui_platform_symbol_size(const char *symbol, double *width, double *height) {
+    (void)symbol;
+    *width = *height = 0.0;
+    return false;
+}
+
+unsigned char *kui_platform_symbol_pixels(const char *symbol, int width, int height) {
+    (void)symbol;
+    (void)width;
+    (void)height;
+    return NULL;
+}
+#endif

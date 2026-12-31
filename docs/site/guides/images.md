@@ -62,6 +62,13 @@ fonts. `svgPart` can select one element. SVG filters and dashboard
 effects are supported on the GPU path; the software renderer skips some filters.
 `icon` and `svgIcon` in `kui.icons` wrap the common Lucide symbol set.
 
+`systemIcon` in `kui.icons` draws Apple's SF Symbols on macOS and iOS. Other systems may not show
+them, so they draw the SVG that `fallback` names:
+
+```kestrel
+systemIcon("speaker.wave.2.fill", "louder", size = 17.0, weight = 600, fallback = "volume-2")
+```
+
 An outline that changes on every frame belongs in `shape(d, fill = ..., stroke =
 ...)`. It takes SVG path data and draws it from its points, where an `svg` with new
 markup is drawn into a new picture first. `smoothPath(points)` makes path data
