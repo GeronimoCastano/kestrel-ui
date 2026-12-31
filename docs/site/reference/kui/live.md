@@ -23,7 +23,7 @@ public class Live {
     public var connections : Int
     public var problem : String
     public var code : Int
-    new(url : String)
+    new(url : String, certificate : String = "")
     public mut function open(app : host.AppRef, headers : String = "") : void or Error with Effects
     public function send(text : String) : Bool with Effects
     public mut function close() : void with Effects
@@ -38,8 +38,8 @@ Keep one in the app's state. Call `open` in `onStart` and pass every event to `h
 After `handle` returns `true`, `messages` holds what has just arrived.
 
 A lost connection comes back by itself: the app tries again after a second, and then waits longer each
-time, up to 30 seconds. It does not try again after a refusal such as status 401, or after the server
-closed the connection on purpose.
+time, up to 30 seconds. It does not try again after a refusal such as status 401, after the server
+closed the connection on purpose, or when the server has another certificate than the one you named.
 
 Messages that others sent while the app was away are not repeated. `connections` grows with each
 successful connection, so ask the server for what you missed when it changes.
@@ -101,7 +101,7 @@ The WebSocket close code or the HTTP status that ended the last connection, or 0
 ### `new`
 
 ```kestrel
-new(url : String)
+new(url : String, certificate : String = "")
 ```
 
 Creates a connection that is still closed.
@@ -110,6 +110,7 @@ Creates a connection that is still closed.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `url` | `String` | Required | The address, such as `wss://chat.example/rooms/7`. It must use `wss` or `https`, except on the same computer. |
+| `certificate` | `String` | `""` | SHA-256 of the one certificate that the server may show, as 64 hexadecimal digits with or without colons. That one will do even when it is self-signed. Any other ends the connection before the headers leave, with `code` 1015. Empty trusts what the system trusts. |
 
 ### `open`
 

@@ -9,6 +9,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
@@ -33,30 +34,37 @@ public final class KestrelSocket {
         out = stream.getOutputStream();
     }
 
-    /** Connects to the host of an http or https address. A read that gets nothing for silentMs fails. */
-    public static KestrelSocket open(byte[] address, int silentMs) throws IOException {
+    /**
+     * Connects to the host of an http or https address. A read that gets nothing for silentMs fails. `sha256`
+     * is null, or it names the one certificate that will do. Null when the server showed another.
+     */
+    public static KestrelSocket open(byte[] address, int silentMs, byte[] sha256) throws IOException, GeneralSecurityException {
         URL url = new URL(new String(address, StandardCharsets.UTF_8));
         boolean secure = url.getProtocol().equals("https");
         String host = url.getHost().replace("[", "").replace("]", "");
         if (!secure && !NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(host)) {
             throw new IOException("this app allows no plain connection to " + host);
         }
+        KestrelPin pin = sha256 != null ? new KestrelPin(sha256) : null;
         Socket plain = connect(host, url.getPort() < 0 ? url.getDefaultPort() : url.getPort());
         try {
             plain.setTcpNoDelay(true);
             plain.setSoTimeout(silentMs);
             if (!secure) return new KestrelSocket(plain, plain);
-            SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+            SSLSocketFactory factory = pin != null ? pin.factory() : (SSLSocketFactory) SSLSocketFactory.getDefault();
             SSLSocket tls = (SSLSocket) factory.createSocket(plain, host, plain.getPort(), true);
             /* Without this, any valid certificate would do, also one for another host. */
-            SSLParameters parameters = tls.getSSLParameters();
-            parameters.setEndpointIdentificationAlgorithm("HTTPS");
-            tls.setSSLParameters(parameters);
+            if (pin == null) {
+                SSLParameters parameters = tls.getSSLParameters();
+                parameters.setEndpointIdentificationAlgorithm("HTTPS");
+                tls.setSSLParameters(parameters);
+            }
             tls.setSoTimeout(silentMs);
             tls.startHandshake();
             return new KestrelSocket(plain, tls);
-        } catch (IOException | RuntimeException failure) {
+        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             plain.close();
+            if (pin != null && pin.sawStranger()) return null;
             throw failure;
         }
     }

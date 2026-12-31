@@ -13,14 +13,16 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests/tools'))
-from test_live import CLOSE, TEXT, Visitor  # noqa: E402
+from test_live import CLOSE, own_certificate, TEXT, Visitor  # noqa: E402
 
 PORT = 58300
+OWN_PORT = 58301  # the same server behind a certificate of its own
 PACKAGE = 'com.geronimocastano.kestrelui.androidnet'
 LONG = 'ñ' * 100000
 WANTED = [
@@ -41,22 +43,32 @@ WANTED = [
     'live Open 2',
     'heard 5 close',
     'live Closed 2',
+    'own 201 [] application/x-www-form-urlencoded safe',
+    'own moved 200 [naïve] GET none',
+    'stranger 0 [] ',
+    'untrusted 0 [] ',
+    'own Open hello',
+    'stranger Closed 1015',
 ]
 
 
 class Server:
     def __init__(self):
-        self.listener = socket.create_server(('127.0.0.1', PORT))
+        with tempfile.TemporaryDirectory() as folder:
+            self.context, self.sha256 = own_certificate(folder)
         self.rooms = 0
         self.problems = []
-        threading.Thread(target=self.accept, daemon=True).start()
+        for port in (PORT, OWN_PORT):
+            threading.Thread(target=self.accept, args=(socket.create_server(('127.0.0.1', port)), port), daemon=True).start()
 
-    def accept(self):
+    def accept(self, listener, port):
         while True:
-            threading.Thread(target=self.answer, args=(self.listener.accept()[0],), daemon=True).start()
+            threading.Thread(target=self.answer, args=(listener.accept()[0], port), daemon=True).start()
 
-    def answer(self, connection):
+    def answer(self, connection, port):
         try:
+            if port == OWN_PORT:
+                connection = self.context.wrap_socket(connection, server_side=True)
             visitor = Visitor(connection)
             if 'upgrade' in visitor.headers.get('connection', '').lower():
                 self.room(visitor)
@@ -72,12 +84,14 @@ class Server:
     def reply(self, visitor):
         method, path, _ = visitor.request.split(' ')
         body = visitor.take(int(visitor.headers.get('content-length', 0))).decode()
+        assert 'secret' not in body, 'the app told a stranger its secret'
         # http.client would read a header as Latin-1; Visitor decodes the whole head as UTF-8.
         status, headers, text = {
             '/hello': (200, 'X-Reply: naïve\r\n', f"{method} {visitor.headers.get('x-test', 'none')}"),
             '/moved': (302, 'Location: /hello\r\n', ''),
             '/echo': (201 if method == 'POST' else 200, '', f"{visitor.headers.get('content-type')} {body}"),
             '/thing': (204, '', ''),
+            '/sha256': (200, '', self.sha256),
             '/broken': (500, '', 'it broke'),
             '/short': (200, '', 'only a part'),
         }[path]
@@ -86,8 +100,12 @@ class Server:
         visitor.connection.sendall(f'HTTP/1.1 {status} OK\r\n{headers}{length}Connection: close\r\n\r\n{text}'.encode())
 
     def room(self, visitor):
-        self.rooms += 1
         assert visitor.headers['authorization'] == 'Bearer s1', visitor.headers
+        if visitor.request.startswith('GET /own '):
+            visitor.accept().send('hello')
+            visitor.receive()
+            return
+        self.rooms += 1
         visitor.accept()
         if self.rooms > 1:
             visitor.send('close')
@@ -113,7 +131,8 @@ def main():
 
     server = Server()
     adb('install', '-r', str(ROOT / 'build/android/dist/androidnet.apk'))
-    adb('reverse', f'tcp:{PORT}', f'tcp:{PORT}')
+    for port in (PORT, OWN_PORT):
+        adb('reverse', f'tcp:{port}', f'tcp:{port}')
     adb('logcat', '-c')
     try:
         adb('shell', 'am', 'start', '-n', PACKAGE + '/org.libsdl.app.SDLActivity')
@@ -129,7 +148,8 @@ def main():
         print(f'{len(WANTED)} results are right')
     finally:
         adb('shell', 'am', 'force-stop', PACKAGE)
-        adb('reverse', '--remove', f'tcp:{PORT}')
+        for port in (PORT, OWN_PORT):
+            adb('reverse', '--remove', f'tcp:{port}')
 
 
 if __name__ == '__main__':

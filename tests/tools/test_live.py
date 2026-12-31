@@ -6,7 +6,9 @@ judges its own protocol code.
 import base64
 import hashlib
 import os
+import shutil
 import socket
+import ssl
 import struct
 import subprocess
 import tempfile
@@ -84,7 +86,9 @@ class Visitor:
 
 
 @unittest.skipUnless(BINARY.exists(), "run make test.live")
-class LiveConnection(unittest.TestCase):
+class Talk(unittest.TestCase):
+    """An app and the server that it talks to."""
+
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
@@ -94,12 +98,13 @@ class LiveConnection(unittest.TestCase):
         self.addCleanup(self.server.close)
         self.heard = 0
 
-    def start(self, address=None):
+    def start(self, address=None, certificate="", page=""):
         address = address or f"ws://127.0.0.1:{self.server.getsockname()[1]}/room?a=1#part"
         self.app = subprocess.Popen(
             [BINARY], stderr=subprocess.STDOUT, cwd=ROOT,
             env={**os.environ, "KUI_HEADLESS": "1", "KUI_HTTP_LIVE": "1", "KUI_FRAMES": "100000",
-                 "KUI_TEST_SERVER": address, "KUI_TEST_SAYS": str(self.says)})
+                 "KUI_TEST_SERVER": address, "KUI_TEST_CERTIFICATE": certificate, "KUI_TEST_PAGE": page,
+                 "KUI_TEST_SAYS": str(self.says)})
         self.addCleanup(self.app.kill)
 
     def visitor(self):
@@ -123,6 +128,8 @@ class LiveConnection(unittest.TestCase):
             time.sleep(0.01)
         self.fail(f"no {line!r}; the app said {lines}")
 
+
+class LiveConnection(Talk):
     def test_talks_in_both_directions(self):
         self.start()
         visitor = self.visitor()
@@ -245,6 +252,116 @@ class LiveConnection(unittest.TestCase):
         self.visitor()
         self.said("Connecting|0|0|")
         self.stop()
+
+
+def own_certificate(folder):
+    """TLS with a certificate that no system trusts, made for another name, and its SHA-256."""
+    key, certificate = Path(folder) / "key.pem", Path(folder) / "cert.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", certificate,
+                    "-days", "30", "-subj", "/CN=somewhere-else"], check=True, capture_output=True)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, key)
+    return context, hashlib.sha256(ssl.PEM_cert_to_DER_cert(certificate.read_text())).hexdigest()
+
+
+@unittest.skipUnless(shutil.which("openssl"), "needs openssl")
+class PinnedCertificate(Talk):
+    """The server has a certificate of its own, and the app knows it by its SHA-256."""
+
+    @classmethod
+    def setUpClass(cls):
+        scratch = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(scratch.cleanup)
+        cls.context, cls.sha256 = own_certificate(scratch.name)
+        cls.other = hashlib.sha256(b"another certificate").hexdigest()
+
+    def address(self, scheme):
+        return f"{scheme}://127.0.0.1:{self.server.getsockname()[1]}/room?a=1"
+
+    def visitor(self):
+        connection, _ = self.server.accept()
+        connection = self.context.wrap_socket(connection, server_side=True)
+        self.addCleanup(connection.close)
+        return Visitor(connection)
+
+    def hears_nothing(self):
+        """The server's side of a connection that the app gives up before it says anything. Windows leaves it open."""
+        connection, _ = self.server.accept()
+        connection.settimeout(3)
+        with connection, self.assertRaises((ssl.SSLError, ConnectionError, EOFError, TimeoutError)):
+            with self.context.wrap_socket(connection, server_side=True) as secure:
+                heard = secure.recv(4096)
+                self.assertEqual(heard, b"")
+                raise EOFError
+
+    def test_talks_to_the_pinned_server(self):
+        for text in [self.sha256, ":".join(self.sha256.upper()[i:i + 2] for i in range(0, 64, 2))]:
+            with self.subTest(text):
+                self.start(self.address("wss"), text)
+                visitor = self.visitor()
+                self.assertEqual(visitor.headers["authorization"], "Bearer s1")
+                visitor.accept().send("echo safe")
+                self.assertEqual(visitor.receive(), (TEXT, b"echo safe"))
+                self.stop()
+                self.says.unlink()
+                Path(f"{self.says}.stop").unlink()
+                self.heard = 0
+
+    def test_says_nothing_to_another_server(self):
+        self.start(self.address("wss"), self.other)
+        self.hears_nothing()
+        self.said("Closed|0|1015|The server showed another certificate than this app expects.")
+        self.server.settimeout(1.5)
+        with self.assertRaises(TimeoutError):
+            self.server.accept()
+        self.stop()
+
+    def test_does_not_trust_the_server_without_a_pin(self):
+        self.start(self.address("wss"))
+        self.hears_nothing()
+        self.stop()
+        self.assertNotIn("Open", self.says.read_text())
+
+    def test_requests_reach_only_the_pinned_server(self):
+        self.start(page=self.address("https"), certificate=self.sha256)
+        visitor = self.visitor()
+        self.assertEqual(visitor.request, "POST /room?a=1 HTTP/1.1")
+        self.assertEqual(visitor.headers["authorization"], "Bearer s1")
+        self.assertEqual(visitor.take(6), b"secret")
+        visitor.connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nmine")
+        self.said("answer 200 mine")
+        self.stop()
+        for pin in [self.other, ""]:
+            with self.subTest(pin):
+                Path(f"{self.says}.stop").unlink()
+                self.start(page=self.address("https"), certificate=pin)
+                self.hears_nothing()
+                self.said("answer 0 ")
+                self.stop()
+
+    def test_a_redirect_leads_to_no_other_server(self):
+        elsewhere = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(elsewhere.close)
+        self.start(page=self.address("https"), certificate=self.sha256)
+        visitor = self.visitor()
+        visitor.take(6)
+        visitor.connection.sendall(f"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{elsewhere.getsockname()[1]}/\r\n"
+                                   "Content-Length: 0\r\nConnection: close\r\n\r\n".encode())
+        elsewhere.settimeout(1.5)
+        with self.assertRaises(TimeoutError):
+            elsewhere.accept()
+        self.stop()
+
+    def test_a_pin_that_nothing_can_match_sends_nothing(self):
+        for page, pin in [(self.address("https"), "abc"), (self.address("https"), self.sha256 + "00"), (self.address("http"), self.sha256)]:
+            with self.subTest(page=page, pin=pin):
+                self.start(page=page, certificate=pin)
+                self.said("answer 0 ")
+                self.server.settimeout(0.5)
+                with self.assertRaises(TimeoutError):
+                    self.server.accept()
+                self.stop()
+                Path(f"{self.says}.stop").unlink()
 
 
 if __name__ == "__main__":

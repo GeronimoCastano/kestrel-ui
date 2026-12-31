@@ -6616,7 +6616,7 @@ pass; `false` otherwise.
 ## `httpRequest`
 
 ```kestrel
-public function httpRequest(app : AppRef, method : String, url : String, headers : String = "", body : String = "", savePath : String = "", msg : Int = 0) : Int or Error with Effects
+public function httpRequest(app : AppRef, method : String, url : String, headers : String = "", body : String = "", savePath : String = "", msg : Int = 0, certificate : String = "") : Int or Error with Effects
 ```
 
 Queues an asynchronous HTTP request and returns its request id.
@@ -6637,6 +6637,7 @@ runs settle immediately without network access unless `KUI_HTTP_LIVE` is set.
 | `body` | `String` | `""` | Request body text; empty string sends no body. |
 | `savePath` | `String` | `""` | Optional filesystem path; when nonempty the response body is streamed to that file instead of memory. Empty string keeps the body in memory for `httpText`. |
 | `msg` | `Int` | `0` | Message id posted with the completion worker event; default `0` posts a message-zero event. Must fit a signed 32-bit Int. |
+| `certificate` | `String` | `""` | SHA-256 of the one certificate that the server may show, as 64 hexadecimal digits with or without colons. That one will do even when it is self-signed, expired or made for another name. With any other, with an address that is not `https`, or with a text that is not a SHA-256, the status is `0` and nothing is sent. Empty string trusts what the system trusts. |
 
 ## Return value
 Positive request id used as `eventHttp` and with status/text/free calls, or `0` when the URL is

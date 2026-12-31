@@ -18,8 +18,9 @@
 #define UNSENT_MAX (4 * KUI_SOCKET_MESSAGE_MAX)
 
 typedef struct Stream Stream;
-/* Connects to the host of `url` and waits for it. NULL when that fails or `quit` is set. */
-static Stream *stream_open(const char *url, SDL_AtomicInt *quit);
+/* Connects to the host of `url` and waits for it. NULL when that fails or `quit` is set. `stranger` tells that
+ * the server showed another certificate than the pinned one. */
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger);
 /* Waits for bytes. 0 or less: the stream ended, or was silent for KUI_SOCKET_SILENT_MS. */
 static int stream_read(Stream *stream, char *out, int cap);
 static bool stream_write(Stream *stream, const char *data, size_t length);
@@ -307,7 +308,9 @@ static int reader_main(void *data) {
     KuiSocket *live = data;
     Socket *socket = live->backend;
     SDL_Thread *writer = NULL;
-    Stream *stream = stream_open(live->url, &socket->quit);
+    bool stranger = false;
+    Stream *stream = stream_open(live->url, &live->pin, &socket->quit, &stranger);
+    if (stranger) socket->code = KUI_SOCKET_WRONG_CERTIFICATE;
     SDL_LockMutex(socket->lock);
     socket->stream = stream;
     SDL_UnlockMutex(socket->lock);
@@ -391,7 +394,7 @@ struct Stream {
     jmethodID read, write, cut, close;
 };
 
-static Stream *stream_open(const char *url, SDL_AtomicInt *quit) {
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     Stream *stream = calloc(1, sizeof(*stream));
     if (stream == NULL || env == NULL || SDL_GetAtomicInt(quit) != 0 || (*env)->PushLocalFrame(env, 16) != 0) {
@@ -400,9 +403,12 @@ static Stream *stream_open(const char *url, SDL_AtomicInt *quit) {
     }
     jclass type = java_class(env, "org.libsdl.app.KestrelSocket");
     if (type != NULL) {
-        jmethodID open = (*env)->GetStaticMethodID(env, type, "open", "([BI)Lorg/libsdl/app/KestrelSocket;");
-        jobject socket = (*env)->CallStaticObjectMethod(env, type, open, java_bytes(env, url, strlen(url)), (jint)KUI_SOCKET_SILENT_MS);
-        if (!java_failed(env) && socket != NULL) {
+        jmethodID open = (*env)->GetStaticMethodID(env, type, "open", "([BI[B)Lorg/libsdl/app/KestrelSocket;");
+        jobject socket = (*env)->CallStaticObjectMethod(env, type, open, java_bytes(env, url, strlen(url)), (jint)KUI_SOCKET_SILENT_MS,
+                                                         java_pin(env, pin));
+        bool failed = java_failed(env);
+        *stranger = !failed && socket == NULL;
+        if (!failed && socket != NULL) {
             stream->read = (*env)->GetMethodID(env, type, "read", "([B)I");
             stream->write = (*env)->GetMethodID(env, type, "write", "([B)V");
             stream->cut = (*env)->GetMethodID(env, type, "cut", "()V");
@@ -457,7 +463,7 @@ static void stream_free(Stream *stream) {
 
 #elif defined(KUI_HAVE_CURL)
 
-#include <curl/curl.h>
+#include "net/pin_curl.h"
 #include <poll.h>
 #include <sys/socket.h>
 
@@ -472,7 +478,7 @@ static int stop_when_told(void *quit, curl_off_t a, curl_off_t b, curl_off_t c, 
     return SDL_GetAtomicInt(quit);
 }
 
-static Stream *stream_open(const char *url, SDL_AtomicInt *quit) {
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger) {
     Stream *stream = calloc(1, sizeof(*stream));
     if (stream == NULL) return NULL;
     stream->lock = SDL_CreateMutex();
@@ -490,7 +496,12 @@ static Stream *stream_open(const char *url, SDL_AtomicInt *quit) {
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
         curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, stop_when_told);
         curl_easy_setopt(curl, CURLOPT_XFERINFODATA, quit);
-        if (curl_easy_perform(curl) == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_ACTIVESOCKET, &stream->socket);
+        bool pinned = pin->kind != KUI_PIN_NONE;
+        if ((!pinned || pin_prepare(curl)) && curl_easy_perform(curl) == CURLE_OK) {
+            /* Only the TLS handshake has happened so far. */
+            *stranger = pinned && !pin_accepts(curl, pin);
+            if (!*stranger) curl_easy_getinfo(curl, CURLINFO_ACTIVESOCKET, &stream->socket);
+        }
     }
     if (stream->socket != CURL_SOCKET_BAD) return stream;
     stream_free(stream);
@@ -538,7 +549,10 @@ static void stream_free(Stream *stream) {
 #else
 
 struct Stream { int unused; };
-static Stream *stream_open(const char *url, SDL_AtomicInt *quit) { (void)url; (void)quit; return NULL; }
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger) {
+    (void)url; (void)pin; (void)quit; (void)stranger;
+    return NULL;
+}
 static int stream_read(Stream *stream, char *out, int cap) { (void)stream; (void)out; (void)cap; return -1; }
 static bool stream_write(Stream *stream, const char *data, size_t length) { (void)stream; (void)data; (void)length; return false; }
 static void stream_cut(Stream *stream) { (void)stream; }

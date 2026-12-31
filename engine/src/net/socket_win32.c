@@ -2,6 +2,7 @@
  * apply. WinHTTP answers pings and sends its own.
  *
  * Its calls wait, so one thread connects and reads and another writes. */
+#include "net/pin_win32.h"
 #include "net/socket.h"
 
 #include <stdlib.h>
@@ -17,6 +18,7 @@
 #define UNSENT_MAX (4 * KUI_SOCKET_MESSAGE_MAX)
 
 typedef struct {
+    KuiSocket *live;
     HINTERNET session, connection, socket;
     SDL_Mutex *lock;
     SDL_Condition *changed;
@@ -54,6 +56,19 @@ static bool set_cuttable(Socket *socket, HINTERNET handle) {
     return ok;
 }
 
+/* Ends the thread and the connection when the server has another certificate. See pin_win32.h. */
+static void CALLBACK check_certificate(HINTERNET call, DWORD_PTR context, DWORD status, void *info, DWORD length) {
+    (void)info; (void)length;
+    Socket *socket = (Socket *)context;
+    if (socket == NULL || status != WINHTTP_CALLBACK_STATUS_SENDING_REQUEST || pin_accepts(call, &socket->live->pin)) return;
+    SDL_LockMutex(socket->lock);
+    socket->over = true;
+    socket->cuttable = NULL;
+    SDL_UnlockMutex(socket->lock);
+    kui_socket_over(socket->live, KUI_SOCKET_WRONG_CERTIFICATE, "", 0);
+    ExitThread(0);
+}
+
 static bool connect_to(KuiSocket *live, Socket *socket) {
     wchar_t *url = wide(live->url), *headers = wide(live->headers), *host = NULL;
     URL_COMPONENTS parts = {.dwStructSize = sizeof(parts), .dwHostNameLength = (DWORD)-1,
@@ -75,7 +90,9 @@ static bool connect_to(KuiSocket *live, Socket *socket) {
         DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER, status = 0, size = sizeof(status);
         WinHttpSetOption(call, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never));
         WinHttpSetTimeouts(call, 60000, 60000, 60000, 60000);
-        ok = WinHttpSetOption(call, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, NULL, 0) &&
+        bool pinned = live->pin.kind != KUI_PIN_NONE;
+        ok = (!pinned || pin_prepare(call, check_certificate, socket)) &&
+             WinHttpSetOption(call, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, NULL, 0) &&
              (headers[0] == L'\0' || WinHttpAddRequestHeaders(call, headers, (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE)) &&
              WinHttpSendRequest(call, WINHTTP_NO_ADDITIONAL_HEADERS, 0, NULL, 0, 0, 0) && WinHttpReceiveResponse(call, NULL) &&
              WinHttpQueryHeaders(call, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
@@ -203,6 +220,7 @@ static int reader_main(void *data) {
 void kui_socket_backend_start(KuiSocket *live) {
     Socket *socket = calloc(1, sizeof(*socket));
     if (socket != NULL) {
+        socket->live = live;
         socket->lock = SDL_CreateMutex();
         socket->changed = SDL_CreateCondition();
         live->backend = socket;

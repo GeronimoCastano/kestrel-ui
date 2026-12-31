@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `ui.load`, `httpRequest` and `Live` take `certificate`, the SHA-256 of the one certificate that the server may show. An app can now
+  talk to a computer at home that has a certificate of its own.
 - On macOS and iOS an app lives on after a live connection ends. It crashed up to 30 seconds later.
 - `systemIcon` of `kui.icons` draws Apple's SF Symbols on macOS and iOS, and an SVG that you name elsewhere.
 - `ui.input` takes `focusRing` and `fontFamily`, as `input` of `kui.ui` does. `TextBinding.input` takes `fontFamily` too.

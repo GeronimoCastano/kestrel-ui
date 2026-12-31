@@ -165,7 +165,7 @@ void kui_http_finish(KuiHttpRequest *request, int status, const unsigned char *d
 }
 
 static int start_request(KuiApp app, const char *method, const char *url, const char *headers,
-                         const char *body, const char *save_path, int msg, bool picture) {
+                         const char *body, const char *save_path, const char *certificate, int msg, bool picture) {
     if (app == 0 || url == NULL || url[0] == '\0') return 0;
     ensure_lock();
     KuiHttpRequest *request = calloc(1, sizeof(*request));
@@ -187,6 +187,7 @@ static int start_request(KuiApp app, const char *method, const char *url, const 
     }
     request->body = body != NULL && body[0] != '\0' ? copy(body) : NULL;
     request->save_path = save_path != NULL && save_path[0] != '\0' ? copy(save_path) : NULL;
+    request->pin = kui_pin_read(certificate, url);
     SDL_LockMutex(g_lock);
     if (g_request_count == g_request_cap) {
         int cap = g_request_cap == 0 ? 32 : g_request_cap * 2;
@@ -207,6 +208,8 @@ static int start_request(KuiApp app, const char *method, const char *url, const 
         /* Headless runs are tests: they never reach the network. */
         request->held = g_serves;
         if (!request->held) kui_http_finish(request, 0, NULL, 0, NULL, 0);
+    } else if (request->pin.kind == KUI_PIN_BAD) {
+        kui_http_finish(request, 0, NULL, 0, NULL, 0);
     } else {
         kui_http_backend_start(request);
     }
@@ -214,8 +217,8 @@ static int start_request(KuiApp app, const char *method, const char *url, const 
 }
 
 int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers,
-                     const char *body, const char *save_path, int msg) {
-    return start_request(app, method, url, headers, body, save_path, msg, false);
+                     const char *body, const char *save_path, const char *certificate, int msg) {
+    return start_request(app, method, url, headers, body, save_path, certificate, msg, false);
 }
 
 /* Some servers refuse a visitor without a name, and some pick the format by what a visitor reads. */
@@ -226,7 +229,7 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
 #endif
 
 int kui_http_picture(KuiApp app, const char *url, const char *save_path) {
-    int id = start_request(app, "GET", url, PICTURE_HEADERS, NULL, save_path, 0, true);
+    int id = start_request(app, "GET", url, PICTURE_HEADERS, NULL, save_path, NULL, 0, true);
 #if defined(__APPLE__)
     SDL_LockMutex(g_lock);
     bool watch = id != 0 && !g_watched;
@@ -463,11 +466,12 @@ static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
     jclass type = java_class(env, "org.libsdl.app.KestrelRequest");
     jobject sent = NULL;
     if (type != NULL) {
-        jmethodID open = (*env)->GetStaticMethodID(env, type, "open", "([B[B[B[B)Lorg/libsdl/app/KestrelRequest;");
+        jmethodID open = (*env)->GetStaticMethodID(env, type, "open", "([B[B[B[B[B)Lorg/libsdl/app/KestrelRequest;");
         sent = (*env)->CallStaticObjectMethod(env, type, open, java_bytes(env, request->method, strlen(request->method)),
                                               java_bytes(env, request->url, strlen(request->url)),
                                               java_bytes(env, request->headers, strlen(request->headers)),
-                                              request->body != NULL ? java_bytes(env, request->body, strlen(request->body)) : NULL);
+                                              request->body != NULL ? java_bytes(env, request->body, strlen(request->body)) : NULL,
+                                              java_pin(env, &request->pin));
     }
     if (!java_failed(env) && sent != NULL) {
         jbyteArray lines = (*env)->CallObjectMethod(env, sent, (*env)->GetMethodID(env, type, "headers", "()[B"));
@@ -498,7 +502,16 @@ static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
     return status;
 }
 #else
-#include <curl/curl.h>
+#include "net/pin_curl.h"
+
+#if LIBCURL_VERSION_NUM >= 0x075000
+/* Runs after each connection and before the request, also for a redirect. */
+static int check_certificate(void *user, char *to, char *from, int to_port, int from_port) {
+    (void)to; (void)from; (void)to_port; (void)from_port;
+    void **both = user;
+    return pin_accepts(both[0], both[1]) ? CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT;
+}
+#endif
 
 /* Sends the request and fills the body and the headers. The HTTP status, or 0 for a failure. */
 static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
@@ -548,7 +561,19 @@ static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
     } else if (strcmp(request->method, "PUT") == 0 || strcmp(request->method, "POST") == 0) {
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
     }
-    if (curl_easy_perform(curl) == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    bool ready = true;
+    void *checked[2] = {curl, &request->pin};
+    if (request->pin.kind == KUI_PIN_SET) {
+        /* Before curl 7.80 nothing can look between the connection and the request, so none is sent. */
+#if LIBCURL_VERSION_NUM >= 0x075000
+        ready = pin_prepare(curl) && curl_easy_setopt(curl, CURLOPT_PREREQFUNCTION, check_certificate) == CURLE_OK &&
+                curl_easy_setopt(curl, CURLOPT_PREREQDATA, checked) == CURLE_OK;
+#else
+        (void)checked;
+        ready = false;
+#endif
+    }
+    if (ready && curl_easy_perform(curl) == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     curl_slist_free_all(list);
     curl_easy_cleanup(curl);
     return (int)status;

@@ -2,6 +2,7 @@
  * certificates apply. */
 #import <Foundation/Foundation.h>
 
+#include "net/pin_apple.h"
 #include "net/socket.h"
 
 @interface KuiWebSocket : NSObject <NSURLSessionWebSocketDelegate>
@@ -12,7 +13,7 @@
     NSURLSession *_session;
     NSURLSessionWebSocketTask *_task;
     NSOperationQueue *_queue; /* one at a time: every callback and every change runs here */
-    BOOL _over, _waiting;
+    BOOL _over, _waiting, _stranger;
 }
 
 - (instancetype)initWithLive:(KuiSocket *)live {
@@ -120,6 +121,20 @@
     }];
 }
 
+- (void)URLSession:(NSURLSession *)session
+    didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge
+      completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))completionHandler {
+    if (_live->pin.kind == KUI_PIN_NONE) completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, nil);
+    else if (!pin_answer(&_live->pin, challenge, completionHandler)) _stranger = YES;
+}
+
+/* The pinned server is the one that the app wants, so it is not sent on to another. */
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
+    willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
+    completionHandler:(void (^)(NSURLRequest *))completionHandler {
+    completionHandler(_live->pin.kind == KUI_PIN_NONE ? request : nil);
+}
+
 - (void)URLSession:(NSURLSession *)session webSocketTask:(NSURLSessionWebSocketTask *)task
     didOpenWithProtocol:(NSString *)protocol {
     if (_over) return;
@@ -134,6 +149,7 @@
 }
 
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    if (_stranger) { [self over:KUI_SOCKET_WRONG_CERTIFICATE reason:nil]; return; }
     NSHTTPURLResponse *response = (NSHTTPURLResponse *)task.response;
     BOOL refused = [response isKindOfClass:NSHTTPURLResponse.class] && response.statusCode != 101;
     [self over:refused ? (int)response.statusCode : (int)_task.closeCode reason:nil];

@@ -28,10 +28,10 @@ double kk_socket_next(double app, double id) {
     return (double)kui_socket_next(c_app, c_id);
 }
 
-double kk_socket_open(double app, const char *url, const char *headers, double msg) {
+double kk_socket_open(double app, const char *url, const char *headers, const char *certificate, double msg) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_msg = kkimpl_int_in(msg);
-    return (double)kui_socket_open(c_app, url, headers, c_msg);
+    return (double)kui_socket_open(c_app, url, headers, certificate, c_msg);
 }
 
 double kk_socket_reason_byte(double app, double id, double index) {

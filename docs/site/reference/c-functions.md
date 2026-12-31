@@ -2923,10 +2923,10 @@ Declared in `kui.h`.
 ### `kui_http_request`
 
 ```c
-int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, int msg);
+int kui_http_request(KuiApp app, const char *method, const char *url, const char *headers, const char *body, const char *save_path, const char *certificate, int msg);
 ```
 
-HTTP. kui\_http\_request sends a request in the background and returns its id, or 0. headers holds "Name: value" lines separated by newlines; body may be NULL. With save\_path the body is written to that file (only on a 2xx status) instead of kept in memory. When the response is complete the app receives a worker event with message msg; kui\_event\_http gives the request id. The status is -1 while the request runs, 0 when the network failed, else the HTTP status. Free every request once read. Headless runs never reach the network unless KUI\_HTTP\_LIVE is set.
+HTTP. kui\_http\_request sends a request in the background and returns its id, or 0. headers holds "Name: value" lines separated by newlines; body may be NULL. With save\_path the body is written to that file (only on a 2xx status) instead of kept in memory. When the response is complete the app receives a worker event with message msg; kui\_event\_http gives the request id. The status is -1 while the request runs, 0 when the network failed, else the HTTP status. Free every request once read. Headless runs never reach the network unless KUI\_HTTP\_LIVE is set. certificate is NULL for the certificates that the system trusts. Or it is the SHA-256 of the one certificate that the server may show, as 64 hexadecimal digits with or without colons: then that one will do whatever the system thinks of it, and any other ends the request with status 0 before a byte of it is sent.
 
 Declared in `kui.h`.
 
@@ -5031,10 +5031,10 @@ Declared in `kui.h`.
 ### `kui_socket_open`
 
 ```c
-int kui_socket_open(KuiApp app, const char *url, const char *headers, int msg);
+int kui_socket_open(KuiApp app, const char *url, const char *headers, const char *certificate, int msg);
 ```
 
-A live connection (WebSocket) to a server. kui\_socket\_open connects in the background and returns an id, or 0 for an address that is not http, https, ws or wss. News posts one worker event with msg, and kui\_event\_http gives the id: read the state (0 connecting, 1 open, 2 over, 3 over after it was open), then call kui\_socket\_next until it returns -1. It gives the byte length of the next message, which kui\_socket\_byte reads. Once over, kui\_socket\_code is the WebSocket close code, the HTTP status of a refusal, or 0 when the network failed. kui\_socket\_send queues text and returns at once. Close every connection, also one that is over. Headless runs stay offline as for requests.
+A live connection (WebSocket) to a server. kui\_socket\_open connects in the background and returns an id, or 0 for an address that is not http, https, ws or wss. News posts one worker event with msg, and kui\_event\_http gives the id: read the state (0 connecting, 1 open, 2 over, 3 over after it was open), then call kui\_socket\_next until it returns -1. It gives the byte length of the next message, which kui\_socket\_byte reads. Once over, kui\_socket\_code is the WebSocket close code, the HTTP status of a refusal, or 0 when the network failed. kui\_socket\_send queues text and returns at once. Close every connection, also one that is over. Headless runs stay offline as for requests. certificate is as for kui\_http\_request, and code 1015 says that the server showed another one.
 
 Declared in `kui.h`.
 
