@@ -1275,6 +1275,7 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
             app->touch_start_x = fx;
             app->touch_start_y = fy;
             app->touch_start_ms = kui_touch_clock(app) - late;
+            app->touch_grace_ms = 0.0;
             set_event_base(app, KUI_EVENT_POINTER_DOWN);
             app->event_x = fx;
             app->event_y = fy;

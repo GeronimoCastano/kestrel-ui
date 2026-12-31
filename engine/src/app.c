@@ -7614,8 +7614,17 @@ static bool long_press_waits(const KuiAppRec *app) {
     return app->touch_active && !app->touch_long_sent && app->finger.state != KUI_FINGER_LEAVES;
 }
 
+/* How long until the finger has rested for a long press. A phone hands over what a finger did during a slow frame in
+ * the next moments, not at once, so a loop that comes late to the deadline gives it a few frames. */
+static double long_press_wait_ms(KuiAppRec *app) {
+    double now = kui_touch_clock(app), left = app->touch_start_ms + 500.0 - now;
+    if (left > 0.0) return left;
+    if (app->touch_grace_ms == 0.0) app->touch_grace_ms = left < -30.0 && !app->headless ? now + 60.0 : now;
+    return fmax(app->touch_grace_ms - now, 0.0);
+}
+
 static bool long_press_due(KuiAppRec *app) {
-    if (!long_press_waits(app) || kui_touch_clock(app) - app->touch_start_ms < 500.0) return false;
+    if (!long_press_waits(app) || long_press_wait_ms(app) > 0.0) return false;
     /* After a slow frame the finger may have left or moved in time, and the queue still holds that. */
     if (!kui_simulated_time && kui_platform_finger_waits(app->touch_start_ms + 500.0)) return false;
     app->touch_long_sent = true;
@@ -8069,8 +8078,7 @@ static bool any_event_due(KuiAppRec *app) {
 static double event_wait_ms(KuiAppRec *app, double timeout_ms) {
     /* A held touch must wake at its long press, so an idle wait ends at that moment. */
     if (long_press_waits(app)) {
-        double remaining = 501.0 - (kui_touch_clock(app) - app->touch_start_ms);
-        if (remaining < 0.0) remaining = 0.0;
+        double remaining = long_press_wait_ms(app) + 1.0;
         if (timeout_ms < 0.0 || timeout_ms > remaining) timeout_ms = remaining;
     }
     /* Inside a batch the poll takes only what is already queued. */
@@ -8202,6 +8210,7 @@ void kui_app_touch_down(KuiApp app_handle, double x, double y) {
     app->touch_start_x = x;
     app->touch_start_y = y;
     app->touch_start_ms = kui_touch_clock(app);
+    app->touch_grace_ms = 0.0;
     app->finger.state = KUI_FINGER_WAITS;
 }
 

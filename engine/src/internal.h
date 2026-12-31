@@ -1672,6 +1672,7 @@ typedef struct KuiAppRec {
     double touch_start_x;
     double touch_start_y;
     double touch_start_ms;
+    double touch_grace_ms; /* until when a loop that was held up waits for the finger's news, or 0 */
     bool touch2_active;
     bool pinch_active;
     double touch2_x;
