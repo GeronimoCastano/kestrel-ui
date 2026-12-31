@@ -694,15 +694,15 @@ typedef int64_t KuiDb;
 #define KUI_EVENT_OPEN 25
 /* Someone goes back: the Back key or gesture of Android, a swipe from the edge on iOS, the side button of a mouse. */
 #define KUI_EVENT_BACK 26
-/* An agent sent a request. kui_agent_next returns it. */
-#define KUI_EVENT_AGENT 26
 /* The system answered a question of the app. kui_answer_next returns whose. */
 #define KUI_EVENT_ANSWER 27
 /* A shortcut of kui_hotkeys_set, or from 1000 on an item of kui_tray_set. eventMsg is its number. */
 #define KUI_EVENT_COMMAND 28
+/* An agent sent a request. kui_agent_next returns it. */
+#define KUI_EVENT_AGENT 29
 /* A finger pulls down the element of kui_pull_ready: `y` is how far and `dy` how fast, in points a millisecond. `x` is 1
  * once the finger has left. */
-#define KUI_EVENT_PULL 29
+#define KUI_EVENT_PULL 30
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4

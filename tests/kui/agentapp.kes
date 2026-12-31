@@ -23,10 +23,12 @@ class Notes {
     public var open : Bool = false
     public var quiet : Bool = false
     public var over : Bool = false
+    public var backs : Int = 0
 }
 
 function view(s : Notes, mut ui : Ui[Notes]) : Node or Error {
     ui.command("Clear all", move n => { n.all = [] }, about = "Removes every note")?
+    ui.onBack(move n => { n.backs = n.backs + 1 })?
     ui.command("Fail", move _n => Error("The command failed on purpose"))?
     if s.open {
         let yes := ui.on(move n => { n.all = []; n.open = false })?
@@ -56,6 +58,7 @@ let tools : List[AgentTool[Notes]] = [
         "Removed " + note.text
     }),
     AgentTool("dot", "A picture of one dot.", (_s, _input) => [Image(Bytes([137, 80, 78, 71])?, "image/png")]),
+    tool("times_back", "How often someone went back.", s => s.backs, readOnly = true),
     tool("quit", "Closes the app.", s => { s.over = true; "Bye" }),
 ]
 function started(mut _s : Notes, _app : AppRef) : void or Error with Effects {

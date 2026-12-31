@@ -117,6 +117,12 @@ class Agents(unittest.TestCase):
         # Another agent finds the same app.
         self.assertEqual(self.agent().call("count")["structuredContent"]["notes"], 2)
 
+    def test_a_call_is_not_someone_going_back(self):
+        agent = self.agent()
+        agent.text("add_note", text="Call Ana")
+        self.assertEqual(agent.text("times_back"), "0")
+        self.assertEqual(agent.text("times_back"), "0")
+
     def test_agents_that_ask_at_once_each_get_their_own_answer(self):
         agents = [self.agent() for _ in range(6)]
         agents[0].text("count")

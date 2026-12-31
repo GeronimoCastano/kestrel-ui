@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A call of an agent or of `--call` no longer runs the handler of `ui.onBack`. Both events had the same number, so a call
+  could close the page or stop the work that the page showed.
 - The screen turns off after the time that the person set. An open app kept it on. `ui.keepAwake()` asks for that.
 - `ui.sheet` slides a page up over the scene. A finger pulls it down, also from a list that is at its top.
 - `kui.speech` reads a text aloud: `speech.say(app, "Здравствуйте", language = "ru")`. `rate` slows it down.
