@@ -39,27 +39,6 @@ int main(void) {
         CHECK(width2 == width);
     }
 
-    /* A stress mark sits on its letter, however the system spaces letters of this size. */
-    double place[2];
-    for (int i = 0; i < 2; i++) {
-        double size = i == 0 ? 11.0 : 44.0, right[2];
-        for (int marked = 0; marked < 2; marked++) {
-            KuiTextOutline ink = kui_text_outline(app, marked ? "\xD0\xBE\xCC\x81" : "\xD0\xBE", size, "ui-rounded", 600, false, 0.0);
-            double highest = 0.0;
-            right[marked] = 0.0;
-            for (int p = 0; p < ink.count;) {
-                int points = ink.points[p] == KUI_OUTLINE_CURVE ? 3 : 1;
-                for (const float *at = &ink.points[p + 2]; points > 0; points--, at += 2)
-                    if (at[1] < highest) { highest = at[1]; right[marked] = at[0]; }
-                p += ink.points[p] == KUI_OUTLINE_CURVE ? 8 : 4;
-            }
-            free(ink.points);
-        }
-        place[i] = (right[1] - right[0]) / size;
-    }
-    if (fabs(place[0] - place[1]) >= 0.004) fprintf(stderr, "mark at %f and %f\n", place[0], place[1]);
-    CHECK(fabs(place[0] - place[1]) < 0.004);
-
 #if defined(__APPLE__)
     /* Apple's rounded letters take as much room as its plain ones, within a hundredth. */
     KuiTextOutline round = kui_text_outline(app, "First conversations", 34.0, "ui-rounded", 600, false, 0.0);
@@ -68,6 +47,37 @@ int main(void) {
     CHECK(fabs(round.width / plain.width - 1.0) < 0.01);
     free(round.points);
     free(plain.points);
+
+    /* A stress mark sits over the middle of its letter and clear of it. The font has no place for it. */
+    const char *families[] = {"ui-rounded", "system-ui"};
+    for (int f = 0; f < 2; f++) {
+        for (double size = 11.0; size <= 44.0; size *= 4.0) {
+            double box[2][3]; /* left, right and top of the ink of the letter, and of the letter with its mark */
+            double mark_left = INFINITY, mark_right = -INFINITY, mark_bottom = -INFINITY;
+            for (int marked = 0; marked < 2; marked++) {
+                KuiTextOutline ink = kui_text_outline(app, marked ? "\xD0\xBE\xCC\x81" : "\xD0\xBE", size, families[f], 600, false, 0.0);
+                box[marked][0] = box[marked][2] = INFINITY;
+                box[marked][1] = -INFINITY;
+                for (int p = 0; p < ink.count; p += ink.points[p] == KUI_OUTLINE_CURVE ? 8 : 4) {
+                    int points = ink.points[p] == KUI_OUTLINE_CURVE ? 3 : 1;
+                    for (const float *at = &ink.points[p + 2]; points > 0; points--, at += 2) {
+                        box[marked][0] = fmin(box[marked][0], at[0]);
+                        box[marked][1] = fmax(box[marked][1], at[0]);
+                        box[marked][2] = fmin(box[marked][2], at[1]);
+                        if (!marked || at[1] >= box[0][2] - size * 0.02) continue;
+                        mark_left = fmin(mark_left, at[0]);
+                        mark_right = fmax(mark_right, at[0]);
+                        mark_bottom = fmax(mark_bottom, at[1]);
+                    }
+                }
+                free(ink.points);
+            }
+            double off = (mark_left + mark_right - box[0][0] - box[0][1]) / 2.0 / size, gap = (box[0][2] - mark_bottom) / size;
+            if (!(fabs(off) < 0.03) || !(gap > 0.06 && gap < 0.14)) fprintf(stderr, "%s %g: off by %f, gap %f\n", families[f], size, off, gap);
+            CHECK(fabs(off) < 0.03);
+            CHECK(gap > 0.06 && gap < 0.14);
+        }
+    }
 #endif
 
     const char *paragraph = "One two three four five six seven eight nine ten.";

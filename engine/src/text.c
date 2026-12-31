@@ -1848,6 +1848,27 @@ static void span_box(KuiAppRec *app, int span, double left, double right, double
     }
 }
 
+/* Apple's fonts have no place for some marks, such as a stress mark on a Russian vowel, and CoreText finds one: over
+ * the middle of the letter, or under it, a tenth of the size away. `ink` is that of the letter and the marks before
+ * this one, and `back` how far the pen has gone since the letter. False for a mark without ink. */
+static bool place_mark(hb_font_t *font, hb_codepoint_t glyph, int size64, hb_position_t back, hb_glyph_extents_t *ink,
+                       hb_glyph_position_t *at) {
+    hb_glyph_extents_t mark;
+    if (!hb_font_get_glyph_extents(font, glyph, &mark) || mark.width == 0 || mark.height == 0 || ink->width == 0) return false;
+    hb_position_t gap = size64 / 10, top = ink->y_bearing, bottom = ink->y_bearing + ink->height;
+    at->x_offset = ink->x_bearing + ink->width / 2 - mark.x_bearing - mark.width / 2 - back;
+    if (mark.y_bearing + mark.height / 2 > (top + bottom) / 2) {
+        at->y_offset = top + gap - (mark.y_bearing + mark.height);
+        top = mark.y_bearing + at->y_offset;
+    } else {
+        at->y_offset = bottom - gap - mark.y_bearing;
+        bottom = mark.y_bearing + mark.height + at->y_offset;
+    }
+    ink->y_bearing = top;
+    ink->height = bottom - top;
+    return true;
+}
+
 /* On Apple the platform faces (8, 15, 16 and the rounded face) take their advances from CoreText,
  * as Chromium's macOS layout does. CoreText adds a size-dependent tracking term that the font's own
  * advances lack.
@@ -1870,6 +1891,7 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
     enum { PART = 512 };
     int letter = -1;
     hb_position_t wider = 0;
+    hb_glyph_extents_t ink = {0};
     for (int from = 0; from < count; from += PART) {
         uint32_t glyphs[PART];
         double advances[PART];
@@ -1882,7 +1904,10 @@ static void apply_platform_advances(KuiAppRec *app, int face, int size64, const 
         for (int g = 0; g < part; g++) {
             hb_glyph_position_t *at = &pos[from + g];
             if (at->x_advance == 0) {
-                if (letter >= 0 && info[letter].cluster == info[from + g].cluster) at->x_offset -= wider;
+                if (letter < 0 || info[letter].cluster != info[from + g].cluster) continue;
+                if (letter == from + g - 1 && !hb_font_get_glyph_extents(font, info[letter].codepoint, &ink)) ink.width = 0;
+                if (at->x_offset != 0 || at->y_offset != 0 || !place_mark(font, glyphs[g], size64, pos[letter].x_advance, &ink, at))
+                    at->x_offset -= wider;
                 continue;
             }
             hb_position_t nominal = (hb_position_t)lround(hb_font_get_glyph_h_advance(font, glyphs[g]) * strike);

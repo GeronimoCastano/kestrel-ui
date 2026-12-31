@@ -7,7 +7,8 @@
 - A tap that a slow frame kept waiting is a tap. It became a long press.
 - Apple's rounded letters, `fontFamily = 6`, stand as close as in SwiftUI. They took a tenth more room. On an iPhone they
   show at all, where the plain system font stood in for them.
-- A stress mark or accent of its own sits on its letter in the system fonts of Apple. It stood a little to the right.
+- A mark that Apple's fonts have no place for, such as the stress mark of `о́`, stands over the middle of its letter. It stood
+  beside it, and went through capitals.
 - A package carries the pictures and sounds that an app in a project of its own names under `assets/`. It left them out
   without a word.
 - `systemIcon` of `kui.icons` draws Apple's SF Symbols on macOS and iOS, and an SVG that you name elsewhere.
