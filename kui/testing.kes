@@ -43,6 +43,19 @@ public record Notification(
     days : Int = 0,
 )
 
+/// A text that the app read aloud with `say` of `kui.speech`.
+///
+/// ## See also
+/// - `TestApp.said`
+public record Said(
+    /// The words.
+    text : String,
+    /// The language that the app asked for, or `""`.
+    language : String,
+    /// The speed, with `1.0` for the usual one.
+    rate : double,
+)
+
 record Opening(type : String, what : String)
 
 /// An app that a test drives. Make one with `testApp` or `testMessages`.
@@ -535,6 +548,21 @@ public class TestApp[S, M : Equals + Copy] {
     function noticeText(index : Int, field : Int) : String or Error with Effects {
         let length := intFromNative(kk_notice_length(this.app.toDouble(), index.toDouble(), field.toDouble()))
         Bytes([intFromNative(kk_notice_byte(this.app.toDouble(), index.toDouble(), field.toDouble(), i.toDouble())) for i in range(length)])?.decodeUtf8()
+    }
+
+    /// What the app read aloud, oldest first. A test makes no sound.
+    public function said() : List[Said] or Error with Effects {
+        let mut all : List[Said] = []
+        while intFromNative(kk_said_length(this.app.toDouble(), all.length().toDouble(), 0.0)) >= 0 {
+            let i := all.length()
+            all = all + [Said(this.saidText(i, 0)?, this.saidText(i, 1)?, parseDouble(this.saidText(i, 2)?)?)]
+        }
+        all
+    }
+
+    function saidText(index : Int, field : Int) : String or Error with Effects {
+        let length := intFromNative(kk_said_length(this.app.toDouble(), index.toDouble(), field.toDouble()))
+        Bytes([intFromNative(kk_said_byte(this.app.toDouble(), index.toDouble(), field.toDouble(), i.toDouble())) for i in range(length)])?.decodeUtf8()
     }
 
     /// Lets the app run for this long: timers fire, animations move, background tasks finish and the `server` of

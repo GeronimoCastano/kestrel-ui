@@ -4907,6 +4907,12 @@ package function setHabits(app : AppRef, given : Habits) : void with Effects {
 package function keepAwake(app : AppRef, awake : Bool) : void with Effects { kk_keep_awake(app.toDouble(), awake) }
 package function keptAwake(app : AppRef) : Bool with Effects = kk_kept_awake(app.toDouble())
 
+// The engine side of kui.speech.
+package function sayAloud(app : AppRef, text : String, language : String, rate : double) : Bool with Effects =
+    kk_speech_say(app.toDouble(), forEngine(text), forEngine(language), rate)
+package function stopSaying(app : AppRef) : void with Effects { kk_speech_stop(app.toDouble()) }
+package function voiceFor(app : AppRef, language : String) : Bool with Effects = kk_speech_voice(app.toDouble(), forEngine(language))
+
 // Whether the system shows dark windows. A system that does not say counts as dark, as the controls do.
 package function darkSystem(app : AppRef) : Bool with Effects = systemTheme(app) != 1
 package function setDark(app : AppRef, dark : Bool) : void with Effects { kk_app_system_theme_set(app.toDouble(), if dark then 2.0 else 1.0) }

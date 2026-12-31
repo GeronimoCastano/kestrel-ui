@@ -72,6 +72,41 @@ days : Int := 0
 
 `7` when it comes back every week, `1` every day and `0` when it shows once.
 
+## `Said`
+
+```kestrel
+public record Said(text : String, language : String, rate : double)
+```
+
+A text that the app read aloud with `say` of `kui.speech`.
+
+## See also
+- `TestApp.said`
+
+### `text`
+
+```kestrel
+text : String
+```
+
+The words.
+
+### `language`
+
+```kestrel
+language : String
+```
+
+The language that the app asked for, or `""`.
+
+### `rate`
+
+```kestrel
+rate : double
+```
+
+The speed, with `1.0` for the usual one.
+
 ## `TestApp`
 
 ```kestrel
@@ -106,6 +141,7 @@ public class TestApp[S, M : Equals + Copy] {
     public function isVisible() : Bool with Effects
     public function isAwake() : Bool with Effects
     public function notifications() : List[Notification] or Error with Effects
+    public function said() : List[Said] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
     public mut function safeArea(top : double = 0.0, right : double = 0.0, bottom : double = 0.0, left : double = 0.0) : void or Error with Effects
     public mut function useDark(dark : Bool) : void or Error with Effects
@@ -567,6 +603,14 @@ The notifications that wait or show, oldest first.
 ## Discussion
 `notify` with a key that is in use replaces the earlier one, and `cancelNotification` removes it.
 To try a tap, call `open` with its link.
+
+### `said`
+
+```kestrel
+public function said() : List[Said] or Error with Effects
+```
+
+What the app read aloud, oldest first. A test makes no sound.
 
 ### `wait`
 

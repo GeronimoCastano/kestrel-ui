@@ -1637,6 +1637,15 @@ int kui_native_picker(KuiApp app, const char *title, const char *items, int init
 int kui_native_toggle(KuiApp app, const char *title, const char *message, int initial);
 int kui_native_list(KuiApp app, const char *title, const char *items, int initial);
 int kui_native_tabs(KuiApp app, const char *title, const char *items, int initial);
+/* Reads a text aloud in place of the one before. `language` is a tag such as "ru" and "" the person's own; `rate` 1 is
+ * the usual speed, above 0 and at most 10. Returns false without a voice for the language, and kui_native_error says so. */
+bool kui_speech_say(KuiApp app, const char *text, const char *language, double rate);
+void kui_speech_stop(KuiApp app);
+/* Whether the device has a voice for the language. */
+bool kui_speech_voice(KuiApp app, const char *language);
+/* What a headless app said: field 0 text, 1 language, 2 rate. -1 past the last text. */
+int kui_said_length(KuiApp app, int index, int field);
+int kui_said_byte(KuiApp app, int index, int field, int byte);
 /* Shows a message outside the app's window, now or at a time in Unix seconds. A tap opens `link` through
  * KUI_EVENT_OPEN. A message with the same key takes the place of the earlier one. With `days` 1 or 7 it comes back
  * every day or every week, whenever the clock shows the time of `at`; 0 shows it once. */

@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 652 functions in the public headers, with the comments from the source.
+The 657 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -4858,6 +4858,24 @@ unsigned long long kui_render_allocations(KuiApp app);
 
 Declared in `kui.h`.
 
+### `kui_said_byte`
+
+```c
+int kui_said_byte(KuiApp app, int index, int field, int byte);
+```
+
+Declared in `kui.h`.
+
+### `kui_said_length`
+
+```c
+int kui_said_length(KuiApp app, int index, int field);
+```
+
+What a headless app said: field 0 text, 1 language, 2 rate. -1 past the last text.
+
+Declared in `kui.h`.
+
 ### `kui_save_file`
 
 ```c
@@ -5111,6 +5129,34 @@ Declared in `kui.h`.
 ```c
 int kui_socket_state(KuiApp app, int id);
 ```
+
+Declared in `kui.h`.
+
+### `kui_speech_say`
+
+```c
+bool kui_speech_say(KuiApp app, const char *text, const char *language, double rate);
+```
+
+Reads a text aloud in place of the one before. `language` is a tag such as "ru" and "" the person's own; `rate` 1 is the usual speed, above 0 and at most 10. Returns false without a voice for the language, and kui\_native\_error says so.
+
+Declared in `kui.h`.
+
+### `kui_speech_stop`
+
+```c
+void kui_speech_stop(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_speech_voice`
+
+```c
+bool kui_speech_voice(KuiApp app, const char *language);
+```
+
+Whether the device has a voice for the language.
 
 Declared in `kui.h`.
 

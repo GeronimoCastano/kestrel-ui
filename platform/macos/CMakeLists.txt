@@ -46,6 +46,7 @@ add_library(kui STATIC
     ../../engine/src/platform/system_font_apple.m
     ../../engine/src/platform/chrome_apple.m
     ../../engine/src/platform/secret_apple.c
+    ../../engine/src/platform/speech_apple.m
     ../../engine/src/kestrel_abi_platform_services_macos.c
     ../../engine/src/platform/services_macos.m
     ../../engine/src/platform/instrument_macos.m
@@ -76,6 +77,6 @@ target_link_libraries(kui PRIVATE "-framework AppKit" "-framework Security"
     ${VCPKG_PREFIX}/lib/libsqlite3.a
 )
 
-set_source_files_properties(../../engine/src/net/socket_apple.m ../../engine/src/platform/scroll_macos.m ../../engine/src/platform/system_apple.m ../../engine/src/platform/desktop_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(../../engine/src/net/socket_apple.m ../../engine/src/platform/scroll_macos.m ../../engine/src/platform/system_apple.m ../../engine/src/platform/speech_apple.m ../../engine/src/platform/desktop_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties(../../engine/src/platform/services_macos.m ../../engine/src/platform/instrument_macos.m
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-fmodules")

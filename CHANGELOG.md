@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The screen turns off after the time that the person set. An open app kept it on. `ui.keepAwake()` asks for that.
+- `kui.speech` reads a text aloud: `speech.say(app, "Здравствуйте", language = "ru")`. `rate` slows it down.
 - `ui.region`, `ui.firstWeekday` and `ui.clockHours` give the person's region, the first day of their week and whether they
   read 18:30 or 6:30 pm. `testApp` takes them too.
 - `notify` takes `days`: `7` brings a message back every week and `1` every day.

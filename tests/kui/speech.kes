@@ -1,0 +1,41 @@
+// Texts read aloud. A test keeps them and makes no sound.
+import kui.app.{Ui}
+import kui.session.{AppRef}
+import kui.speech as speech
+import kui.testing.{Said, TestApp, testApp}
+import kui.ui.{Node, text}
+import kui.widgets.{button}
+import std.test.{assertEq, assertTrue}
+
+class Lesson { public var app : Option[AppRef] = None }
+
+function open() : TestApp[Lesson, Int] or Error with Effects =
+    testApp(Lesson(), (_s, mut ui) => text("Lesson"), onStart = (mut s, app) => { s.app = Some(app) })
+
+@test
+function whatTheAppSaysArrivesInOrder() : void or Error with Effects {
+    let window := open()?
+    let app := window.state.app.okOr("No window")?
+    assertTrue(speech.hasVoice(app, "ru"))
+    speech.say(app, "Здравствуйте", language = "ru", rate = 0.3)?
+    speech.say(app, "Hello")?
+    speech.stop(app)
+    assertEq(window.said()?, [Said("Здравствуйте", "ru", 0.3), Said("Hello", "", 1.0)])
+}
+
+@test
+function nothingToSayIsAnError() : void or Error with Effects {
+    let app := open()?.state.app.okOr("No window")?
+    assertTrue(refusal(speech.say(app, "")).contains("no text"))
+    assertTrue(refusal(speech.say(app, "Hello", rate = 0.0)).contains("rate"))
+}
+
+function refusal(result : void or Error) : String = match result { Error(e) => e.message(), _ => "" }
+
+@test
+function aButtonReadsAloud() : void or Error with Effects {
+    let mut window := testApp(Lesson(), (_s, mut ui) =>
+        button("Listen", ui.on(move (mut s, app) => { speech.say(app, "Здравствуйте", language = "ru")? })?))?
+    window.click("Listen")?
+    assertEq(window.said()?.length(), 1)
+}

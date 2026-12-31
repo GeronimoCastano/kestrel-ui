@@ -2275,6 +2275,11 @@ double kui_notice_next(double at, int days, double after);
 /* Writes "DE 0 24", as kui_region_length describes. */
 bool kui_system_region(char *text, size_t size);
 bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice);
+/* speech.c: how well a voice's tag fits the wanted one. 2 is the same, 1 the same language and 0 another. */
+int kui_speech_match(const char *wanted, const char *voice);
+bool kui_system_say(KuiAppRec *app, const char *text, const char *language, double rate);
+void kui_system_hush(KuiAppRec *app);
+bool kui_system_voice(KuiAppRec *app, const char *language);
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key);
 void kui_answer_push(KuiApp app, int id, int state, const char *text);
 /* Answers with "latitude longitude metres". */

@@ -169,6 +169,7 @@ nav:
           - scroll: reference/kui/scroll.md
           - requests: reference/kui/requests.md
           - secrets: reference/kui/secrets.md
+          - speech: reference/kui/speech.md
           - session: reference/kui/session.md
           - signin: reference/kui/signin.md
           - store: reference/kui/store.md

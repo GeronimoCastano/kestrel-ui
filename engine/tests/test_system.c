@@ -146,6 +146,18 @@ static void test_region(KuiApp app) {
     printf("region of this system: %s\n", text);
 }
 
+static void test_speech(KuiApp app) {
+    CHECK(kui_speech_match("ru", "ru-RU") == 1 && kui_speech_match("ru-RU", "ru_ru") == 2 && kui_speech_match("ru", "ru") == 2);
+    CHECK(kui_speech_match("en-GB", "en-US") == 1 && kui_speech_match("en", "es-ES") == 0 && kui_speech_match("fi", "fil-PH") == 0);
+    CHECK(kui_speech_match("fil", "fi-FI") == 0 && kui_speech_match("", "ru") == 0 && kui_speech_match("ru", "") == 0);
+    CHECK(!kui_speech_say(app, "", "ru", 1) && !kui_speech_say(app, "a", "ru", 0) && !kui_speech_say(app, "a", "ru", 11));
+    CHECK(kui_speech_say(app, "a", "ru", 0.5) && kui_said_length(app, 0, 0) == 1 && kui_said_byte(app, 0, 0, 0) == 'a');
+    CHECK(kui_said_length(app, 1, 0) == -1 && kui_said_length(app, 0, 3) == -1 && kui_said_byte(app, 0, 0, 1) == 0);
+    /* The real voices of this computer, without a sound. */
+    KuiAppRec *rec = kui_internal_app(app);
+    printf("voices here: ru %d, en-GB %d, none for tlh %d\n", kui_system_voice(rec, "ru"), kui_system_voice(rec, "en-GB"), !kui_system_voice(rec, "tlh"));
+}
+
 static void test_awake(KuiApp app) {
     CHECK(!kui_kept_awake(app));
     kui_keep_awake(app, true);
@@ -260,6 +272,7 @@ int main(void) {
     test_returning(app);
     test_region(app);
     test_awake(app);
+    test_speech(app);
     test_sharing(app);
     test_pictures(app);
     test_unlock(app);
