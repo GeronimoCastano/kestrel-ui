@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On macOS and iOS an app lives on after a live connection ends. It crashed up to 30 seconds later.
 - `systemIcon` of `kui.icons` draws Apple's SF Symbols on macOS and iOS, and an SVG that you name elsewhere.
 - `ui.input` takes `focusRing` and `fontFamily`, as `input` of `kui.ui` does. `TextBinding.input` takes `fontFamily` too.
 - An iOS app starts when it is installed over a version made with another framework, such as SwiftUI. Its screen stayed black.

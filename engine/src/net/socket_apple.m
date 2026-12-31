@@ -86,6 +86,7 @@
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, KUI_SOCKET_PING_MS * NSEC_PER_MSEC),
                    dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         KuiWebSocket *strong = weak;
+        if (strong == nil) return; /* the connection ended and is gone */
         [strong->_queue addOperationWithBlock:^{
             if (strong->_over) return;
             if (strong->_waiting) {

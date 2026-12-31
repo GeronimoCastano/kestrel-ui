@@ -214,6 +214,17 @@ class LiveConnection(unittest.TestCase):
         self.assertEqual(visitor.receive()[0], CLOSE)
         self.stop()
 
+    def test_outlives_a_closed_connection(self):
+        """A ping waits for 30 seconds, and the connection it is for may be gone by then."""
+        self.start()
+        self.visitor().accept().connection.close()
+        self.said("Connecting|1|0|The connection was lost. Trying again.")
+        self.visitor().accept().send("close")
+        self.said("closed Closed false")
+        time.sleep(32)
+        self.assertIsNone(self.app.poll())
+        self.stop()
+
     def test_an_app_that_ends_leaves_no_connection(self):
         self.start()
         visitor = self.visitor().accept()
