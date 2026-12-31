@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #ifdef _WIN32
 #include <io.h>
 #define access _access
@@ -1168,8 +1171,8 @@ bool kui_text_frame_begin(KuiAppRec *app) {
  * further dilation, the mask Skia selects with its light-on-dark flag.
  * Neither depends on the face or weight. Measured against Chromium at DPR 1
  * and 2 from 12 to 96 CSS px. Elsewhere Chromium rasterizes undilated
- * outlines. */
-#if defined(__APPLE__)
+ * outlines, and so does an iPhone or iPad, which has no font smoothing. */
+#if defined(__APPLE__) && !TARGET_OS_IPHONE
 #define KUI_STEM_DARKENING 1
 #else
 #define KUI_STEM_DARKENING 0
