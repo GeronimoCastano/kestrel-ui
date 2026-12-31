@@ -13,6 +13,7 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -148,14 +149,17 @@ def icon(app, picture, sdk):
         (icons.parent / "Contents.json").write_text(json.dumps({"info": about}))
         (icons / "Contents.json").write_text(json.dumps({"info": about, "images": [
             {"filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}]}))
-        made = Path(work) / "made.plist"
+        # The tool's helper may lack the right to read the app's folder, so it works only in this one.
+        made, out = Path(work) / "made.plist", Path(work) / "out"
+        out.mkdir()
         result = subprocess.run(
-            ["xcrun", "actool", str(icons.parent), "--compile", str(app), "--platform", sdk, "--minimum-deployment-target",
+            ["xcrun", "actool", str(icons.parent), "--compile", str(out), "--platform", sdk, "--minimum-deployment-target",
              "16.0", "--target-device", "iphone", "--target-device", "ipad", "--app-icon", "AppIcon",
              "--output-partial-info-plist", str(made), "--output-format", "human-readable-text"],
-            capture_output=True, text=True)
-        if result.returncode or not (app / "Assets.car").exists():
+            capture_output=True, text=True, cwd=work)
+        if result.returncode or not (out / "Assets.car").exists():
             sys.exit(result.stdout + result.stderr)
+        shutil.copytree(out, app, dirs_exist_ok=True)
         write(app / "Info.plist", read(app / "Info.plist") | read(made))
 
 

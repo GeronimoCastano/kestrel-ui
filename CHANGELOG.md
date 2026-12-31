@@ -6,6 +6,7 @@
 - `ui.input` takes `focusRing` and `fontFamily`, as `input` of `kui.ui` does. `TextBinding.input` takes `fontFamily` too.
 - An iOS app starts when it is installed over a version made with another framework, such as SwiftUI. Its screen stayed black.
 - The guide to native code says how your own code wakes the app: `kk_wake`.
+- An iOS app with an icon packages in a folder that the helper of Xcode's icon tool may not read, such as Documents.
 - `math` of the new module `kui.math` draws a formula written in TeX, and `markdown(..., formulas = true)` draws those between
   dollar signs. `markFormulas` does it for blocks that you keep. Formulas look as LaTeX sets them: New Computer Modern Math
   comes with the framework, and any other OpenType font for mathematics works through `fontLoad`.
