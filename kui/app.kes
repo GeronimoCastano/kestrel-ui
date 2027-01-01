@@ -363,6 +363,49 @@ class ListPlace {
 }
 
 // The space of one row. Its key follows the item's, so a row keeps its state when the items move.
+// Something in a long page that is only built near the screen, from `ui.near`.
+class NearPlace {
+    public final key : String
+    /// Its height when it was built last, or below zero while nobody knows.
+    public var height : double = -1.0
+    public var y : double = 0.0
+    /// How far it moved since the last scene.
+    public var moved : double = 0.0
+    public var drawn : Bool = false
+    /// Whether the scene has it at all, and whether as itself or as empty room.
+    public var shown : Bool = true
+    public var built : Bool = true
+    /// Whether all of it was built, so its height is right.
+    public var whole : Bool = true
+    new(key : String) { this.key = key }
+
+    public mut function measure(app : AppRef) : void with Effects {
+        if !this.shown { this.drawn = false; return }
+        this.shown = false
+        let was := this.drawn
+        let node := nodeFind(app, this.key)
+        this.drawn = !nodeIsNull(node)
+        if !this.drawn { return }
+        let y := nodeViewportY(app, node)
+        this.moved = if was then (y - this.y).abs() else 0.0
+        this.y = y
+        if this.built && this.whole { this.height = nodeHeight(app, node) }
+    }
+
+    // Whether the layout left empty room on the screen where this belongs.
+    public function isMissing(app : AppRef, screen : double) : Bool with Effects {
+        if !this.shown || this.built && this.whole { return false }
+        if this.built { return true }
+        let y := nodeViewportY(app, nodeFind(app, this.key))
+        y < screen && y + this.height > 0.0
+    }
+}
+
+// How far past the screen things are built, as a part of its height.
+const NEAR : double = 0.35
+// Heights that a window remembers before it starts again.
+const MOST_NEAR : Int = 20000
+
 function rowSlot(list : String, index : Int, height : double, item : List[Node]) : Node {
     let mut name := f"{list}-row-{index}"
     for (let node : Node in item) { if node.key != "" { name = f"{list}-row-{node.key}" } }
@@ -607,6 +650,12 @@ public class Ui[S] {
     private var edits : Array[(mut state : S, text : String) -> void or Error with Effects]
     private var inFlight : Bool
     private var lists : Array[ListPlace]
+    private var nears : Array[NearPlace] = Array.empty()
+    private var nearAt : MutMap[String, Int] = MutMap()
+    // The width and the text size that the heights in `nears` belong to.
+    private var nearFor : (double, double) = (0.0, 0.0)
+    // Whether a text of this scene was too long to be built whole.
+    package var cropped : Bool = false
     // The handler that opens the settings, or 0.
     private var settingsHandler : Int
     private var backHandler : Int = 0
@@ -1110,6 +1159,74 @@ public class Ui[S] {
         while at < this.lists.length() && this.lists[at].key != key { at += 1 }
         if at == this.lists.length() { this.lists.append(ListPlace(key)) }
         at
+    }
+
+    /// Builds a part of a long page only while it is near the screen.
+    ///
+    /// ## Example
+    /// ```kestrel ignore
+    /// scroll([ui.near(f"message-{m.id}", mut near => message(near, m))? for m in s.messages], key = "chat")
+    /// ```
+    ///
+    /// ## Discussion
+    /// A page of chat messages or articles has parts of any height, so `list` does not fit it. Wrap each part in
+    /// `near`. The first scene builds and measures every part. After that a part far from the screen is empty room
+    /// of the same height, and `build` does not run for it, so a long page scrolls as fast as a short one.
+    ///
+    /// Use the `Ui` that `build` receives to register handlers. As in a list, a part that scrolls far away is removed,
+    /// so keep what it must remember in your state. A new width or text size measures everything again.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | Required | Name of the part, the same in each scene and for no other part, also not on another page. |
+    /// | `build` | `(mut ui : Ui[S]) -> Node or Error` | Required | Builds the part. |
+    ///
+    /// ## Return value
+    /// A column with the part, or empty room as high as it was.
+    ///
+    /// ## Errors
+    /// Any error from `build`.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.app.Ui.list`
+    /// - `kui.markdown.MarkdownLook`
+    public mut function near(key : String, build : (mut ui : Ui[S]) -> Node or Error) : Node or Error {
+        let room := this.roomFor(key)
+        if room >= 0.0 { return spacer(room, key = key) }
+        let made : List[Node] := [build(this)?]
+        this.wasWhole(key, !this.cropped)
+        column(made, key = key, shrink = 0.0)
+    }
+
+    // The height to leave empty for a part far from the screen, or below zero to build it.
+    package mut function roomFor(key : String) : double {
+        let i := this.nearAt.get(key) ?? this.nears.length()
+        if i == this.nears.length() {
+            this.nears.append(NearPlace(key))
+            this.nearAt.put(key, i)
+        }
+        let p := this.nears[i]
+        // A page that moves fast is built further ahead.
+        let margin := this.height * NEAR + 3.0 * p.moved
+        // One that comes back into the scene says where it is after the layout.
+        let builds := p.height < 0.0 || p.drawn && p.y < this.height + margin && p.y + p.height > -margin
+        this.nears[i].shown = true
+        this.nears[i].built = builds
+        this.nears[i].whole = true
+        if builds then -1.0 else p.height
+    }
+
+    package mut function wasWhole(key : String, whole : Bool) : void {
+        if let Some(i) := this.nearAt.get(key) { this.nears[i].whole = whole }
+    }
+
+    package function hasGaps(app : AppRef) : Bool with Effects {
+        for (i in range(this.nears.length())) { if this.nears[i].isMissing(app, this.height) { return true } }
+        false
     }
 
     /// Builds a scrolling list of rows that all have the same height, and only the rows on screen.
@@ -3051,6 +3168,13 @@ public class Ui[S] {
         this.firstWeekday = own.firstWeekday
         this.clockHours = own.clockHours
         this.textScale = textScale(app)
+        this.cropped = false
+        if this.nearFor != (this.width, this.textScale) || this.nears.length() > MOST_NEAR {
+            this.nearFor = (this.width, this.textScale)
+            this.nears = Array.empty()
+            this.nearAt = MutMap()
+        }
+        for (i in range(this.nears.length())) { this.nears[i].measure(app) }
         if this.listens { this.way = networkOf(networkState(app)) }
         this.dark = darkSystem(app)
         this.theme = W_DARK
@@ -3655,7 +3779,7 @@ function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error w
     let left := (ui.simulated || drawsTooltips()) && ui.watchTooltip(app, jobTime(app, ui.simulated))
     ui.components.dispose(false)
     drawn?
-    moved || left || offered || ui.unsettled
+    moved || left || offered || ui.unsettled || ui.hasGaps(app)
 }
 
 // Command and [ on a Mac, Alt and the left arrow elsewhere, as in a browser.

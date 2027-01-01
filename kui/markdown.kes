@@ -5,7 +5,7 @@ import kui.icons.{systemIcon}
 import kui.look.{look}
 import kui.math.{math, markFormulas, MARK}
 import kui.session as host
-import kui.ui.{Node, SPAN_ITALIC, SPAN_STRIKE, SPAN_UNDERLINE, TextSpan, box, button, column, image, row, scroll, text, textSpan}
+import kui.ui.{Node, SPAN_ITALIC, SPAN_STRIKE, SPAN_UNDERLINE, TextSpan, box, button, column, image, row, scroll, text, textSpan, spacer}
 import kui.widgets.{W_APP, WidgetTheme, mark}
 
 const START : Int = 1
@@ -105,6 +105,9 @@ public record MarkdownLook(
     boxRadius : double = 8.0,
     /// Border of the boxes in points.
     boxBorder : double = 1.0,
+    /// Whether only the blocks near the screen are built, as `near` of `kui.app.Ui` does. It keeps a very long text
+    /// fast. Give each text a `key` of its own then, also across pages.
+    near : Bool = false,
 )
 
 // The size, weight and room above of a heading, as parts of the text size. The first is `#`.
@@ -117,6 +120,9 @@ record Style(weight : Int, flags : Int, link : Int)
 // A scene holds 8192 elements, and a text from a stranger can ask for more. Its texts share this many. What comes
 // after them shows as one plain text, so all of it stays readable and the app has room for its own.
 const MOST_ELEMENTS : Int = 6000
+
+// The names that one block of a text with `near` may take.
+const NAMES : Int = 100000
 
 const PLAIN : Style = Style(0, 0, 0)
 
@@ -216,7 +222,7 @@ class Page {
         this.used = used
     }
 
-    function isFull() : Bool = this.used >= MOST_ELEMENTS
+    package function isFull() : Bool = this.used >= MOST_ELEMENTS
 
     function lines(role : String) : double = if role == "heading" then this.form.headingLine else this.form.lineHeight
 
@@ -294,9 +300,10 @@ class Page {
                 continue
             }
             if c == 32 || c == 10 {
-                if !near.isEmpty() { kids = kids + [row(near, align = BASELINE, shrink = 0.0)] }
+                // A word alone needs no row around it, and a long text has thousands of them.
+                kids = kids + (if near.length() > 1 then [row(near, align = BASELINE, shrink = 0.0)] else near)
+                this.used += if near.length() > 1 then 2 else 1
                 near = []
-                this.used += 2
             }
             if c == 10 {
                 rows = rows + [row(kids, align = BASELINE, flexWrap = WRAP, justify = if align == 0 then 0 else align + 1)]
@@ -310,7 +317,7 @@ class Page {
 
     mut function word(all : String, from : Int, to : Int, spans : List[TextSpan], size : double, color : Int, weight : Int, role : String) : Node =
         text(all.byteSlice(from, to), key = this.name(), size = size, fontFamily = this.form.fontFamily, fontWeight = weight.toDouble(), textColor = color, lineHeight = this.lines(role),
-             whiteSpace = KEEP_SPACES, selectable = true,
+             whiteSpace = KEEP_SPACES, selectable = true, shrink = 0.0,
              textSpans = [textSpan(s.startAt.max(from) - from, s.endAt.min(to) - from, family = s.family, fontSize = s.fontSize, color = s.color, background = s.background,
                  radius = s.radius, padX = s.padX, padY = s.padY, weight = s.weight, flags = s.flags, message = s.message) for s in spans if s.startAt < to && s.endAt > from])
 
@@ -323,15 +330,22 @@ class Page {
                 )])])
     }
 
-    public mut function blocks[S](mut ui : Ui[S], picture : (url : String) -> Option[String], highlight : (language : String, code : String) -> List[TextSpan], list : List[Block], color : Int, gap : double) : List[Node] or Error {
+    public mut function blocks[S](mut ui : Ui[S], picture : (url : String) -> Option[String], highlight : (language : String, code : String) -> List[TextSpan], list : List[Block], color : Int, gap : double, far : Bool = false) : List[Node] or Error {
         let mut drawn : List[Node] := []
         for ((i, block) in list.enumerate()) {
             // The first block starts at the top, and the others leave room above.
             let above := if i == 0 then 0.0 else gap
+            let place := f"{this.key}-block-{i}"
+            if far {
+                // The names inside a block stay the same when the blocks before it are not built.
+                this.count = (i + 1) * NAMES
+                let room := ui.roomFor(place)
+                if room >= 0.0 { drawn = drawn + [spacer(room, key = place)]; continue }
+            }
             if this.isFull() { return drawn + [this.rest(plain(list[i:]), color, above)] }
             // A block is at most five elements, and its items and cells count for themselves.
             this.used += match block { Block.CodeBlock(_, _) => 5, _ => 2 }
-            drawn = drawn + [match block {
+            let made := match block {
                 Block.Heading(level, parts) => {
                     let (scale, weight, room) := this.form.headings.get(level - 1) ?? this.form.headings.last() ?? (1.0, 700, this.form.gap)
                     column([this.line(parts, this.size * scale, color, weight = weight, role = "heading")],
@@ -345,7 +359,9 @@ class Page {
                 Block.Items(start, tight, items) => this.items(ui, picture, highlight, start, tight, items, color, above)?,
                 Block.Table(columns, header, rows) => this.table(columns, [header, ..rows], color, above),
                 Block.Rule => box(height = 1.0, marginTop = this.size * 1.4, marginBottom = this.size * 0.4, fillColor = this.theme.border),
-            }]
+            }
+            if far { ui.wasWhole(place, !this.isFull()) }
+            drawn = drawn + [if far then column([made], key = place, shrink = 0.0) else made]
         }
         drawn
     }
@@ -628,7 +644,8 @@ public function markdown[S](mut ui : Ui[S], key : String, blocks : List[Block], 
         if url != "" { links = links.put(url, ui.on(move (s, app) => { onLink(s, app, url)? })?) }
     }
     let page := Page(key, theme, size, links, ui.written, mathFont, form)
-    let drawn := page.blocks(ui, picture, highlight, blocks, theme.text, size * form.gap)?
+    let drawn := page.blocks(ui, picture, highlight, blocks, theme.text, size * form.gap, far = form.near)?
     ui.written = page.used
+    if page.isFull() { ui.cropped = true }
     column(drawn, key = key)
 }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `ui.near(key, build)` builds a part of a long page only when it is near the screen, and leaves room for it otherwise. `near = true` of
+  `MarkdownLook` does that for each paragraph. A chat of 60 long answers scrolls about 15 times faster.
+- A word beside a formula is one element instead of two.
+- A list with `settleMs` comes to rest. While it scrolled, and far down a long page also after that, its rows settled again in each frame,
+  which used the processor without end.
 - `SMOOTH`, `SNAPPY`, `BOUNCY` and `spring(bounce)` are an `ease` that moves as SwiftUI's springs do. One that is sent elsewhere on its way
   keeps its speed, and so does one that takes over from a finger.
 - `look()` has the pace of a sheet and of a scroll on each platform, and sheets use it. `scrollEase` sets the curve of `scrollMs`.

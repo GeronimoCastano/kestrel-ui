@@ -1,0 +1,97 @@
+// A long page builds only what is near the screen, and looks as if all of it were there.
+import kui.app.{Ui}
+import kui.markdown.{MarkdownLook, markdown}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, scroll, text}
+import std.test.{assertTrue}
+
+class Feed {
+    public var whole : Bool = false
+    public var to : double = -1.0
+    public var ms : double = 0.0
+}
+
+function high(i : Int) : double = 40.0 + (i % 7).toDouble() * 23.0
+
+function view(s : Feed, mut ui : Ui[Feed]) : Node or Error {
+    let mut parts : List[Node] := []
+    for (i in range(300)) {
+        parts = parts + [if s.whole then part(i) else ui.near(f"part-{i}", (mut _near) => part(i))?]
+    }
+    scroll(parts, key = "feed", width = 300.0, height = 500.0, scrollToY = s.to, scrollMs = s.ms)
+}
+
+function part(i : Int) : Node = box(height = high(i), shrink = 0.0, children = [text(f"Message {i}")])
+
+function built(app : TestApp[Feed, Int]) : Int with Effects = [i for i in range(300) if app.shows(f"Message {i}")].length()
+
+function fullHeight() : double = range(300).map(high).sum()
+
+@test
+function buildsOnlyWhatIsNear() : void or Error with Effects {
+    let mut app := testApp(Feed(), view, width = 300, height = 500)?
+    app.wait(50.0)?
+    assertTrue(built(app) < 20)
+    assertTrue(app.shows("Message 0"))
+    app.scroll("feed", 300.0)?
+    app.wait(50.0)?
+    assertTrue(built(app) < 30)
+}
+
+@test
+function aJumpLeavesNoGap() : void or Error with Effects {
+    let mut app := testApp(Feed(), view, width = 300, height = 500)?
+    app.wait(50.0)?
+    app.state.to = 9000000.0
+    app.wait(50.0)?
+    app.state.to = -1.0
+    let last := app.find("Message 299")?
+    assertTrue(last.map(b => (b.y + high(299) - 500.0).abs() < 1.5) ?? false)
+    app.state.to = 0.0
+    app.wait(50.0)?
+    assertTrue(app.find("Message 0")?.map(b => b.y.abs() < 1.5) ?? false)
+}
+
+@test
+function aGlideShowsEachPlaceItPasses() : void or Error with Effects {
+    let mut app := testApp(Feed(), view, width = 300, height = 500)?
+    app.wait(50.0)?
+    app.state.to = 9000.0
+    app.state.ms = 300.0
+    for (_ in range(24)) {
+        app.wait(16.0)?
+        // Something stands at the middle of the screen in every frame.
+        let mut seen := false
+        for (i in range(300)) {
+            if let Some(b) := app.find(f"Message {i}")? { if b.y <= 250.0 && b.y + high(i) >= 250.0 { seen = true } }
+        }
+        assertTrue(seen)
+    }
+}
+
+const LONG : String = "Some words with $x^2$ and more of them, so that they need two lines.\n\n## A title\n\n- one\n- two\n\n```\ncode\n```\n\n"
+
+function article(s : Feed, mut ui : Ui[Feed]) : Node or Error =
+    scroll([markdown(ui, "article", LONG * 60 + "The last words.", formulas = true, form = MarkdownLook(near = !s.whole))?], key = "feed", width = 300.0, height = 500.0, scrollToY = s.to)
+
+@test
+function aLongTextEndsWhereItWould() : void or Error with Effects {
+    let mut ends : List[double] := []
+    for (whole in [true, false]) {
+        let s := Feed()
+        s.whole = whole
+        let mut app := testApp(s, article, width = 300, height = 500)?
+        app.wait(200.0)?
+        app.state.to = 9000000.0
+        app.wait(100.0)?
+        let top := app.find("The last words.")?.map(b => b.y) ?? -1.0
+        app.state.to = 3000.0
+        app.wait(100.0)?
+        app.state.to = 9000000.0
+        app.wait(100.0)?
+        assertTrue(((app.find("The last words.")?.map(b => b.y) ?? -9.0) - top).abs() < 1.0)
+        ends = ends + [top]
+    }
+    assertTrue((ends[0] - ends[1]).abs() < 1.5)
+    assertTrue(ends[0] > 400.0)
+}

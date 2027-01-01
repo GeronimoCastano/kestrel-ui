@@ -430,6 +430,7 @@ public class Ui[S] {
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE, from : Option[double] = None) : double
     public mut function scrolled(key : String) : double
+    public mut function near(key : String, build : (mut ui : Ui[S]) -> Node or Error) : Node or Error
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
     public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0, maxHeight : double = 0.0, lineHeight : double = 0.0) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
@@ -907,6 +908,46 @@ macOS, Windows, Linux, iOS and Android.
 
 ## See also
 - `kui.glass.titlePage`
+
+### `near`
+
+```kestrel
+public mut function near(key : String, build : (mut ui : Ui[S]) -> Node or Error) : Node or Error
+```
+
+Builds a part of a long page only while it is near the screen.
+
+## Example
+```kestrel
+scroll([ui.near(f"message-{m.id}", mut near => message(near, m))? for m in s.messages], key = "chat")
+```
+
+## Discussion
+A page of chat messages or articles has parts of any height, so `list` does not fit it. Wrap each part in
+`near`. The first scene builds and measures every part. After that a part far from the screen is empty room
+of the same height, and `build` does not run for it, so a long page scrolls as fast as a short one.
+
+Use the `Ui` that `build` receives to register handlers. As in a list, a part that scrolls far away is removed,
+so keep what it must remember in your state. A new width or text size measures everything again.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | Required | Name of the part, the same in each scene and for no other part, also not on another page. |
+| `build` | `(mut ui : Ui[S]) -> Node or Error` | Required | Builds the part. |
+
+## Return value
+A column with the part, or empty room as high as it was.
+
+## Errors
+Any error from `build`.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.list`
+- `kui.markdown.MarkdownLook`
 
 ### `list`
 

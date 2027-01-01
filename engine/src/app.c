@@ -6817,7 +6817,10 @@ static void settle_child(KuiAppRec *app, int index, uint64_t identity, double no
     bool first = box == NULL || box->born == app->frame;
     double ms = app->reduced_motion ? 0.0 : parent->style.settle_ms;
     double place = node->y + node->ancestor_scroll_y - parent->y - parent->ancestor_scroll_y;
-    bool fresh = side_find(app, identity, SETTLE_PLACE_KEY) == NULL;
+    const struct KuiSideTransition *stood = side_find(app, identity, SETTLE_PLACE_KEY);
+    bool fresh = stood == NULL;
+    /* Scrolling rounds to pixels, so a row that stands still in its list seems to move by up to one. */
+    if (!fresh && fabs(place - stood->slot.target) < 1.01) place = stood->slot.target;
     s->translate_y += side_step(app, s, identity, SETTLE_PLACE_KEY, place, now, ms, 0.0, 8, soft, 0, 0) - place;
     if (fresh && !first) side_step(app, s, identity, SETTLE_FADE_KEY, 0.0, now, 0.0, 0.0, 8, soft, 0, 0);
     s->opacity *= side_step(app, s, identity, SETTLE_FADE_KEY, 1.0, now, ms, 0.0, 8, soft, 0, 0);

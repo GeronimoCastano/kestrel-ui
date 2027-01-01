@@ -141,6 +141,17 @@ rows, so use `ui.list` for thousands of them.
 In a test, `app.drag("Buy coffee", down = -100.0)` moves a row with the mouse and
 `app.swipe("Buy coffee", down = -100.0, hold = true)` with a finger.
 
+## Scroll a long page of mixed parts
+
+A chat or an article has parts of any height, so `ui.list` does not fit it. Wrap each part in `ui.near`. Only the parts near the
+screen are built, and the others leave their room free:
+
+```kestrel
+scroll([ui.near(f"message-{m.id}", mut near => message(near, m))? for m in s.messages], key = "chat")
+```
+
+One very long Markdown text does the same for its paragraphs with `near = true` in its `MarkdownLook`.
+
 ## Rows that move
 
 The engine knows a node again by its key, or by its place among nodes of its kind. So a field keeps the focus and

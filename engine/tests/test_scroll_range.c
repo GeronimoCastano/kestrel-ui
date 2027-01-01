@@ -184,6 +184,28 @@ static void check_moving_goal(void) {
     CHECK(!kui_glide_follow(&glide, 400.0, glide.ms * 0.9));
 }
 
+/* A list that scrolls by parts of a pixel does not make its rows settle, as they stand still in it. */
+static void check_scroll_settles_nothing(void) {
+    KuiApp app = kui_app_create("settle", 400, 400, KUI_APP_HEADLESS);
+    CHECK(app != 0);
+    if (!app) return;
+    for (int i = 0; i < 40; i++) {
+        kui_app_tick(app, 16);
+        kui_frame_begin(app);
+        KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+        KuiNode list = scroll_box(app, root, "rows", 100, 100);
+        kui_node_f32(app, list, KUI_PROP_SETTLE_MS, 300);
+        kui_node_f32(app, list, KUI_PROP_SCROLL_TO_Y, 54900.0 + i * 0.37);
+        sized_box(app, list, "above", 50, 55000);
+        sized_box(app, list, "last", 50, 50);
+        kui_frame_end(app);
+    }
+    const KuiAppRec *state = kui_internal_app(app);
+    CHECK(state->side_count > 0);
+    for (int i = 0; i < state->side_count; i++) CHECK(!state->side_tr[i].slot.active);
+    kui_app_destroy(app);
+}
+
 /* Rows slide to their places when one goes or comes, a new one fades in, and a move that takes time eases. */
 static void check_settling(void) {
     KuiApp app = kui_app_create("settle", 400, 400, KUI_APP_HEADLESS);
@@ -239,6 +261,7 @@ int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
     check_moving_goal();
     check_settling();
+    check_scroll_settles_nothing();
     KuiApp app = kui_app_create("scroll range", 400, 1400, KUI_APP_HEADLESS);
     CHECK(app != 0);
     if (!app) return 1;

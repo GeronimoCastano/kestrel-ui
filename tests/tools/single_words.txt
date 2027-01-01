@@ -56,6 +56,7 @@ buffer
 buffered
 build
 builds
+built
 busy
 button
 buttons
@@ -164,6 +165,7 @@ factor
 failure
 fallback
 family
+far
 field
 file
 files
@@ -294,6 +296,7 @@ modifiers
 momentum
 most
 motion
+moved
 moving
 msg
 multiline
@@ -575,6 +578,7 @@ weight
 what
 wheel
 whitespace
+whole
 width
 window
 windows
