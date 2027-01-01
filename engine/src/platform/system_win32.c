@@ -786,7 +786,7 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
             /* Windows has no messages that come back, so the next ones are planned too. */
             double at = notice->at;
             for (int i = 1; shown && notice->days != 0 && i < AHEAD; i++) {
-                at = kui_notice_next(at, notice->days, at);
+                at = kui_notice_next(notice->at, notice->days, at);
                 shown = show_later(notifier, document, tag, at);
             }
             document->lpVtbl->Release(document);

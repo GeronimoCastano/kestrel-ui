@@ -96,10 +96,36 @@ static struct tm on_clock(double at) {
     return local;
 }
 
+#if !defined(_WIN32)
+/* The night in which 02:30 is left out moves that message alone, and not the ones after it. */
+static void test_left_out_hour(void) {
+    const char *zone = getenv("TZ");
+    char *before = zone != NULL ? SDL_strdup(zone) : NULL;
+    setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+    tzset();
+    struct tm first = {.tm_year = 127, .tm_mon = 2, .tm_mday = 26, .tm_hour = 2, .tm_min = 30, .tm_isdst = -1};
+    double start = (double)mktime(&first), at = start;
+    for (int day = 27; day <= 30; day++) {
+        at = kui_notice_next(start, 1, at);
+        struct tm local = on_clock(at);
+        CHECK(local.tm_mday == day && local.tm_min == 30);
+        CHECK(day == 28 || local.tm_hour == 2);
+    }
+    if (before != NULL) setenv("TZ", before, 1);
+    else unsetenv("TZ");
+    SDL_free(before);
+    tzset();
+}
+#endif
+
 /* A message that comes back keeps its time of day over the change of the clocks. */
 static void test_returning(KuiApp app) {
-    double now = (double)time(NULL), past = now - 400 * 86400.0 + 60;
-    struct tm wanted = on_clock(past);
+    double now = (double)time(NULL);
+    /* At noon, an hour that no change of the clocks leaves out. */
+    struct tm wanted = on_clock(now - 400 * 86400.0);
+    wanted.tm_hour = 12;
+    wanted.tm_isdst = -1;
+    double past = (double)mktime(&wanted);
     for (int days = 1; days <= 7; days += 6) {
         double at = kui_notice_next(past, days, now);
         CHECK(at > now && at <= now + days * 86400.0 + 3600);
@@ -107,7 +133,7 @@ static void test_returning(KuiApp app) {
             struct tm local = on_clock(at);
             CHECK(local.tm_hour == wanted.tm_hour && local.tm_min == wanted.tm_min);
             CHECK(days == 1 || local.tm_wday == wanted.tm_wday);
-            double next = kui_notice_next(at, days, at);
+            double next = kui_notice_next(past, days, at);
             CHECK(next > at + days * 86400.0 - 7200 && next < at + days * 86400.0 + 7200);
             at = next;
         }
@@ -269,6 +295,9 @@ int main(void) {
     CHECK(app != 0);
     test_answers(app);
     test_notices(app);
+#if !defined(_WIN32)
+    test_left_out_hour();
+#endif
     test_returning(app);
     test_region(app);
     test_awake(app);

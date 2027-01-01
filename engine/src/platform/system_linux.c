@@ -284,7 +284,7 @@ typedef struct Kept {
     struct Kept *next;
     KuiApp app;
     char *title, *body, *link, *key;
-    double at;
+    double at, due; /* the time it was asked for, and the next one */
     int days;
     unsigned id; /* the desktop's number for it, 0 before it shows */
     bool waiting, closing;
@@ -368,7 +368,7 @@ static void show(GBus *bus, Kept *kept) {
     SDL_free(title);
     SDL_free(body);
     kept->waiting = kept->days != 0 && kept->id != 0;
-    if (kept->waiting) kept->at = kui_notice_next(kept->at, kept->days, (double)time(NULL));
+    if (kept->waiting) kept->due = kui_notice_next(kept->at, kept->days, (double)time(NULL));
 }
 
 static Uint32 SDLCALL wake(void *data, SDL_TimerID timer, Uint32 interval) {
@@ -408,8 +408,8 @@ static int SDLCALL keep_notices(void *data) {
                 drop(at);
                 continue;
             }
-            if (kept->waiting && kept->at <= now) show(bus, kept);
-            if (kept->waiting && (next == 0 || kept->at < next)) next = kept->at;
+            if (kept->waiting && kept->due <= now) show(bus, kept);
+            if (kept->waiting && (next == 0 || kept->due < next)) next = kept->due;
             /* The desktop refused it, so nothing will ever close it. */
             if (!kept->waiting && kept->id == 0) drop(at);
             else at = &kept->next;
@@ -466,7 +466,7 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
         kept->title = title;
         kept->body = body;
         kept->link = link;
-        kept->at = notice->at;
+        kept->at = kept->due = notice->at;
         kept->days = notice->days;
         kept->waiting = true;
     }
