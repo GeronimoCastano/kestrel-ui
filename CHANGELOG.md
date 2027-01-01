@@ -12,6 +12,7 @@
 - `scroll(..., settleMs = 320.0)` lets its rows slide to new places when some come or go. `scrollMs` makes `scrollToY` glide.
 - The camera on an iPhone or iPad focuses on near things and reads codes with Apple's Vision. It took a lens that could
   not focus on a code held close.
+- An iOS app no longer ends when the screen gives it no frame for a tenth of a second, as while another app opens over it.
 - A call of an agent or of `--call` no longer runs the handler of `ui.onBack`. Both events had the same number, so a call
   could close the page or stop the work that the page showed.
 - The screen turns off after the time that the person set. An open app kept it on. `ui.keepAwake()` asks for that.

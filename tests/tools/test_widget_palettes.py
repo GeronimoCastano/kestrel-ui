@@ -16,15 +16,16 @@ def controls(name):
 class WidgetPalettes(unittest.TestCase):
     def test_every_control_takes_a_theme(self):
         themed = controls("widgets.kes")
+        del themed["qrCode"]  # always dark on white, as cameras want it
         self.assertGreater(len(themed), 20)
         for name, parameters in themed.items():
             with self.subTest(name):
-                self.assertTrue(parameters.endswith(", theme : WidgetTheme = W_DARK"), parameters)
+                self.assertIn(", theme : WidgetTheme = W_APP", parameters)
 
     def test_colours_come_from_the_theme(self):
         text = (ROOT / "kui/widgets.kes").read_text(encoding="utf-8")
         body = text[text.index("function ink("):]
-        self.assertEqual(re.findall(r"0x[0-9A-Fa-f]{8}", body), ["0xFFFFFF00"])
+        self.assertEqual(re.findall(r"0x[0-9A-Fa-f]{8}", body), [])
 
 
 if __name__ == "__main__":

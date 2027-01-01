@@ -3013,7 +3013,12 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         Uint64 acquire_start = SDL_GetTicksNS();
         SDL_WaitForGPUSwapchain(app->gpu, app->window);
         Uint64 fence_end = SDL_GetTicksNS();
-        bool acquired = SDL_WaitAndAcquireGPUSwapchainTexture(command, app->window, &target, NULL, NULL);
+#if defined(SDL_PLATFORM_IOS)
+        bool ready = kui_uikit_drawable_ready();
+#else
+        bool ready = true;
+#endif
+        bool acquired = ready && SDL_WaitAndAcquireGPUSwapchainTexture(command, app->window, &target, NULL, NULL);
         app->fence_ms = (double)(fence_end - acquire_start) / 1e6;
         app->acquire_ms = (double)(SDL_GetTicksNS() - acquire_start) / 1e6;
         if (!acquired || target == NULL) {

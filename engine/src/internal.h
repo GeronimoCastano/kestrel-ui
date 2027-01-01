@@ -2048,6 +2048,7 @@ bool kui_uikit_keyboard_moves(void);
 /* Each presented frame asks iOS for the panel's full rate. Without the request a ProMotion
  * display shows Metal frames at 60 Hz however fast the app draws. */
 void kui_uikit_frame_presented(KuiAppRec *app);
+bool kui_uikit_drawable_ready(void);
 /* Waits for the next display-paced drawable; false when frames are not display-paced. */
 bool kui_uikit_wait_vsync(KuiAppRec *app);
 /* The time, on CACurrentMediaTime's clock, whose scroll offset the next frame shows; 0 if unknown. */
