@@ -99,8 +99,9 @@ static BOOL paced_wait(NSString *mode, CFTimeInterval timeout) API_AVAILABLE(ios
 @implementation KuiPacedMetalLayer
 - (id<CAMetalDrawable>)nextDrawable {
     if (@available(iOS 17.0, *)) {
-        /* Only the link's own mode runs here, so no other callback re-enters the frame. */
-        if (paced_link != nil && paced_wait(kui_paced_mode, 0.1)) {
+        /* kui_uikit_drawable_ready has waited for it. iOS ends an app that asks the layer itself for a
+         * drawable while the link is there, so the answer then is never super's. */
+        if (paced_link != nil) {
             KuiPacedLink *paced = paced_link;
             id<CAMetalDrawable> drawable = paced.pending;
             paced.pending = nil;
@@ -110,6 +111,14 @@ static BOOL paced_wait(NSString *mode, CFTimeInterval timeout) API_AVAILABLE(ios
     return [super nextDrawable];
 }
 @end
+
+/* Waits for the next display-paced drawable. False when none came, as while another app covers this
+ * one: SDL cannot do without a drawable, so the caller leaves the frame out. Only the link's own mode
+ * runs here, so no other callback re-enters the frame. */
+bool kui_uikit_drawable_ready(void) {
+    if (@available(iOS 17.0, *)) return paced_link == nil || paced_wait(kui_paced_mode, 0.1);
+    return true;
+}
 
 static CAMetalLayer *find_metal_layer(UIView *view) {
     if ([view.layer isKindOfClass:[CAMetalLayer class]]) return (CAMetalLayer *)view.layer;
