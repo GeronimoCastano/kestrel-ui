@@ -1,6 +1,7 @@
 /* The presses on a lock screen, a keyboard or a headset, in an app without a window: what each one does to the
  * player, and how long the system may keep showing it. */
 #include "../src/media/now.h"
+#include "../src/internal.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -104,6 +105,19 @@ int main(void) {
     CHECK(kui_now_player() == 0);
     int four = kui_player_open(g_app, FILM, NEWS);
     kui_player_show(four, "Hail", "", "", "", false, 0.0);
+    /* A phone app behind another one rests until it is back. SDL sends the same two events there. */
+    kui_player_watch_app();
+    SDL_Event moved = {.type = SDL_EVENT_DID_ENTER_BACKGROUND};
+    CHECK(!kui_app_behind());
+    SDL_PushEvent(&moved);
+    CHECK(kui_app_behind());
+    moved.type = SDL_EVENT_WILL_ENTER_FOREGROUND;
+    SDL_PushEvent(&moved);
+    CHECK(kui_app_behind());
+    moved.type = SDL_EVENT_DID_ENTER_FOREGROUND;
+    SDL_PushEvent(&moved);
+    CHECK(!kui_app_behind() && !kui_player_away());
+
     kui_app_destroy(g_app);
     CHECK(kui_now_player() == 0);
     if (failures == 0) puts("now tests passed");
