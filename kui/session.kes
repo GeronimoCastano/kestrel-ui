@@ -5031,6 +5031,7 @@ package function askFiles(app : AppRef, extensions : String, limit : Int) : Int 
 package function askSave(app : AppRef, path : String) : Int with Effects = intFromNative(kk_save_file(app.toDouble(), forEngine(path)))
 package function askLocation(app : AppRef) : Int with Effects = intFromNative(kk_locate(app.toDouble()))
 package function askNotices(app : AppRef, ask : Bool) : Int with Effects = intFromNative(kk_native_notify_allowed(app.toDouble(), ask))
+package function shrinkPicture(from : String, to : String, longest : Int) : Bool with Effects = kk_picture_shrink(forEngine(from), forEngine(to), longest.toDouble())
 package function skipBackup(path : String) : Bool with Effects = kk_skip_backup(forEngine(path))
 package function askUnlock(app : AppRef, reason : String) : Int with Effects = intFromNative(kk_unlock(app.toDouble(), forEngine(reason)))
 package function systemAnswered(app : AppRef) : Bool with Effects = eventIs(app, ANSWER_EVENT)

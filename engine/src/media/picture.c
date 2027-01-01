@@ -278,3 +278,36 @@ bool kui_unpack(const void *data, size_t length, void *out, size_t capacity, siz
     *written = to.meta.wi;
     return kui_wuffs_base__status__is_ok(&status);
 }
+
+/* Each new pixel is the mean of the ones it stands for. */
+bool kui_picture_smaller(const char *from, const char *to, int longest) {
+    int width = 0, height = 0;
+    if (from == NULL || to == NULL || to[0] == '\0' || longest < 1) return false;
+    unsigned char *pixels = kui_picture_load(from, &width, &height);
+    if (pixels == NULL) pixels = kui_platform_decode_image(from, &width, &height);
+    if (pixels == NULL) return false;
+    int side = width > height ? width : height;
+    int w = side <= longest ? width : (int)((int64_t)width * longest / side), h = side <= longest ? height : (int)((int64_t)height * longest / side);
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    unsigned char *rgb = malloc((size_t)w * (size_t)h * 3);
+    for (int y = 0; rgb != NULL && y < h; y++) {
+        int top = (int)((int64_t)y * height / h), bottom = (int)(((int64_t)y + 1) * height / h);
+        if (bottom <= top) bottom = top + 1;
+        for (int x = 0; x < w; x++) {
+            int left = (int)((int64_t)x * width / w), right = (int)(((int64_t)x + 1) * width / w);
+            if (right <= left) right = left + 1;
+            uint64_t sum[3] = {0}, count = (uint64_t)(bottom - top) * (uint64_t)(right - left) * 255;
+            for (int v = top; v < bottom; v++) {
+                const unsigned char *p = pixels + ((size_t)v * (size_t)width + (size_t)left) * 4;
+                for (int u = left; u < right; u++, p += 4)
+                    for (int c = 0; c < 3; c++) sum[c] += (uint64_t)p[c] * p[3] + 255u * (255u - p[3]);
+            }
+            for (int c = 0; c < 3; c++) rgb[((size_t)y * (size_t)w + (size_t)x) * 3 + (size_t)c] = (unsigned char)((sum[c] + count / 2) / count);
+        }
+    }
+    free(pixels);
+    bool wrote = rgb != NULL && kui_write_jpeg(to, rgb, w, h);
+    free(rgb);
+    return wrote;
+}

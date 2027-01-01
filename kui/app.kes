@@ -1045,6 +1045,29 @@ public class Ui[S] {
     // Has the next frame drawn at once, for something that turns while it is in the view.
     package mut function keepMoving() : void { this.inFlight = true }
 
+    /// Returns how far the `scroll` or `ui.list` with this key has gone down, in points.
+    ///
+    /// ## Discussion
+    /// It is the offset of the frame before, and each scroll builds the view again. A bar that shows only over a list that has
+    /// moved asks `ui.scrolled("rows") > 0.0`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `key` | `String` | required | Key of the list. Before it was on screen the answer is `0`. |
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android.
+    ///
+    /// ## See also
+    /// - `kui.glass.titlePage`
+    public mut function scrolled(key : String) : double {
+        let mut at := 0
+        while at < this.lists.length() && this.lists[at].key != key { at += 1 }
+        if at == this.lists.length() { this.lists.append(ListPlace(key)) }
+        this.lists[at].offset
+    }
+
     /// Builds a scrolling list of rows that all have the same height, and only the rows on screen.
     ///
     /// ## Example

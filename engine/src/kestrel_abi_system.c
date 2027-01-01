@@ -68,6 +68,11 @@ double kk_pick_photos(double app, double limit) {
     return (double)kui_pick_photos(c_app, c_limit);
 }
 
+bool kk_picture_shrink(const char *from, const char *to, double longest) {
+    int c_longest = kkimpl_int_in(longest);
+    return kui_picture_shrink(from, to, c_longest);
+}
+
 double kk_save_file(double app, const char *path) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_save_file(c_app, path);

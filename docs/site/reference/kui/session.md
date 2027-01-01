@@ -6180,6 +6180,37 @@ Random byte value in `0..255`, or `-1` if the OS generator fails.
 ## Availability
 macOS, iOS, Android, Linux, BSD and Windows; returns `-1` when the OS call fails.
 
+## `setImageServer`
+
+```kestrel
+public function setImageServer(app : AppRef, address : String, headers : String = "", certificate : String = "") : void with Effects
+```
+
+Says what goes with the requests for the pictures of a server, such as the token of whoever signed in.
+
+## Discussion
+An `image` takes an `https` address as its `path`. The engine downloads it, keeps it in the cache folder and draws it. Call this
+function for a server that wants to know who asks, before the first frame or once the token is there. Pictures that the server
+refused are then asked for again. Another call for the same `address` takes the place of this one, and one without `headers` and
+`certificate` ends it.
+
+A picture stays in the cache after somebody signs out, unless the server answers with `Cache-Control: no-store`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+| `address` | `String` | Required | Where the pictures are, such as `https://example.com/photos`. It covers what is below it and no other server. |
+| `headers` | `String` | `""` | Header lines as for `httpRequest`, such as `Authorization: Bearer abc`. |
+| `certificate` | `String` | `""` | SHA-256 of the one certificate that the server may show, as for `httpRequest`. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android. In a test the `server` of `testApp` gets the headers.
+
+## See also
+- `httpRequest`
+- `kui.ui.image`
+
 ## `imageAccentColor`
 
 ```kestrel

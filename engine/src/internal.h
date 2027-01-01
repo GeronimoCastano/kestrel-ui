@@ -2691,6 +2691,7 @@ unsigned char *kui_picture_load(const char *file, int *width, int *height);
 unsigned char *kui_picture_decode(const void *data, size_t length, int max_side, int *width, int *height);
 /* Turns malloc'd pixels the way that an Exif orientation from 1 to 8 asks for. Frees what it was given. */
 unsigned char *kui_picture_turn(unsigned char *pixels, int orientation, int *width, int *height);
+bool kui_picture_smaller(const char *from, const char *to, int longest);
 /* Unpacks zlib data into `out`, for the tests that read a PDF file back. */
 bool kui_unpack(const void *data, size_t length, void *out, size_t capacity, size_t *written);
 /* The formats that the system knows besides, such as WebP and HEIC (media/decode_*). The scaled one may give

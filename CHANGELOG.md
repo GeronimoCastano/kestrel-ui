@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `titlePage` of `kui.glass` has the large title of iOS, which moves into a blurred bar when somebody scrolls. `ui.scrolled(key)` says how
+  far a list has gone.
+- `shrinkPhoto(path, to)` of `kui.system` writes a smaller, upright copy of a photo to send.
+- `KUI_ANIM_TRACE` also prints the events that come from a clock, such as a long press.
 - `setImageServer(app, "https://example.com", headers = "Authorization: Bearer abc")` sends a token with the pictures of a server,
   and can pin its certificate. An `image` with such an address needed a download by hand.
 - `app.sh ios-simulator` builds without the optimiser, which took most of the time. `APP_OPTIMIZE=2` turns it on.

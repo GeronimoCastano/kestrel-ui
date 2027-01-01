@@ -154,3 +154,31 @@ happens there.
 
 ## See also
 - `kui.session.documentsDir`
+
+## `shrinkPhoto`
+
+```kestrel
+public function shrinkPhoto(path : String, to : String, longest : Int = 2048) : void or Error with Effects
+```
+
+Writes a smaller copy of a photo, such as one to send.
+
+## Discussion
+The copy is a JPEG, stands upright, and has white where the photo lets through. It holds nothing else of the photo, such as the
+place where somebody took it. Reading a large photo takes some tenths of a second.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `path` | `String` | Required | The photo, as `ui.photos` gives it. |
+| `to` | `String` | Required | The file to write. One that is there is replaced. |
+| `longest` | `Int` | `2048` | Pixels of the longer side at most. A smaller photo keeps its size. |
+
+## Errors
+An `Error` when the engine cannot read the photo or write the copy.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.app.Ui.photos`

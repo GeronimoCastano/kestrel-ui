@@ -8283,10 +8283,19 @@ static void deliver_event(KuiAppRec *app) {
     app->input_pending = true;
 }
 
+static void trace_event(const KuiAppRec *at, double timeout_ms) {
+    static int event_trace = -1;
+    if (event_trace < 0) event_trace = getenv("KUI_ANIM_TRACE") != NULL;
+    if (event_trace) fprintf(stderr, "event kind %d msg %d wait %.1f\n", at->event_kind, at->event_msg, timeout_ms);
+}
+
 /* The same for the window and the ones it opened. */
 static bool any_event_due(KuiAppRec *app) {
     app->event_window = app->handle;
-    if (event_due(app)) return true;
+    if (event_due(app)) {
+        if (app->event_kind != KUI_EVENT_NONE) trace_event(app, 0.0);
+        return true;
+    }
     for (KuiAppRec *w = kui_window_owned(app, NULL); w != NULL; w = kui_window_owned(app, w)) {
         bool due = event_due(w);
         if (!due && w->headless && kui_platform_script(w)) {
@@ -8362,9 +8371,7 @@ bool kui_event_poll(KuiApp handle, double timeout_ms) {
     if (kui_platform_poll(app, timeout_ms)) {
         KuiAppRec *at = app_from(app->event_window);
         deliver_event(at);
-        static int event_trace = -1;
-        if (event_trace < 0) event_trace = getenv("KUI_ANIM_TRACE") != NULL;
-        if (event_trace) fprintf(stderr, "event kind %d msg %d wait %.1f\n", at->event_kind, at->event_msg, timeout_ms);
+        trace_event(at, timeout_ms);
         return true;
     }
     if (any_event_due(app)) return true;

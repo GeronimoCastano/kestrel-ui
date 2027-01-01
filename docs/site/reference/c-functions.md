@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 674 functions in the public headers, with the comments from the source.
+The 676 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3314,6 +3314,16 @@ Whether the picture can be drawn: true for a file, and for an address once it is
 
 Declared in `kui.h`.
 
+### `kui_image_server`
+
+```c
+void kui_image_server(KuiApp app, const char *address, const char *headers, const char *certificate);
+```
+
+The header lines and the certificate, as for kui\_http\_request, that go with each picture under an address such as "https://example.com/photos". A later call for the same address takes their place, and two empty texts end it.
+
+Declared in `kui.h`.
+
 ## Other functions
 
 ### `kui_agent_answer`
@@ -4555,6 +4565,16 @@ int kui_pick_photos(KuiApp app, int limit);
 ```
 
 Opens the system's photo picker. The answer lists absolute paths, one a line; phones give copies in a temporary folder.
+
+Declared in `kui.h`.
+
+### `kui_picture_shrink`
+
+```c
+bool kui_picture_shrink(const char *from, const char *to, int longest);
+```
+
+Writes the picture in `from` to `to` as a JPEG whose longer side is `longest` pixels at most, upright and on white. A smaller one keeps its size.
 
 Declared in `kui.h`.
 

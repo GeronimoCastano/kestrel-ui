@@ -6,7 +6,7 @@
 import kui.app.{SystemControl, Ui}
 import kui.icons.{systemIcon}
 import kui.session.{NATIVE_BUTTON, NATIVE_QUESTION, NATIVE_SWITCH, nativeQuestionText}
-import kui.ui.{Node, box, row, text}
+import kui.ui.{Node, box, column, row, scroll, spacer, text}
 import kui.widgets.{W_APP, WidgetTheme}
 
 const CENTER : Int = 2
@@ -188,4 +188,61 @@ public function systemAlert[S](mut ui : Ui[S], key : String, title : String, but
     }
     ui.askSystem(SystemControl(NATIVE_QUESTION, key, title, second = about, on = value.isSome(), words = [value ?? "", placeholder, lines.join("\n")]))
     true
+}
+
+const ABSOLUTE : Int = 1
+const SPACE_BETWEEN : Int = 4
+const NO_WRAP : Int = 2
+const ELLIPSIS : Int = 1
+// The height of a bar on iOS below the clock.
+const BAR : double = 54.0
+const LARGE : double = 34.0
+
+/// A page with a large title that moves into the bar at the top when somebody scrolls, as in most apps of an iPhone.
+///
+/// ## Discussion
+/// Return it from the view. It fills the window to its edges, and the content runs on behind the bar, which blurs it. The title in the
+/// bar appears once the large one has gone under it.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Key of the list, one for each page. |
+/// | `title` | `String` | required | The title. |
+/// | `content` | `List[Node]` | required | What scrolls under the title. |
+/// | `left` | `List[Node]` | `[]` | At the start of the bar, such as a `glassButton`. |
+/// | `right` | `List[Node]` | `[]` | At its end. |
+/// | `padding` | `double` | `16.0` | Space beside the content, in points. |
+/// | `bottom` | `double` | `0.0` | Space that the last row keeps from the bottom edge, such as the height of a bar there. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the page. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `glassButton`
+/// - `kui.app.Ui.scrolled`
+public function titlePage[S](mut ui : Ui[S], key : String, title : String, move content : List[Node], move left : List[Node] = [],
+                             move right : List[Node] = [], padding : double = 16.0, bottom : double = 0.0, theme : WidgetTheme = W_APP) : Node {
+    let gone := ui.scrolled(key) > LARGE
+    let above := ui.safeTop + BAR
+    column(width = ui.safeWidth, height = ui.safeHeight, children = [
+        column(position = ABSOLUTE, left = 0.0, top = -ui.safeTop, width = ui.safeWidth, height = ui.height, fillColor = theme.canvas, children = [
+            scroll([column(paddingLeft = padding, paddingRight = padding, shrink = 0.0, children = [
+                spacer(above),
+                text(title, key = f"{key}-title", size = LARGE, fontWeight = 700.0, fontFamily = SYSTEM, textColor = theme.text, shrink = 0.0, role = "heading"),
+                spacer(12.0),
+            ] + content + [spacer(ui.safeBottom + bottom)])], key = key, width = ui.safeWidth, height = ui.height),
+            box(key = f"{key}-bar", position = ABSOLUTE, left = 0.0, top = 0.0, width = ui.safeWidth, height = above, paddingTop = ui.safeTop, paddingLeft = 70.0, paddingRight = 70.0, align = CENTER, justify = CENTER,
+                fillColor = theme.canvas - theme.canvas % 256 + 0xD8, backdropBlur = 12.0, borderSideBottom = 0.5, borderBottomColor = theme.border, pointerEvents = false,
+                opacity = if gone then 1.0 else 0.0, transitionMs = 200.0, transitionOpacity = true, children = [
+                    if gone { text(title, key = f"{key}-small", size = 17.0, fontWeight = 600.0, fontFamily = SYSTEM, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0) },
+                ]),
+            row(position = ABSOLUTE, left = 0.0, top = ui.safeTop, width = ui.safeWidth, height = BAR, paddingLeft = padding, paddingRight = padding, align = CENTER, justify = SPACE_BETWEEN, children = [
+                row(gap = 8.0, children = left),
+                row(gap = 8.0, children = right),
+            ]),
+        ]),
+    ])
 }

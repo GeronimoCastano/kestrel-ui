@@ -428,6 +428,7 @@ public class Ui[S] {
     public mut function onBack(move handler : (mut state : S) -> void or Error with Effects, page : String = "") : void or Error
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE, from : Option[double] = None) : double
+    public mut function scrolled(key : String) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
     public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0, maxHeight : double = 0.0, lineHeight : double = 0.0) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
@@ -868,6 +869,29 @@ The current interpolated value at `now`; equals `target` when the duration has e
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
+
+### `scrolled`
+
+```kestrel
+public mut function scrolled(key : String) : double
+```
+
+Returns how far the `scroll` or `ui.list` with this key has gone down, in points.
+
+## Discussion
+It is the offset of the frame before, and each scroll builds the view again. A bar that shows only over a list that has
+moved asks `ui.scrolled("rows") > 0.0`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Key of the list. Before it was on screen the answer is `0`. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.glass.titlePage`
 
 ### `list`
 

@@ -310,6 +310,8 @@ bool kui_native_notify_cancel(KuiApp handle, const char *key) {
 
 bool kui_skip_backup(const char *path) { return path != NULL && path[0] != '\0' && kui_system_skip_backup(path); }
 
+bool kui_picture_shrink(const char *from, const char *to, int longest) { return kui_picture_smaller(from, to, longest); }
+
 int kui_native_notify_allowed(KuiApp handle, bool ask) {
     KuiAppRec *app = asking(handle);
     if (app == NULL) return 0;

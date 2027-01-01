@@ -1,0 +1,45 @@
+// A large title that moves into the bar, and a smaller copy of a photo.
+import kui.app.{Ui}
+import kui.glass.{glassButton, titlePage}
+import kui.system.{shrinkPhoto}
+import kui.testing.{testApp}
+import kui.ui.{Node, text}
+import std.fs.{readBytes, remove}
+import std.process
+import std.test.{assertEq, assertFalse, assertTrue}
+
+class Shop {
+    public var pressed : Int = 0
+}
+
+function view(_s : Shop, mut ui : Ui[Shop]) : Node or Error =
+    titlePage(ui, "goods", "Goods", [text(f"Row {i}", key = f"row-{i}", size = 20.0, height = 60.0, shrink = 0.0) for i in 0..30],
+        right = [glassButton(ui, "add", "Add", ui.on((mut s) => { s.pressed += 1 })?)])
+
+@test
+function theTitleMovesIntoTheBar() : void or Error with Effects {
+    let mut app := testApp(Shop(), view, width = 300, height = 600)?
+    assertTrue(app.find("goods-title")?.isSome())
+    assertFalse(app.find("goods-small")?.isSome())
+    app.scroll("goods", 300.0)?
+    app.wait(400.0)?
+    assertTrue(app.find("goods-small")?.isSome())
+    app.click("Add")?
+    assertEq(app.state.pressed, 1)
+    app.scroll("goods", -300.0)?
+    app.wait(400.0)?
+    assertFalse(app.find("goods-small")?.isSome())
+}
+
+@test
+function aPhotoGetsSmaller() : void or Error with Effects {
+    let path := f"{process.env("TMPDIR") ?? "/tmp"}/kestrel-ui-smaller.jpg"
+    shrinkPhoto("assets/images/checker.png", path, longest = 8)?
+    // The height and the width in the frame header of a JPEG.
+    let bytes := readBytes(path)?.toList()
+    let mut at := 0
+    while !(bytes[at] == 0xFF && bytes[at + 1] == 0xC0) { at += 1 }
+    assertEq((bytes[at + 5] * 256 + bytes[at + 6], bytes[at + 7] * 256 + bytes[at + 8]), (8, 8))
+    remove(path)?
+    assertTrue(match shrinkPhoto("assets/images/none.png", path) { Error(_) => true, _ => false })
+}

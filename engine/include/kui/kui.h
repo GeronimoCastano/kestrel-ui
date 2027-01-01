@@ -1402,6 +1402,9 @@ bool kui_status_bar_shown(KuiApp app);
 void kui_font_default(KuiApp app, int family);
 /* Leaves a file or a folder out of the backups of an iPhone or a Mac, for what the app can download again. */
 bool kui_skip_backup(const char *path);
+/* Writes the picture in `from` to `to` as a JPEG whose longer side is `longest` pixels at most, upright and on white.
+ * A smaller one keeps its size. */
+bool kui_picture_shrink(const char *from, const char *to, int longest);
 /* True on Apple platforms, where MOD_PRIMARY is Command: for showing shortcuts as ⌘N, not Ctrl+N. */
 bool kui_platform_apple_keys(void);
 

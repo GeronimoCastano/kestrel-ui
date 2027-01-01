@@ -164,3 +164,35 @@ iOS. Other systems and tests without a window return `false`.
 ## See also
 - `kui.app.Ui.dialog`
 - `kui.dialogs.alert`
+
+## `titlePage`
+
+```kestrel
+public function titlePage[S](mut ui : Ui[S], key : String, title : String, move content : List[Node], move left : List[Node] = [], move right : List[Node] = [], padding : double = 16.0, bottom : double = 0.0, theme : WidgetTheme = W_APP) : Node
+```
+
+A page with a large title that moves into the bar at the top when somebody scrolls, as in most apps of an iPhone.
+
+## Discussion
+Return it from the view. It fills the window to its edges, and the content runs on behind the bar, which blurs it. The title in the
+bar appears once the large one has gone under it.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Key of the list, one for each page. |
+| `title` | `String` | required | The title. |
+| `content` | `List[Node]` | required | What scrolls under the title. |
+| `left` | `List[Node]` | `[]` | At the start of the bar, such as a `glassButton`. |
+| `right` | `List[Node]` | `[]` | At its end. |
+| `padding` | `double` | `16.0` | Space beside the content, in points. |
+| `bottom` | `double` | `0.0` | Space that the last row keeps from the bottom edge, such as the height of a bar there. |
+| `theme` | `WidgetTheme` | The app's | Colours of the page. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `glassButton`
+- `kui.app.Ui.scrolled`
