@@ -1,0 +1,60 @@
+// A wheel for a time, and a list that loads again when it is pulled.
+import kui.app.{Ui}
+import kui.controls.{pullToRefresh, timePicker, wheel}
+import kui.testing.{testApp}
+import kui.ui.{Node, column, scroll, text}
+import std.test.{assertEq, assertTrue}
+
+class Day {
+    public var minutes : Int = 450
+    public var size : Int = 1
+    public var busy : Bool = false
+    public var loads : Int = 0
+}
+
+function wheels(s : Day, mut ui : Ui[Day]) : Node or Error =
+    column([
+        timePicker(ui, "time", s.minutes, move (day, minutes) => { day.minutes = minutes }, step = 5),
+        wheel(ui, "size", ["Small", "Medium", "Large"], s.size, move (day, i) => { day.size = i }, label = "Size"),
+    ])
+
+@test
+function aWheelTurnsAndStaysInItsRange() : void or Error with Effects {
+    let mut app := testApp(Day(), wheels, width = 300, height = 500)?
+    app.swipe("time-hour", down = -72.0)?
+    app.wait(400.0)?
+    assertEq(app.state.minutes, 9 * 60 + 30)
+    app.swipe("time-minute", down = 36.0)?
+    app.wait(400.0)?
+    assertEq(app.state.minutes, 9 * 60 + 25)
+    app.swipe("size", down = -170.0)?
+    app.wait(400.0)?
+    assertEq(app.state.size, 2)
+    app.click("size-value-1")?
+    assertEq(app.state.size, 1)
+    app.snapshot("build/wheels.png")?
+}
+
+function news(s : Day, mut ui : Ui[Day]) : Node or Error =
+    column(width = ui.width, height = ui.height, children = [
+        pullToRefresh(ui, "news", s.busy, move (day) => { day.busy = true; day.loads += 1 }),
+        scroll([text(f"Row {i}", height = 60.0, shrink = 0.0) for i in 0..30], key = "news", grow = 1.0),
+    ])
+
+@test
+function aPullLoadsOnce() : void or Error with Effects {
+    let mut app := testApp(Day(), news, width = 300, height = 600)?
+    app.useBounce()
+    app.swipe("news", down = 60.0)?
+    app.wait(600.0)?
+    assertEq(app.state.loads, 0)
+    app.swipe("news", down = 250.0)?
+    app.wait(600.0)?
+    assertEq(app.state.loads, 1)
+    assertTrue(app.find("news-refresh-wheel")?.isSome())
+    app.state.busy = false
+    app.wait(600.0)?
+    app.swipe("news", down = 250.0)?
+    app.wait(600.0)?
+    assertEq(app.state.loads, 2)
+}

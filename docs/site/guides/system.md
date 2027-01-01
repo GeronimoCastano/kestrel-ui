@@ -31,6 +31,10 @@ marking a document as saved. When the file cannot be saved, a dialog says why.
 
 In a test, `app.answer("/tmp/bank.csv")` before the click stands for the person's choice in both cases.
 
+`ui.folder` picks a folder, except on Android. On iOS the app gets a copy of it. `preview` of `kui.system` shows a file over the app on
+iOS, where a picture can be zoomed with two fingers, and opens it in the person's own app on a computer. On macOS and iOS, `pdfText`
+reads the words of a PDF and `drawPdfPage` draws one page.
+
 ## Location
 
 `ui.location` asks once where the device is. The system asks the person first and shows the reason that

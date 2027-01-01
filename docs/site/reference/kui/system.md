@@ -71,6 +71,111 @@ macOS, Windows 10 and later, Linux, iOS and Android.
 ## See also
 - `kui.app.Ui.share`
 
+## `Network`
+
+```kestrel
+public enum Network {
+    Unknown,
+    Offline,
+    Free,
+    Metered,
+}
+```
+
+How the device reaches the network, from `kui.app.Ui.network`.
+
+## Discussion
+- `Unknown`: The system does not say. Ask the server and look at the answer.
+- `Offline`: There is no network.
+- `Free`: Such as WiFi or a cable.
+- `Metered`: Mobile data, a hotspot of a phone, or a network that should save data. Wait with large downloads.
+
+## Availability
+macOS and iOS. Elsewhere it is always `Unknown`.
+
+## `preview`
+
+```kestrel
+public function preview(app : host.AppRef, path : String) : void or Error with Effects
+```
+
+Shows a file, such as a PDF, a picture or a table, without leaving the app on iOS.
+
+## Example
+```kestrel
+button("Show", ui.on(move (s, app) => { preview(app, s.bill)? })?)
+```
+
+## Discussion
+iOS shows it over the app, where the person can also share or print it. On a computer the system opens the file in the app that it
+keeps for such files.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The running app, from a handler of `ui.on`. |
+| `path` | `String` | Required | Absolute path of the file. |
+
+## Errors
+There is no such file, or the system cannot show it.
+
+## Availability
+macOS, Windows, Linux and iOS. Android gives an `Error`: use `share` there.
+
+## See also
+- `drawPdfPage`
+
+## `pdfText`
+
+```kestrel
+public function pdfText(path : String) : List[String] or Error with Effects
+```
+
+Reads the words of a PDF, one text for each page.
+
+## Discussion
+A page that is only a picture, such as a scan, gives `""`. A long document takes some seconds, so read it in a worker.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `path` | `String` | Required | The PDF. |
+
+## Errors
+The file is no PDF, or it has a password.
+
+## Availability
+macOS and iOS. Elsewhere it gives an `Error`.
+
+## See also
+- `drawPdfPage`
+
+## `drawPdfPage`
+
+```kestrel
+public function drawPdfPage(path : String, page : Int, to : String, longest : Int = 1600) : Int or Error with Effects
+```
+
+Draws one page of a PDF to a PNG, such as for an `image`, and gives the number of pages.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `path` | `String` | Required | The PDF. |
+| `page` | `Int` | Required | The page, from `0`. |
+| `to` | `String` | Required | The PNG to write. One that is there is replaced. |
+| `longest` | `Int` | `1600` | Pixels of the longer side, up to `8192`. |
+
+## Errors
+The file is no PDF, has a password or has no such page.
+
+## Availability
+macOS and iOS. Elsewhere it gives an `Error`.
+
+## See also
+- `pdfText`
+- `preview`
+
 ## `openAtLogin`
 
 ```kestrel

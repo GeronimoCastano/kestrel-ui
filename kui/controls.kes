@@ -3,7 +3,7 @@
 // controls that only draw what the app tells them.
 import std.datetime
 import std.locale.{DateStyle, Locale, chooseLocale}
-import kui.app.{SystemControl, Ui}
+import kui.app.{REFRESH_PULL, SystemControl, Ui}
 import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
 import kui.sorting.{Sorted, placeKey, slotKey}
@@ -504,6 +504,176 @@ public function swipeActions[S](mut ui : Ui[S], key : String, move content : Nod
             content,
             if isOpen { box(key = f"{key}-close", msg = close, role = "button", label = ui.say("Close"), position = ABSOLUTE, left = room, right = 0.0, top = 0.0, bottom = 0.0, noFocusRing = true) },
         ]),
+    ])
+}
+
+/// Shows that a list loads again, and starts it when somebody pulls the list down.
+///
+/// ## Example
+/// ```kestrel ignore
+/// column([
+///     pullToRefresh(ui, "mail", s.loading, move t => { t.loading = true }),
+///     scroll(rows, key = "mail", grow = 1.0),
+/// ])
+/// ```
+///
+/// ## Discussion
+/// Put it right above the list. It takes no space until the list is pulled or `busy` is true, and then a wheel turns over the
+/// rows. `onRefresh` runs once for each pull, while the finger is still down, as on iOS. Set what `busy` reads there, and
+/// clear it when the answer has come.
+///
+/// Only iOS lets a finger pull a list past its top. Elsewhere the wheel shows `busy`, so offer a button or a shortcut too.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `list` | `String` | required | Key of the `scroll` or `ui.list` below. |
+/// | `busy` | `Bool` | required | Whether it is loading. |
+/// | `onRefresh` | `(mut state : S) -> void or Error with Effects` | required | Loads again. |
+/// | `theme` | `WidgetTheme` | The app's | Colour of the wheel. |
+///
+/// ## Availability
+/// The pull on iOS, the wheel on macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `spinner`
+/// - `kui.app.Ui.load`
+public function pullToRefresh[S](mut ui : Ui[S], list : String, busy : Bool, move onRefresh : (mut state : S) -> void or Error with Effects,
+                                 theme : WidgetTheme = W_APP) : Node {
+    let (pull, asked) := ui.pulled(list)
+    if asked && !busy { ui.after(f"{list}-refresh", 0.0, onRefresh) }
+    let room := ui.animate(f"{list}-refresh-room", if busy then 52.0 else 0.0, 220.0)
+    let shown := if busy then 1.0 else (pull / REFRESH_PULL).min(1.0)
+    // The list moves down with the finger, so the wheel stands over the space that opens.
+    column(height = room, shrink = 0.0, position = RELATIVE, zIndex = 1, children = [
+        if shown > 0.05 {
+            box(position = ABSOLUTE, left = 0.0, right = 0.0, top = 14.0, align = CENTER, opacity = shown, pointerEvents = false,
+                children = [spinner(ui, size = 24.0, label = if busy then ui.say("Loading") else "", key = f"{list}-refresh-wheel", color = theme.muted)])
+        },
+    ])
+}
+
+const WHEEL_ROW : double = 36.0
+
+/// Creates a wheel that turns under the finger to choose one of a few values, as iOS has for a time.
+///
+/// ## Example
+/// ```kestrel ignore
+/// wheel(ui, "size", ["Small", "Medium", "Large"], s.size, move (t, i) => { t.size = i }, label = "Size")
+/// ```
+///
+/// ## Discussion
+/// A fast finger turns it further. A press on a value brings it to the middle, and the arrow keys move by one. Use `select` for a
+/// long list or for names that need more space.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the wheel, one for each. |
+/// | `options` | `List[String]` | required | The values from top to bottom. |
+/// | `chosen` | `Int` | required | Index of the value in the middle. |
+/// | `onChange` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the new index once the wheel was let go. |
+/// | `label` | `String` | `""` | What a screen reader calls it. |
+/// | `width` | `double` | `100.0` | Width in points. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the values. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `timePicker`
+/// - `select`
+public function wheel[S](mut ui : Ui[S], key : String, options : List[String], chosen : Int,
+                         move onChange : (mut state : S, index : Int) -> void or Error with Effects, label : String = "",
+                         width : double = 100.0, theme : WidgetTheme = W_APP) : Node {
+    let (drag, speed, time) := (f"{key}/drag", f"{key}/speed", f"{key}/time")
+    let last := options.length() - 1
+    let now := chosen.min(last).max(0)
+    let pulled := ui.components.state(drag, "")
+    // A finger pulls the wheel a little past its first and its last value.
+    let wanted := (now.toDouble() - points(pulled) / WHEEL_ROW).max(-0.4).min(last.toDouble() + 0.4)
+    let at := ui.animate(f"{key}/at", wanted, if pulled == "" then 280.0 else 0.0)
+    ui.events.on(key, Kind.PointerMove, move (_s, e) => {
+        if e.state(drag) == "" && e.dy == 0.0 { return }
+        e.capturePointer()
+        let passed := e.timestamp - points(e.state(time))
+        if e.state(drag) != "" && passed > 0.0 { e.setState(speed, f"{(e.dy - points(e.state(drag))) / passed}") }
+        e.setState(time, f"{e.timestamp}")
+        e.setState(drag, f"{e.dy}")
+    })
+    ui.events.on(key, Kind.PointerUp, move (s, e) => {
+        if e.state(drag) == "" { return }
+        // The wheel was turned, so letting go is no press on a value.
+        e.preventDefault()
+        e.releasePointer()
+        // A finger that rested before it left throws nothing.
+        let thrown := if e.timestamp - points(e.state(time)) < 50.0 then points(e.state(speed)) * 160.0 else 0.0
+        let to := (now.toDouble() - (e.dy + thrown) / WHEEL_ROW).roundToInt().max(0).min(last)
+        e.setState(drag, "")
+        e.setState(speed, "")
+        if to != now { onChange(s, to)? }
+    })
+    ui.events.on(key, Kind.PointerCancel, move (_s, e) => { e.setState(drag, "") })
+    ui.events.on(key, Kind.KeyDown, move (s, e) => {
+        let to := (now + (if e.code == Key.Down || e.code == Key.Right then 1 else if e.code == Key.Up || e.code == Key.Left then -1 else 0)).max(0).min(last)
+        if to == now { return }
+        e.preventDefault()
+        onChange(s, to)?
+    })
+    let mut values : List[Node] := []
+    for (i in range(options.length())) {
+        let away := (i.toDouble() - at).abs()
+        if away > 2.9 { continue }
+        let name := f"{key}-value-{i}"
+        let pick := ui.events.action(name, move (s, _e) => { if i != now { onChange(s, i)? } })
+        values += [box(key = name, msg = pick, position = ABSOLUTE, left = 0.0, right = 0.0, top = (i.toDouble() - at + 2.0) * WHEEL_ROW, height = WHEEL_ROW, align = CENTER,
+            justify = CENTER, opacity = (1.0 - away * 0.32).max(0.08), noFocusRing = true, children = [
+                text(options.at(i), size = 21.0 - away.min(2.0) * 2.0, fontFamily = 4, textColor = theme.text, whiteSpace = NO_WRAP),
+            ])]
+    }
+    box(key = key, role = "slider", label = label, valueText = options.get(now) ?? "", msg = ui.events.action(key, move (_s, _e) => {}), width = width, height = WHEEL_ROW * 5.0, position = RELATIVE, clip = true, shrink = 0.0,
+        cursor = POINTER, children = [
+            box(position = ABSOLUTE, left = 0.0, right = 0.0, top = WHEEL_ROW * 2.0, height = WHEEL_ROW, radius = 8.0, fillColor = theme.raised),
+        ] + values)
+}
+
+/// Creates two wheels for a time of day.
+///
+/// ## Example
+/// ```kestrel ignore
+/// timePicker(ui, "reminder", s.minutes, move (t, minutes) => { t.minutes = minutes })
+/// ```
+///
+/// ## Discussion
+/// Where people write 7:30 PM, a third wheel has AM and PM. `ui.clockHours` says so.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the picker, one for each. |
+/// | `minutes` | `Int` | required | The time in minutes after midnight, from `0` to `1439`. |
+/// | `onChange` | `(mut state : S, minutes : Int) -> void or Error with Effects` | required | Runs with the new time. |
+/// | `step` | `Int` | `1` | Minutes between two values, such as `5`. It divides 60. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the wheels. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `wheel`
+/// - `datePicker`
+public function timePicker[S](mut ui : Ui[S], key : String, minutes : Int, move onChange : (mut state : S, minutes : Int) -> void or Error with Effects,
+                              step : Int = 1, theme : WidgetTheme = W_APP) : Node {
+    let (hour, minute) := (minutes / 60 % 24, minutes % 60)
+    let short := ui.clockHours == 12
+    let hours := if short then [(if h == 0 then "12" else f"{h}") for h in 0..12] else [f"{h:02}" for h in 0..24]
+    row(key = key, justify = CENTER, gap = 4.0, children = [
+        wheel(ui, f"{key}-hour", hours, if short then hour % 12 else hour, move (s, i) => { onChange(s, (if short then hour / 12 * 12 + i else i) * 60 + minute)? }, label = ui.say("Hour"), width = 64.0, theme = theme),
+        wheel(ui, f"{key}-minute", [f"{m * step:02}" for m in 0..60 / step], minute / step, move (s, i) => { onChange(s, hour * 60 + i * step)? }, label = ui.say("Minute"), width = 64.0, theme = theme),
+        if short { wheel(ui, f"{key}-half", ["AM", "PM"], hour / 12, move (s, i) => { onChange(s, (hour % 12 + i * 12) * 60 + minute)? }, label = ui.say("AM or PM"), width = 64.0, theme = theme) },
     ])
 }
 

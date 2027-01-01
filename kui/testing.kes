@@ -3,12 +3,13 @@ boundary
 // on screen, all without a window. The engine delivers each event as it would from a person, so focus,
 // scrolling, disabled controls and covered controls behave as they do in the app.
 import trusted "../engine/include/kui/kui_kestrel.h"
+import kui.system.{Network}
 import kui.actions.{Actions}
 import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
 import kui.requests.{Post, Sent, asServed}
-import kui.session.{AppRef, destroy, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, Habits, keptAwake, statusBarShows, setHabits, setLanguages, setSafeArea, windowVisible}
+import kui.session.{AppRef, destroy, eventsLeft, forEngine, intFromNative, requestClose, running, setBounces, setNetworkState, setTextScale, setDark, Habits, keptAwake, statusBarShows, setHabits, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
 import std.http.{Request, Response}
 import std.json
@@ -648,6 +649,39 @@ public class TestApp[S, M : Equals + Copy] {
         setDark(this.app, dark)
         this.step()?
     }
+
+    /// Changes the way to the network, as when somebody leaves the WiFi.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `network` | `Network` | Required | What `ui.network()` gives from the next frame on. |
+    public mut function useNetwork(network : Network) : void or Error with Effects {
+        setNetworkState(this.app, match network { Network.Offline => 1, Network.Free => 2, Network.Metered => 3, _ => 0 })
+        this.step()?
+    }
+
+    /// Changes the text size in the person's settings.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `scale` | `double` | Required | What `ui.textScale` gives from the next frame on. |
+    public mut function useTextScale(scale : double) : void or Error with Effects {
+        setTextScale(this.app, scale)
+        this.step()?
+    }
+
+    /// Lets a finger pull a list past its edges, as iOS does, or stops that.
+    ///
+    /// ## Discussion
+    /// A test runs on a computer, where a list ends at its edge. Turn this on to test `pullToRefresh`.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `on` | `Bool` | `true` | Whether a list gives way. |
+    public function useBounce(on : Bool = true) : void with Effects { setBounces(this.app, on) }
 
     /// Whether the app still runs. It stops when it closes its window.
     public function isOpen() : Bool with Effects = running(this.app)

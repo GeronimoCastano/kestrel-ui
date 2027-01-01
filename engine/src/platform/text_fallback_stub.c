@@ -4,8 +4,8 @@
 #include "../internal.h"
 
 /* Only CoreText names a platform's system font file. Elsewhere the named candidates stand. */
-bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacity) {
-    (void)rounded;
+bool kui_platform_system_font_path(int design, char *path, size_t path_capacity) {
+    (void)design;
     if (path != NULL && path_capacity > 0) path[0] = '\0';
     return false;
 }

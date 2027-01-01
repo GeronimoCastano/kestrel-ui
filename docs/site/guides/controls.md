@@ -75,6 +75,12 @@ digits and the first weekday of a [language](languages.md).
 
 ![A calendar open below its field](../assets/shots/control-date.png){ width="420" }
 
+`wheel` and `timePicker` turn under the finger, as the wheels of iOS do, and `datePicker` stays the better choice for a date:
+
+```kestrel
+timePicker(ui, "reminder", s.minutes, move (t, minutes) => { t.minutes = minutes }, step = 5)
+```
+
 ## Tables and trees
 
 `table` asks for the text of a cell when the cell comes on screen, so ten thousand rows cost as

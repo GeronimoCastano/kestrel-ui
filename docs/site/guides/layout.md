@@ -26,6 +26,10 @@ The root view fills `ui.safeWidth` by `ui.safeHeight`. The engine positions the
 root inside the title bar, status bar, home indicator and display cutout.
 `ui.safeTop` and `ui.safeBottom` let a scrolling child end under the controls.
 
+The root always ends at the safe area. To draw beneath it, as a list behind a search bar does, give a child more than that
+height: `scroll(rows, height = ui.safeHeight + ui.safeBottom)` runs to the edge of the screen. `ABSOLUTE` still counts
+from the safe area, so `bottom = -ui.safeBottom` is the edge of the screen and `top = -ui.safeTop` the upper one.
+
 ## Scroll and lists
 
 `scroll(children = ..., height = ...)` clips one viewport. With `grow = 1.0` in place of a height it takes the

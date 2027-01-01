@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 678 functions in the public headers, with the comments from the source.
+The 688 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -25,6 +25,16 @@ Declared in `kui.h`.
 ```c
 void kui_app_bind_dom(KuiApp app, KuiDom *dom);
 ```
+
+Declared in `kui.h`.
+
+### `kui_app_bounces`
+
+```c
+void kui_app_bounces(KuiApp app, bool on);
+```
+
+Whether a finger pulls a list past its edges, as on iOS, where it is on. For tests.
 
 Declared in `kui.h`.
 
@@ -1075,6 +1085,16 @@ Declared in `kui.h`.
 ```c
 void kui_node_role(KuiApp app, KuiNode node, const char *role);
 ```
+
+Declared in `kui.h`.
+
+### `kui_node_scroll_pull`
+
+```c
+double kui_node_scroll_pull(KuiApp app, KuiNode node);
+```
+
+How far a finger pulls a scroll node down past its top, as it shows, in points. Only iOS lets it.
 
 Declared in `kui.h`.
 
@@ -3258,6 +3278,24 @@ double kui_text_range_rect_y(KuiApp app, int index);
 
 Declared in `kui.h`.
 
+### `kui_text_scale`
+
+```c
+double kui_text_scale(KuiApp app);
+```
+
+How much larger than usual the person wants text, 1 where the system does not say.
+
+Declared in `kui.h`.
+
+### `kui_text_scale_set`
+
+```c
+void kui_text_scale_set(KuiApp app, double scale);
+```
+
+Declared in `kui.h`.
+
 ## Images
 
 ### `kui_image_accent_color`
@@ -4466,6 +4504,22 @@ int kui_mock_token_count(const char *text);
 
 Declared in `kui.h`.
 
+### `kui_network`
+
+```c
+int kui_network(KuiApp app);
+```
+
+Declared in `kui.h`.
+
+### `kui_network_set`
+
+```c
+void kui_network_set(KuiApp app, int state);
+```
+
+Declared in `kui.h`.
+
 ### `kui_nodes_full`
 
 ```c
@@ -4556,6 +4610,26 @@ The folder that holds a packaged app's files, ending in a separator, read byte b
 
 Declared in `kui.h`.
 
+### `kui_pdf_page`
+
+```c
+int kui_pdf_page(const char *from, int page, const char *to, int longest);
+```
+
+Draws one page of a PDF, from 0 on, as a PNG whose longer side has `longest` pixels. Gives the number of pages, or 0 when the file is no PDF or has no such page. macOS and iOS.
+
+Declared in `kui.h`.
+
+### `kui_pdf_text`
+
+```c
+bool kui_pdf_text(const char *from, const char *to);
+```
+
+Writes the words of a PDF to a text file, with a form feed after each page. macOS and iOS.
+
+Declared in `kui.h`.
+
 ### `kui_pick_files`
 
 ```c
@@ -4563,6 +4637,16 @@ int kui_pick_files(KuiApp app, const char *extensions, int limit);
 ```
 
 Opens the system's file picker, which answers as kui\_pick\_photos does. extensions is "csv;txt", or empty for any file. A phone may offer other files too.
+
+Declared in `kui.h`.
+
+### `kui_pick_folder`
+
+```c
+int kui_pick_folder(KuiApp app);
+```
+
+Opens the system's picker for one folder. iOS gives a copy of it in a temporary folder. Android has none.
 
 Declared in `kui.h`.
 
@@ -4771,6 +4855,16 @@ void kui_prevent_activation(KuiApp app);
 ```
 
 Suppress activation dispatch for the current event only.
+
+Declared in `kui.h`.
+
+### `kui_preview`
+
+```c
+bool kui_preview(KuiApp app, const char *path);
+```
+
+Shows a file over the app on iOS, and in the system's own app on a computer.
 
 Declared in `kui.h`.
 

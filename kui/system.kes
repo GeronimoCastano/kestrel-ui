@@ -50,6 +50,109 @@ public function share(app : host.AppRef, text : String = "", files : List[String
     if !host.shareSheet(app, text, files.join("\n")) { return Error(host.nativeProblem(app)?) }
 }
 
+/// How the device reaches the network, from `kui.app.Ui.network`.
+///
+/// ## Discussion
+/// - `Unknown`: The system does not say. Ask the server and look at the answer.
+/// - `Offline`: There is no network.
+/// - `Free`: Such as WiFi or a cable.
+/// - `Metered`: Mobile data, a hotspot of a phone, or a network that should save data. Wait with large downloads.
+///
+/// ## Availability
+/// macOS and iOS. Elsewhere it is always `Unknown`.
+public enum Network {
+    Unknown
+    Offline
+    Free
+    Metered
+}
+
+package function networkOf(state : Int) : Network = match state { 1 => Network.Offline, 2 => Network.Free, 3 => Network.Metered, _ => Network.Unknown }
+
+/// Shows a file, such as a PDF, a picture or a table, without leaving the app on iOS.
+///
+/// ## Example
+/// ```kestrel ignore
+/// button("Show", ui.on(move (s, app) => { preview(app, s.bill)? })?)
+/// ```
+///
+/// ## Discussion
+/// iOS shows it over the app, where the person can also share or print it. On a computer the system opens the file in the app that it
+/// keeps for such files.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | The running app, from a handler of `ui.on`. |
+/// | `path` | `String` | Required | Absolute path of the file. |
+///
+/// ## Errors
+/// There is no such file, or the system cannot show it.
+///
+/// ## Availability
+/// macOS, Windows, Linux and iOS. Android gives an `Error`: use `share` there.
+///
+/// ## See also
+/// - `drawPdfPage`
+public function preview(app : host.AppRef, path : String) : void or Error with Effects {
+    if !host.previewFile(app, path) { return Error(host.nativeProblem(app)?) }
+}
+
+/// Reads the words of a PDF, one text for each page.
+///
+/// ## Discussion
+/// A page that is only a picture, such as a scan, gives `""`. A long document takes some seconds, so read it in a worker.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `path` | `String` | Required | The PDF. |
+///
+/// ## Errors
+/// The file is no PDF, or it has a password.
+///
+/// ## Availability
+/// macOS and iOS. Elsewhere it gives an `Error`.
+///
+/// ## See also
+/// - `drawPdfPage`
+public function pdfText(path : String) : List[String] or Error with Effects {
+    let words := fs.tempDir()? + "/words.txt"
+    if !host.pdfWords(path, words) {
+        forgetWritten(words)?
+        return Error(f"Cannot read the PDF {path}")
+    }
+    let text := fs.readFile(words)?
+    forgetWritten(words)?
+    let pages := text.split("\f").toList()
+    pages.slice(0, pages.length() - 1)
+}
+
+/// Draws one page of a PDF to a PNG, such as for an `image`, and gives the number of pages.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `path` | `String` | Required | The PDF. |
+/// | `page` | `Int` | Required | The page, from `0`. |
+/// | `to` | `String` | Required | The PNG to write. One that is there is replaced. |
+/// | `longest` | `Int` | `1600` | Pixels of the longer side, up to `8192`. |
+///
+/// ## Errors
+/// The file is no PDF, has a password or has no such page.
+///
+/// ## Availability
+/// macOS and iOS. Elsewhere it gives an `Error`.
+///
+/// ## See also
+/// - `pdfText`
+/// - `preview`
+public function drawPdfPage(path : String, page : Int, to : String, longest : Int = 1600) : Int or Error with Effects {
+    let pages := host.pdfDraw(path, page, to, longest)
+    if pages == 0 { return Error(f"Cannot draw page {page} of {path}") }
+    pages
+}
+
 /// Opens the app when the person logs in, or stops doing so.
 ///
 /// ## Example
@@ -127,6 +230,7 @@ public function skipBackup(path : String) : void or Error with Effects {
 package enum Wish {
     Photos(limit : Int)
     Files(types : List[String], limit : Int)
+    Folder
     Save(path : String)
     Location
     Unlock(reason : String)
@@ -139,6 +243,7 @@ package function ask(app : host.AppRef, wish : Wish) : Int or Error with Effects
     let number := match wish {
         Wish.Photos(limit) => host.askPhotos(app, limit),
         Wish.Files(types, limit) => host.askFiles(app, extensions(types)?, limit),
+        Wish.Folder => host.askFolder(app),
         Wish.Save(path) => host.askSave(app, path),
         Wish.Location => host.askLocation(app),
         Wish.Unlock(reason) => host.askUnlock(app, reason),

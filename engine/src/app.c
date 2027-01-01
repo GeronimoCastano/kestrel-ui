@@ -587,6 +587,9 @@ static KuiApp create(const char *title, int width, int height, int flags, const 
     app->finger_bounces = true;
     app->finger_edge_back = true;
 #endif
+    /* KUI_BOUNCE=1 tries the lists of iOS, which a finger pulls past their edges, in the same way. */
+    const char *bounce = getenv("KUI_BOUNCE");
+    if (bounce != NULL) app->finger_bounces = atoi(bounce) != 0;
     /* KUI_EDGE_BACK=1 tries the swipe back of iOS on a computer with a touch screen or a script. */
     const char *edge_back = getenv("KUI_EDGE_BACK");
     if (edge_back != NULL) app->finger_edge_back = atoi(edge_back) != 0;
@@ -2482,6 +2485,11 @@ int kui_app_system_theme(KuiApp app_handle) {
 void kui_app_system_theme_set(KuiApp app_handle, int theme) {
     KuiAppRec *app = app_from(app_handle);
     if (app != NULL) app->theme_given = theme == 1 || theme == 2 ? theme : 0;
+}
+
+void kui_app_bounces(KuiApp handle, bool on) {
+    KuiAppRec *app = app_from(handle);
+    if (app != NULL) app->finger_bounces = on;
 }
 
 static const char *languages(KuiAppRec *app) {
@@ -5149,6 +5157,14 @@ double kui_node_scroll_y(KuiApp handle, KuiNode node_handle) {
     if (entry == NULL) return app->nodes[index].style.scroll_y;
     if (entry->glide_y.active) return kui_glide_at(&entry->glide_y, app->time_ms);
     return fmax(0.0, kui_fling_at(&entry->fling_y, app->time_ms, entry->y));
+}
+
+double kui_node_scroll_pull(KuiApp handle, KuiNode node_handle) {
+    KuiAppRec *app = app_from(handle);
+    int index = index_of(app, node_handle);
+    if (index < 0 || app->nodes[index].kind != KUI_SCROLL) return 0.0;
+    const KuiScrollEntry *entry = kui_scroll_find(app, kui_node_identity(app, index));
+    return entry != NULL ? fmax(0.0, -entry->fling_y.over) : 0.0;
 }
 
 static bool scroll_moves(const KuiScrollEntry *entry) {

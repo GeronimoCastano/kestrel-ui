@@ -222,7 +222,8 @@ static void unload_face(KuiAppRec *app, int index);
 
 /* The faces that take their advances from the platform, in apply_platform_advances. */
 static bool platform_spaced(int face) {
-    return face == 8 || face == 15 || face == KUI_FACE_MONO_BOLD || face == KUI_FACE_SYSTEM_ROUNDED || face == KUI_FACE_COLOR_EMOJI;
+    return face == 8 || face == 15 || face == KUI_FACE_MONO_BOLD || face == KUI_FACE_SYSTEM_ROUNDED || face == KUI_FACE_SYSTEM_SERIF ||
+           face == KUI_FACE_COLOR_EMOJI;
 }
 
 /* HarfBuzz spaces the letters of some Apple fonts by their tracking table, always by the same part of the size, and no
@@ -320,9 +321,9 @@ static bool load_face_at(KuiAppRec *app, int index, const char *path) {
 /* Loads the file CoreText gives the platform's system font into a slot. The named candidates
  * come first; this is where they are all absent, as on iOS, which keeps its system face off any
  * fixed path. */
-static bool load_platform_system_face(KuiAppRec *app, int index, bool rounded) {
+static bool load_platform_system_face(KuiAppRec *app, int index, int design) {
     char path[1024];
-    if (!kui_platform_system_font_path(rounded, path, sizeof(path))) return false;
+    if (!kui_platform_system_font_path(design, path, sizeof(path))) return false;
     return load_face_at(app, index, path);
 }
 
@@ -520,7 +521,7 @@ bool kui_text_init_fonts(KuiAppRec *app) {
          * Noto Sans on Linux. */
 #if defined(SDL_PLATFORM_IOS)
         /* The simulator can also read the fonts of the Mac, which differ from those of iOS. */
-        load_platform_system_face(app, 8, false);
+        load_platform_system_face(app, 8, KUI_DESIGN_PLAIN);
 #endif
         const char *const candidates[] = {
             "/System/Library/Fonts/SFNS.ttf",
@@ -534,7 +535,7 @@ bool kui_text_init_fonts(KuiAppRec *app) {
         for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
             if (app->faces[8] != NULL || load_face_at(app, 8, candidates[i])) break;
         }
-        if (app->faces[8] == NULL) load_platform_system_face(app, 8, false);
+        if (app->faces[8] == NULL) load_platform_system_face(app, 8, KUI_DESIGN_PLAIN);
     } else {
         load_face_at(app, 8, system_ui);
     }
@@ -543,7 +544,7 @@ bool kui_text_init_fonts(KuiAppRec *app) {
 #if !defined(SDL_PLATFORM_IOS)
     if (!load_face_at(app, KUI_FACE_SYSTEM_ROUNDED, "/System/Library/Fonts/SFNSRounded.ttf"))
 #endif
-        load_platform_system_face(app, KUI_FACE_SYSTEM_ROUNDED, true);
+        load_platform_system_face(app, KUI_FACE_SYSTEM_ROUNDED, KUI_DESIGN_ROUNDED);
     /* Face 15 is the monospace face. Chromium resolves the design's ui-monospace, Menlo stack to
      * Menlo on macOS, and SF Mono's advances differ from it, so Menlo is the one loaded. Family
      * index 5 uses it where it is installed. */
@@ -797,6 +798,13 @@ int kui_family_face(KuiAppRec *app, int family) {
     case 6: return app->faces[KUI_FACE_SYSTEM_ROUNDED] != NULL ? KUI_FACE_SYSTEM_ROUNDED
                                                               : (app->faces[8] != NULL ? 8 : 0);
     case 7: ensure_bundled_family(app, 7); return app->faces[KUI_FACE_DISPLAY] != NULL ? KUI_FACE_DISPLAY : 6;
+    case KUI_FONT_FAMILY_SYSTEM_SERIF:
+        /* Few apps draw it, so its file is read when the first text asks. */
+        if (!app->serif_probed) {
+            app->serif_probed = true;
+            if (load_platform_system_face(app, KUI_FACE_SYSTEM_SERIF, KUI_DESIGN_SERIF) && app->face_sizes[0] > 0) set_size64(app, app->face_sizes[0]);
+        }
+        return app->faces[KUI_FACE_SYSTEM_SERIF] != NULL ? KUI_FACE_SYSTEM_SERIF : 7;
     case KUI_FONT_FAMILY_MATH:
         if (!app->math_probed) {
             app->math_probed = true;

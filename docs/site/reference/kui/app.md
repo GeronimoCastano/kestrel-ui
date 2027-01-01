@@ -418,6 +418,7 @@ public class Ui[S] {
     public var region : String := ""
     public var firstWeekday : Int := 0
     public var clockHours : Int := 24
+    public var textScale : double := 1.0
     public var dark : Bool := true
     public var theme : WidgetTheme := W_DARK
     new()
@@ -435,6 +436,8 @@ public class Ui[S] {
     public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0, certificate : String = "") : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
     public mut function files(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, types : List[String] = [], limit : Int = 1) : Int or Error
+    public mut function folder(move run : (mut state : S, folder : String or Error) -> void or Error with Effects) : Int or Error
+    public mut function network() : Network
     public mut function saveFile(name : String, move write : (mut state : S, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
     public mut function saveFile(name : String, move write : (mut state : S, app : AppRef, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
     public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
@@ -608,6 +611,15 @@ public var clockHours : Int := 24
 ```
 
 `24` when the person reads 18:30 and `12` when they read 6:30 pm.
+
+### `textScale`
+
+```kestrel
+public var textScale : double := 1.0
+```
+
+How much larger than usual the person wants text, such as `1.35`, or less than `1.0` for smaller text. It is the text size in the
+settings of iOS, and `1.0` elsewhere. Multiply the sizes of text with it, and leave rows room to grow.
 
 ### `dark`
 
@@ -1167,6 +1179,59 @@ macOS, Windows, Linux, iOS and Android.
 - `Ui.photos`
 - `Ui.saveFile`
 - `Ui.share`
+
+### `folder`
+
+```kestrel
+public mut function folder(move run : (mut state : S, folder : String or Error) -> void or Error with Effects) : Int or Error
+```
+
+Lets someone pick a folder, and hands its path to `run`.
+
+## Discussion
+iOS gives a copy of the folder in a temporary place, with all that is in it: move what you need later. A large one takes a while.
+macOS, Windows and Linux give the folder itself.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `run` | `(mut state : S, folder : String or Error) -> void or Error with Effects` | Required | Gets the absolute path, `""` when the person closed the picker, or an `Error` that says why there is none. |
+
+## Return value
+The message that opens the picker, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux and iOS. On Android `run` gets an `Error`.
+
+## See also
+- `Ui.files`
+
+### `network`
+
+```kestrel
+public mut function network() : Network
+```
+
+How the device reaches the network now. The app draws again when that changes.
+
+## Example
+```kestrel
+if ui.network() == Network.Offline { text("You are offline") }
+```
+
+## Discussion
+The app listens from the first call on, and the system tells it of a change, so this costs no battery. The first frame that
+asks may get `Unknown`. A network is no promise that a server answers, so still look at the reply of `ui.load`.
+
+## Availability
+macOS and iOS. Elsewhere it is always `Unknown`.
+
+## See also
+- `kui.system.Network`
+- `Ui.load`
 
 ### `saveFile`
 

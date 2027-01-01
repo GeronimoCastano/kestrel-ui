@@ -91,6 +91,17 @@ The first eight points of a drag decide who gets it, and that stays so until the
 
 A control of your own keeps the finger with `capturePointer`, as [Gestures and input](gestures.md) shows.
 
+## Pull to refresh
+
+Put `pullToRefresh` right above a list. Only iOS lets a finger pull a list past its top, so offer a button or a shortcut too.
+
+```kestrel
+column(height = ui.safeHeight, children = [
+    pullToRefresh(ui, "mail", s.loading, move t => { t.loading = true }),
+    scroll(rows, key = "mail", grow = 1.0),
+])
+```
+
 ## Let people sort a list
 
 `sortable` of `kui.controls` builds a list whose rows people drag into the order they want:

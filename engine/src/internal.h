@@ -34,7 +34,9 @@
 /* The bundled font for mathematics, which font family 8 draws. */
 #define KUI_FACE_MATH (KUI_FACE_MORE_SYSTEM + KUI_SYSTEM_FACE_COUNT - 4)
 #define KUI_FONT_FAMILY_MATH 8
-#define KUI_FACE_COUNT (KUI_FACE_MATH + 1)
+/* The serif face of the platform, New York on Apple platforms, which font family 9 draws. */
+#define KUI_FACE_SYSTEM_SERIF (KUI_FACE_MATH + 1)
+#define KUI_FACE_COUNT (KUI_FACE_SYSTEM_SERIF + 1)
 #define KUI_LABEL_CAP 160
 #define KUI_VALUE_CAP 48
 #define KUI_EVENT_TEXT_CAP 256
@@ -1782,6 +1784,9 @@ typedef struct KuiAppRec {
     bool face_italic[KUI_FACE_COUNT];
     bool mono_probed, display_probed;
     bool math_probed;
+    bool serif_probed;
+    double text_scale_given; /* of kui_text_scale_set, 0 for the system's */
+    int network_given; /* of kui_network_set */
     int face_count;
     char system_face_name[KUI_SYSTEM_FACE_COUNT][256];
     struct KuiFallbackEntry { uint32_t key; int face; } *system_fallback; /* the codepoint, and whether it is bold */
@@ -1989,7 +1994,8 @@ bool kui_platform_glyph_box(const char *path, int face_index, int size64, uint32
 
 /* The file CoreText gives the platform's system UI font, the rounded design when rounded is set.
  * Writes its path and returns true when the platform names one. Elsewhere this returns false. */
-bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacity);
+enum { KUI_DESIGN_PLAIN, KUI_DESIGN_ROUNDED, KUI_DESIGN_SERIF };
+bool kui_platform_system_font_path(int design, char *path, size_t path_capacity);
 
 /* platform/sdl3.c */
 bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height, int flags);
@@ -2360,6 +2366,13 @@ bool kui_system_print(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_print(KuiAppRec *app, const KuiPrintJob *job);
 bool kui_system_photos(KuiAppRec *app, int id, int limit);
 bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit);
+bool kui_system_folder(KuiAppRec *app, int id);
+bool kui_system_preview(KuiAppRec *app, const char *path);
+bool kui_system_pdf_text(const char *from, const char *to);
+int kui_system_pdf_page(const char *from, int page, const char *to, int longest);
+double kui_system_text_scale(void);
+/* KUI_NETWORK_... as it is now. The first call starts to listen, and a change posts an answer without a question. */
+int kui_system_network(KuiApp app);
 /* The answer to kui_save_file goes through kui_save_finish, which removes the file. */
 bool kui_system_save(KuiAppRec *app, int id, const char *path);
 void kui_save_finish(KuiApp app, int id, const char *path, int state, const char *text);

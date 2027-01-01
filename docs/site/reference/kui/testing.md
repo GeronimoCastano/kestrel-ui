@@ -146,6 +146,9 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function wait(milliseconds : double) : void or Error with Effects
     public mut function safeArea(top : double = 0.0, right : double = 0.0, bottom : double = 0.0, left : double = 0.0) : void or Error with Effects
     public mut function useDark(dark : Bool) : void or Error with Effects
+    public mut function useNetwork(network : Network) : void or Error with Effects
+    public mut function useTextScale(scale : double) : void or Error with Effects
+    public function useBounce(on : Bool = true) : void with Effects
     public function isOpen() : Bool with Effects
     public function snapshot(path : String) : void or Error with Effects
 }
@@ -673,6 +676,48 @@ Changes the system's setting to dark or light, as the person would while the app
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `dark` | `Bool` | Required | What `ui.dark` gives from the next frame on, in every window. |
+
+### `useNetwork`
+
+```kestrel
+public mut function useNetwork(network : Network) : void or Error with Effects
+```
+
+Changes the way to the network, as when somebody leaves the WiFi.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `network` | `Network` | Required | What `ui.network()` gives from the next frame on. |
+
+### `useTextScale`
+
+```kestrel
+public mut function useTextScale(scale : double) : void or Error with Effects
+```
+
+Changes the text size in the person's settings.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `scale` | `double` | Required | What `ui.textScale` gives from the next frame on. |
+
+### `useBounce`
+
+```kestrel
+public function useBounce(on : Bool = true) : void with Effects
+```
+
+Lets a finger pull a list past its edges, as iOS does, or stops that.
+
+## Discussion
+A test runs on a computer, where a list ends at its edge. Turn this on to test `pullToRefresh`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `on` | `Bool` | `true` | Whether a list gives way. |
 
 ### `isOpen`
 

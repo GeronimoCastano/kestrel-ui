@@ -5,8 +5,8 @@
 /// fade out while a sheet or a dialog covers them, and move with the page that they are on.
 import kui.app.{SystemControl, Ui}
 import kui.icons.{systemIcon}
-import kui.session.{NATIVE_BUTTON, NATIVE_QUESTION, NATIVE_SWITCH, nativeQuestionText}
-import kui.ui.{Node, box, column, row, scroll, spacer, text}
+import kui.session.{clearFocus, NATIVE_BUTTON, NATIVE_QUESTION, NATIVE_SWITCH, nativeQuestionText}
+import kui.ui.{InputKind, Node, box, column, row, scroll, spacer, text}
 import kui.widgets.{W_APP, WidgetTheme}
 
 const CENTER : Int = 2
@@ -244,5 +244,55 @@ public function titlePage[S](mut ui : Ui[S], key : String, title : String, move 
                 row(gap = 8.0, children = right),
             ]),
         ]),
+    ])
+}
+
+/// A field of glass to search with, at the foot of a page, as iOS 26 has.
+///
+/// ## Example
+/// ```kestrel ignore
+/// searchBar(ui, "find", s.words, move (t, words) => { t.words = words })
+/// ```
+///
+/// ## Discussion
+/// In use it is wider, and a button beside it empties the field and ends the search. Put it over the end of a list, in a box with
+/// `position = 4` and `bottom = ui.keyboard.max(ui.safeBottom) + 10.0`, so it stays above the keyboard.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Key of the field, one for each. |
+/// | `value` | `String` | required | The words in it. |
+/// | `onChange` | `(mut state : S, text : String) -> void or Error with Effects` | required | Runs with the new words, and with `""` when the search ends. |
+/// | `placeholder` | `String` | `""` | What the empty field shows. Empty shows Search. |
+/// | `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs when someone presses Enter or Search. |
+/// | `width` | `double` | `360.0` | Width in use, with the button. At rest it is 40 points less. |
+/// | `theme` | `WidgetTheme` | The app's | Colours. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `titlePage`
+/// - `kui.app.Ui.input`
+public function searchBar[S](mut ui : Ui[S], key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects,
+                             placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {},
+                             width : double = 360.0, theme : WidgetTheme = W_APP) : Node or Error {
+    let open := ui.focusedKey == key || value != ""
+    let wider := ui.animate(f"{key}-wider", if open then 1.0 else 0.0, 250.0)
+    let room := width - 40.0 * (1.0 - wider) - 56.0 * wider
+    let name := if placeholder != "" then placeholder else ui.say("Search")
+    let end := ui.on(move (s, app) => {
+        onChange(s, "")?
+        clearFocus(app)
+    })?
+    row(width = width, height = 48.0, shrink = 0.0, align = CENTER, justify = if open then 4 else CENTER, children = [
+        row(width = room, height = 48.0, radius = 24.0, fillColor = theme.surface, opacity = 1.0, borderColor = theme.border, borderWidth = 0.5, align = CENTER, paddingLeft = 12.0, gap = 4.0, children = [
+            systemIcon("magnifyingglass", f"{key}-glass", size = 17.0, weight = 500, tint = theme.text),
+            ui.input(key, value, move (s, text) => { onChange(s, text)? }, onSubmit = onSubmit, label = name, placeholder = name, width = room - 40.0, height = 40.0,
+                fontFamily = SYSTEM, fillColor = 0, textColor = theme.text, placeholderColor = theme.muted, fontSize = 17.0, paddingX = 4.0, kind = InputKind.Search, focusRing = false),
+        ]),
+        if open { glassButton(ui, f"{key}-end", ui.say("Close"), end, symbol = "xmark", tint = theme.text, size = 48.0) },
     ])
 }

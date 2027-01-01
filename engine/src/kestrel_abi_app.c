@@ -15,6 +15,11 @@ void kk_app_bind_dom(double app, double dom) {
     kui_app_bind_dom(c_app, c_dom);
 }
 
+void kk_app_bounces(double app, bool on) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_app_bounces(c_app, on);
+}
+
 double kk_app_create(const char *title, double width, double height, double flags) {
     int c_width = kkimpl_int_in(width);
     int c_height = kkimpl_int_in(height);
@@ -1277,6 +1282,12 @@ void kk_node_role(double app, double node, const char *role) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     KuiNode c_node = kkimpl_node_in(node);
     kui_node_role(c_app, c_node, role);
+}
+
+double kk_node_scroll_pull(double app, double node) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    KuiNode c_node = kkimpl_node_in(node);
+    return kui_node_scroll_pull(c_app, c_node);
 }
 
 double kk_node_scroll_y(double app, double node) {

@@ -14,23 +14,25 @@
 #endif
 #include "../internal.h"
 
-/* The file CoreText draws the platform's system UI font from, the rounded design when rounded is set
- * and the platform has it. iOS keeps its system fonts where no fixed path names them, so text.c asks
+/* The file CoreText draws the platform's system UI font from, in the rounded or the serif design
+ * where the platform has it. iOS keeps its system fonts where no fixed path names them, so text.c asks
  * here for the file instead of listing candidates. */
-bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacity) {
+bool kui_platform_system_font_path(int design, char *path, size_t path_capacity) {
     if (path == NULL || path_capacity == 0) return false;
     path[0] = '\0';
 #if TARGET_OS_IPHONE
     UIFontDescriptor *descriptor = [UIFont systemFontOfSize:17.0].fontDescriptor;
-    if (rounded) {
-        UIFontDescriptor *design = [descriptor fontDescriptorWithDesign:UIFontDescriptorSystemDesignRounded];
-        if (design != nil) descriptor = design;
+    if (design != KUI_DESIGN_PLAIN) {
+        UIFontDescriptor *drawn = [descriptor fontDescriptorWithDesign:design == KUI_DESIGN_SERIF ? UIFontDescriptorSystemDesignSerif
+                                                                                          : UIFontDescriptorSystemDesignRounded];
+        if (drawn != nil) descriptor = drawn;
     }
 #else
     NSFontDescriptor *descriptor = [NSFont systemFontOfSize:17.0].fontDescriptor;
-    if (rounded) {
-        NSFontDescriptor *design = [descriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded];
-        if (design != nil) descriptor = design;
+    if (design != KUI_DESIGN_PLAIN) {
+        NSFontDescriptor *drawn = [descriptor fontDescriptorWithDesign:design == KUI_DESIGN_SERIF ? NSFontDescriptorSystemDesignSerif
+                                                                                          : NSFontDescriptorSystemDesignRounded];
+        if (drawn != nil) descriptor = drawn;
     }
 #endif
     CTFontRef font = CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)descriptor, 17.0, NULL);
@@ -39,9 +41,9 @@ bool kui_platform_system_font_path(bool rounded, char *path, size_t path_capacit
     CFRelease(font);
 #if TARGET_OS_IPHONE
     /* iOS names no file for its rounded design. It keeps the file beside the others. */
-    if (rounded && url == nil) {
+    if (design == KUI_DESIGN_ROUNDED && url == nil) {
         char plain[1024];
-        if (!kui_platform_system_font_path(false, plain, sizeof(plain))) return false;
+        if (!kui_platform_system_font_path(KUI_DESIGN_PLAIN, plain, sizeof(plain))) return false;
         NSString *fonts = [NSString stringWithUTF8String:plain].stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
         url = [NSURL fileURLWithPath:[fonts stringByAppendingPathComponent:@"CoreUI/SFUIRounded.ttf"]];
         if (![NSFileManager.defaultManager isReadableFileAtPath:url.path]) return false;

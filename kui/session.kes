@@ -1653,6 +1653,9 @@ public function nodeMaxScrollY(app : AppRef, node : NodeRef) : double with Effec
 /// - `kui.app.Ui.list`
 public function nodeScrollY(app : AppRef, node : NodeRef) : double with Effects =
     kk_node_scroll_y(app.toDouble(), node.toDouble())
+// How far a finger on iOS pulls a list down past its top, in points.
+package function nodeScrollPull(app : AppRef, node : NodeRef) : double with Effects =
+    kk_node_scroll_pull(app.toDouble(), node.toDouble())
 // Scrolls the scroll containers above a node so the node's bottom edge meets their visible bottom.
 // The next frame clamps the offset to each container's range.
 /// Scrolls the scroll containers above a node so that its bottom edge meets their visible bottom.
@@ -5019,6 +5022,7 @@ package function voiceFor(app : AppRef, language : String) : Bool with Effects =
 // Whether the system shows dark windows. A system that does not say counts as dark, as the controls do.
 package function darkSystem(app : AppRef) : Bool with Effects = systemTheme(app) != 1
 package function setDark(app : AppRef, dark : Bool) : void with Effects { kk_app_system_theme_set(app.toDouble(), if dark then 2.0 else 1.0) }
+package function setBounces(app : AppRef, on : Bool) : void with Effects { kk_app_bounces(app.toDouble(), on) }
 
 // The engine side of kui.system. An answer that comes later arrives as an event of kind ANSWER_EVENT.
 const ANSWER_EVENT : Int = 27
@@ -5031,6 +5035,14 @@ package function askFiles(app : AppRef, extensions : String, limit : Int) : Int 
 package function askSave(app : AppRef, path : String) : Int with Effects = intFromNative(kk_save_file(app.toDouble(), forEngine(path)))
 package function askLocation(app : AppRef) : Int with Effects = intFromNative(kk_locate(app.toDouble()))
 package function askNotices(app : AppRef, ask : Bool) : Int with Effects = intFromNative(kk_native_notify_allowed(app.toDouble(), ask))
+package function askFolder(app : AppRef) : Int with Effects = intFromNative(kk_pick_folder(app.toDouble()))
+package function previewFile(app : AppRef, path : String) : Bool with Effects = kk_preview(app.toDouble(), forEngine(path))
+package function pdfWords(from : String, to : String) : Bool with Effects = kk_pdf_text(forEngine(from), forEngine(to))
+package function pdfDraw(from : String, page : Int, to : String, longest : Int) : Int with Effects = intFromNative(kk_pdf_page(forEngine(from), page.toDouble(), forEngine(to), longest.toDouble()))
+package function textScale(app : AppRef) : double with Effects = kk_text_scale(app.toDouble())
+package function setTextScale(app : AppRef, scale : double) : void with Effects { kk_text_scale_set(app.toDouble(), scale) }
+package function networkState(app : AppRef) : Int with Effects = intFromNative(kk_network(app.toDouble()))
+package function setNetworkState(app : AppRef, state : Int) : void with Effects { kk_network_set(app.toDouble(), state.toDouble()) }
 package function shrinkPicture(from : String, to : String, longest : Int) : Bool with Effects = kk_picture_shrink(forEngine(from), forEngine(to), longest.toDouble())
 package function skipBackup(path : String) : Bool with Effects = kk_skip_backup(forEngine(path))
 package function askUnlock(app : AppRef, reason : String) : Int with Effects = intFromNative(kk_unlock(app.toDouble(), forEngine(reason)))

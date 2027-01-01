@@ -310,6 +310,102 @@ bool kui_native_notify_cancel(KuiApp handle, const char *key) {
 
 bool kui_skip_backup(const char *path) { return path != NULL && path[0] != '\0' && kui_system_skip_backup(path); }
 
+int kui_pick_folder(KuiApp handle) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return 0;
+    if (app->headless) return scripted(app, handle);
+    int id = kui_answer_open();
+    return finish(app, kui_system_folder(app, id), "this system could not show folders") ? id : 0;
+}
+
+bool kui_preview(KuiApp handle, const char *path) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return false;
+    SDL_PathInfo info;
+    if (path == NULL || !SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE) return finish(app, false, "there is no such file");
+    if (app->headless) {
+        SDL_snprintf(app->last_shared, sizeof(app->last_shared), "%s", path);
+        return true;
+    }
+    return finish(app, kui_system_preview(app, path), "this system could not show the file");
+}
+
+bool kui_pdf_text(const char *from, const char *to) { return from != NULL && to != NULL && kui_system_pdf_text(from, to); }
+
+int kui_pdf_page(const char *from, int page, const char *to, int longest) {
+    return from != NULL && to != NULL && page >= 0 && longest > 0 && longest <= 8192 ? kui_system_pdf_page(from, page, to, longest) : 0;
+}
+
+double kui_text_scale(KuiApp handle) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL) return 1.0;
+    app = kui_window_first(app);
+    return app->text_scale_given > 0.0 ? app->text_scale_given : app->headless ? 1.0 : kui_system_text_scale();
+}
+
+void kui_text_scale_set(KuiApp handle, double scale) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app != NULL) kui_window_first(app)->text_scale_given = scale;
+}
+
+int kui_network(KuiApp handle) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL) return KUI_NETWORK_UNKNOWN;
+    app = kui_window_first(app);
+    return app->network_given != 0 || app->headless ? app->network_given : kui_system_network(app->handle);
+}
+
+void kui_network_set(KuiApp handle, int state) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app != NULL) kui_window_first(app)->network_given = state;
+}
+
+#if !defined(__APPLE__)
+bool kui_system_pdf_text(const char *from, const char *to) {
+    (void)from; (void)to;
+    return false;
+}
+int kui_system_pdf_page(const char *from, int page, const char *to, int longest) {
+    (void)from; (void)page; (void)to; (void)longest;
+    return 0;
+}
+double kui_system_text_scale(void) { return 1.0; }
+int kui_system_network(KuiApp app) {
+    (void)app;
+    return KUI_NETWORK_UNKNOWN;
+}
+#if defined(SDL_PLATFORM_ANDROID)
+bool kui_system_folder(KuiAppRec *app, int id) {
+    (void)id;
+    kui_system_error(app, "Android gives an app no folder of files");
+    return false;
+}
+#endif
+/* A space or a # in a path would end the address early. */
+bool kui_system_preview(KuiAppRec *app, const char *path) {
+#if defined(SDL_PLATFORM_ANDROID)
+    (void)path;
+    kui_system_error(app, "share the file on Android, where another app shows it");
+    return false;
+#else
+    (void)app;
+    size_t room = strlen(path) * 3 + 9, at;
+    char *address = SDL_malloc(room);
+    if (address == NULL) return false;
+    at = SDL_strlcpy(address, path[0] == '/' ? "file://" : "file:///", room);
+    for (const unsigned char *c = (const unsigned char *)path; *c != 0; c++) {
+        if (SDL_isalnum(*c) || strchr("/:-._~", *c) != NULL) address[at++] = (char)*c;
+        else if (*c == '\\') address[at++] = '/';
+        else at += (size_t)SDL_snprintf(address + at, room - at, "%%%02X", *c);
+    }
+    address[at] = '\0';
+    bool opened = SDL_OpenURL(address);
+    SDL_free(address);
+    return opened;
+#endif
+}
+#endif
+
 bool kui_picture_shrink(const char *from, const char *to, int longest) { return kui_picture_smaller(from, to, longest); }
 
 int kui_native_notify_allowed(KuiApp handle, bool ask) {
@@ -390,6 +486,16 @@ static bool choose(KuiAppRec *app, int id, int limit, const char *name, const ch
 bool kui_system_photos(KuiAppRec *app, int id, int limit) {
     return choose(app, id, limit, "Images", "png;jpg;jpeg;heic;heif;webp;gif;bmp;tif;tiff",
                   SDL_GetUserFolder(SDL_FOLDER_PICTURES));
+}
+
+bool kui_system_folder(KuiAppRec *app, int id) {
+    Choice *choice = SDL_calloc(1, sizeof(*choice) + 1);
+    if (choice == NULL) return false;
+    choice->app = app->handle;
+    choice->id = id;
+    choice->limit = 1;
+    SDL_ShowOpenFolderDialog(files_chosen, choice, app->window, NULL, false);
+    return true;
 }
 
 bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit) {

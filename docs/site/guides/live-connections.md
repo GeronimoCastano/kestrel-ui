@@ -68,6 +68,13 @@ if s.line.connections != s.seen {
 `Live` does not try again after a refusal such as status 401 or a close with a reason. `code`
 and `problem` say why.
 
+## In the background
+
+iOS stops an app some seconds after the person leaves it, and a `Live` connection ends with it. That saves the battery: an app
+that stays connected all day, for example by playing silence, keeps the radio and the processor awake. Connect again when the
+window gets the focus, and ask the server what was missed. For news that cannot wait, let the server send a
+[push notification](notifications.md). An app that plays sound goes on in the background while it plays.
+
 ## A server with its own certificate
 
 Name the certificate of a computer at home when you make the connection:

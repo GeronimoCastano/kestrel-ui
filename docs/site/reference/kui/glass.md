@@ -196,3 +196,39 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `glassButton`
 - `kui.app.Ui.scrolled`
+
+## `searchBar`
+
+```kestrel
+public function searchBar[S](mut ui : Ui[S], key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, width : double = 360.0, theme : WidgetTheme = W_APP) : Node or Error
+```
+
+A field of glass to search with, at the foot of a page, as iOS 26 has.
+
+## Example
+```kestrel
+searchBar(ui, "find", s.words, move (t, words) => { t.words = words })
+```
+
+## Discussion
+In use it is wider, and a button beside it empties the field and ends the search. Put it over the end of a list, in a box with
+`position = 4` and `bottom = ui.keyboard.max(ui.safeBottom) + 10.0`, so it stays above the keyboard.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Key of the field, one for each. |
+| `value` | `String` | required | The words in it. |
+| `onChange` | `(mut state : S, text : String) -> void or Error with Effects` | required | Runs with the new words, and with `""` when the search ends. |
+| `placeholder` | `String` | `""` | What the empty field shows. Empty shows Search. |
+| `onSubmit` | `(mut state : S) -> void or Error with Effects` | does nothing | Runs when someone presses Enter or Search. |
+| `width` | `double` | `360.0` | Width in use, with the button. At rest it is 40 points less. |
+| `theme` | `WidgetTheme` | The app's | Colours. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `titlePage`
+- `kui.app.Ui.input`

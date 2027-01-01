@@ -1,0 +1,96 @@
+// What an app learns from a phone: the network, the text size, a folder, and the pages of a PDF.
+import kui.app.{Ui}
+import kui.glass.{searchBar}
+import kui.system.{Network, drawPdfPage, pdfText, preview}
+import kui.print.{pageBreak, savePdf}
+import kui.testing.{testApp}
+import kui.ui.{Node, button, column, text}
+import std.fs
+import std.test.{assertEq, assertFalse, assertTrue}
+
+function bill(_s : Desk, mut _ui : Ui[Desk]) : Node or Error = column([text("Invoice 17"), pageBreak(), text("Thank you")])
+
+class Desk {
+    public var folder : String = "none"
+    public var words : String = ""
+    public var problem : String = ""
+}
+
+function view(s : Desk, mut ui : Ui[Desk]) : Node or Error =
+    column([
+        text(if ui.network() == Network.Offline then "You are offline" else "Online", size = 20.0 * ui.textScale, key = "state"),
+        button("Folder", ui.folder(move (t, folder) => match folder {
+            Error(e) => { t.problem = e.message() },
+            path => { t.folder = path },
+        })?),
+        button("Show", ui.on(move (_t, app) => { preview(app, "assets/images/checker.png")? })?),
+        button("Write", ui.on(move (t, app) => {
+            let folder := fs.tempDir()?
+            let _ := savePdf(app, t, bill, f"{folder}/bill.pdf")?
+            t.folder = folder
+        })?),
+        searchBar(ui, "find", s.words, move (t, words) => { t.words = words }, width = 300.0)?,
+    ])
+
+@test
+function theViewFollowsTheNetworkAndTheTextSize() : void or Error with Effects {
+    let mut app := testApp(Desk(), view, width = 360, height = 600)?
+    assertTrue(app.find("Online")?.isSome())
+    app.useNetwork(Network.Offline)?
+    assertTrue(app.find("You are offline")?.isSome())
+    app.useNetwork(Network.Metered)?
+    assertTrue(app.find("Online")?.isSome())
+    let Some(before) := app.find("state")? otherwise { return Error("There is no state") }
+    app.useTextScale(1.5)?
+    let Some(after) := app.find("state")? otherwise { return Error("There is no state") }
+    assertTrue(after.height > before.height * 1.4)
+}
+
+@test
+function aFolderArrives() : void or Error with Effects {
+    let app := testApp(Desk(), view, width = 360, height = 600)?
+    app.answer("/tmp/my course")
+    app.click("Folder")?
+    app.wait(50.0)?
+    assertEq(app.state.folder, "/tmp/my course")
+    app.click("Folder")?
+    app.wait(50.0)?
+    assertEq(app.state.folder, "")
+    app.answer("error:No such folder.")
+    app.click("Folder")?
+    app.wait(50.0)?
+    assertEq(app.state.problem, "No such folder.")
+    app.click("Show")?
+}
+
+@test
+function aSearchEndsWithItsButton() : void or Error with Effects {
+    let mut app := testApp(Desk(), view, width = 360, height = 600)?
+    assertFalse(app.find("find-end")?.isSome())
+    app.click("find")?
+    app.type("kes")?
+    app.wait(400.0)?
+    assertEq(app.state.words, "kes")
+    app.click("find-end")?
+    app.wait(400.0)?
+    assertEq(app.state.words, "")
+    assertFalse(app.find("find-end")?.isSome())
+}
+
+@test
+function aPdfIsReadAndDrawn() : void or Error with Effects {
+    when target.os == "macos" || target.os == "ios" {
+        let app := testApp(Desk(), view, width = 360, height = 600)?
+        app.click("Write")?
+        let (file, picture) := (f"{app.state.folder}/bill.pdf", f"{app.state.folder}/page.png")
+        let pages := pdfText(file)?
+        assertEq(pages.length(), 2)
+        assertTrue(pages[0].contains("Invoice 17") && pages[1].contains("Thank you"))
+        assertEq(drawPdfPage(file, 1, picture, longest = 400)?, 2)
+        // The height in the header of a PNG.
+        let bytes := fs.readBytes(picture)?.toList()
+        assertEq(bytes[22] * 256 + bytes[23], 400)
+        assertTrue(match drawPdfPage(file, 2, picture) { Error(_) => true, _ => false })
+        assertTrue(match pdfText("assets/images/checker.png") { Error(_) => true, _ => false })
+    }
+}

@@ -802,6 +802,25 @@ int kui_pick_photos(KuiApp app, int limit);
 /* Opens the system's file picker, which answers as kui_pick_photos does. extensions is "csv;txt", or empty for any
  * file. A phone may offer other files too. */
 int kui_pick_files(KuiApp app, const char *extensions, int limit);
+/* Opens the system's picker for one folder. iOS gives a copy of it in a temporary folder. Android has none. */
+int kui_pick_folder(KuiApp app);
+/* Shows a file over the app on iOS, and in the system's own app on a computer. */
+bool kui_preview(KuiApp app, const char *path);
+/* Writes the words of a PDF to a text file, with a form feed after each page. macOS and iOS. */
+bool kui_pdf_text(const char *from, const char *to);
+/* Draws one page of a PDF, from 0 on, as a PNG whose longer side has `longest` pixels. Gives the number of pages, or 0
+ * when the file is no PDF or has no such page. macOS and iOS. */
+int kui_pdf_page(const char *from, int page, const char *to, int longest);
+/* How much larger than usual the person wants text, 1 where the system does not say. */
+double kui_text_scale(KuiApp app);
+void kui_text_scale_set(KuiApp app, double scale);
+/* The way to the network. The app hears of a change as an answer without a question. */
+#define KUI_NETWORK_UNKNOWN 0
+#define KUI_NETWORK_NONE 1
+#define KUI_NETWORK_FREE 2
+#define KUI_NETWORK_METERED 3
+int kui_network(KuiApp app);
+void kui_network_set(KuiApp app, int state);
 /* Asks where a copy of the file goes, under the file's name, and puts it there. The answer is "yes", or closed when
  * the person chose no place. The file and its folder are the engine's from here on, and it removes them. */
 int kui_save_file(KuiApp app, const char *path);
@@ -998,6 +1017,8 @@ double kui_node_max_scroll_y(KuiApp app, KuiNode node);
 /* The vertical offset a scroll container has in the next frame. It counts the input handled since the last frame
  * and the next step of a wheel notch, so an app can build the rows that frame shows. */
 double kui_node_scroll_y(KuiApp app, KuiNode node);
+/* How far a finger pulls a scroll node down past its top, as it shows, in points. Only iOS lets it. */
+double kui_node_scroll_pull(KuiApp app, KuiNode node);
 /* Whether a text field takes several lines, as KUI_FLAG_MULTILINE set it. */
 bool kui_node_multiline(KuiApp app, KuiNode node);
 /* Scrolls the containers above a node so that the node's bottom edge meets their visible bottom,
@@ -1160,6 +1181,8 @@ bool kui_font_load(KuiApp app, int slot, const char *path, int weight, bool ital
 /* Family 6 is the platform's rounded UI face, SF Pro Rounded on Apple platforms. Where that face is
  * absent it draws from the platform UI face, family 4. */
 #define KUI_FONT_FAMILY_SYSTEM_ROUNDED 6
+/* Family 9 is the platform's serif face, New York on Apple platforms, and the bundled one elsewhere. */
+#define KUI_FONT_FAMILY_SYSTEM_SERIF 9
 
 /* Width in pixels of one unwrapped line of text in a font family. family takes the numbers that text
  * nodes take: 0 to 6 for the built-in families, KUI_FONT_FAMILY_CUSTOM + slot for a loaded file. weight
@@ -1381,6 +1404,8 @@ void kui_app_set_app_icon(KuiApp app, const char *path);
  * kui_app_system_theme_set stands in for the system's setting; 0 ends that. */
 int kui_app_system_theme(KuiApp app);
 void kui_app_system_theme_set(KuiApp app, int theme);
+/* Whether a finger pulls a list past its edges, as on iOS, where it is on. For tests. */
+void kui_app_bounces(KuiApp app, bool on);
 /* The person's languages as tags with commas between them, such as "de-CH,en", with the favourite first.
  * A change arrives as a resize event. kui_languages_set stands in for the system's list; "" ends that. */
 int kui_languages_length(KuiApp app);

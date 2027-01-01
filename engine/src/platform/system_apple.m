@@ -1,22 +1,107 @@
 /* Sharing, photos, location and notifications on macOS and iOS. */
 #import <CoreLocation/CoreLocation.h>
 #import <Foundation/Foundation.h>
+#import <ImageIO/ImageIO.h>
+#import <Network/Network.h>
+#import <PDFKit/PDFKit.h>
 #import <UserNotifications/UserNotifications.h>
 #include "../internal.h"
 #if defined(SDL_PLATFORM_IOS)
 #import <PhotosUI/PhotosUI.h>
+#import <QuickLook/QuickLook.h>
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 __asm__(".linker_option \"-framework\", \"PhotosUI\"");
+__asm__(".linker_option \"-framework\", \"QuickLook\"");
 __asm__(".linker_option \"-framework\", \"UIKit\"");
 __asm__(".linker_option \"-framework\", \"UniformTypeIdentifiers\"");
 #else
 #import <AppKit/AppKit.h>
-#import <PDFKit/PDFKit.h>
-__asm__(".linker_option \"-framework\", \"PDFKit\"");
 #endif
 __asm__(".linker_option \"-framework\", \"CoreLocation\"");
+__asm__(".linker_option \"-framework\", \"ImageIO\"");
+__asm__(".linker_option \"-framework\", \"Network\"");
+__asm__(".linker_option \"-framework\", \"PDFKit\"");
 __asm__(".linker_option \"-framework\", \"UserNotifications\"");
+
+bool kui_system_pdf_text(const char *from, const char *to) {
+    @autoreleasepool {
+        PDFDocument *document = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:@(from)]];
+        if (document == nil || document.isLocked) return false;
+        NSMutableString *words = [NSMutableString string];
+        for (NSUInteger i = 0; i < document.pageCount; i++) {
+            @autoreleasepool {
+                [words appendString:[document pageAtIndex:i].string ?: @""];
+                [words appendString:@"\f"];
+            }
+        }
+        return [words writeToFile:@(to) atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    }
+}
+
+int kui_system_pdf_page(const char *from, int page, const char *to, int longest) {
+    @autoreleasepool {
+        PDFDocument *document = [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:@(from)]];
+        if (document == nil || document.isLocked || (NSUInteger)page >= document.pageCount) return 0;
+        PDFPage *drawn = [document pageAtIndex:(NSUInteger)page];
+        CGSize size = [drawn boundsForBox:kPDFDisplayBoxCropBox].size;
+        /* A page that lies on its side is drawn upright. */
+        if (drawn.rotation % 180 != 0) size = CGSizeMake(size.height, size.width);
+        if (!(size.width > 0.0 && size.height > 0.0)) return 0;
+        double scale = longest / fmax(size.width, size.height);
+        size_t width = (size_t)fmax(1.0, round(size.width * scale)), height = (size_t)fmax(1.0, round(size.height * scale));
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+        CGColorSpaceRelease(space);
+        if (context == NULL) return 0;
+        CGContextSetRGBFillColor(context, 1.0, 1.0, 1.0, 1.0);
+        CGContextFillRect(context, CGRectMake(0, 0, width, height));
+        CGContextScaleCTM(context, width / size.width, height / size.height);
+        [drawn drawWithBox:kPDFDisplayBoxCropBox toContext:context];
+        CGImageRef image = CGBitmapContextCreateImage(context);
+        CGContextRelease(context);
+        CGImageDestinationRef file = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:@(to)], CFSTR("public.png"), 1, NULL);
+        bool written = false;
+        if (file != NULL && image != NULL) {
+            CGImageDestinationAddImage(file, image, NULL);
+            written = CGImageDestinationFinalize(file);
+        }
+        if (file != NULL) CFRelease(file);
+        CGImageRelease(image);
+        return written ? (int)document.pageCount : 0;
+    }
+}
+
+double kui_system_text_scale(void) {
+#if defined(SDL_PLATFORM_IOS)
+    return [UIFontMetrics.defaultMetrics scaledValueForValue:100.0] / 100.0;
+#else
+    return 1.0;
+#endif
+}
+
+/* The system tells of a change by itself, so this costs nothing while the network stays as it is. */
+int kui_system_network(KuiApp app) {
+    static _Atomic int state;
+    static nw_path_monitor_t monitor;
+    if (monitor != nil) return state;
+    dispatch_semaphore_t first = dispatch_semaphore_create(0);
+    monitor = nw_path_monitor_create();
+    nw_path_monitor_set_queue(monitor, dispatch_queue_create("kestrel-ui.network", DISPATCH_QUEUE_SERIAL));
+    nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+        int now = nw_path_get_status(path) == nw_path_status_unsatisfied ? KUI_NETWORK_NONE
+                  : nw_path_is_expensive(path) || nw_path_is_constrained(path) ? KUI_NETWORK_METERED
+                                                                               : KUI_NETWORK_FREE;
+        int before = state;
+        state = now;
+        dispatch_semaphore_signal(first);
+        if (before != now && before != KUI_NETWORK_UNKNOWN) kui_app_post_answer(app);
+    });
+    nw_path_monitor_start(monitor);
+    /* The first state is there at once, and an app that starts offline says so in its first frame. */
+    dispatch_semaphore_wait(first, dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC));
+    return state;
+}
 
 /* The app a tap on a notification goes to. A tap that starts the app comes before there is one, and its
  * link waits until the app listens. */
@@ -407,6 +492,79 @@ bool kui_system_files(KuiAppRec *app, int id, const char *extensions, int limit)
     return true;
 }
 
+/* A folder stays outside the app, which may read it only for now, so the app gets a copy. */
+@interface KuiFolder : KuiFiles
+@end
+
+static KuiFolder *g_folder;
+
+@implementation KuiFolder
+- (void)documentPicker:(__unused UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *folder = urls.firstObject;
+    KuiApp app = self.app;
+    int question = self.question;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        bool opened = [folder startAccessingSecurityScopedResource];
+        NSURL *parent = [NSURL fileURLWithPath:[NSTemporaryDirectory()
+            stringByAppendingPathComponent:[@"folder-" stringByAppendingString:NSUUID.UUID.UUIDString]]];
+        NSURL *copy = [parent URLByAppendingPathComponent:folder.lastPathComponent ?: @"folder"];
+        [NSFileManager.defaultManager createDirectoryAtURL:parent withIntermediateDirectories:YES attributes:nil error:nil];
+        __block NSError *problem = nil;
+        __block bool copied = false;
+        NSError *refused = nil;
+        /* The coordinator first fetches what is only in iCloud. */
+        [[[NSFileCoordinator alloc] initWithFilePresenter:nil]
+            coordinateReadingItemAtURL:folder options:0 error:&refused byAccessor:^(NSURL *from) {
+                NSError *failed = nil;
+                copied = [NSFileManager.defaultManager copyItemAtURL:from toURL:copy error:&failed];
+                problem = failed;
+            }];
+        if (opened) [folder stopAccessingSecurityScopedResource];
+        if (copied) kui_answer_push(app, question, KUI_ANSWER_GIVEN, copy.path.UTF8String);
+        else
+            kui_answer_push(app, question, KUI_ANSWER_FAILED,
+                            ((refused ?: problem).localizedDescription ?: @"The folder could not be read.").UTF8String);
+    });
+}
+@end
+
+bool kui_system_folder(KuiAppRec *app, int id) {
+    UIViewController *host = presenter(app);
+    if (host == nil) return false;
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFolder]];
+    g_folder = [KuiFolder new];
+    g_folder.app = app->handle;
+    g_folder.question = id;
+    picker.delegate = g_folder;
+    [host presentViewController:picker animated:YES completion:nil];
+    return true;
+}
+
+@interface KuiPreview : NSObject <QLPreviewControllerDataSource>
+@property(nonatomic) NSURL *file;
+@end
+
+static KuiPreview *g_preview;
+
+@implementation KuiPreview
+- (NSInteger)numberOfPreviewItemsInPreviewController:(__unused QLPreviewController *)controller { return 1; }
+- (id<QLPreviewItem>)previewController:(__unused QLPreviewController *)controller previewItemAtIndex:(__unused NSInteger)index {
+    return self.file;
+}
+@end
+
+bool kui_system_preview(KuiAppRec *app, const char *path) {
+    UIViewController *host = presenter(app);
+    NSURL *file = [NSURL fileURLWithPath:@(path)];
+    if (host == nil || ![QLPreviewController canPreviewItem:file]) return false;
+    g_preview = [KuiPreview new];
+    g_preview.file = file;
+    QLPreviewController *shown = [QLPreviewController new];
+    shown.dataSource = g_preview;
+    [host presentViewController:shown animated:YES completion:nil];
+    return true;
+}
+
 @interface KuiSaver : NSObject <UIDocumentPickerDelegate>
 @property(nonatomic) KuiApp app;
 @property(nonatomic) int question;
@@ -440,6 +598,11 @@ bool kui_system_save(KuiAppRec *app, int id, const char *path) {
 }
 
 #else
+
+bool kui_system_preview(KuiAppRec *app, const char *path) {
+    (void)app;
+    return [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:@(path)]];
+}
 
 bool kui_system_share(KuiAppRec *app, const char *text, const char *files) {
     NSWindow *window = app->window == NULL ? nil : (__bridge NSWindow *)SDL_GetPointerProperty(

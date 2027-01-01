@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `pullToRefresh` of `kui.controls` loads a list again when somebody pulls it down, as on iOS. `wheel` and `timePicker` turn under the
+  finger. `searchBar` of `kui.glass` is the search field at the foot of a page.
+- `ui.network()` says whether the device is offline or on mobile data, and the app draws again when that changes. `ui.textScale` is the text
+  size in the settings of iOS. `TestApp` has `useNetwork`, `useTextScale` and `useBounce`.
+- `ui.folder` picks a folder. `preview` of `kui.system` shows a file over the app on iOS, where a picture can be zoomed. `pdfText` and
+  `drawPdfPage` read a PDF on macOS and iOS.
+- A phone app with `APP_ORIENTATION=any` turns without
+  `mode = WINDOW_RESIZABLE`.
+- Font family `9` is the serif face of the system, New York on Apple devices.
 - `Live.failure` and `httpFailure(app, request)` say why nothing answered: no network, no such name, refused, too late, or a wrong
   certificate. All of them were a 0. Windows and Android do not tell them apart yet.
 - `titlePage` of `kui.glass` has the large title of iOS, which moves into a blurred bar when somebody scrolls. `ui.scrolled(key)` says how

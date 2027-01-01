@@ -19,9 +19,9 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{NATIVE_BUTTON, NATIVE_MENU, NATIVE_QUESTION, NATIVE_SWITCH, nativeAvailable, nativeButton, nativeButtonGroup, nativeMenu, nativeQuestion, nativeSwitch, TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, scrollHome, statusBar, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
+import kui.session.{NATIVE_BUTTON, NATIVE_MENU, NATIVE_QUESTION, NATIVE_SWITCH, nativeAvailable, nativeButton, nativeButtonGroup, nativeMenu, nativeQuestion, nativeSwitch, TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, scrollHome, statusBar, habits, networkState, textScale, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, keyboardHeight, languages, time, animating, tick,
-    waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, focusedNode, nodeKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
+    waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollPull, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, focusedNode, nodeKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, frameDue, TITLEBAR_OVERLAY, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance,
     eventHttp, httpFree, httpHeader, httpRequest, httpStatus, httpText}
@@ -40,7 +40,7 @@ import kui.appinfo.{appInfo, AppInfo}
 import kui.agents.{AgentAccess, Desk, Offered, answerAgent, nobody}
 import kui.crashes.{Crashes, CrashReports}
 import kui.dialogs.{alert}
-import kui.system.{Place, Wish, ask, filesOf, forgetWritten, placeOf, placeToWrite}
+import kui.system.{Network, networkOf, Place, Wish, ask, filesOf, forgetWritten, placeOf, placeToWrite}
 import kui.preferences as preferences
 import std.json.{Json}
 
@@ -317,6 +317,9 @@ class Loading {
     }
 }
 
+// How far a list is pulled down before it loads again, in points.
+package const REFRESH_PULL : double = 72.0
+
 // Where a list was in the last frame, and which row it last brought into view.
 class ListPlace {
     public final key : String
@@ -324,6 +327,9 @@ class ListPlace {
     public var height : double = 0.0
     public var drawn : Bool = false
     public var revealed : Int = -1
+    /// How far it is pulled down past its top, and whether that was far enough since it last rested there.
+    public var pull : double = 0.0
+    public var refreshes : Bool = false
     new(key : String) { this.key = key }
 
     // A list that left the scene keeps its offset, so it returns to where it was.
@@ -333,6 +339,8 @@ class ListPlace {
         if !this.drawn { return }
         this.offset = nodeScrollY(app, node)
         this.height = nodeHeight(app, node)
+        this.pull = nodeScrollPull(app, node)
+        if this.pull > REFRESH_PULL { this.refreshes = true } else if this.pull < 1.0 { this.refreshes = false }
     }
 }
 
@@ -688,6 +696,11 @@ public class Ui[S] {
     public var firstWeekday : Int = 0
     /// `24` when the person reads 18:30 and `12` when they read 6:30 pm.
     public var clockHours : Int = 24
+    /// How much larger than usual the person wants text, such as `1.35`, or less than `1.0` for smaller text. It is the text size in the
+    /// settings of iOS, and `1.0` elsewhere. Multiply the sizes of text with it, and leave rows room to grow.
+    public var textScale : double = 1.0
+    var way : Network = Network.Unknown
+    var listens : Bool = false
     /// Whether the person's system shows dark windows. Write `ui.theme = if ui.dark then W_DARK else W_LIGHT`
     /// at the top of the view, and the app follows. The app draws again when the setting changes, and paper
     /// is never dark. A system that has no such setting counts as dark.
@@ -1061,11 +1074,19 @@ public class Ui[S] {
     ///
     /// ## See also
     /// - `kui.glass.titlePage`
-    public mut function scrolled(key : String) : double {
+    public mut function scrolled(key : String) : double = this.lists[this.place(key)].offset
+
+    // How far the list is pulled, and whether that asks for a refresh.
+    package mut function pulled(key : String) : (double, Bool) {
+        let at := this.place(key)
+        (this.lists[at].pull, this.lists[at].refreshes)
+    }
+
+    mut function place(key : String) : Int {
         let mut at := 0
         while at < this.lists.length() && this.lists[at].key != key { at += 1 }
         if at == this.lists.length() { this.lists.append(ListPlace(key)) }
-        this.lists[at].offset
+        at
     }
 
     /// Builds a scrolling list of rows that all have the same height, and only the rows on screen.
@@ -1438,6 +1459,55 @@ public class Ui[S] {
             Error(e) => { run(s, e)? },
             text => { run(s, filesOf(text))? },
         })
+
+    /// Lets someone pick a folder, and hands its path to `run`.
+    ///
+    /// ## Discussion
+    /// iOS gives a copy of the folder in a temporary place, with all that is in it: move what you need later. A large one takes a while.
+    /// macOS, Windows and Linux give the folder itself.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `run` | `(mut state : S, folder : String or Error) -> void or Error with Effects` | Required | Gets the absolute path, `""` when the person closed the picker, or an `Error` that says why there is none. |
+    ///
+    /// ## Return value
+    /// The message that opens the picker, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux and iOS. On Android `run` gets an `Error`.
+    ///
+    /// ## See also
+    /// - `Ui.files`
+    public mut function folder(move run : (mut state : S, folder : String or Error) -> void or Error with Effects) : Int or Error = this.wish(Wish.Folder, run)
+
+    /// How the device reaches the network now. The app draws again when that changes.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// if ui.network() == Network.Offline { text("You are offline") }
+    /// ```
+    ///
+    /// ## Discussion
+    /// The app listens from the first call on, and the system tells it of a change, so this costs no battery. The first frame that
+    /// asks may get `Unknown`. A network is no promise that a server answers, so still look at the reply of `ui.load`.
+    ///
+    /// ## Availability
+    /// macOS and iOS. Elsewhere it is always `Unknown`.
+    ///
+    /// ## See also
+    /// - `kui.system.Network`
+    /// - `Ui.load`
+    public mut function network() : Network {
+        if !this.listens {
+            this.listens = true
+            this.inFlight = true
+        }
+        this.way
+    }
 
     /// Lets someone save a file that the app writes, where they want it.
     ///
@@ -2956,6 +3026,8 @@ public class Ui[S] {
         this.region = own.region
         this.firstWeekday = own.firstWeekday
         this.clockHours = own.clockHours
+        this.textScale = textScale(app)
+        if this.listens { this.way = networkOf(networkState(app)) }
         this.dark = darkSystem(app)
         this.theme = W_DARK
     }

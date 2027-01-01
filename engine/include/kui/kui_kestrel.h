@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 640 functions. Not exposed: 32.
+ * Exposed: 650 functions. Not exposed: 32.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -65,6 +65,7 @@ double kk_answer_next(void);
 double kk_answer_state(void);
 bool kk_app_animating(double app);
 void kk_app_bind_dom(double app, double dom);
+void kk_app_bounces(double app, bool on);
 double kk_app_create(const char *title, double width, double height, double flags);
 double kk_app_create_agent(const char *name);
 double kk_app_create_with_font(const char *title, double width, double height, double flags, const char *font);
@@ -443,6 +444,8 @@ bool kk_native_text_edits(double app);
 double kk_native_time_value(double app, const char *key);
 double kk_native_toggle(double app, const char *title, const char *message, double initial);
 bool kk_native_window_material(double app, double material);
+double kk_network(double app);
+void kk_network_set(double app, double state);
 double kk_node(double app, double kind, double parent, const char *key);
 void kk_node_active_scope(double app, double node, const char *key);
 void kk_node_animate(double app, double node, double prop, double from, double to, double duration_ms, double repeat);
@@ -500,6 +503,7 @@ void kk_node_preedit(double app, double node, const char *text, double caret);
 bool kk_node_reparent(double app, double child, double new_parent);
 void kk_node_reveal(double app, const char *key);
 void kk_node_role(double app, double node, const char *role);
+double kk_node_scroll_pull(double app, double node);
 double kk_node_scroll_y(double app, double node);
 void kk_node_secure(double app, double node, bool secure);
 void kk_node_selection(double app, double node, double start, double end);
@@ -530,7 +534,10 @@ bool kk_open_url(double app, const char *url);
 double kk_opened_byte(double index);
 double kk_opened_next(void);
 double kk_package_dir_byte(double index);
+double kk_pdf_page(const char *from, double page, const char *to, double longest);
+bool kk_pdf_text(const char *from, const char *to);
 double kk_pick_files(double app, const char *extensions, double limit);
+double kk_pick_folder(double app);
 double kk_pick_photos(double app, double limit);
 bool kk_picture_shrink(const char *from, const char *to, double longest);
 bool kk_platform_apple_keys(void);
@@ -554,6 +561,7 @@ double kk_player_width(double id);
 double kk_pointer_x(double app);
 double kk_pointer_y(double app);
 void kk_prevent_activation(double app);
+bool kk_preview(double app, const char *path);
 double kk_profile_allocations(double app);
 double kk_profile_clock(void);
 double kk_pty_color(void);
@@ -655,6 +663,8 @@ double kk_text_range_rect_h(double app, double index);
 double kk_text_range_rect_w(double app, double index);
 double kk_text_range_rect_x(double app, double index);
 double kk_text_range_rect_y(double app, double index);
+double kk_text_scale(double app);
+void kk_text_scale_set(double app, double scale);
 double kk_tooltip_byte(double app, double index);
 double kk_tooltip_len(double app);
 void kk_touch_hold(double app, bool sideways, bool up_down);

@@ -41,6 +41,17 @@ bool kk_native_notify_cancel(double app, const char *key) {
     return kui_native_notify_cancel(c_app, key);
 }
 
+double kk_network(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_network(c_app);
+}
+
+void kk_network_set(double app, double state) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_state = kkimpl_int_in(state);
+    kui_network_set(c_app, c_state);
+}
+
 double kk_notice_byte(double app, double index, double field, double byte) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_index = kkimpl_int_in(index);
@@ -56,10 +67,25 @@ double kk_notice_length(double app, double index, double field) {
     return (double)kui_notice_length(c_app, c_index, c_field);
 }
 
+double kk_pdf_page(const char *from, double page, const char *to, double longest) {
+    int c_page = kkimpl_int_in(page);
+    int c_longest = kkimpl_int_in(longest);
+    return (double)kui_pdf_page(from, c_page, to, c_longest);
+}
+
+bool kk_pdf_text(const char *from, const char *to) {
+    return kui_pdf_text(from, to);
+}
+
 double kk_pick_files(double app, const char *extensions, double limit) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_limit = kkimpl_int_in(limit);
     return (double)kui_pick_files(c_app, extensions, c_limit);
+}
+
+double kk_pick_folder(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_pick_folder(c_app);
 }
 
 double kk_pick_photos(double app, double limit) {
@@ -71,6 +97,11 @@ double kk_pick_photos(double app, double limit) {
 bool kk_picture_shrink(const char *from, const char *to, double longest) {
     int c_longest = kkimpl_int_in(longest);
     return kui_picture_shrink(from, to, c_longest);
+}
+
+bool kk_preview(double app, const char *path) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_preview(c_app, path);
 }
 
 double kk_save_file(double app, const char *path) {
@@ -91,6 +122,16 @@ double kk_shared_byte(double app, double index) {
 
 bool kk_skip_backup(const char *path) {
     return kui_skip_backup(path);
+}
+
+double kk_text_scale(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_text_scale(c_app);
+}
+
+void kk_text_scale_set(double app, double scale) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_text_scale_set(c_app, scale);
 }
 
 double kk_unlock(double app, const char *reason) {

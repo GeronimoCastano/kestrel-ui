@@ -218,6 +218,114 @@ A touch screen on macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.controls.contextMenu`
 
+## `pullToRefresh`
+
+```kestrel
+public function pullToRefresh[S](mut ui : Ui[S], list : String, busy : Bool, move onRefresh : (mut state : S) -> void or Error with Effects, theme : WidgetTheme = W_APP) : Node
+```
+
+Shows that a list loads again, and starts it when somebody pulls the list down.
+
+## Example
+```kestrel
+column([
+    pullToRefresh(ui, "mail", s.loading, move t => { t.loading = true }),
+    scroll(rows, key = "mail", grow = 1.0),
+])
+```
+
+## Discussion
+Put it right above the list. It takes no space until the list is pulled or `busy` is true, and then a wheel turns over the
+rows. `onRefresh` runs once for each pull, while the finger is still down, as on iOS. Set what `busy` reads there, and
+clear it when the answer has come.
+
+Only iOS lets a finger pull a list past its top. Elsewhere the wheel shows `busy`, so offer a button or a shortcut too.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `list` | `String` | required | Key of the `scroll` or `ui.list` below. |
+| `busy` | `Bool` | required | Whether it is loading. |
+| `onRefresh` | `(mut state : S) -> void or Error with Effects` | required | Loads again. |
+| `theme` | `WidgetTheme` | The app's | Colour of the wheel. |
+
+## Availability
+The pull on iOS, the wheel on macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `spinner`
+- `kui.app.Ui.load`
+
+## `wheel`
+
+```kestrel
+public function wheel[S](mut ui : Ui[S], key : String, options : List[String], chosen : Int, move onChange : (mut state : S, index : Int) -> void or Error with Effects, label : String = "", width : double = 100.0, theme : WidgetTheme = W_APP) : Node
+```
+
+Creates a wheel that turns under the finger to choose one of a few values, as iOS has for a time.
+
+## Example
+```kestrel
+wheel(ui, "size", ["Small", "Medium", "Large"], s.size, move (t, i) => { t.size = i }, label = "Size")
+```
+
+## Discussion
+A fast finger turns it further. A press on a value brings it to the middle, and the arrow keys move by one. Use `select` for a
+long list or for names that need more space.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Name of the wheel, one for each. |
+| `options` | `List[String]` | required | The values from top to bottom. |
+| `chosen` | `Int` | required | Index of the value in the middle. |
+| `onChange` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the new index once the wheel was let go. |
+| `label` | `String` | `""` | What a screen reader calls it. |
+| `width` | `double` | `100.0` | Width in points. |
+| `theme` | `WidgetTheme` | The app's | Colours of the values. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `timePicker`
+- `select`
+
+## `timePicker`
+
+```kestrel
+public function timePicker[S](mut ui : Ui[S], key : String, minutes : Int, move onChange : (mut state : S, minutes : Int) -> void or Error with Effects, step : Int = 1, theme : WidgetTheme = W_APP) : Node
+```
+
+Creates two wheels for a time of day.
+
+## Example
+```kestrel
+timePicker(ui, "reminder", s.minutes, move (t, minutes) => { t.minutes = minutes })
+```
+
+## Discussion
+Where people write 7:30 PM, a third wheel has AM and PM. `ui.clockHours` says so.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Name of the picker, one for each. |
+| `minutes` | `Int` | required | The time in minutes after midnight, from `0` to `1439`. |
+| `onChange` | `(mut state : S, minutes : Int) -> void or Error with Effects` | required | Runs with the new time. |
+| `step` | `Int` | `1` | Minutes between two values, such as `5`. It divides 60. |
+| `theme` | `WidgetTheme` | The app's | Colours of the wheels. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `wheel`
+- `datePicker`
+
 ## `textInput`
 
 ```kestrel

@@ -393,6 +393,10 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
     } else if ((flags & KUI_APP_RESIZABLE) != 0) {
         window_flags |= SDL_WINDOW_RESIZABLE;
     }
+#if defined(SDL_PLATFORM_IOS)
+    /* A window of a fixed size keeps the side it starts on. APP_ORIENTATION says how far the app turns. */
+    window_flags |= SDL_WINDOW_RESIZABLE;
+#endif
     if ((flags & KUI_APP_FULLSCREEN) != 0) window_flags |= SDL_WINDOW_FULLSCREEN;
     int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
     KuiAppRec *owner = app->owner != 0 ? kui_internal_app(app->owner) : NULL;
