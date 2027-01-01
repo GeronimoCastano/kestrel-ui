@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 621 functions. Not exposed: 31.
+ * Exposed: 627 functions. Not exposed: 32.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -39,6 +39,7 @@
  *   kui_js_result: unsupported return type const char *
  *   kui_mock_stream: unsupported parameter type char *
  *   kui_native_error: unsupported return type const char *
+ *   kui_native_question_text: unsupported return type const char *
  *   kui_node_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_node_key_text: unsupported return type const char *
  *   kui_node_value: raw handle value; Kestrel code receives handles, not numbers
@@ -77,6 +78,7 @@ bool kk_app_headless(double app);
 double kk_app_height(double app);
 bool kk_app_is_agent(double app);
 bool kk_app_key(double app, double key, double mods);
+double kk_app_keyboard(double app);
 void kk_app_mirror(double app, bool on);
 void kk_app_multi_pointer(double app, bool enabled);
 void kk_app_post_step(double app, double msg, double step);
@@ -132,7 +134,7 @@ bool kk_audio_playing(void);
 double kk_audio_queued(void);
 void kk_audio_stop(void);
 void kk_back_leave(double app);
-void kk_back_page(double app, const char *page, bool ready);
+void kk_back_page(double app, const char *page, bool ready, double top, double level);
 void kk_back_ready(double app, bool ready);
 bool kk_biometry_available(void);
 double kk_biometry_kind(void);
@@ -398,7 +400,7 @@ void kk_midi_silence(void);
 double kk_mock_token_count(const char *text);
 double kk_native_alert(double app, const char *title, const char *message, const char *buttons);
 bool kk_native_button(double app, const char *key, const char *symbol, const char *label, double style, double tint, double msg);
-bool kk_native_button_group(double app, const char *key, const char *symbols, const char *labels, double first_msg);
+bool kk_native_button_group(double app, const char *key, const char *symbols, const char *labels, double tint, double first_msg, double step);
 double kk_native_color(double app, double initial);
 bool kk_native_control_available(double app, double control);
 bool kk_native_date_picker(double app, const char *key, double mode, double date, double time, double msg);
@@ -411,16 +413,21 @@ double kk_native_glass_selection(double app);
 bool kk_native_glass_styled(double app, const char *title, const char *body, double style, double tint, double corner_radius, bool interactive);
 bool kk_native_haptic(double app, double style);
 double kk_native_list(double app, const char *title, const char *items, double initial);
+bool kk_native_menu(double app, const char *key, const char *items);
 bool kk_native_menu_add(double app, const char *menu, const char *item, double key, double mods, double msg);
 void kk_native_menu_clear(double app);
+bool kk_native_menu_open(double app, const char *key);
 bool kk_native_notify(double app, const char *title, const char *body, const char *link, const char *key, double at, double days);
 bool kk_native_notify_cancel(double app, const char *key);
 double kk_native_picker(double app, const char *title, const char *items, double initial);
 double kk_native_popup_menu(double app, const char *items, double x, double y);
+bool kk_native_question(double app, const char *key, const char *title, const char *about, bool field, const char *value, const char *hint, const char *buttons);
+double kk_native_question_byte(double app, double index);
+double kk_native_question_length(double app);
 bool kk_native_scroll(double app, const char *key, double flags);
 double kk_native_scroll_offset(double app, const char *key);
 bool kk_native_sheet(double app, const char *title, const char *body);
-bool kk_native_switch(double app, const char *key, bool on, double msg);
+bool kk_native_switch(double app, const char *key, bool on, double tint, double msg);
 double kk_native_tabbar_height(double app);
 void kk_native_tabbar_hide(double app);
 bool kk_native_tabbar_show(double app, const char *items, double selected);

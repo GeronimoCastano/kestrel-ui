@@ -216,6 +216,27 @@ static void refresh_safe_area(KuiAppRec *app) {
         if (app->inset_right < 0.0) app->inset_right = 0.0;
         if (app->inset_bottom < 0.0) app->inset_bottom = 0.0;
     }
+#if defined(SDL_PLATFORM_IOS)
+    /* The keyboard takes from the safe area what it covers, and the layout follows it as it slides. */
+    app->keyboard = kui_uikit_keyboard_height(app);
+    app->inset_bottom = fmax(app->inset_bottom, app->keyboard);
+#endif
+}
+
+/* Whether the next frame has to follow the keyboard. It changes nothing, since the run loop asks more than once a frame.
+ * A slide can end between two frames, so the height counts too and not only the time. */
+bool kui_platform_keyboard_moves(KuiAppRec *app) {
+#if defined(SDL_PLATFORM_IOS)
+    return !app->headless && app->window != NULL && !app->safe_area_override &&
+           (kui_uikit_keyboard_moves() || fabs(kui_uikit_keyboard_height(app) - app->keyboard) > 0.5);
+#else
+    (void)app;
+    return false;
+#endif
+}
+
+void kui_platform_keyboard_step(KuiAppRec *app) {
+    if (kui_platform_keyboard_moves(app)) refresh_safe_area(app);
 }
 
 /* SDL turns Ctrl+C and kill into an event, which an app without a window never reads and one that waits
@@ -850,6 +871,17 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
         fabs(right) <= INT_MAX / 2 && fabs(bottom) <= INT_MAX / 2) {
         /* Before the start, because Android moves the window for the place that the keyboard starts with. */
         SDL_Rect area = {(int)left, (int)top, (int)(right - left), (int)(bottom - top)};
+#if defined(SDL_PLATFORM_IOS)
+        /* SDL moves the whole window for a field that the keyboard covers. That is left for a page that has
+         * no way to show its field above the keyboard, once the keyboard rests. An empty area stops it. */
+        if (app->keyboard <= 0.0 || kui_uikit_keyboard_moves()) { area.h = 0; app->keyboard_field = 0; }
+        else if (app->keyboard_field != app->focused + 1) {
+            app->keyboard_field = app->focused + 1;
+            if (!custom) kui_focus_reveal(app, app->focused);
+            area.h = 0;
+            kui_wake(app->handle);
+        }
+#endif
         SDL_SetTextInputArea(app->window, &area, 0);
     }
     int android = custom ? kui_text_input_android_type(KUI_INPUT_TEXT, false) :

@@ -493,6 +493,9 @@ typedef struct KuiStyle {
     /* Moves the held vertical offset once and leaves the wheel in charge of it. */
     double scroll_to_y;
     bool scroll_to_set;
+    double scroll_ms;
+    /* How long the children take to their new places. */
+    double settle_ms;
     int mirror; /* KUI_MIRROR_* */
     /* clip-path: inset() edges in CSS pixels. has_clip_inset distinguishes an
      * explicit inset(0) from a node that never set the property. */
@@ -809,7 +812,7 @@ typedef struct KuiFinger {
 } KuiFinger;
 
 /* The page that follows a swipe back (input/back.c). */
-#define KUI_SLIDE_PAGES 3
+#define KUI_SLIDE_PAGES 5
 /* A frame of the app as a texture: `soft` without a GPU, as in the simulator of iOS. */
 typedef struct KuiPicture {
     SDL_GPUTexture *gpu;
@@ -822,8 +825,11 @@ typedef struct KuiSlide {
     int depth;
     int phase;
     bool pending;  /* the first frame starts the clock */
+    bool whole;    /* a button opened or closed the page, and no finger */
     bool answered; /* the app has said which page it shows after going back */
     double way, from, start; /* points that the page is aside */
+    double top;    /* where the sheet with the pages begins; what is above it stays */
+    int level;     /* how many sheets are open */
     KuiPicture leaving;
     SDL_GPUTexture *live; /* the frame of the app during a slide on the GPU */
     int live_width, live_height;
@@ -1378,6 +1384,7 @@ typedef struct KuiAppRec {
     void *native_tabbar;
     /* Retained Apple table of native buttons; released by kui_native_platform_buttons_clear. */
     void *native_buttons;
+    void *native_question;
     /* Retained platform table of native scroll regions; released by kui_native_platform_scroll_clear. */
     void *native_scrolls;
     /* Retained UIKit table of native date pickers; released by kui_native_platform_date_pickers_clear. */
@@ -1585,8 +1592,9 @@ typedef struct KuiAppRec {
     /* Transitions of values few nodes use (SVG dashes, grayscale), one entry per node and property,
      * kept by identity so the motion survives rebuilds. Only the nodes that set them pay for it;
      * the per-node slot table would charge every node. */
-    struct KuiSideTransition { uint64_t identity; int prop; unsigned long long seen; KuiBoxTransition slot; } *side_tr;
+    struct KuiSideTransition { uint64_t identity; int prop; unsigned long long seen, born; KuiBoxTransition slot; } *side_tr;
     int side_count, side_capacity;
+    int side_next; /* where the next entry asked for probably is */
     /* The grayscale amount stamped on each quad collected while a node paints. */
     float quad_grayscale;
     int space3d_capacity;
@@ -1633,6 +1641,8 @@ typedef struct KuiAppRec {
     KuiFocusScope focus_scopes[KUI_FOCUS_SCOPE_LIMIT];
     int focus_scope_count;
     bool safe_area_override;
+    double keyboard; /* how far the one on the screen covers the window from below */
+    int keyboard_field; /* the field that was last shown above it */
     double inset_top;
     double inset_right;
     double inset_bottom;
@@ -2012,6 +2022,9 @@ void kui_platform_resolve(KuiAppRec *app, int action, bool prevent);
 int kui_platform_modifiers(KuiAppRec *app);
 bool kui_platform_map_event(KuiAppRec *app, const SDL_Event *event);
 void kui_platform_sync_text_input(KuiAppRec *app);
+/* Takes the place of a keyboard that slides in or out into the safe area. True while it moves. */
+bool kui_platform_keyboard_moves(KuiAppRec *app);
+void kui_platform_keyboard_step(KuiAppRec *app);
 void kui_android_keyboard(SDL_Window *window, int type);
 void kui_android_leave(void);
 /* The platform text input type for an engine input kind; secure hides the characters. */
@@ -2029,6 +2042,9 @@ void kui_bar_colors(const KuiAppRec *app, uint32_t *bar, uint32_t *text);
 bool kui_bar_is_dark(const KuiAppRec *app);
 #if defined(SDL_PLATFORM_IOS)
 void kui_uikit_detach_chrome(KuiAppRec *app);
+/* How far the keyboard on the screen reaches up from the bottom of the window, as it is drawn now, and whether it moves. */
+double kui_uikit_keyboard_height(KuiAppRec *app);
+bool kui_uikit_keyboard_moves(void);
 /* Each presented frame asks iOS for the panel's full rate. Without the request a ProMotion
  * display shows Metal frames at 60 Hz however fast the app draws. */
 void kui_uikit_frame_presented(KuiAppRec *app);
@@ -2079,9 +2095,21 @@ void kui_native_platform_tabbar_hide(KuiAppRec *app);
 int kui_native_platform_tabbar_height(KuiAppRec *app);
 bool kui_native_platform_button(KuiAppRec *app, const char *key, const char *symbol, const char *label,
                                 int style, uint32_t tint, int msg);
-#if defined(SDL_PLATFORM_MACOS)
+#if defined(SDL_PLATFORM_MACOS) || defined(SDL_PLATFORM_IOS)
 bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const char *symbols,
-                                      const char *labels, int first_msg);
+                                      const char *labels, uint32_t tint, int first_msg, int step);
+#endif
+#if defined(SDL_PLATFORM_IOS)
+void kui_app_post_press(KuiApp handle, int msg);
+bool kui_uikit_menu(KuiAppRec *app, const char *key, const char *items);
+bool kui_uikit_menu_open(KuiAppRec *app, const char *key);
+bool kui_uikit_question(KuiAppRec *app, const char *key, const char *title, const char *about, bool field,
+                        const char *value, const char *hint, const char *buttons);
+const char *kui_uikit_question_text(KuiAppRec *app);
+void kui_uikit_question_sync(KuiAppRec *app);
+void kui_uikit_question_clear(KuiAppRec *app);
+/* Where a node is on the screen now, with the slide of its page, and whether something covers it. */
+bool kui_native_place(KuiAppRec *app, const char *key, double rect[4], bool *covered);
 #endif
 void kui_native_platform_sync_buttons(KuiAppRec *app);
 /* Native scroll regions (scroll_macos.m, scroll_uikit.m, scroll_stub.c). prelayout runs before
@@ -2101,7 +2129,7 @@ int kui_native_platform_date_value(KuiAppRec *app, const char *key);
 int kui_native_platform_time_value(KuiAppRec *app, const char *key);
 void kui_native_platform_sync_date_pickers(KuiAppRec *app);
 void kui_native_platform_date_pickers_clear(KuiAppRec *app);
-bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, int msg);
+bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, uint32_t tint, int msg);
 void kui_native_platform_sync_switches(KuiAppRec *app);
 void kui_native_platform_commit(KuiAppRec *app);
 void kui_native_platform_present_with_transaction(KuiAppRec *app);
@@ -2503,6 +2531,9 @@ SDL_GPUTexture *kui_camera_image(KuiAppRec *app, const char *name, int target_wi
                                  int *width, int *height);
 /* Whether the package says why it uses the camera; Apple's systems end an app that does not. */
 bool kui_camera_declared(char *why, size_t size);
+bool kui_camera_is_main(const char *name);
+void kui_camera_focus(const char *name, bool codes);
+bool kui_codes_system(const unsigned char *grey, int width, int height, char *out, size_t size);
 /* Three bytes a pixel. SDL_GetError says why it failed. */
 bool kui_write_jpeg(const char *path, const unsigned char *rgb, int width, int height);
 /* web/web.c */

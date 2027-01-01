@@ -134,8 +134,84 @@ static void check_scroll_to(void) {
     kui_app_destroy(app);
 }
 
+/* One frame of a list with keyed rows of 50 px. */
+static void rows_frame(KuiApp app, const char *names, double to, KuiNode *list, KuiNode rows[8]) {
+    kui_frame_begin(app);
+    KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+    *list = scroll_box(app, root, "rows", 100, 100);
+    kui_node_f32(app, *list, KUI_PROP_SETTLE_MS, 300);
+    kui_node_f32(app, *list, KUI_PROP_SCROLL_MS, 320);
+    if (to >= 0.0) kui_node_f32(app, *list, KUI_PROP_SCROLL_TO_Y, to);
+    for (int i = 0; names[i] != '\0'; i++) {
+        const char key[2] = {names[i], '\0'};
+        rows[i] = sized_box(app, *list, key, 50, 50);
+    }
+    kui_frame_end(app);
+}
+
+static double drawn_y(KuiApp app, KuiNode node) {
+    KuiNodeRec *record = &kui_internal_app(app)->nodes[(int)node - 1];
+    double rect[4] = {record->x, record->y, record->w, record->h};
+    kui_transform_rect(record->transform, rect);
+    return rect[1];
+}
+
+static double alpha(KuiApp app, KuiNode node) { return kui_internal_app(app)->nodes[(int)node - 1].style.opacity; }
+
+/* Rows slide to their places when one goes or comes, a new one fades in, and a move that takes time eases. */
+static void check_settling(void) {
+    KuiApp app = kui_app_create("settle", 400, 400, KUI_APP_HEADLESS);
+    CHECK(app != 0);
+    if (!app) return;
+    KuiNode list = 0, rows[8] = {0};
+    rows_frame(app, "abcd", -1, &list, rows);
+    CHECK(drawn_y(app, rows[3]) == 150.0 && alpha(app, rows[3]) == 1.0);
+    /* b goes: c and d start where they stood. */
+    kui_app_tick(app, 16);
+    rows_frame(app, "acd", -1, &list, rows);
+    CHECK(drawn_y(app, rows[0]) == 0.0 && fabs(drawn_y(app, rows[1]) - 100.0) < 0.5);
+    CHECK(kui_app_animating(app));
+    double last = 100.0;
+    for (int i = 0; i < 25; i++) {
+        kui_app_tick(app, 16);
+        rows_frame(app, "acd", -1, &list, rows);
+        CHECK(drawn_y(app, rows[1]) <= last + 0.001);
+        last = drawn_y(app, rows[1]);
+    }
+    CHECK(last == 50.0 && !kui_app_animating(app));
+    /* It comes back in its place, and the others make room. */
+    kui_app_tick(app, 16);
+    rows_frame(app, "abcd", -1, &list, rows);
+    CHECK(drawn_y(app, rows[1]) == 50.0 && alpha(app, rows[1]) < 0.05 && fabs(drawn_y(app, rows[2]) - 50.0) < 0.5);
+    for (int i = 0; i < 25; i++) {
+        kui_app_tick(app, 16);
+        rows_frame(app, "abcd", -1, &list, rows);
+    }
+    CHECK(alpha(app, rows[1]) == 1.0 && drawn_y(app, rows[2]) == 100.0);
+    /* A scroll moves the rows with the list, not after it. */
+    kui_app_tick(app, 16);
+    rows_frame(app, "abcd", 9000, &list, rows);
+    kui_app_tick(app, 100);
+    rows_frame(app, "abcd", 9000, &list, rows);
+    double way = kui_node_scroll_y(app, list);
+    CHECK(way > 0.0 && way < 100.0);
+    CHECK(fabs(drawn_y(app, rows[2]) - (100.0 - way)) < 0.51);
+    for (int i = 0; i < 25; i++) {
+        kui_app_tick(app, 16);
+        rows_frame(app, "abcd", -1, &list, rows);
+    }
+    CHECK(kui_node_scroll_y(app, list) == 100.0);
+    /* Reduced motion moves everything at once. */
+    kui_internal_app(app)->reduced_motion = true;
+    kui_app_tick(app, 16);
+    rows_frame(app, "abd", 0, &list, rows);
+    CHECK(kui_node_scroll_y(app, list) == 0.0 && drawn_y(app, rows[2]) == 100.0);
+    kui_app_destroy(app);
+}
+
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
+    check_settling();
     KuiApp app = kui_app_create("scroll range", 400, 1400, KUI_APP_HEADLESS);
     CHECK(app != 0);
     if (!app) return 1;

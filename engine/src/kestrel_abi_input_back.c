@@ -3,7 +3,8 @@
 #include "kestrel_abi_internal.h"
 #include "kui/kui_kestrel.h"
 
-void kk_back_page(double app, const char *page, bool ready) {
+void kk_back_page(double app, const char *page, bool ready, double top, double level) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
-    kui_back_page(c_app, page, ready);
+    int c_level = kkimpl_int_in(level);
+    kui_back_page(c_app, page, ready, top, c_level);
 }

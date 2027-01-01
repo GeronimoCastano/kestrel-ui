@@ -2268,6 +2268,31 @@ Bottom inset in points, or `0.0` when none or for an invalid handle.
 - `safeTop`
 - `safeHeight`
 
+## `keyboardHeight`
+
+```kestrel
+public function keyboardHeight(app : AppRef) : double with Effects
+```
+
+Returns how far the keyboard on the screen covers the window from below.
+
+## Discussion
+`safeBottom` and `safeHeight` leave that room out already, and they follow the keyboard while it slides.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
+
+## Return value
+Height in points, or `0.0` without a keyboard.
+
+## Availability
+iOS. Other systems return `0.0`.
+
+## See also
+- `safeBottom`
+
 ## `isHeadless`
 
 ```kestrel
@@ -5749,6 +5774,22 @@ public const NATIVE_SWITCH : Int := 12
 
 Identifies the native on/off switch control for `nativeAvailable`.
 
+## `NATIVE_MENU`
+
+```kestrel
+public const NATIVE_MENU : Int := 13
+```
+
+Native control identifier for the system menu of `nativeMenu`.
+
+## `NATIVE_QUESTION`
+
+```kestrel
+public const NATIVE_QUESTION : Int := 14
+```
+
+The alert that `nativeQuestion` keeps open.
+
 ## `DATE_PICKER_DATE`
 
 ```kestrel
@@ -6977,15 +7018,15 @@ in headless mode. Check `nativeAvailable(app, NATIVE_BUTTON)` first.
 ## `nativeButtonGroup`
 
 ```kestrel
-public function nativeButtonGroup(app : AppRef, key : String, symbols : String, labels : String, firstMessage : Int) : Bool or Error with Effects
+public function nativeButtonGroup(app : AppRef, key : String, symbols : String, labels : String, firstMessage : Int, tint : Int = 0, step : Int = 1) : Bool or Error with Effects
 ```
 
-Creates or updates a horizontal group of glass icon buttons on macOS.
+Creates or updates a horizontal group of glass icon buttons.
 
 ## Discussion
-On macOS 26+ each group is backed by a glass `NSGlassEffectView` container and AppKit buttons;
-symbols and labels are matched by index. The request is stored per key and positioned over its keyed
-native node during frame layout. Not available on other platforms.
+On macOS 26+ each group is backed by a glass `NSGlassEffectView` container and AppKit buttons, and on iOS 26+ by a
+glass `UIVisualEffectView` and UIKit buttons. Symbols and labels are matched by index. The request is stored per key
+and positioned over its keyed node during frame layout.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -6994,7 +7035,9 @@ native node during frame layout. Not available on other platforms.
 | `key` | `String` | Required | Nonempty key identifying the group and its layout host. |
 | `symbols` | `String` | Required | Newline-separated SF Symbol names, one per button; at most 8 segments. Append `\|menu` to a symbol to draw it as a menu button. |
 | `labels` | `String` | Required | Newline-separated accessibility labels, one per symbol; the count must equal the number of symbols and no label may be empty. |
-| `firstMessage` | `Int` | Required | First message id; button `i` posts `firstMessage + i`. Values `<= 0` or greater than `INT_MAX - 7` are rejected by the engine. |
+| `firstMessage` | `Int` | Required | First message id; button `i` posts `firstMessage + i * step`. Values `<= 0`, or so large that the last message would not fit, are rejected by the engine. |
+| `tint` | `Int` | `0` | Colour of the symbols on iOS, as `0xRRGGBBAA`. `0` takes the accent of the system, as macOS always does. |
+| `step` | `Int` | `1` | Distance between the messages of two buttons, from 1 to 1024. |
 
 ## Return value
 `true` when the group specification was accepted or unchanged for this frame; `false` when
@@ -7005,13 +7048,124 @@ headless.
 `RuntimeError.Arithmetic` when `firstMessage` is outside the signed 32-bit Int range.
 
 ## Availability
-macOS 26+ glass button groups only; returns `false` on iOS, Android, other desktops and headless
-sessions.
+iOS 26+ and macOS 26+; returns `false` on Android, other desktops and headless sessions.
 
 ## See also
 - `nativeButton`
 - `NATIVE_BUTTON`
 - `nativeAvailable`
+
+## `nativeMenu`
+
+```kestrel
+public function nativeMenu(app : AppRef, key : String, items : String) : Bool with Effects
+```
+
+Gives an element the system's own menu on iOS, which opens out of it.
+
+## Discussion
+`kui.controls.actionMenu` does this for you and draws a menu where the system has none. The element is a native
+button of the same key, which then opens the menu by itself, or anything the app draws, for which a handler calls
+`nativeMenuOpen`. Ask for it on every frame while the element is there.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+| `key` | `String` | Required | Key of the element. |
+| `items` | `String` | Required | A line for each entry: its message, its marks, an SF Symbol and its name, with `\|` between them, such as `12\|d\|trash\|Delete`. The marks are `d` for one that destroys something, `c` for one that is chosen and `o` for one that is off. |
+
+## Return value
+Whether the system shows the menu.
+
+## Availability
+iOS 17.4 and later. Other systems and tests without a window return `false`.
+
+## See also
+- `nativeMenuOpen`
+- `kui.controls.actionMenu`
+
+## `nativeMenuOpen`
+
+```kestrel
+public function nativeMenuOpen(app : AppRef, key : String) : Bool with Effects
+```
+
+Opens the menu that `nativeMenu` gave an element that the app draws.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+| `key` | `String` | Required | Key of the element. |
+
+## Return value
+`false` when the last frame gave the element no menu.
+
+## Availability
+iOS 17.4 and later. Other systems return `false`.
+
+## See also
+- `nativeMenu`
+
+## `nativeQuestion`
+
+```kestrel
+public function nativeQuestion(app : AppRef, key : String, title : String, about : String, field : Bool, value : String, placeholder : String, buttons : String) : Bool with Effects
+```
+
+Keeps the system's alert open over the window for as long as the app asks for it on every frame.
+
+## Discussion
+`kui.glass.systemAlert` does this for you. Unlike `nativeAlert` it does not wait for the answer, so the app goes on
+behind it. A button closes the alert, and it stays closed until a frame has left it out.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+| `key` | `String` | Required | Name of the alert. One is open at a time. |
+| `title` | `String` | Required | The question. |
+| `about` | `String` | Required | Words below it, or nothing. |
+| `field` | `Bool` | Required | Whether it has a line to write in. |
+| `value` | `String` | Required | What the line says at first. |
+| `placeholder` | `String` | Required | What the empty line shows. |
+| `buttons` | `String` | Required | A line for each button: its message, its marks and its name, with `\|` between them, such as `12\|d\|Delete`. The marks are `c` for the one that changes nothing and `d` for one that destroys something. |
+
+## Return value
+Whether the system shows it.
+
+## Availability
+iOS. Other systems and tests without a window return `false`.
+
+## See also
+- `nativeQuestionText`
+- `kui.glass.systemAlert`
+
+## `nativeQuestionText`
+
+```kestrel
+public function nativeQuestionText(app : AppRef) : String or Error with Effects
+```
+
+What the field of `nativeQuestion` says, also in the handler of its buttons.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+
+## Return value
+The text, or nothing without an alert or a field.
+
+## Errors
+An error when the text is no valid UTF-8.
+
+## Availability
+iOS. Other systems return an empty text.
+
+## See also
+- `nativeQuestion`
 
 ## `nativeDatePicker`
 
@@ -7058,7 +7212,7 @@ iOS (UIDatePicker); returns `false` on other platforms and headless sessions. Ch
 ## `nativeSwitch`
 
 ```kestrel
-public function nativeSwitch(app : AppRef, key : String, on : Bool, message : Int) : Bool or Error with Effects
+public function nativeSwitch(app : AppRef, key : String, on : Bool, message : Int, tint : Int = 0) : Bool or Error with Effects
 ```
 
 Places or updates a native on/off switch over a keyed native node.
@@ -7074,7 +7228,8 @@ updated only when the requested state changes.
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
 | `key` | `String` | Required | Nonempty key of an existing native node in the current frame that the switch should overlay. |
 | `on` | `Bool` | Required | Initial/requested switch state: `true` is on, `false` is off. |
-| `message` | `Int` | Required | Message id posted when the switch is toggled; must fit a signed 32-bit Int. |
+| `message` | `Int` | Required | Message id posted when the switch is toggled; must fit a signed 32-bit Int. `0` or less disables the switch. |
+| `tint` | `Int` | `0` | Colour of the switch while it is on, as `0xRRGGBBAA`. `0` keeps the colour of the system. |
 
 ## Return value
 `true` when the native switch was created or updated; `false` for a missing keyed node, unsupported

@@ -85,6 +85,11 @@ bool kk_app_key(double app, double key, double mods) {
     return kui_app_key(c_app, c_key, c_mods);
 }
 
+double kk_app_keyboard(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_app_keyboard(c_app);
+}
+
 void kk_app_multi_pointer(double app, bool enabled) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     kui_app_multi_pointer(c_app, enabled);
@@ -714,10 +719,12 @@ bool kk_native_button(double app, const char *key, const char *symbol, const cha
     return kui_native_button(c_app, key, symbol, label, c_style, c_tint, c_msg);
 }
 
-bool kk_native_button_group(double app, const char *key, const char *symbols, const char *labels, double first_msg) {
+bool kk_native_button_group(double app, const char *key, const char *symbols, const char *labels, double tint, double first_msg, double step) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    uint32_t c_tint = kkimpl_uint32_in(tint);
     int c_first_msg = kkimpl_int_in(first_msg);
-    return kui_native_button_group(c_app, key, symbols, labels, c_first_msg);
+    int c_step = kkimpl_int_in(step);
+    return kui_native_button_group(c_app, key, symbols, labels, c_tint, c_first_msg, c_step);
 }
 
 double kk_native_color(double app, double initial) {
@@ -793,6 +800,16 @@ double kk_native_list(double app, const char *title, const char *items, double i
     return (double)kui_native_list(c_app, title, items, c_initial);
 }
 
+bool kk_native_menu(double app, const char *key, const char *items) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_native_menu(c_app, key, items);
+}
+
+bool kk_native_menu_open(double app, const char *key) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_native_menu_open(c_app, key);
+}
+
 double kk_native_picker(double app, const char *title, const char *items, double initial) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_initial = kkimpl_int_in(initial);
@@ -804,6 +821,22 @@ double kk_native_popup_menu(double app, const char *items, double x, double y) {
     int c_x = kkimpl_int_in(x);
     int c_y = kkimpl_int_in(y);
     return (double)kui_native_popup_menu(c_app, items, c_x, c_y);
+}
+
+bool kk_native_question(double app, const char *key, const char *title, const char *about, bool field, const char *value, const char *hint, const char *buttons) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_native_question(c_app, key, title, about, field, value, hint, buttons);
+}
+
+double kk_native_question_byte(double app, double index) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_index = kkimpl_int_in(index);
+    return (double)kui_native_question_byte(c_app, c_index);
+}
+
+double kk_native_question_length(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_native_question_length(c_app);
 }
 
 bool kk_native_scroll(double app, const char *key, double flags) {
@@ -822,10 +855,11 @@ bool kk_native_sheet(double app, const char *title, const char *body) {
     return kui_native_sheet(c_app, title, body);
 }
 
-bool kk_native_switch(double app, const char *key, bool on, double msg) {
+bool kk_native_switch(double app, const char *key, bool on, double tint, double msg) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    uint32_t c_tint = kkimpl_uint32_in(tint);
     int c_msg = kkimpl_int_in(msg);
-    return kui_native_switch(c_app, key, on, c_msg);
+    return kui_native_switch(c_app, key, on, c_tint, c_msg);
 }
 
 double kk_native_tabbar_height(double app) {

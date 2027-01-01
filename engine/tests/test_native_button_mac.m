@@ -63,11 +63,11 @@ int main(void) {
             kui_native_platform_sync_buttons(app);
             CHECK(clip.hidden);
             r->style.opacity = 1;
-            CHECK(!kui_native_platform_button_group(app, "root", "video\nphone", "Video", 100));
+            CHECK(!kui_native_platform_button_group(app, "root", "video\nphone", "Video", 0, 100, 1));
             /* The SDL window remains hidden; temporarily bypass the headless guard to exercise
              * the public platform dispatch without showing or activating the application. */
             app->headless = false;
-            CHECK(kui_native_button_group(handle, "root", "video\nphone\nellipsis", "Video\nVoice\nMore", 100));
+            CHECK(kui_native_button_group(handle, "root", "video\nphone\nellipsis", "Video\nVoice\nMore", 0, 100, 1));
             app->headless = true;
             CHECK(!window.isVisible);
             kui_native_platform_sync_buttons(app);

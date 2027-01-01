@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `kui.glass` has the system's own controls for a view, with liquid glass where iOS has it: `glassButton`, `glassGroup`,
+  `systemSwitch` and `systemAlert`, an alert that can ask for a text. Each leaves the drawing to you where there is none.
+- `actionMenu` opens the system's menu out of its button on iOS, and draws a menu elsewhere.
+- On iOS the keyboard no longer covers the page or pushes it up. The safe area ends above it and follows its slide, and
+  `ui.keyboard` says how tall it is. Pulling a list down puts it away, and a button leaves it open.
+- `ui.sheet` takes `page` and `onBack`, for pages that slide in and out inside the sheet. A swipe from the edge pulls the
+  page with the finger.
+- `scroll(..., settleMs = 320.0)` lets its rows slide to new places when some come or go. `scrollMs` makes `scrollToY` glide.
+- The camera on an iPhone or iPad focuses on near things and reads codes with Apple's Vision. It took a lens that could
+  not focus on a code held close.
 - A call of an agent or of `--call` no longer runs the handler of `ui.onBack`. Both events had the same number, so a call
   could close the page or stop the work that the page showed.
 - The screen turns off after the time that the person set. An open app kept it on. `ui.keepAwake()` asks for that.

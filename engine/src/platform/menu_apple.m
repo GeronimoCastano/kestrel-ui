@@ -679,11 +679,12 @@ static NSImage *mac_menu_symbol(NSImage *icon, NSString *title) {
 #endif
 
 bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const char *symbols,
-                                      const char *labels, int first_msg) {
+                                      const char *labels, uint32_t tint, int first_msg, int step) {
+    (void)tint; /* AppKit colours them with the accent of the system */
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     if (@available(macOS 26.0, *)) {
         NSView *content = mac_window(app).contentView;
-        if (content == nil || key == NULL || symbols == NULL || labels == NULL || first_msg <= 0 || first_msg > INT_MAX - 7) return false;
+        if (content == nil || key == NULL || symbols == NULL || labels == NULL || first_msg <= 0 || step <= 0 || first_msg > INT_MAX - 7 * step) return false;
         NSString *name = [NSString stringWithUTF8String:key];
         NSString *symbolsString = [NSString stringWithUTF8String:symbols];
         NSString *labelsString = [NSString stringWithUTF8String:labels];
@@ -697,7 +698,7 @@ bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const cha
             existing.app = app->handle;
             for (NSUInteger i = 0; i < existing.items.count; i++) {
                 existing.items[i].app = app->handle;
-                existing.items[i].message = first_msg + (int)i;
+                existing.items[i].message = first_msg + (int)i * step;
             }
             existing.requested = YES;
             return true;
@@ -763,13 +764,13 @@ bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const cha
         record.app = app->handle;
         for (NSUInteger i = 0; i < record.items.count; i++) {
             record.items[i].app = app->handle;
-            record.items[i].message = first_msg + (int)i;
+            record.items[i].message = first_msg + (int)i * step;
         }
         record.requested = YES;
         return true;
     }
 #endif
-    (void)app; (void)key; (void)symbols; (void)labels; (void)first_msg;
+    (void)app; (void)key; (void)symbols; (void)labels; (void)first_msg; (void)step;
     return false;
 }
 
@@ -876,8 +877,8 @@ void kui_native_platform_sync_date_pickers(KuiAppRec *app) { (void)app; }
 
 void kui_native_platform_date_pickers_clear(KuiAppRec *app) { (void)app; }
 
-bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, int msg) {
-    (void)app; (void)key; (void)on; (void)msg;
+bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, uint32_t tint, int msg) {
+    (void)app; (void)key; (void)on; (void)tint; (void)msg;
     return false;
 }
 

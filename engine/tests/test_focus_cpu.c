@@ -260,6 +260,21 @@ int main(void) {
     CHECK(app->focused == field);
     kui_focus_window(app, true);
     CHECK(app->focused == field);
+    /* With the keyboard of a screen open, a button leaves it to the field. Another place puts it away. */
+    int button = app->nodes[root].first_child, other = node(app, root, KUI_INPUT, "other");
+    app->keyboard = 300.0;
+    kui_press_focus(app, button);
+    CHECK(app->focused == field);
+    kui_press_focus(app, other);
+    CHECK(app->focused == other);
+    kui_press_focus(app, root);
+    CHECK(app->focused == -1);
+    kui_press_focus(app, button);
+    CHECK(app->focused == button);
+    kui_press_focus(app, field);
+    app->keyboard = 0.0;
+    kui_press_focus(app, button);
+    CHECK(app->focused == button);
     free(app);
     if (!failures) puts("focus CPU tests passed");
     return failures ? 1 : 0;

@@ -1810,16 +1810,93 @@ double kui_native_scroll_offset(KuiApp handle, const char *key) {
 }
 
 bool kui_native_button_group(KuiApp handle, const char *key, const char *symbols,
-                             const char *labels, int first_msg) {
+                             const char *labels, uint32_t tint, int first_msg, int step) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || app->headless || key == NULL || key[0] == '\0' ||
-        symbols == NULL || labels == NULL || first_msg <= 0 || first_msg > INT_MAX - 7) return false;
-#if defined(SDL_PLATFORM_MACOS)
-    return kui_native_platform_button_group(app, key, symbols, labels, first_msg);
+        symbols == NULL || labels == NULL || step <= 0 || step > 1024 || first_msg <= 0 || first_msg > INT_MAX - 7 * step) return false;
+#if defined(SDL_PLATFORM_MACOS) || defined(SDL_PLATFORM_IOS)
+    return kui_native_platform_button_group(app, key, symbols, labels, tint, first_msg, step);
+#else
+    (void)tint;
+    return false;
+#endif
+}
+
+bool kui_native_menu(KuiApp handle, const char *key, const char *items) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || app->headless || key == NULL || key[0] == '\0' || items == NULL || items[0] == '\0') return false;
+#if defined(SDL_PLATFORM_IOS)
+    return kui_uikit_menu(app, key, items);
 #else
     return false;
 #endif
 }
+
+bool kui_native_menu_open(KuiApp handle, const char *key) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || app->headless || key == NULL) return false;
+#if defined(SDL_PLATFORM_IOS)
+    return kui_uikit_menu_open(app, key);
+#else
+    return false;
+#endif
+}
+
+bool kui_native_question(KuiApp handle, const char *key, const char *title, const char *about, bool field,
+                         const char *value, const char *hint, const char *buttons) {
+    KuiAppRec *app = app_from(handle);
+    if (app == NULL || app->headless || key == NULL || key[0] == '\0' || title == NULL || about == NULL || value == NULL ||
+        hint == NULL || buttons == NULL || buttons[0] == '\0') return false;
+#if defined(SDL_PLATFORM_IOS)
+    return kui_uikit_question(app, key, title, about, field, value, hint, buttons);
+#else
+    (void)field;
+    return false;
+#endif
+}
+
+const char *kui_native_question_text(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+#if defined(SDL_PLATFORM_IOS)
+    return app != NULL ? kui_uikit_question_text(app) : "";
+#else
+    (void)app;
+    return "";
+#endif
+}
+
+int kui_native_question_length(KuiApp handle) { return (int)strlen(kui_native_question_text(handle)); }
+
+int kui_native_question_byte(KuiApp handle, int index) {
+    const char *text = kui_native_question_text(handle);
+    return index >= 0 && index < (int)strlen(text) ? (unsigned char)text[index] : 0;
+}
+
+#if defined(SDL_PLATFORM_IOS)
+bool kui_native_place(KuiAppRec *app, const char *key, double rect[4], bool *covered) {
+    int index = kui_node_index(app, key);
+    if (index < 0) return false;
+    const KuiNodeRec *node = &app->nodes[index];
+    for (int i = index; i >= 0; i = app->nodes[i].parent)
+        if (app->nodes[i].hidden || app->nodes[i].inert || app->nodes[i].style.opacity <= 0.0) return false;
+    rect[0] = node->x;
+    rect[1] = node->y;
+    rect[2] = node->w;
+    rect[3] = node->h;
+    kui_transform_rect(node->transform, rect);
+    /* A sheet, a dialog or the edge of a list over its middle. */
+    int hit = kui_hover_test(app, rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5);
+    bool inside = false;
+    for (int i = hit; i >= 0 && !inside; i = app->nodes[i].parent) inside = i == index;
+    for (int i = index; i >= 0 && !inside; i = app->nodes[i].parent) inside = i == hit;
+    *covered = !inside;
+    if (app->slide.phase != KUI_SLIDE_NONE) {
+        KuiSlidePlace place = kui_slide_place(app);
+        rect[0] += place.leaves ? place.lower : place.upper;
+    }
+    return true;
+}
+#endif
 
 /* Date parts are yyyymmdd and time parts are hhmm, plain integers, so no string crosses the boundary. */
 static bool kui_date_part_valid(int date) {
@@ -1872,7 +1949,7 @@ bool kui_native_date_picker(KuiApp handle, const char *key, int mode, int date, 
     return true;
 }
 
-bool kui_native_switch(KuiApp handle, const char *key, bool on, int msg) {
+bool kui_native_switch(KuiApp handle, const char *key, bool on, uint32_t tint, int msg) {
     KuiAppRec *app = app_from(handle);
     if (app == NULL || key == NULL || key[0] == '\0') return false;
     app->native_error[0] = '\0';
@@ -1886,7 +1963,7 @@ bool kui_native_switch(KuiApp handle, const char *key, bool on, int msg) {
         native_error(app, "native switches are unavailable in headless mode");
         return false;
     }
-    if (!kui_native_platform_switch(app, key, on, msg)) {
+    if (!kui_native_platform_switch(app, key, on, tint, msg)) {
         if (app->native_error[0] == '\0') native_error(app, "native switches are unavailable on this platform");
         return false;
     }
@@ -2068,6 +2145,7 @@ void kui_app_tick(KuiApp handle, double dt_ms) {
         return;
     }
     app->clock_explicit = true;
+    kui_platform_keyboard_step(app);
     /* A fixed frame step makes the clock a function of the frame index: frame n reads
        n * step, so animations and transitions that start before frame 0 and those that start
        on frame 0 count elapsed time from the same origin, as a browser capture does. */
@@ -2156,6 +2234,7 @@ bool kui_app_animating(KuiApp handle) {
             }
         }
     }
+    if (kui_platform_keyboard_moves(app)) return true;
     for (int i = 0; i < app->anim_count; i++) {
         if (app->anims[i].active) {
             return true;
@@ -2263,6 +2342,9 @@ void kui_app_destroy(KuiApp handle) {
     if (app->native_scrolls != NULL) kui_native_platform_scroll_clear(app);
     if (app->native_date_pickers != NULL) kui_native_platform_date_pickers_clear(app);
     if (app->native_switches != NULL) kui_native_platform_switches_clear(app);
+#if defined(SDL_PLATFORM_IOS)
+    kui_uikit_question_clear(app);
+#endif
     kui_native_menu_clear(handle);
     kui_accessibility_shutdown(app);
     kui_layout_shutdown(app);
@@ -3995,6 +4077,12 @@ void kui_node_f32(KuiApp handle, KuiNode node_handle, int prop, double value) {
         s->scroll_to_y = value;
         s->scroll_to_set = true;
         break;
+    case KUI_PROP_SCROLL_MS:
+        s->scroll_ms = value;
+        break;
+    case KUI_PROP_SETTLE_MS:
+        s->settle_ms = value;
+        break;
     case KUI_PROP_MIRROR:
         s->mirror = (int)value;
         break;
@@ -4897,6 +4985,16 @@ static double clamp_scroll(double value, double range) {
     return value < 0.0 ? 0.0 : (value > range ? range : value);
 }
 
+/* Aims at a goal that the app names, in its own time. An app may name it on every frame of the way. */
+static void scroll_ease(KuiScrollEntry *entry, double goal, double ms, double now) {
+    entry->fling_y = (KuiFling){0};
+    if (entry->glide_y.active && fabs(entry->glide_y.to - goal) < 0.01) return;
+    kui_glide_to(&entry->glide_y, entry->y, goal, now);
+    if (!entry->glide_y.active) return;
+    entry->glide_y.y1 *= ms / entry->glide_y.ms;
+    entry->glide_y.ms = ms;
+}
+
 /* Quiet scrollbars, as Electron's quiet panels draw them. The track is 11 CSS pixels wide, as tall as the
  * padding box. The thumb is 6 px wide, 3 px in from the track's left edge, and 3 px clear of the track's ends.
  * It is as long as the visible share of the content (at least 12 px), and it moves with the offset. */
@@ -5056,8 +5154,12 @@ static void scroll_apply(KuiAppRec *app) {
             rest_y(entry);
         }
         if (node->style.scroll_to_set) {
-            entry->y = node->style.scroll_to_y;
-            rest_y(entry);
+            double ms = app->reduced_motion ? 0.0 : node->style.scroll_ms;
+            if (ms > 0.0 && entry->seen != 0) scroll_ease(entry, clamp_scroll(node->style.scroll_to_y, entry->range_y), ms, app->time_ms);
+            else {
+                entry->y = node->style.scroll_to_y;
+                rest_y(entry);
+            }
         }
         kui_glide_step(&entry->glide_x, app->time_ms, &entry->x);
         kui_glide_step(&entry->glide_y, app->time_ms, &entry->y);
@@ -5081,6 +5183,8 @@ static bool scroll_clamp(KuiAppRec *app) {
         if (entry == NULL) continue;
         double range_x = 0.0, range_y = 0.0;
         kui_scroll_ranges(app, index, &range_x, &range_y);
+        entry->range_x = range_x;
+        entry->range_y = range_y;
         /* An axis the app sets keeps its value, as the app clamps it. */
         if (entry->app_x == 0.0) kui_fling_bound(app, &entry->fling_x, &entry->x, range_x);
         if (entry->app_y == 0.0) kui_fling_bound(app, &entry->fling_y, &entry->y, range_y);
@@ -5375,6 +5479,11 @@ double kui_app_safe_right(KuiApp handle) {
 double kui_app_safe_bottom(KuiApp handle) {
     KuiAppRec *app = app_from(handle);
     return app != NULL ? app->inset_bottom : 0.0;
+}
+
+double kui_app_keyboard(KuiApp handle) {
+    KuiAppRec *app = app_from(handle);
+    return app != NULL ? app->keyboard : 0.0;
 }
 
 double kui_app_safe_left(KuiApp handle) {
@@ -6564,13 +6673,25 @@ static bool box_transitions_running(const KuiAppRec *app) {
  * the node's identity and the property. Entries whose node is gone are dropped after the pass. */
 /* side_step keys for the state shadow layers' gates, above every KUI_PROP_*. */
 #define SHADOW_GATE_KEY 0x10000
+/* And those for where a child of a settling container stands, and how far it has faded in. */
+#define SETTLE_PLACE_KEY 0x20000
+#define SETTLE_FADE_KEY 0x20001
+
+/* The entry of a node's property, or NULL. Nodes ask in the order of the last frame, so the next entry is tried first. */
+static struct KuiSideTransition *side_find(KuiAppRec *app, uint64_t identity, int prop) {
+    for (int k = 0; k < app->side_count; k++) {
+        int i = (app->side_next + k) % app->side_count;
+        if (app->side_tr[i].identity != identity || app->side_tr[i].prop != prop) continue;
+        app->side_next = i + 1;
+        return &app->side_tr[i];
+    }
+    return NULL;
+}
 
 static double side_step(KuiAppRec *app, KuiStyle *s, uint64_t identity, int prop, double target, double now,
                         double ms, double delay, int easing, const float *bezier, int steps, int jump) {
     if (identity == 0) return target;
-    struct KuiSideTransition *entry = NULL;
-    for (int i = 0; i < app->side_count; i++)
-        if (app->side_tr[i].identity == identity && app->side_tr[i].prop == prop) { entry = &app->side_tr[i]; break; }
+    struct KuiSideTransition *entry = side_find(app, identity, prop);
     if (entry == NULL) {
         if (app->side_count == app->side_capacity) {
             int capacity = app->side_capacity > 0 ? app->side_capacity * 2 : 8;
@@ -6583,6 +6704,7 @@ static double side_step(KuiAppRec *app, KuiStyle *s, uint64_t identity, int prop
         memset(entry, 0, sizeof(*entry));
         entry->identity = identity;
         entry->prop = prop;
+        entry->born = app->frame;
     }
     entry->seen = app->frame;
     return box_step(s, &entry->slot, target, target, now, ms, delay, easing, bezier, steps, jump);
@@ -6609,6 +6731,26 @@ static void step_side_values(KuiAppRec *app, int index, uint64_t identity, doubl
     if (any)
         s->grayscale = side_step(app, s, identity, KUI_PROP_FILTER_GRAYSCALE, s->grayscale, now,
                                  s->transition_transform ? ms : 0.0, delay, easing, bezier, steps, jump);
+}
+
+/* A child of a container with settle_ms stands where the layout puts it, and is drawn on its way there from where it
+ * stood. The first frame of the container shows all of its children at once. */
+static void settle_child(KuiAppRec *app, int index, uint64_t identity, double now) {
+    static const float soft[4] = {0.22f, 0.9f, 0.3f, 1.0f};
+    KuiNodeRec *node = &app->nodes[index];
+    KuiStyle *s = &node->style;
+    if (s->settle_ms > 0.0) side_step(app, s, identity, KUI_PROP_SETTLE_MS, 1.0, now, 0.0, 0.0, 0, soft, 0, 0);
+    if (node->parent < 0 || node->key[0] == '\0') return;
+    const KuiNodeRec *parent = &app->nodes[node->parent];
+    if (parent->style.settle_ms <= 0.0) return;
+    const struct KuiSideTransition *box = side_find(app, kui_node_state(app, node->parent)->layout_identity, KUI_PROP_SETTLE_MS);
+    bool first = box == NULL || box->born == app->frame;
+    double ms = app->reduced_motion ? 0.0 : parent->style.settle_ms;
+    double place = node->y + node->ancestor_scroll_y - parent->y - parent->ancestor_scroll_y;
+    bool fresh = side_find(app, identity, SETTLE_PLACE_KEY) == NULL;
+    s->translate_y += side_step(app, s, identity, SETTLE_PLACE_KEY, place, now, ms, 0.0, 8, soft, 0, 0) - place;
+    if (fresh && !first) side_step(app, s, identity, SETTLE_FADE_KEY, 0.0, now, 0.0, 0.0, 8, soft, 0, 0);
+    s->opacity *= side_step(app, s, identity, SETTLE_FADE_KEY, 1.0, now, ms, 0.0, 8, soft, 0, 0);
 }
 
 static void prune_side_values(KuiAppRec *app) {
@@ -7056,6 +7198,7 @@ void kui_apply_box_transitions(KuiAppRec *app) {
             s->translate_y = target_ty;
         }
         if (replace_transform || anim_ty) s->translate_y = shown_ty;
+        settle_child(app, index, identity, now);
         double target_ty_percent = focused && s->has_focus_translate_y_percent ? s->focus_translate_y_percent
                                                                                  : s->translate_y_percent;
         if (transform) {
@@ -7512,10 +7655,15 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
     app->layout_ms = (double)(layout_end - layout_start) * 1000.0 /
                      (double)SDL_GetPerformanceFrequency();
     if (app->dom != NULL) kui_dom_sync_focus(handle, app->dom);
+    /* The native views over a page move with it, so its place comes first. */
+    kui_slide_step(app);
     if (!app->headless) kui_native_platform_sync_buttons(app);
     if (!app->headless && app->native_scrolls != NULL) kui_native_platform_scroll_sync(app);
     if (!app->headless) kui_native_platform_sync_date_pickers(app);
     if (!app->headless) kui_native_platform_sync_switches(app);
+#if defined(SDL_PLATFORM_IOS)
+    if (!app->headless) kui_uikit_question_sync(app);
+#endif
     kui_web_place(app);
     Uint64 render_start = SDL_GetPerformanceCounter();
     kui_render(app);
@@ -7768,7 +7916,7 @@ static bool post_due(KuiAppRec *app) {
         app->event_data = app->post_data[app->post_head];
         app->event_step = app->post_step[app->post_head];
         if (app->event_kind == KUI_EVENT_POINTER_UP || app->event_step != 0) press_node(app, app->post_node[app->post_head]);
-        /* Only an accessibility press posts a pointer-up, and it is a completed click. */
+        /* Assistive technology and the controls of the system post a pointer-up, and it is a completed click. */
         app->event_activated = app->event_kind == KUI_EVENT_POINTER_UP;
         app->event_timer = 0;
         app->event_missed = 0;
@@ -7924,6 +8072,9 @@ static void post_queued(KuiApp handle, int msg, void *data, int kind, int step, 
 void kui_app_post(KuiApp handle, int msg, void *data) {
     post_queued(handle, msg, data, KUI_EVENT_WORKER, 0, 0);
 }
+
+/* A control of the system does what a press on a node does, so its message reaches the same handlers. */
+void kui_app_post_press(KuiApp handle, int msg) { post_queued(handle, msg, NULL, KUI_EVENT_POINTER_UP, 0, 0); }
 
 static const char *name_inside(const KuiAppRec *app, int index) {
     for (int i = app->nodes[index].first_child; i >= 0; i = app->nodes[i].next_sibling) {

@@ -19,8 +19,8 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
-    eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, languages, time, animating, tick,
+import kui.session.{NATIVE_BUTTON, NATIVE_MENU, NATIVE_QUESTION, NATIVE_SWITCH, nativeAvailable, nativeButton, nativeButtonGroup, nativeMenu, nativeQuestion, nativeSwitch, TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
+    eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, keyboardHeight, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, frameDue, TITLEBAR_OVERLAY, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
     openArgument, openedNext, nextAnswer, systemAnswered, SystemAnswer, claimInstance, listenForOpens, releaseInstance,
@@ -408,6 +408,9 @@ class Sheet {
     public var radius : double = 0.0
     public var handle : Bool = true
     public var dim : Int = 0
+    // The name of the page inside it, and what goes back from there.
+    public var page : String = ""
+    public var back : Int = 0
     new(key : String, move content : Node, motion : Motion, height : double, full : Bool) {
         this.key = key
         this.content = content
@@ -425,6 +428,10 @@ class Sheet {
 const SLIDES : Ease = cubicBezier(0.2, 0.9, 0.3, 1.0)
 const SLIDE_MS : double = 420.0
 const THROWN : double = 0.5
+
+// A control of the system that a view asked for, over the element with this key. The scene is built without effects, so
+// it waits until the scene is drawn.
+package record SystemControl(kind : Int, key : String, first : String, second : String = "", group : Bool = false, style : Int = 0, tint : Int = 0, msg : Int = 0, on : Bool = false, words : List[String] = [])
 
 // A menu, a picker or a dialog above the scene. Its content waits in `Ui.contents`.
 class Layer {
@@ -643,6 +650,9 @@ public class Ui[S] {
     // All layers in the order in which they opened, with the sheets that slide out.
     private var order : Array[String] = Array.empty()
     private var sheets : Array[Sheet] = Array.empty()
+    private var systems : Array[SystemControl] = Array.empty()
+    // The controls that this system has, of those a view can ask for.
+    private var systemKinds : List[Int] = []
     private var still : Bool = false
     // The time of this scene, in milliseconds.
     /// The timestamp in milliseconds of the current scene (`frameTimeMs`).
@@ -660,6 +670,8 @@ public class Ui[S] {
     public var safeTop : double
     /// The bottom system safe-area inset in logical points (home indicator) for the current scene.
     public var safeBottom : double
+    /// How far the keyboard on the screen covers the window from below, in points. `safeHeight` leaves that out.
+    public var keyboard : double
     /// The person's languages as tags such as `de-CH`, with the favourite first. `chooseLocale` of `std.locale` picks
     /// the best of the ones that the app has. The app draws again when the system's setting changes.
     public var languages : List[String] = []
@@ -727,6 +739,7 @@ public class Ui[S] {
         this.safeLeft = 0.0
         this.safeTop = 0.0
         this.safeBottom = 0.0
+        this.keyboard = 0.0
     }
 
     // A text field whose durable buffer lives in the state. Call it while building the scene:
@@ -884,8 +897,9 @@ public class Ui[S] {
     /// Back closes an open menu, a dialog or another window of a phone first, without your help. When nothing is
     /// left to go back from, Android puts the app in the background.
     ///
-    /// With `page`, the page follows the finger of the swipe on iOS, over the page that it covered. The engine keeps
-    /// a picture of the last three covered pages for that. A web view on the page does not move with it.
+    /// With `page`, the page slides in over the one before it on iOS, slides out when the app goes back, and follows
+    /// the finger of the swipe. The engine keeps a picture of the last five covered pages for that. A web view on the
+    /// page does not move with it. Pages inside a sheet have their own names, in `ui.sheet`.
     ///
     /// ## Parameters
     /// | Name | Type | Default | Unit and edge cases |
@@ -2117,6 +2131,8 @@ public class Ui[S] {
     /// | `fillColor` | `Int` | `0` | Colour of the sheet, as `0xRRGGBBAA`. `0` takes the surface of `ui.theme`. |
     /// | `radius` | `double` | `20.0` | Radius of its two upper corners in points. |
     /// | `shade` | `Int` | `0x00000066` | Colour over the scene, as `0xRRGGBBAA`. |
+    /// | `page` | `String` | `""` | A name of the page inside the sheet, when that is not its first one. On iOS such pages slide in and out inside the sheet. |
+    /// | `onBack` | `(mut state : S) -> void or Error with Effects` | does nothing | Goes back from `page`, as the handler of `ui.onBack` does from a page of the scene. |
     ///
     /// ## Errors
     /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
@@ -2129,8 +2145,9 @@ public class Ui[S] {
     /// - `kui.app.Ui.popover`
     public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects,
             height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0,
-            shade : Int = 0x00000066) : void or Error {
+            shade : Int = 0x00000066, page : String = "", move onBack : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}) : void or Error {
         let dismiss := this.on(onClose)?
+        let back := if page == "" then 0 else this.on(onBack)?
         let tall := if full then this.height else if height > 0.0 then height.min(this.height) else this.height - this.safeTop.max(24.0)
         let mut at := 0
         while at < this.sheets.length() && this.sheets[at].key != key { at += 1 }
@@ -2146,6 +2163,8 @@ public class Ui[S] {
         this.sheets[at].fill = fillColor
         this.sheets[at].radius = if full then 0.0 else radius
         this.sheets[at].dim = if full then 0 else shade
+        this.sheets[at].page = page
+        this.sheets[at].back = back
         this.addSheet(at, dismiss)
     }
 
@@ -2672,12 +2691,52 @@ public class Ui[S] {
         for (i in range(this.windows.length())) { this.windows[i].ui.history.hear(at) }
     }
 
-    package function backPage() : String = if this.backHandler == 0 then "" else this.backName
+    package function hasSystem(kind : Int) : Bool = this.systemKinds.contains(kind)
+
+    package mut function askSystem(control : SystemControl) : void { this.systems.append(control) }
+
+    package function showSystem(app : AppRef) : void or Error with Effects {
+        for (i in range(this.systems.length())) {
+            let c := this.systems[i]
+            let _ := if c.kind == NATIVE_MENU then nativeMenu(app, c.key, c.first)
+                else if c.kind == NATIVE_QUESTION then nativeQuestion(app, c.key, c.first, c.second, c.on, c.words.at(0), c.words.at(1), c.words.at(2))
+                else if c.kind == NATIVE_SWITCH then nativeSwitch(app, c.key, c.on, c.msg, tint = c.tint)?
+                else if c.group then nativeButtonGroup(app, c.key, c.first, c.second, c.msg, tint = c.tint, step = 2)?
+                else nativeButton(app, c.key, c.first, c.second, c.style, c.tint, c.msg)?
+        }
+    }
+
+    package function backPage() : String {
+        let at := this.sheetOnTop()
+        if at >= 0 { return if this.sheets[at].page == "" then this.sheets[at].key else f"{this.sheets[at].key}/{this.sheets[at].page}" }
+        if this.backHandler == 0 then "" else this.backName
+    }
+
+    // Where the sheet with the page begins, and how many sheets are open.
+    package function backTop() : (double, Int) {
+        let at := this.sheetOnTop()
+        let mut open := 0
+        for (i in range(this.sheets.length())) { if this.sheets[i].wanted { open += 1 } }
+        (if at < 0 then 0.0 else (this.height - this.sheets[at].height).max(0.0), open)
+    }
+
+    // What goes back inside the layer on top, when that is a sheet with pages.
+    function inner() : Int {
+        let top := this.top()
+        if top < 0 || this.layers[top].sheet < 0 then 0 else this.sheets[this.layers[top].sheet].back
+    }
+
+    // The highest open sheet, also under a dialog, or -1.
+    function sheetOnTop() : Int {
+        let mut at := this.layers.length() - 1
+        while at >= 0 && (this.layers[at].sheet < 0 || !this.takes(at)) { at -= 1 }
+        if at < 0 then -1 else this.layers[at].sheet
+    }
 
     // Whether a swipe from the edge goes back: from a page, but not from a menu or a dialog over it.
     package function hasBack() : Bool {
         let top := this.top()
-        if top < 0 then this.backHandler != 0 else this.layers[top].page
+        if top < 0 then this.backHandler != 0 else this.layers[top].page || this.inner() != 0
     }
 
     // Goes back to the page before, or out of the app on Android. Returns whether the event was for that.
@@ -2694,6 +2753,7 @@ public class Ui[S] {
         let top := this.top()
         if top < 0 { return false }
         if !eventIs(app, EventKind.Back) && (!eventIs(app, EventKind.KeyDown) || eventKey(app) != ESCAPE) { return false }
+        if eventIs(app, EventKind.Back) && this.inner() != 0 { return this.dispatch(this.inner(), state) }
         if this.layers[top].opened != "" { this.components.update(this.layers[top].opened, "") }
         else { let _ := this.dispatch(this.layers[top].dismiss, state)? }
         true
@@ -2750,6 +2810,8 @@ public class Ui[S] {
         this.savers = Array.empty()
         this.wanted = Array.empty()
         this.layers = Array.empty()
+        this.systems = Array.empty()
+        this.systemKinds = [kind for kind in [NATIVE_BUTTON, NATIVE_SWITCH, NATIVE_MENU, NATIVE_QUESTION] if (nativeAvailable(app, kind) ?? false)]
         this.sorting.beginScene()
         this.movers = Array.empty()
         this.carried = Array.empty()
@@ -2778,6 +2840,7 @@ public class Ui[S] {
         this.safeLeft = safeLeft(app)
         this.safeTop = safeTop(app)
         this.safeBottom = safeBottom(app)
+        this.keyboard = keyboardHeight(app)
         this.languages = languages(app)
         let own := habits(app)
         this.region = own.region
@@ -3219,6 +3282,8 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
     let playing := animating(app) || ui.moving() || clock.moving || headless(app)
     if playing { tick(app, time(app) - clock.last) }
     clock.last = time(app)
+    // The view lays out around the keyboard, so each step of its slide is news to it.
+    if keyboardHeight(app) != ui.keyboard || safeBottom(app) != ui.safeBottom { clock.redraw = true }
     // Before onFrame, which may ask for the next one.
     if frameDue(app) == 0.0 { clock.redraw = true }
     let now := frameTimeMs(app)
@@ -3362,7 +3427,8 @@ function draw[S, M : Equals + Copy](app : AppRef,state : S,
 // Lays out and draws a scene with its layers. Returns whether the next pass has to draw again.
 function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error with Effects {
     let places := ui.placeLayers(app)
-    backPage(app, ui.backPage(), ui.hasBack())
+    let (top, level) := ui.backTop()
+    backPage(app, ui.backPage(), ui.hasBack(), top, level)
     pullReady(app, ui.pullKey())
     beginFrame(app)
     mirrorWindow(app, ui.mirrored)
@@ -3372,7 +3438,10 @@ function drawUi[S](app : AppRef, scene : Node, mut ui : Ui[S]) : Bool or Error w
         setWords(app, [f"{english}\t{said}" for (english, said) in ui.words].join("\n"))
     }
     let drawn := drawScene(app, scene, ui, places)
+    // A control of the system lies over an element, so the elements come first.
+    let asked := ui.showSystem(app)
     endFrame(app)
+    asked?
     let moved := ui.focusLayers(app)
     let offered := ui.editing.settle(app)
     if ui.sorting.settle(app) { ui.keepMoving() }

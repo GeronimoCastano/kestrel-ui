@@ -3,7 +3,7 @@
 // controls that only draw what the app tells them.
 import std.datetime
 import std.locale.{DateStyle, Locale, chooseLocale}
-import kui.app.{Ui}
+import kui.app.{SystemControl, Ui}
 import kui.events.{Event, Kind}
 import kui.keyboard.{Key, fallback, shortcutLabel}
 import kui.sorting.{Sorted, placeKey, slotKey}
@@ -272,6 +272,79 @@ function openList(mut e : Event, key : String, opened : String, start : Int) : v
     e.setState(opened, "1")
 }
 
+/// `MenuItem` is an entry of `actionMenu`.
+public record MenuItem(
+    /// What the entry says.
+    name : String,
+    /// One of Apple's symbols, which iOS shows beside the name, such as `trash`.
+    symbol : String = "",
+    /// Whether it destroys something. Its name is red then.
+    danger : Bool = false,
+    /// Whether it is the choice now, which a check mark shows.
+    chosen : Bool = false
+)
+
+// Gives an element the system's menu. Returns whether the system has one.
+function systemMenu[S](mut ui : Ui[S], key : String, items : List[MenuItem], move onChoose : (mut state : S, index : Int) -> void or Error with Effects) : Bool {
+    if !ui.hasSystem(host.NATIVE_MENU) { return false }
+    let mut lines : List[String] := []
+    for (i in range(items.length())) {
+        // No element has the entry, so it has a message of its own.
+        let pick := ui.on(move s => { onChoose(s, i)? }) ?? 0
+        let item := items.at(i)
+        lines = lines + [f"{pick}|{if item.danger then "d" else ""}{if item.chosen then "c" else ""}|{item.symbol}|{item.name.replace("\n", " ")}"]
+    }
+    ui.askSystem(SystemControl(host.NATIVE_MENU, key, lines.join("\n")))
+    true
+}
+
+/// Gives an element of your own a menu of actions, and returns the message that opens it.
+///
+/// ## Example
+/// [Actions for a file](../../examples/ui/menu/actions.kes)
+///
+/// ## Discussion
+/// Pass the result as `msg` of the element with this `key`. On iOS it opens the system's menu, which grows out of the
+/// element and is made of glass from iOS 26 on. A `nativeButton` of the same key opens it by itself. Other systems
+/// get the menu of `menuButton`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Key of the element. |
+/// | `items` | `List[MenuItem]` | required | The entries. Without any, a press does nothing. |
+/// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the entry. |
+/// | `menuWidth` | `double` | `250.0` | Width of a menu that Kestrel UI draws, in points. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of a menu that Kestrel UI draws. |
+///
+/// ## Return value
+/// The message for `msg`.
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.controls.contextMenu`
+/// - `kui.controls.menuButton`
+public function actionMenu[S](mut ui : Ui[S], key : String, items : List[MenuItem],
+                              move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
+                              menuWidth : double = 250.0, theme : WidgetTheme = W_APP) : Int {
+    if items.isEmpty() { return 0 }
+    if systemMenu(ui, key, items, onChoose) {
+        return ui.events.action(key, move (_s, e) => { let _ := host.nativeMenuOpen(e.app, key) })
+    }
+    let opened := f"{key}/open"
+    let isOpen := ui.components.state(opened, "") != ""
+    let toggle := opener(ui, key, opened, W_DEFAULT)
+    if isOpen {
+        let chosen := items.enumerate().filter(x => x[1].chosen).map(x => x[0]).first() ?? -1
+        ui.ownPopover(key, rows(ui, key, opened, [i.name for i in items], chosen, "menuitem", ui.say("Menu"), theme, onChoose), opened, key,
+                      first = f"{key}-row-0", width = menuWidth, height = listHeight(items.length()))
+    }
+    toggle
+}
+
 /// Creates a button that opens a menu of actions.
 ///
 /// ## Example
@@ -341,6 +414,10 @@ function points(text : String) : double = parseDouble(text) ?? 0.0
 public function contextMenu[S](mut ui : Ui[S], target : String, items : List[String],
                                move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
                                width : double = 220.0, theme : WidgetTheme = W_APP) : void {
+    if systemMenu(ui, target, [MenuItem(name) for name in items], onChoose) {
+        ui.events.on(target, Kind.ContextMenu, move (_s, e) => { if host.nativeMenuOpen(e.app, target) { e.preventDefault() } })
+        return
+    }
     let key := f"{target}-menu"
     let opened := f"{key}/open"
     let place := ui.components.state(opened, "")

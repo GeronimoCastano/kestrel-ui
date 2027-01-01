@@ -184,7 +184,11 @@ void kui_press_focus(KuiAppRec *app, int hit) {
     if (hit < 0 && app->focus_scope_count > 0) return; /* outside a modal */
     /* A press moves focus as a browser does: the nearest focusable ancestor of the
        pressed node takes it, and a press on nothing focusable clears it. */
+    bool writes = app->keyboard > 0.0 && app->focused >= 0 && app->focused < app->node_count &&
+                  app->nodes[app->focused].kind == KUI_INPUT;
     for (int index = hit; index >= 0 && index < app->node_count; index = app->nodes[index].parent) {
+        /* A button leaves the keyboard of the screen where it is, as the systems with one do. */
+        if (writes && app->nodes[index].kind != KUI_INPUT && kui_focus_allowed(app, index)) return;
         if (kui_focus_set_rec(app, index)) return;
     }
     app->focused = -1;

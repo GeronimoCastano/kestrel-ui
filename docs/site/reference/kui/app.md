@@ -412,6 +412,7 @@ public class Ui[S] {
     public var safeHeight : double
     public var safeTop : double
     public var safeBottom : double
+    public var keyboard : double
     public var languages : List[String] := []
     public var region : String := ""
     public var firstWeekday : Int := 0
@@ -448,7 +449,7 @@ public class Ui[S] {
     public function refusedShortcuts() : List[String]
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
-    public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066) : void or Error
+    public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066, page : String = "", move onBack : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}) : void or Error
     public mut function window(key : String, title : String, width : Int, height : Int, move view : (state : S, mut ui : Ui[S]) -> Node or Error, move onClose : (mut state : S) -> void or Error with Effects, resizable : Bool = true) : void or Error
 }
 ```
@@ -551,6 +552,14 @@ public var safeBottom : double
 ```
 
 The bottom system safe-area inset in logical points (home indicator) for the current scene.
+
+### `keyboard`
+
+```kestrel
+public var keyboard : double
+```
+
+How far the keyboard on the screen covers the window from below, in points. `safeHeight` leaves that out.
 
 ### `languages`
 
@@ -768,8 +777,9 @@ arrow elsewhere.
 Back closes an open menu, a dialog or another window of a phone first, without your help. When nothing is
 left to go back from, Android puts the app in the background.
 
-With `page`, the page follows the finger of the swipe on iOS, over the page that it covered. The engine keeps
-a picture of the last three covered pages for that. A web view on the page does not move with it.
+With `page`, the page slides in over the one before it on iOS, slides out when the app goes back, and follows
+the finger of the swipe. The engine keeps a picture of the last five covered pages for that. A web view on the
+page does not move with it. Pages inside a sheet have their own names, in `ui.sheet`.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -1694,7 +1704,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `sheet`
 
 ```kestrel
-public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066) : void or Error
+public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066, page : String = "", move onBack : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}) : void or Error
 ```
 
 Slides a page up over the scene, until someone pulls it down or closes it.
@@ -1725,6 +1735,8 @@ free at its end. In a wide window it is 640 points wide.
 | `fillColor` | `Int` | `0` | Colour of the sheet, as `0xRRGGBBAA`. `0` takes the surface of `ui.theme`. |
 | `radius` | `double` | `20.0` | Radius of its two upper corners in points. |
 | `shade` | `Int` | `0x00000066` | Colour over the scene, as `0xRRGGBBAA`. |
+| `page` | `String` | `""` | A name of the page inside the sheet, when that is not its first one. On iOS such pages slide in and out inside the sheet. |
+| `onBack` | `(mut state : S) -> void or Error with Effects` | does nothing | Goes back from `page`, as the handler of `ui.onBack` does from a page of the scene. |
 
 ## Errors
 `RuntimeError.Arithmetic` when the handler ID space is exhausted.

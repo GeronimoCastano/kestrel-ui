@@ -3625,6 +3625,12 @@ static void software_slide(KuiAppRec *app, float width, float height) {
     SDL_Texture *above = place.leaves ? slide->leaving.soft : app->soft_frame;
     SDL_SetRenderDrawColor(app->renderer, 15, 18, 26, 255);
     SDL_RenderClear(app->renderer);
+    /* What is above a sheet with pages stays. */
+    SDL_Rect sheet = {0, (int)(slide->top * scale), (int)width, (int)(height - slide->top * scale)};
+    if (slide->top > 0.0) {
+        SDL_RenderTexture(app->renderer, app->soft_frame, NULL, NULL);
+        SDL_SetRenderClipRect(app->renderer, &sheet);
+    }
     if (below != NULL) SDL_RenderTexture(app->renderer, below, NULL, &(SDL_FRect){lower, 0.0f, width, height});
     SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColorFloat(app->renderer, 0.0f, 0.0f, 0.0f, KUI_SLIDE_SHADE * (float)place.left);
@@ -3637,6 +3643,7 @@ static void software_slide(KuiAppRec *app, float width, float height) {
     }
     SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_NONE);
     if (above != NULL) SDL_RenderTexture(app->renderer, above, NULL, &(SDL_FRect){upper, 0.0f, width, height});
+    SDL_SetRenderClipRect(app->renderer, NULL);
 }
 
 static void software_render(KuiAppRec *app, const KuiQuad *quads, int count) {
@@ -3718,7 +3725,6 @@ void kui_render(KuiAppRec *app) {
         app->sparse_quad_frames = 0;
     }
     int count = kui_render_collect(app);
-    kui_slide_step(app);
     app->frame_kept = false;
 #if !defined(SDL_PLATFORM_IOS)
     /* The window still holds the pixels of its last frame, so an identical one needs no GPU work and

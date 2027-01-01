@@ -58,7 +58,7 @@ int main(void) {
     CHECK(strstr(kui_native_error(app), "headless") != NULL);
     CHECK(!kui_native_control_available(app, KUI_NATIVE_BUTTON));
     CHECK(!kui_native_button(app, "add", "square.and.pencil", "New event", 1, 0x993D31FF, 2003));
-    CHECK(!kui_native_button_group(app, "header", "video\nphone", "Video\nCall", 800));
+    CHECK(!kui_native_button_group(app, "header", "video\nphone", "Video\nCall", 0, 800, 1));
     CHECK(!kui_native_control_available(app, KUI_NATIVE_DATE_PICKER));
     kui_frame_begin(app);
     (void)kui_node(app, KUI_BOX, 0, "when");
@@ -84,9 +84,9 @@ int main(void) {
     CHECK(!kui_native_date_picker(app, "when", 7, 20261208, 930, 2010));
     CHECK(strstr(kui_native_error(app), "mode") != NULL);
     CHECK(!kui_native_control_available(app, KUI_NATIVE_SWITCH));
-    CHECK(!kui_native_switch(app, "absent", 1, 2011));
+    CHECK(!kui_native_switch(app, "absent", 1, 0, 2011));
     CHECK(strstr(kui_native_error(app), "no node") != NULL);
-    CHECK(!kui_native_switch(app, "when", 1, 2011));
+    CHECK(!kui_native_switch(app, "when", 1, 0, 2011));
     CHECK(strstr(kui_native_error(app), "headless") != NULL);
     kui_app_destroy(app);
     if (failures == 0) printf("native UI tests passed\n");

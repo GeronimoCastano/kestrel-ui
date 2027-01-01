@@ -1,5 +1,5 @@
-/* The page that follows the finger in a swipe back. The app names its pages with kui_back_page. When a new one
- * comes, the engine keeps a picture of the page it covers. The finger moves the page aside over that picture.
+/* The pages of a phone, which slide. The app names its pages with kui_back_page. When a new one comes, the engine
+ * keeps a picture of the page it covers, and the new one slides in over that. A swipe back moves it aside again.
  * Once it goes back, the page before is there again and drawn as ever, and a picture of the old one leaves. */
 #include "../internal.h"
 
@@ -8,6 +8,8 @@
 
 /* A page that nobody touches needs this long for the whole width. */
 #define KUI_SLIDE_MS 320.0
+/* One that a button opens or closes takes longer, since no finger has started it. */
+#define KUI_SLIDE_WHOLE_MS 420.0
 #define KUI_SLIDE_LEAST_MS 120.0
 /* The page below starts this part of the width to the side. */
 #define KUI_SLIDE_BEHIND 0.3
@@ -25,12 +27,25 @@ static void drop_cover(KuiAppRec *app) {
     kui_picture_release(app, &slide->below[slide->depth]);
 }
 
+/* Starts a page that nobody drags: a new one from the side, or the one that goes back to it. */
+static void begin(KuiAppRec *app, int phase, double from) {
+    KuiSlide *slide = &app->slide;
+    slide->phase = phase;
+    slide->answered = slide->pending = slide->whole = true;
+    slide->way = slide->from = from;
+}
+
 /* Follows the pages of the app: a name from before drops the pages above it, and a new one goes on top. */
-void kui_back_page(KuiApp handle, const char *page, bool ready) {
+void kui_back_page(KuiApp handle, const char *page, bool ready, double top, int level) {
     KuiAppRec *app = kui_internal_app(handle);
     if (app == NULL) return;
     KuiSlide *slide = &app->slide;
     app->back_ready = ready;
+    /* Opening a sheet changes the level. The sheet moves by itself, and nothing else does. */
+    bool still = level != slide->level || slide->phase == KUI_SLIDE_FOLLOWS || slide->phase == KUI_SLIDE_LEAVES;
+    if (level != slide->level && slide->phase != KUI_SLIDE_NONE) end(app);
+    slide->level = level;
+    slide->top = fmax(top, 0.0);
     if (slide->width != app->width || slide->height != app->height) {
         /* A picture from before the phone turned fits no more. */
         kui_slide_forget(app);
@@ -60,6 +75,12 @@ void kui_back_page(KuiApp handle, const char *page, bool ready) {
         }
         slide->names[slide->depth] = name;
         slide->below[slide->depth++] = app->finger_edge_back ? kui_picture_take(app) : (KuiPicture){0};
+        if (!still && !app->reduced_motion && !kui_picture_empty(&slide->below[slide->depth - 1]))
+            begin(app, KUI_SLIDE_RETURNS, app->width);
+    } else if (at < slide->depth && !still && !app->reduced_motion && app->finger_edge_back) {
+        kui_picture_release(app, &slide->leaving);
+        slide->leaving = kui_picture_take(app);
+        if (!kui_picture_empty(&slide->leaving)) begin(app, KUI_SLIDE_LEAVES, 0.0);
     }
     while (slide->depth > at) drop_cover(app);
     if (slide->phase == KUI_SLIDE_FOLLOWS && slide->depth == 0) end(app);
@@ -82,6 +103,7 @@ void kui_slide_release(KuiAppRec *app, bool goes) {
     slide->phase = goes ? KUI_SLIDE_LEAVES : KUI_SLIDE_RETURNS;
     slide->answered = false;
     slide->pending = true;
+    slide->whole = false;
     slide->from = slide->way;
     if (goes) slide->leaving = kui_picture_take(app);
     if (goes && kui_picture_empty(&slide->leaving)) end(app);
@@ -97,7 +119,7 @@ void kui_slide_step(KuiAppRec *app) {
     }
     double to = slide->phase == KUI_SLIDE_LEAVES ? app->width : 0.0;
     double share = app->width > 0 ? fabs(to - slide->from) / app->width : 0.0;
-    double ms = app->reduced_motion ? 0.0 : fmax(KUI_SLIDE_LEAST_MS, KUI_SLIDE_MS * share);
+    double ms = app->reduced_motion ? 0.0 : fmax(KUI_SLIDE_LEAST_MS, (slide->whole ? KUI_SLIDE_WHOLE_MS : KUI_SLIDE_MS) * share);
     double part = ms > 0.0 ? fmin(1.0, (app->time_ms - slide->start) / ms) : 1.0;
     double rest = 1.0 - part;
     slide->way = to + (slide->from - to) * rest * rest * rest;

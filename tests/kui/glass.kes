@@ -1,0 +1,82 @@
+// The controls of the system, where there are none: each one is drawn, or says that the app has to ask by itself.
+import kui.app.{Ui}
+import kui.controls.{MenuItem, actionMenu}
+import kui.glass.{AlertButton, glassButton, glassGroup, systemAlert, systemSwitch}
+import kui.keyboard.{Key}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column, scroll, text}
+import std.test.{assertEq, assertFalse, assertTrue}
+
+class Desk {
+    public var said : String = ""
+    public var on : Bool = false
+    public var asks : Bool = true
+    public var rows : List[Int] = [0, 1, 2, 3]
+}
+
+function view(s : Desk, mut ui : Ui[Desk]) : Node or Error {
+    let more := actionMenu(ui, "more", [MenuItem("Rename", "pencil"), MenuItem("Delete", "trash", danger = true)], (mut d, i) => { d.said = f"entry {i}" })
+    let flip := ui.on(move (mut d) => { d.on = !d.on })?
+    if s.asks && !systemAlert(ui, "ask", "Sure?", [AlertButton("Yes")], (mut d, i, words) => { d.said = f"alert {i} {words}" })? {
+        ui.dialog("ask", text("Drawn question", width = 200.0), (mut d) => { d.asks = false })?
+    }
+    column(width = 300.0, children = [
+        glassButton(ui, "more", "More", more, symbol = "ellipsis.circle"),
+        glassButton(ui, "done", "Done", ui.on(move (mut d) => { d.said = "done" })?),
+        glassGroup(ui, "tools", [("folder", "Files"), ("gear", "Info")], (mut d, i) => { d.said = f"tool {i}" })?,
+        systemSwitch(ui, "on", s.on, flip, button(if s.on then "Is on" else "Is off", flip)),
+        scroll([button(f"Row {i}", 0, key = f"row-{i}", height = 50.0, shrink = 0.0) for i in s.rows], key = "rows", height = 300.0, settleMs = 300.0),
+    ])
+}
+
+function desk() : TestApp[Desk, Int] or Error with Effects {
+    let s := Desk()
+    s.asks = false
+    testApp(s, view, width = 300, height = 700)
+}
+
+function top(app : TestApp[Desk, Int], key : String) : double or Error with Effects = match app.find(key)? {
+    Some(item) => item.y,
+    None => Error(f"{key} is not there"),
+}
+
+@test
+function drawnControlsWork() : void or Error with Effects {
+    let mut app := desk()?
+    app.click("Done")?
+    assertEq(app.state.said, "done")
+    app.click("Info")?
+    assertEq(app.state.said, "tool 1")
+    app.click("Files")?
+    assertEq(app.state.said, "tool 0")
+    app.click("Is off")?
+    assertTrue(app.state.on && app.shows("Is on"))
+    app.click("More")?
+    app.wait(300.0)?
+    app.click("Delete")?
+    assertEq(app.state.said, "entry 1")
+}
+
+@test
+function withoutAnAlertTheAppAsks() : void or Error with Effects {
+    let mut app := testApp(Desk(), view, width = 300, height = 700)?
+    app.wait(300.0)?
+    assertTrue(app.shows("Drawn question"))
+    app.press(Key.Escape)?
+    app.wait(300.0)?
+    assertFalse(app.shows("Drawn question"))
+    assertEq(app.state.said, "")
+}
+
+@test
+function rowsSlideToTheirPlaces() : void or Error with Effects {
+    let mut app := desk()?
+    app.wait(500.0)?
+    let (second, fourth) := (top(app, "row-1")?, top(app, "row-3")?)
+    app.state.rows = [0, 3]
+    app.wait(60.0)?
+    let between := top(app, "row-3")?
+    assertTrue(between > second && between < fourth)
+    app.wait(600.0)?
+    assertEq(top(app, "row-3")?, second)
+}

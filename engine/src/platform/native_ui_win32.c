@@ -209,8 +209,8 @@ void kui_native_platform_sync_date_pickers(KuiAppRec *app) { (void)app; }
 
 void kui_native_platform_date_pickers_clear(KuiAppRec *app) { (void)app; }
 
-bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, int msg) {
-    (void)app; (void)key; (void)on; (void)msg;
+bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, uint32_t tint, int msg) {
+    (void)app; (void)key; (void)on; (void)tint; (void)msg;
     return false;
 }
 

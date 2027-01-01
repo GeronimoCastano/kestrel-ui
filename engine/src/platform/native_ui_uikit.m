@@ -38,6 +38,59 @@ void kui_uikit_keyboard(SDL_Window *window, int kind) {
     [field reloadInputViews];
 }
 
+/* A view that iOS keeps at the upper edge of the keyboard, also while that slides or a finger pulls it down. What is on
+ * the screen of it says where the keyboard is drawn. */
+static UIView *keyboard_edge;
+static double keyboard_rests; /* when its slide ends, on CACurrentMediaTime's clock */
+
+static void watch_keyboard(KuiAppRec *app, UIView *root) {
+    if (keyboard_edge != nil && keyboard_edge.superview == root) return;
+    [keyboard_edge removeFromSuperview];
+    keyboard_edge = [UIView new];
+    keyboard_edge.userInteractionEnabled = NO;
+    keyboard_edge.translatesAutoresizingMaskIntoConstraints = NO;
+    [root insertSubview:keyboard_edge atIndex:0];
+    if (@available(iOS 17.0, *)) root.keyboardLayoutGuide.usesBottomSafeArea = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [keyboard_edge.bottomAnchor constraintEqualToAnchor:root.keyboardLayoutGuide.topAnchor],
+        [keyboard_edge.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
+        [keyboard_edge.widthAnchor constraintEqualToConstant:1.0],
+        [keyboard_edge.heightAnchor constraintEqualToConstant:1.0],
+    ]];
+    static bool watches;
+    if (watches) return;
+    watches = true;
+    KuiApp handle = app->handle;
+    [NSNotificationCenter.defaultCenter addObserverForName:UIKeyboardWillChangeFrameNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            double ms = [note.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+            keyboard_rests = CACurrentMediaTime() + ms + 0.15;
+            kui_wake(handle);
+        }];
+    for (NSNotificationName name in @[UIKeyboardDidShowNotification, UIKeyboardDidHideNotification])
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *note) {
+                (void)note;
+                keyboard_rests = CACurrentMediaTime() + 0.05;
+                kui_wake(handle);
+            }];
+}
+
+double kui_uikit_keyboard_height(KuiAppRec *app) {
+    UIWindow *window = (__bridge UIWindow *)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, NULL);
+    UIView *root = window.rootViewController.view;
+    if (root == nil) return 0.0;
+    watch_keyboard(app, root);
+    CALayer *shown = keyboard_edge.layer.presentationLayer;
+    if (shown == nil || keyboard_edge.frame.origin.y <= 0.0) return 0.0;
+    /* SDL may have moved the root, and the keyboard did not move with it. */
+    double over = window.bounds.size.height - CGRectGetMaxY(shown.frame) - root.frame.origin.y;
+    return over > 1.0 ? over : 0.0;
+}
+
+bool kui_uikit_keyboard_moves(void) { return CACurrentMediaTime() < keyboard_rests; }
+
 static UIViewController *kui_root_view_controller(KuiAppRec *app) {
     if (app == NULL || app->window == NULL) return nil;
     UIWindow *window = (__bridge UIWindow *)SDL_GetPointerProperty(
@@ -45,6 +98,12 @@ static UIViewController *kui_root_view_controller(KuiAppRec *app) {
     UIViewController *controller = window.rootViewController;
     while (controller.presentedViewController != nil) controller = controller.presentedViewController;
     return controller;
+}
+
+/* The controller of the app itself, which the controls over the page belong to, also under an open alert. */
+static UIViewController *kui_page_controller(KuiAppRec *app) {
+    UIViewController *top = kui_root_view_controller(app);
+    return top != nil ? top.viewIfLoaded.window.rootViewController ?: top : nil;
 }
 
 bool kui_native_platform_haptic(KuiAppRec *app, int style) {
@@ -78,7 +137,11 @@ bool kui_native_platform_available(KuiAppRec *app, int control) {
     (void)app;
     if (control == KUI_NATIVE_BUTTON) return kui_native_buttons_supported();
     if (control == KUI_NATIVE_DATE_PICKER) return YES;
-    if (control == KUI_NATIVE_SWITCH) return YES;
+    if (control == KUI_NATIVE_SWITCH || control == KUI_NATIVE_QUESTION) return YES;
+    if (control == KUI_NATIVE_MENU) {
+        if (@available(iOS 17.4, *)) return YES;
+        return NO;
+    }
     return control == KUI_NATIVE_ALERT || control == KUI_NATIVE_PICKER ||
            control == KUI_NATIVE_LIST || control == KUI_NATIVE_TABS ||
            control == KUI_NATIVE_NOTIFICATION || control == KUI_NATIVE_SHEET ||
@@ -466,26 +529,30 @@ int kui_native_platform_tabbar_height(KuiAppRec *app) {
     return (int)(49.0 + delegate.bar.superview.safeAreaInsets.bottom);
 }
 
-/* Native buttons: each is a UIButton in the root view. It shows an SF Symbol, or its label as the
- * title when the symbol is empty. kui_native_platform_button records the request for this frame.
- * kui_native_platform_sync_buttons runs after layout in kui_frame_end, moves each requested button
- * onto its layout node, and hides the rest. */
+/* Native buttons: each is a UIButton in the root view. It shows an SF Symbol, or its label as the title when the
+ * symbol is empty. A group is a capsule of glass with a button for each symbol, and a node with only a menu has a
+ * button that nobody sees. kui_native_platform_sync_buttons runs after layout in kui_frame_end, moves each one that
+ * the frame asked for onto its layout node, and lets the rest fade out. */
 @interface KuiNativeButton : NSObject
 @property(nonatomic) KuiApp app;
 @property(nonatomic) int msg;
-@property(nonatomic) int style;
-@property(nonatomic) uint32_t tint;
-@property(nonatomic) BOOL requested;
-@property(nonatomic) BOOL configured;
-@property(nonatomic, copy) NSString *symbol;
-@property(nonatomic, copy) NSString *title;
+@property(nonatomic) int step;
+@property(nonatomic) BOOL requested, shown;
+@property(nonatomic, copy) NSString *look; /* what the button was made from */
+@property(nonatomic, copy) NSString *entries; /* what the menu was made from */
+@property(nonatomic, strong) NSArray<NSNumber *> *messages; /* of the menu, for this frame */
+@property(nonatomic, strong) UIView *view; /* the button, or the glass around those of a group */
 @property(nonatomic, strong) UIButton *button;
-- (void)tapped;
+@property(nonatomic, strong) NSArray<UIButton *> *group;
+@property(nonatomic, strong) UIMenu *menu;
+@property(nonatomic) BOOL menuRequested;
+- (void)tapped:(UIButton *)sender;
 @end
 
 @implementation KuiNativeButton
-- (void)tapped {
-    if (self.app != 0) kui_app_post(self.app, self.msg, NULL);
+- (void)tapped:(UIButton *)sender {
+    if (self.app == 0 || self.msg <= 0) return;
+    kui_app_post_press(self.app, self.msg + (self.group != nil ? (int)sender.tag * self.step : 0));
 }
 @end
 
@@ -504,61 +571,89 @@ static NSMutableDictionary<NSString *, KuiNativeButton *> *kui_native_button_tab
     return (__bridge NSMutableDictionary<NSString *, KuiNativeButton *> *)app->native_buttons;
 }
 
+static KuiNativeButton *native_button_record(KuiAppRec *app, const char *key) {
+    NSString *name = key != NULL ? [NSString stringWithUTF8String:key] : nil;
+    if (name.length == 0) return nil;
+    NSMutableDictionary<NSString *, KuiNativeButton *> *table = kui_native_button_table(app, YES);
+    KuiNativeButton *record = table[name];
+    if (record == nil) {
+        record = [KuiNativeButton new];
+        table[name] = record;
+    }
+    record.app = app->handle;
+    return record;
+}
+
+static void native_button_put(KuiNativeButton *record, UIView *root, const char *key, UIView *view) {
+    [record.view removeFromSuperview];
+    record.view = view;
+    record.shown = NO;
+    view.hidden = YES;
+    view.alpha = 0.0;
+    view.accessibilityIdentifier = [@"kestrel.native.button." stringByAppendingString:[NSString stringWithUTF8String:key]];
+    [root addSubview:view];
+}
+
+/* The symbols of a bar, as large as UIKit draws them there. */
+static UIImageSymbolConfiguration *bar_symbol(void) {
+    return [UIImageSymbolConfiguration configurationWithPointSize:17.0 weight:UIImageSymbolWeightMedium
+                                                            scale:UIImageSymbolScaleLarge];
+}
+
 bool kui_native_platform_button(KuiAppRec *app, const char *key, const char *symbol, const char *label,
                                 int style, uint32_t tint, int msg) {
 #if KUI_UIKIT_HAS_GLASS
     if (@available(iOS 26.0, *)) {
-        UIViewController *root = kui_root_view_controller(app);
+        UIViewController *root = kui_page_controller(app);
         if (root == nil || key == NULL || symbol == NULL) return false;
         /* An empty symbol makes a text button: the label becomes its title. */
         BOOL hasGlyph = symbol[0] != '\0';
-        NSString *name = [NSString stringWithUTF8String:key];
         NSString *glyph = [NSString stringWithUTF8String:symbol];
         NSString *title = label != NULL ? [NSString stringWithUTF8String:label] : @"";
-        if (name == nil || glyph == nil || title == nil) return false;
+        if (glyph == nil || title == nil) return false;
         if (hasGlyph && [UIImage systemImageNamed:glyph] == nil) return false;
         if (!hasGlyph && title.length == 0) return false;
-        NSMutableDictionary<NSString *, KuiNativeButton *> *table = kui_native_button_table(app, YES);
-        KuiNativeButton *record = table[name];
-        if (record == nil) {
-            record = [KuiNativeButton new];
-            record.symbol = @"";
-            record.button = [UIButton buttonWithType:UIButtonTypeCustom];
-            record.button.accessibilityIdentifier = [@"kestrel.native.button." stringByAppendingString:name];
-            [record.button addTarget:record action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
-            [root.view addSubview:record.button];
-            table[name] = record;
-        }
-        record.app = app->handle;
-        record.msg = msg;
-        record.requested = YES;
-        record.button.accessibilityLabel = title.length > 0 ? title : nil;
-        if (!record.configured || record.style != style || record.tint != tint
-            || ![record.symbol isEqualToString:glyph] || ![record.title isEqualToString:title]) {
-            record.configured = YES;
-            record.style = style;
-            record.tint = tint;
-            record.symbol = glyph;
-            record.title = title;
+        KuiNativeButton *record = native_button_record(app, key);
+        if (record == nil) return false;
+        NSString *look = [NSString stringWithFormat:@"%d\x1f%u\x1f%@\x1f%@", style, tint, glyph, title];
+        if (![record.look isEqualToString:look]) {
+            if (record.button == nil || record.look == nil) {
+                record.button = [UIButton buttonWithType:UIButtonTypeCustom];
+                [record.button addTarget:record action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
+                record.group = nil;
+                record.entries = nil;
+                native_button_put(record, root.view, key, record.button);
+            }
+            record.look = look;
+            record.button.accessibilityLabel = title.length > 0 ? title : nil;
             UIButtonConfiguration *configuration = style == 1
                 ? [UIButtonConfiguration prominentGlassButtonConfiguration]
                 : [UIButtonConfiguration glassButtonConfiguration];
             configuration.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
             if (hasGlyph) {
-                configuration.image = [UIImage systemImageNamed:glyph];
-                configuration.preferredSymbolConfigurationForImage =
-                    [UIImageSymbolConfiguration configurationWithPointSize:20.0 weight:UIImageSymbolWeightSemibold];
+                UIImage *image = [UIImage systemImageNamed:glyph withConfiguration:bar_symbol()];
+                /* Glass draws a symbol in its own colour, unless the symbol brings one. */
+                if (style != 1 && tint != 0)
+                    image = [image imageWithTintColor:kui_native_button_color(tint) renderingMode:UIImageRenderingModeAlwaysOriginal];
+                configuration.image = image;
+                configuration.contentInsets = NSDirectionalEdgeInsetsZero;
             } else {
-                configuration.title = title;
+                UIFont *font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+                configuration.attributedTitle = [[NSAttributedString alloc] initWithString:title
+                                                                                attributes:@{NSFontAttributeName: font}];
+                configuration.titleLineBreakMode = NSLineBreakByTruncatingTail;
+                configuration.contentInsets = NSDirectionalEdgeInsetsMake(0.0, 8.0, 0.0, 8.0);
             }
             if (style == 1) {
                 configuration.baseBackgroundColor = tint != 0 ? kui_native_button_color(tint) : nil;
                 configuration.baseForegroundColor = UIColor.whiteColor;
-            } else if (!hasGlyph && tint != 0) {
+            } else if (tint != 0) {
                 configuration.baseForegroundColor = kui_native_button_color(tint);
             }
             record.button.configuration = configuration;
         }
+        record.msg = msg;
+        record.requested = YES;
         return true;
     }
 #endif
@@ -566,18 +661,173 @@ bool kui_native_platform_button(KuiAppRec *app, const char *key, const char *sym
     return false;
 }
 
+bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const char *symbols, const char *labels,
+                                      uint32_t tint, int first_msg, int step) {
+#if KUI_UIKIT_HAS_GLASS
+    if (@available(iOS 26.0, *)) {
+        UIViewController *root = kui_page_controller(app);
+        NSArray<NSString *> *names = [[NSString stringWithUTF8String:symbols] componentsSeparatedByString:@"\n"];
+        NSArray<NSString *> *titles = [[NSString stringWithUTF8String:labels] componentsSeparatedByString:@"\n"];
+        if (root == nil || names.count == 0 || names.count > 8 || names.count != titles.count) return false;
+        NSMutableArray<UIImage *> *images = [NSMutableArray array];
+        for (NSUInteger i = 0; i < names.count; i++) {
+            NSString *symbol = [names[i] hasSuffix:@"|menu"] ? [names[i] substringToIndex:names[i].length - 5] : names[i];
+            UIImage *image = [UIImage systemImageNamed:symbol withConfiguration:bar_symbol()];
+            if (image == nil || titles[i].length == 0) return false;
+            [images addObject:image];
+        }
+        KuiNativeButton *record = native_button_record(app, key);
+        if (record == nil) return false;
+        if (record.group.count != names.count) {
+            UIGlassEffect *glass = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
+            glass.interactive = YES;
+            UIVisualEffectView *surface = [[UIVisualEffectView alloc] initWithEffect:glass];
+            surface.cornerConfiguration = [UICornerConfiguration capsuleConfiguration];
+            NSMutableArray<UIButton *> *group = [NSMutableArray array];
+            for (NSUInteger i = 0; i < names.count; i++) {
+                UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+                button.tag = (NSInteger)i;
+                [button addTarget:record action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
+                [group addObject:button];
+            }
+            UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:group];
+            row.distribution = UIStackViewDistributionFillEqually;
+            row.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            [surface.contentView addSubview:row];
+            record.button = nil;
+            record.group = group;
+            record.look = nil;
+            native_button_put(record, root.view, key, surface);
+        }
+        NSString *look = [NSString stringWithFormat:@"%u\x1f%s\x1f%s", tint, symbols, labels];
+        if (![record.look isEqualToString:look]) {
+            record.look = look;
+            for (NSUInteger i = 0; i < names.count; i++) {
+                [record.group[i] setImage:images[i] forState:UIControlStateNormal];
+                record.group[i].accessibilityLabel = titles[i];
+                record.group[i].tintColor = tint != 0 ? kui_native_button_color(tint) : nil;
+            }
+        }
+        record.msg = first_msg;
+        record.step = step;
+        record.requested = YES;
+        return true;
+    }
+#endif
+    (void)app; (void)key; (void)symbols; (void)labels; (void)tint; (void)first_msg; (void)step;
+    return false;
+}
+
+bool kui_uikit_menu(KuiAppRec *app, const char *key, const char *items) {
+    NSString *lines = [NSString stringWithUTF8String:items];
+    KuiNativeButton *record = lines != nil ? native_button_record(app, key) : nil;
+    if (record == nil) return false;
+    NSMutableArray<NSNumber *> *messages = [NSMutableArray array];
+    NSMutableArray<NSArray<NSString *> *> *parts = [NSMutableArray array];
+    NSMutableString *entries = [NSMutableString string];
+    for (NSString *line in [lines componentsSeparatedByString:@"\n"]) {
+        NSArray<NSString *> *part = [line componentsSeparatedByString:@"|"];
+        if (part.count < 4) return false;
+        [messages addObject:@(part[0].intValue)];
+        [parts addObject:part];
+        [entries appendFormat:@"%@\n", [line substringFromIndex:part[0].length]];
+    }
+    record.messages = messages;
+    record.menuRequested = YES;
+    if ([record.entries isEqualToString:entries]) return true;
+    record.entries = entries;
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    __weak KuiNativeButton *weak = record;
+    for (NSUInteger i = 0; i < parts.count; i++) {
+        NSArray<NSString *> *part = parts[i];
+        NSString *name = [[part subarrayWithRange:NSMakeRange(3, part.count - 3)] componentsJoinedByString:@"|"];
+        UIImage *image = part[2].length > 0 ? [UIImage systemImageNamed:part[2]] : nil;
+        UIAction *action = [UIAction actionWithTitle:name image:image identifier:nil handler:^(UIAction *chosen) {
+            (void)chosen;
+            /* The messages of the newest frame, since a menu stays open while the app draws on. */
+            KuiNativeButton *now = weak;
+            if (now.app == 0 || i >= now.messages.count) return;
+            kui_app_post_press(now.app, now.messages[i].intValue);
+        }];
+        if ([part[1] containsString:@"d"]) action.attributes |= UIMenuElementAttributesDestructive;
+        if ([part[1] containsString:@"o"]) action.attributes |= UIMenuElementAttributesDisabled;
+        if ([part[1] containsString:@"c"]) action.state = UIMenuElementStateOn;
+        [actions addObject:action];
+    }
+    record.menu = [UIMenu menuWithTitle:@"" children:actions];
+    return true;
+}
+
+bool kui_uikit_menu_open(KuiAppRec *app, const char *key) {
+    if (@available(iOS 17.4, *)) {
+        UIViewController *root = kui_page_controller(app);
+        NSString *name = [NSString stringWithUTF8String:key];
+        KuiNativeButton *record = name != nil ? kui_native_button_table(app, NO)[name] : nil;
+        double rect[4];
+        bool covered = false;
+        if (root == nil || record.menu == nil || record.look != nil || !kui_native_place(app, key, rect, &covered)) return false;
+        if (record.button == nil) {
+            record.button = [UIButton buttonWithType:UIButtonTypeCustom];
+            record.button.accessibilityElementsHidden = YES;
+            record.view = record.button;
+            [root.view addSubview:record.button];
+        }
+        /* The finger stays with the engine, which scrolls the list around the node. */
+        record.button.userInteractionEnabled = YES;
+        record.button.frame = CGRectMake(rect[0], rect[1], rect[2], rect[3]);
+        record.button.menu = record.menu;
+        record.button.showsMenuAsPrimaryAction = YES;
+        [record.button performPrimaryAction];
+        record.button.userInteractionEnabled = NO;
+        return true;
+    }
+    return false;
+}
+
 void kui_native_platform_sync_buttons(KuiAppRec *app) {
     NSMutableDictionary<NSString *, KuiNativeButton *> *table = kui_native_button_table(app, NO);
+    NSMutableArray<NSString *> *gone = nil;
     for (NSString *name in table) {
         KuiNativeButton *record = table[name];
-        KuiNode node = record.requested ? kui_node_find(record.app, name.UTF8String) : 0;
-        BOOL shown = node != 0;
-        if (shown) {
-            record.button.frame = CGRectMake(kui_node_x(record.app, node), kui_node_y(record.app, node),
-                                             kui_node_w(record.app, node), kui_node_h(record.app, node));
+        double rect[4];
+        bool covered = true;
+        BOOL placed = (record.requested || record.menuRequested) && kui_native_place(app, name.UTF8String, rect, &covered);
+        BOOL shown = record.requested && placed && !covered;
+        if (record.look == nil) { /* only a menu */
+            if (placed) record.button.frame = CGRectMake(rect[0], rect[1], rect[2], rect[3]);
+        } else if (placed) {
+            CGRect frame = CGRectMake(rect[0], rect[1], rect[2], rect[3]);
+            if (!CGRectEqualToRect(record.view.frame, frame)) record.view.frame = frame;
+            UIMenu *menu = record.menuRequested ? record.menu : nil;
+            if (record.button.menu != menu) {
+                record.button.menu = menu;
+                record.button.showsMenuAsPrimaryAction = menu != nil;
+            }
+            record.button.enabled = record.msg > 0 || menu != nil;
         }
-        record.requested = NO;
-        record.button.hidden = !shown;
+        if (!record.menuRequested) { record.menu = nil; record.entries = nil; }
+        if (record.look != nil && shown != record.shown) {
+            /* Glass comes and goes softly, as in the bars of the system. */
+            record.shown = shown;
+            UIView *view = record.view;
+            __weak KuiNativeButton *weak = record;
+            if (shown) view.hidden = NO;
+            view.userInteractionEnabled = shown;
+            [UIView animateWithDuration:app->reduced_motion ? 0.0 : shown ? 0.28 : 0.18 delay:0.0
+                                options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                             animations:^{ view.alpha = shown ? 1.0 : 0.0; }
+                             completion:^(BOOL finished) { (void)finished; if (!weak.shown) view.hidden = YES; }];
+        }
+        if (!record.requested && !record.menuRequested && (record.look == nil || (!record.shown && record.view.hidden))) {
+            if (gone == nil) gone = [NSMutableArray array];
+            [gone addObject:name];
+        }
+        record.requested = record.menuRequested = NO;
+    }
+    for (NSString *name in gone) {
+        table[name].app = 0;
+        [table[name].view removeFromSuperview];
+        [table removeObjectForKey:name];
     }
 }
 
@@ -586,11 +836,9 @@ void kui_native_platform_buttons_clear(KuiAppRec *app) {
     NSMutableDictionary<NSString *, KuiNativeButton *> *table =
         (__bridge_transfer NSMutableDictionary<NSString *, KuiNativeButton *> *)app->native_buttons;
     app->native_buttons = NULL;
-    for (NSString *name in table) {
-        KuiNativeButton *record = table[name];
+    for (KuiNativeButton *record in table.allValues) {
         record.app = 0;
-        [record.button removeFromSuperview];
-        record.button = nil;
+        [record.view removeFromSuperview];
     }
     [table removeAllObjects];
 }
@@ -756,6 +1004,109 @@ void kui_native_platform_date_pickers_clear(KuiAppRec *app) {
     [table removeAllObjects];
 }
 
+/* The alert that the app keeps open. kui_uikit_question opens it once, and kui_uikit_question_sync closes it when a
+ * frame no longer asks for it. */
+@interface KuiQuestion : NSObject
+@property(nonatomic) KuiApp app;
+@property(nonatomic, copy) NSString *key;
+@property(nonatomic, copy) NSArray<NSNumber *> *messages; /* of the newest frame */
+@property(nonatomic, strong) UIAlertController *alert;
+@property(nonatomic, strong) NSMutableData *text; /* kept for the app, which reads it after the alert is gone */
+@property(nonatomic) BOOL requested;
+@end
+
+@implementation KuiQuestion
+@end
+
+static KuiQuestion *question_of(KuiAppRec *app) { return (__bridge KuiQuestion *)app->native_question; }
+
+static void question_keep_text(KuiQuestion *record) {
+    const char *text = record.alert.textFields.firstObject.text.UTF8String;
+    if (text == NULL) text = "";
+    record.text = [NSMutableData dataWithBytes:text length:strlen(text) + 1];
+}
+
+bool kui_uikit_question(KuiAppRec *app, const char *key, const char *title, const char *about, bool field,
+                        const char *value, const char *hint, const char *buttons) {
+    NSString *name = [NSString stringWithUTF8String:key], *lines = [NSString stringWithUTF8String:buttons];
+    if (name == nil || lines == nil) return false;
+    NSMutableArray<NSArray<NSString *> *> *parts = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *messages = [NSMutableArray array];
+    for (NSString *line in [lines componentsSeparatedByString:@"\n"]) {
+        NSArray<NSString *> *part = [line componentsSeparatedByString:@"|"];
+        if (part.count < 3) return false;
+        [parts addObject:part];
+        [messages addObject:@(part[0].intValue)];
+    }
+    KuiQuestion *open = question_of(app);
+    if (open != nil && [open.key isEqualToString:name]) {
+        open.messages = messages;
+        open.requested = YES;
+        return true;
+    }
+    UIViewController *root = kui_root_view_controller(app);
+    if (root == nil || root.isBeingDismissed) return true; /* the one before is still closing, so a later frame opens it */
+    if (open != nil) return true;
+    KuiQuestion *record = [KuiQuestion new];
+    record.app = app->handle;
+    record.key = name;
+    record.messages = messages;
+    record.requested = YES;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithUTF8String:title]
+        message:about[0] != '\0' ? [NSString stringWithUTF8String:about] : nil preferredStyle:UIAlertControllerStyleAlert];
+    record.alert = alert;
+    __weak KuiQuestion *weak = record;
+    for (NSUInteger i = 0; i < parts.count; i++) {
+        NSArray<NSString *> *part = parts[i];
+        NSString *words = [[part subarrayWithRange:NSMakeRange(2, part.count - 2)] componentsJoinedByString:@"|"];
+        UIAlertActionStyle style = [part[1] containsString:@"c"] ? UIAlertActionStyleCancel
+            : [part[1] containsString:@"d"] ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault;
+        UIAlertAction *action = [UIAlertAction actionWithTitle:words style:style handler:^(UIAlertAction *chosen) {
+            (void)chosen;
+            KuiQuestion *now = weak;
+            if (now == nil || now.app == 0 || i >= now.messages.count) return;
+            question_keep_text(now);
+            now.alert = nil;
+            kui_app_post_press(now.app, now.messages[i].intValue);
+        }];
+        [alert addAction:action];
+        if (field && style == UIAlertActionStyleDefault && alert.preferredAction == nil) alert.preferredAction = action;
+    }
+    if (field) {
+        NSString *first = [NSString stringWithUTF8String:value], *shown = [NSString stringWithUTF8String:hint];
+        [alert addTextFieldWithConfigurationHandler:^(UITextField *line) {
+            line.text = first;
+            line.placeholder = shown;
+            line.clearButtonMode = UITextFieldViewModeWhileEditing;
+        }];
+    }
+    app->native_question = (__bridge_retained void *)record;
+    [root presentViewController:alert animated:!app->reduced_motion completion:nil];
+    return true;
+}
+
+const char *kui_uikit_question_text(KuiAppRec *app) {
+    KuiQuestion *record = question_of(app);
+    if (record == nil) return "";
+    if (record.alert != nil) question_keep_text(record);
+    return record.text != nil ? record.text.bytes : "";
+}
+
+void kui_uikit_question_sync(KuiAppRec *app) {
+    KuiQuestion *record = question_of(app);
+    if (record == nil) return;
+    if (!record.requested) kui_uikit_question_clear(app);
+    record.requested = NO;
+}
+
+void kui_uikit_question_clear(KuiAppRec *app) {
+    if (app->native_question == NULL) return;
+    KuiQuestion *record = (__bridge_transfer KuiQuestion *)app->native_question;
+    app->native_question = NULL;
+    record.app = 0;
+    [record.alert.presentingViewController dismissViewControllerAnimated:!app->reduced_motion completion:nil];
+}
+
 /* Native switches: a UISwitch added to the root view. kui_native_platform_switch records the request and applies
  * the passed state only when it differs from the state passed last frame. kui_native_platform_sync_switches runs
  * after layout in kui_frame_end, centres each requested switch on its layout node and hides the rest. */
@@ -763,6 +1114,7 @@ void kui_native_platform_date_pickers_clear(KuiAppRec *app) {
 @property(nonatomic) KuiApp app;
 @property(nonatomic) int msg;
 @property(nonatomic) int passedOn;
+@property(nonatomic) uint32_t tint;
 @property(nonatomic) BOOL requested;
 @property(nonatomic, strong) UISwitch *toggle;
 - (void)changed;
@@ -770,7 +1122,7 @@ void kui_native_platform_date_pickers_clear(KuiAppRec *app) {
 
 @implementation KuiNativeSwitch
 - (void)changed {
-    if (self.app != 0) kui_app_post(self.app, self.msg, NULL);
+    if (self.app != 0) kui_app_post_press(self.app, self.msg);
 }
 @end
 
@@ -782,8 +1134,8 @@ static NSMutableDictionary<NSString *, KuiNativeSwitch *> *kui_native_switch_tab
     return (__bridge NSMutableDictionary<NSString *, KuiNativeSwitch *> *)app->native_switches;
 }
 
-bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, int msg) {
-    UIViewController *root = kui_root_view_controller(app);
+bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, uint32_t tint, int msg) {
+    UIViewController *root = kui_page_controller(app);
     NSString *name = key != NULL ? [NSString stringWithUTF8String:key] : nil;
     if (root == nil || name == nil) return false;
     NSMutableDictionary<NSString *, KuiNativeSwitch *> *table = kui_native_switch_table(app, YES);
@@ -799,10 +1151,17 @@ bool kui_native_platform_switch(KuiAppRec *app, const char *key, bool on, int ms
     }
     record.app = app->handle;
     record.msg = msg;
+    record.toggle.enabled = msg > 0;
+    if (record.tint != tint) {
+        record.tint = tint;
+        record.toggle.onTintColor = tint != 0 ? kui_native_button_color(tint) : nil;
+    }
     record.requested = YES;
     if (record.passedOn != (on ? 1 : 0)) {
+        /* A press on the row around it moves the switch as a press on the switch does. */
+        BOOL moves = record.passedOn >= 0 && !record.toggle.hidden;
         record.passedOn = on ? 1 : 0;
-        [record.toggle setOn:on animated:NO];
+        [record.toggle setOn:on animated:moves];
     }
     return true;
 }
@@ -844,12 +1203,10 @@ void kui_native_platform_sync_switches(KuiAppRec *app) {
     NSMutableDictionary<NSString *, KuiNativeSwitch *> *table = kui_native_switch_table(app, NO);
     for (NSString *name in table) {
         KuiNativeSwitch *record = table[name];
-        KuiNode node = record.requested ? kui_node_find(record.app, name.UTF8String) : 0;
-        BOOL shown = node != 0;
-        if (shown) {
-            record.toggle.center = CGPointMake(kui_node_x(record.app, node) + kui_node_w(record.app, node) / 2.0,
-                                               kui_node_y(record.app, node) + kui_node_h(record.app, node) / 2.0);
-        }
+        double rect[4];
+        bool covered = true;
+        BOOL shown = record.requested && kui_native_place(app, name.UTF8String, rect, &covered) && !covered;
+        if (shown) record.toggle.center = CGPointMake(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0);
         record.requested = NO;
         record.toggle.hidden = !shown;
     }

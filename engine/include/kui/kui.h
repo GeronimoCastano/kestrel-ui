@@ -568,6 +568,11 @@ typedef int64_t KuiDb;
 /* Moves a scroll container to a vertical offset for this frame (a number). KUI_PROP_SCROLL_Y makes the app the
  * owner of the offset; this one leaves the wheel, the keyboard and the scrollbar in charge of it. Layout clamps it. */
 #define KUI_PROP_SCROLL_TO_Y 639
+/* Milliseconds that KUI_PROP_SCROLL_TO_Y takes to get there. Without it, or with reduced motion, it jumps. */
+#define KUI_PROP_SCROLL_MS 642
+/* Milliseconds that the children of a container take to their new places when others come, go or grow. A child that
+ * comes fades in meanwhile. The children need keys, so that each is known again. */
+#define KUI_PROP_SETTLE_MS 643
 /* What a right-to-left window does with a box: turns it around with the rest, leaves it and its parts as they
  * are written, or reflects it like a picture in a mirror, for an arrow. See kui_app_mirror. */
 #define KUI_PROP_MIRROR 640
@@ -1079,9 +1084,11 @@ void kui_pull_ready(KuiApp app, const char *key);
 /* Whether the app has a page to go back to. A swipe from the edge on iOS then makes KUI_EVENT_BACK. */
 void kui_back_ready(KuiApp app, bool ready);
 /* The same, with the name of the page that the next frame shows, or "" for the first page and for one without a
- * name. Call it before kui_frame_begin. A named page follows the finger of the swipe, over a picture of the page
- * that it covered. */
-void kui_back_page(KuiApp app, const char *page, bool ready);
+ * name. Call it before kui_frame_begin. On iOS a new name slides its page in over a picture of the page that it
+ * covers, a name from before slides the page above it out, and the page follows the finger of the swipe. `top` is
+ * where the sheet with the pages begins, or 0, and `level` counts the open sheets. A change of the level slides
+ * nothing, since the sheet moves itself. */
+void kui_back_page(KuiApp app, const char *page, bool ready, double top, int level);
 /* Puts the app in the background, as Back does on the first page of an Android app. Elsewhere it does nothing. */
 void kui_back_leave(KuiApp app);
 
@@ -1531,6 +1538,8 @@ void kui_app_set_safe_area(KuiApp app, double top, double right, double bottom, 
 double kui_app_safe_top(KuiApp app);
 double kui_app_safe_right(KuiApp app);
 double kui_app_safe_bottom(KuiApp app);
+/* How far the keyboard on the screen covers the window from below. The safe area leaves that out. iOS only. */
+double kui_app_keyboard(KuiApp app);
 double kui_app_safe_left(KuiApp app);
 int kui_mock_stream(const char *prompt, char *out, int capacity);
 int kui_mock_token_count(const char *text);
@@ -1618,6 +1627,10 @@ void kui_native_menu_clear(KuiApp app);
 #define KUI_NATIVE_BUTTON 10
 #define KUI_NATIVE_DATE_PICKER 11
 #define KUI_NATIVE_SWITCH 12
+/* A menu that grows out of a button or out of a node of the app. */
+#define KUI_NATIVE_MENU 13
+/* An alert that stays open while the app asks for it. */
+#define KUI_NATIVE_QUESTION 14
 
 /* Modes for kui_native_date_picker: DATE picks a calendar day, TIME a wall-clock time, DATE_TIME both. */
 #define KUI_DATE_PICKER_DATE 0
@@ -1682,10 +1695,29 @@ int kui_native_tabbar_height(KuiApp app);
 bool kui_native_button(KuiApp app, const char *key, const char *symbol, const char *label,
                        int style, uint32_t tint, int msg);
 /* A native glass capsule containing icon buttons over the named layout node. symbols and labels
- * are newline-separated lists of equal length (1 to 8). Button i posts first_msg+i. Returns false
+ * are newline-separated lists of equal length (1 to 8). Button i posts first_msg + i * step. Returns false
  * when unavailable or invalid so the caller can draw its own controls. Request each frame. */
 bool kui_native_button_group(KuiApp app, const char *key, const char *symbols,
-                             const char *labels, int first_msg);
+                             const char *labels, uint32_t tint, int first_msg, int step);
+/* The system's menu for a keyed node, whether that is a native button or one the app draws. `items` has a line for
+ * each entry: the message it posts, its marks, an SF Symbol or nothing, and its name, with | between them. The marks
+ * are d for one that destroys, c for one that is chosen and o for one that is off. A native button with a menu opens
+ * it itself. False without such menus, so the caller draws its own. Request it on each frame. iOS only. */
+bool kui_native_menu(KuiApp app, const char *key, const char *items);
+/* Opens the menu of a node that the app draws. False when the last frame gave it none. */
+bool kui_native_menu_open(KuiApp app, const char *key);
+/* The system's alert, open from the first frame that asks for it to the first that does not. Unlike kui_native_alert
+ * it does not wait, so the app draws on behind it. `buttons` has a line for each: the message it posts as a press, its
+ * marks and its name, with | between them. The marks are c for the one that changes nothing and d for one that destroys
+ * something. With `field` it has a line to write in, which starts with `value`. Pressing a button closes the alert, and
+ * it stays closed until a frame has left it out. Returns false where the system has none. */
+bool kui_native_question(KuiApp app, const char *key, const char *title, const char *about, bool field,
+                         const char *value, const char *hint, const char *buttons);
+/* What the alert's field says now, or what it said when the last button was pressed. */
+const char *kui_native_question_text(KuiApp app);
+/* The same text for a language that cannot borrow a C string: its bytes, and one of them from 0 to 255. */
+int kui_native_question_length(KuiApp app);
+int kui_native_question_byte(KuiApp app, int index);
 /* A native wheel date or time picker over the layout node named by key, sized to that node. A date is
  * yyyymmdd and a time is hhmm (0 to 2359), read in the Gregorian calendar and the device's local time
  * zone. Pass 0 for the part the mode does not use. Each frame the app passes the value it wants. The
@@ -1703,10 +1735,11 @@ int kui_native_time_value(KuiApp app, const char *key);
 /* A native on/off switch, centred on the layout node named by key. The switch keeps its platform size and
  * ignores the node's size. Each frame the app passes the state it wants. The switch moves to that state only
  * when the passed state differs from the one passed last frame, so a tap the user has made is not undone by an
- * unchanged frame. A user change posts msg as a worker event. Returns false, with kui_native_error set, for a
+ * unchanged frame. tint colours it while it is on, and 0 keeps the colour of the system. A user change posts msg
+ * as a press. Returns false, with kui_native_error set, for a
  * key with no node, in headless mode, or on a platform with no native switch. Call it between kui_frame_begin
  * and kui_frame_end. */
-bool kui_native_switch(KuiApp app, const char *key, bool on, int msg);
+bool kui_native_switch(KuiApp app, const char *key, bool on, uint32_t tint, int msg);
 bool kui_native_haptic(KuiApp app, int style);
 const char *kui_native_error(KuiApp app);
 /* The same text, for callers that read bytes. */

@@ -45,6 +45,82 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.controls.menuButton`
 
+## `MenuItem`
+
+```kestrel
+public record MenuItem(name : String, symbol : String := "", danger : Bool := false, chosen : Bool := false)
+```
+
+`MenuItem` is an entry of `actionMenu`.
+
+### `name`
+
+```kestrel
+name : String
+```
+
+What the entry says.
+
+### `symbol`
+
+```kestrel
+symbol : String := ""
+```
+
+One of Apple's symbols, which iOS shows beside the name, such as `trash`.
+
+### `danger`
+
+```kestrel
+danger : Bool := false
+```
+
+Whether it destroys something. Its name is red then.
+
+### `chosen`
+
+```kestrel
+chosen : Bool := false
+```
+
+Whether it is the choice now, which a check mark shows.
+
+## `actionMenu`
+
+```kestrel
+public function actionMenu[S](mut ui : Ui[S], key : String, items : List[MenuItem], move onChoose : (mut state : S, index : Int) -> void or Error with Effects, menuWidth : double = 250.0, theme : WidgetTheme = W_APP) : Int
+```
+
+Gives an element of your own a menu of actions, and returns the message that opens it.
+
+## Example
+[Actions for a file](../../examples/ui/menu/actions.kes)
+
+## Discussion
+Pass the result as `msg` of the element with this `key`. On iOS it opens the system's menu, which grows out of the
+element and is made of glass from iOS 26 on. A `nativeButton` of the same key opens it by itself. Other systems
+get the menu of `menuButton`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Key of the element. |
+| `items` | `List[MenuItem]` | required | The entries. Without any, a press does nothing. |
+| `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the entry. |
+| `menuWidth` | `double` | `250.0` | Width of a menu that Kestrel UI draws, in points. |
+| `theme` | `WidgetTheme` | The app's | Colours of a menu that Kestrel UI draws. |
+
+## Return value
+The message for `msg`.
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.controls.contextMenu`
+- `kui.controls.menuButton`
+
 ## `menuButton`
 
 ```kestrel

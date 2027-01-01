@@ -1,5 +1,21 @@
 # Native controls
 
+## Controls in a view
+
+`kui.glass` and `kui.controls` ask for the system's own control while you build the view, and the framework keeps it over
+its place in the scene. They scroll, slide and fade with it.
+
+| Function | Of the system | Without it |
+| --- | --- | --- |
+| `glassButton`, `glassGroup` | Buttons of glass from iOS 26 and macOS 26 | Buttons that the app draws |
+| `actionMenu` | The menu of iOS, which opens out of its button | A menu that the app draws |
+| `systemSwitch` | The switch of iOS | The node you pass |
+| `systemAlert` | The alert of iOS, with a field if you want one | `false`, so show `ui.dialog` |
+
+Tests without a window always get the drawn ones, so a test presses them like any other control.
+
+## The look of a platform
+
 `kui.look.look()` returns the values of the build platform:
 
 ```kestrel

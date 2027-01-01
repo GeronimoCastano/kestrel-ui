@@ -2855,8 +2855,9 @@ static void settle(KuiAppRec *app) {
 
 /* ---- A page that a swipe back moves aside ---- */
 
-/* The page below, its shade, the shadow at the edge of the upper page, and that page. */
-#define KUI_SLIDE_QUADS 4
+/* The frame around a sheet with pages, the page below, its shade, the shadow at the edge of the upper page, and that
+ * page. */
+#define KUI_SLIDE_QUADS 5
 
 static bool ensure_live(KuiAppRec *app, int width, int height) {
     KuiSlide *slide = &app->slide;
@@ -2870,22 +2871,27 @@ static bool ensure_live(KuiAppRec *app, int width, int height) {
 
 static void slide_quads(const KuiAppRec *app, KuiQuad out[KUI_SLIDE_QUADS]) {
     const KuiSlide *slide = &app->slide;
-    float width = (float)app->width, height = (float)app->height;
+    float width = (float)app->width, height = (float)app->height, top = (float)slide->top;
     KuiSlidePlace place = kui_slide_place(app);
-    KuiQuad page = {.kind = 5, .w = width, .h = height, .u1 = 1.0f, .v1 = 1.0f, .clip = {0.0f, 0.0f, width, height},
+    KuiQuad page = {.kind = 5, .w = width, .h = height, .u1 = 1.0f, .v1 = 1.0f, .clip = {0.0f, 0.0f, width, top},
                     .color = {1.0f, 1.0f, 1.0f, 1.0f}, .clip_chain = -1};
     page.points[3] = 1.0f;
+    out[0] = page;
+    out[0].texture = top > 0.0f ? slide->live : NULL;
+    page.clip[1] = top;
+    page.clip[3] = height - top;
+    out++;
     out[0] = out[3] = page;
     out[0].texture = place.leaves ? slide->live : slide->depth > 0 ? slide->below[slide->depth - 1].gpu : NULL;
     out[0].x = (float)place.lower;
     out[3].texture = place.leaves ? slide->leaving.gpu : slide->live;
     out[3].x = (float)place.upper;
-    out[1] = (KuiQuad){.w = width, .h = height, .clip = {0.0f, 0.0f, width, height},
+    out[1] = (KuiQuad){.w = width, .h = height, .clip = {0.0f, top, width, height - top},
                        .color = {0.0f, 0.0f, 0.0f, KUI_SLIDE_SHADE * (float)place.left}, .clip_chain = -1};
     /* A soft shadow of the whole page, which shows beside it. */
     float blur = KUI_SLIDE_BLUR, room = blur * 1.5f;
     out[2] = (KuiQuad){.kind = 3, .x = out[3].x - room, .y = -height * 0.5f - room, .w = width + 2.0f * room,
-                       .h = height * 2.0f + 2.0f * room, .clip = {0.0f, 0.0f, width, height}, .softness = blur,
+                       .h = height * 2.0f + 2.0f * room, .clip = {0.0f, top, width, height - top}, .softness = blur,
                        .color = {0.0f, 0.0f, 0.0f, KUI_SLIDE_SHADOW * (float)place.left}, .clip_chain = -1};
 }
 
@@ -3070,7 +3076,7 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
         SDL_GPURenderPass *pass = begin_quad_pass(command, window, clear, SDL_GPU_LOADOP_CLEAR);
         bind_quad_pipeline(app, command, pass, &frame);
         for (int i = 0; i < KUI_SLIDE_QUADS; i++) {
-            if ((i == 0 || i == 3) && sliding[i].texture == NULL) continue;
+            if ((i <= 1 || i == 4) && sliding[i].texture == NULL) continue;
             draw_layer_composite(&draw, pass, sliding[i].texture != NULL ? sliding[i].texture : app->atlas_texture,
                                  slide_first + i, sliding[i].clip, -1, &frame);
         }

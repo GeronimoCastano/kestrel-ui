@@ -351,11 +351,31 @@ int main(void) {
 
     /* A page with a name follows the finger, over a picture of what it covered. */
     KuiSlide *aside = &state->slide;
-    kui_back_page(app, "", false);
+    kui_back_page(app, "", false, 0.0, 0);
     frame();
-    kui_back_page(app, "mail", true);
+    kui_back_page(app, "mail", true, 0.0, 0);
     frame();
-    kui_back_page(app, "mail", true);
+    /* It slides in by itself. */
+    CHECK(aside->phase == KUI_SLIDE_RETURNS && aside->way > 200.0);
+    for (int i = 0; i < 40; i++) { kui_back_page(app, "mail", true, 0.0, 0); frame(); }
+    CHECK(aside->phase == KUI_SLIDE_NONE && aside->way == 0.0);
+    /* A button goes back, and the page slides out over the one before. */
+    kui_back_page(app, "", false, 0.0, 0);
+    CHECK(aside->phase == KUI_SLIDE_LEAVES && !kui_picture_empty(&aside->leaving));
+    for (int i = 0; i < 40; i++) { kui_back_page(app, "", false, 0.0, 0); frame(); }
+    CHECK(aside->phase == KUI_SLIDE_NONE && aside->depth == 0);
+    /* A sheet with pages moves itself, and only its pages slide, below its edge. */
+    kui_back_page(app, "sheet", true, 50.0, 1);
+    frame();
+    CHECK(aside->phase == KUI_SLIDE_NONE && aside->depth == 1);
+    kui_back_page(app, "sheet/file", true, 50.0, 1);
+    frame();
+    CHECK(aside->phase == KUI_SLIDE_RETURNS && aside->top == 50.0);
+    kui_back_page(app, "", false, 0.0, 0);
+    CHECK(aside->phase == KUI_SLIDE_NONE && aside->depth == 0);
+    frame();
+    kui_back_page(app, "mail", true, 0.0, 0);
+    for (int i = 0; i < 40; i++) frame();
     CHECK(aside->depth == 1);
     CHECK(!kui_picture_empty(&aside->below[0]));
     touch("pointer_down", 5, 350);
@@ -372,29 +392,30 @@ int main(void) {
     CHECK(aside->phase == KUI_SLIDE_NONE && aside->way == 0.0 && aside->live == NULL);
     /* The app goes back: its page leaves while the one before is drawn below. */
     CHECK(edge_swipe(5, 1, 200, 0));
-    kui_back_page(app, "", false);
+    kui_back_page(app, "", false, 0.0, 0);
     CHECK(aside->depth == 0 && aside->phase == KUI_SLIDE_LEAVES && !kui_picture_empty(&aside->leaving));
     for (int i = 0; i < 40; i++) frame();
     CHECK(aside->phase == KUI_SLIDE_NONE && kui_picture_empty(&aside->leaving) && aside->live == NULL);
     /* The app stays, such as to ask first. */
-    kui_back_page(app, "form", true);
-    frame();
+    kui_back_page(app, "form", true, 0.0, 0);
+    for (int i = 0; i < 40; i++) frame();
     CHECK(edge_swipe(5, 1, 200, 0));
-    kui_back_page(app, "form", false);
+    kui_back_page(app, "form", false, 0.0, 0);
     CHECK(aside->phase == KUI_SLIDE_RETURNS && kui_picture_empty(&aside->leaving));
     for (int i = 0; i < 40; i++) frame();
     CHECK(aside->phase == KUI_SLIDE_NONE);
     /* A deep stack keeps the last pages, and a name from before drops those above it. */
-    const char *deep[] = {"form", "a", "b", "c", "d"};
-    for (int i = 0; i < 5; i++) {
-        kui_back_page(app, deep[i], true);
+    const char *deep[] = {"form", "a", "b", "c", "d", "e", "f"};
+    for (int i = 0; i < 7; i++) {
+        kui_back_page(app, deep[i], true, 0.0, 0);
         frame();
     }
     CHECK(aside->depth == KUI_SLIDE_PAGES);
-    kui_back_page(app, "c", true);
+    kui_back_page(app, "e", true, 0.0, 0);
     CHECK(aside->depth == KUI_SLIDE_PAGES - 1);
-    kui_back_page(app, "", true);
+    kui_back_page(app, "", true, 0.0, 0);
     CHECK(aside->depth == 0 && kui_picture_empty(&aside->below[0]));
+    for (int i = 0; i < 40; i++) frame();
     /* Without a name it goes back as before, and nothing moves. */
     CHECK(edge_swipe(5, 1, 200, 0) && aside->phase == KUI_SLIDE_NONE);
     settle();
@@ -426,6 +447,20 @@ int main(void) {
     kui_pull_ready(app, "");
     CHECK(!kui_finger_pulls(state, 150, 310));
     settle();
+
+    /* Pulling the list down puts the keyboard of the screen away. Pushing it up, or a real keyboard, leaves the focus. */
+    for (int turn = 0; turn < 3; turn++) {
+        kui_focus(app, kui_node_find(app, "row3"));
+        state->keyboard = turn == 0 ? 0.0 : 200.0;
+        y = 300;
+        touch("pointer_down", 150, y);
+        slide(150, &y, turn == 1 ? -60 : 60, 4);
+        CHECK((state->focused < 0) == (turn == 2));
+        for (int i = 0; i < 10; i++) frame();
+        touch("pointer_up", 150, y);
+        settle();
+    }
+    state->keyboard = 0.0;
 
     /* A frame that found no surface is drawn again: soon, then less often, and after a while no more. */
     kui_frame_missed(state);

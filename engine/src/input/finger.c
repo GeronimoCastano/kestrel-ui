@@ -338,6 +338,9 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
         if (view < 0) return KUI_FINGER_APPS;
         finger->across = across;
         finger->view = kui_node_identity(app, view);
+        /* Pulling a list down puts the keyboard on the screen away, unless the finger scrolls the field itself. */
+        if (!across && dy > 0.0 && app->keyboard > 0.0 && app->focused >= 0 && app->focused != view)
+            kui_clear_focus(app->handle);
         /* The content does not jump by what it took to decide. The rest of a fast first move counts. */
         double part = KUI_FINGER_SLOP / hypot(dx, dy);
         finger->x += dx * part;

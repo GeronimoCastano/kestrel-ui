@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 658 functions in the public headers, with the comments from the source.
+The 665 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -143,6 +143,16 @@ Declared in `kui.h`.
 ```c
 bool kui_app_key(KuiApp app, int key, int mods);
 ```
+
+Declared in `kui.h`.
+
+### `kui_app_keyboard`
+
+```c
+double kui_app_keyboard(KuiApp app);
+```
+
+How far the keyboard on the screen covers the window from below. The safe area leaves that out. iOS only.
 
 Declared in `kui.h`.
 
@@ -1609,10 +1619,10 @@ Declared in `kui.h`.
 ### `kui_native_button_group`
 
 ```c
-bool kui_native_button_group(KuiApp app, const char *key, const char *symbols, const char *labels, int first_msg);
+bool kui_native_button_group(KuiApp app, const char *key, const char *symbols, const char *labels, uint32_t tint, int first_msg, int step);
 ```
 
-A native glass capsule containing icon buttons over the named layout node. symbols and labels are newline-separated lists of equal length (1 to 8). Button i posts first\_msg+i. Returns false when unavailable or invalid so the caller can draw its own controls. Request each frame.
+A native glass capsule containing icon buttons over the named layout node. symbols and labels are newline-separated lists of equal length (1 to 8). Button i posts first\_msg + i \* step. Returns false when unavailable or invalid so the caller can draw its own controls. Request each frame.
 
 Declared in `kui.h`.
 
@@ -1726,6 +1736,16 @@ int kui_native_list(KuiApp app, const char *title, const char *items, int initia
 
 Declared in `kui.h`.
 
+### `kui_native_menu`
+
+```c
+bool kui_native_menu(KuiApp app, const char *key, const char *items);
+```
+
+The system's menu for a keyed node, whether that is a native button or one the app draws. `items` has a line for each entry: the message it posts, its marks, an SF Symbol or nothing, and its name, with | between them. The marks are d for one that destroys, c for one that is chosen and o for one that is off. A native button with a menu opens it itself. False without such menus, so the caller draws its own. Request it on each frame. iOS only.
+
+Declared in `kui.h`.
+
 ### `kui_native_menu_add`
 
 ```c
@@ -1741,6 +1761,16 @@ Declared in `kui.h`.
 ```c
 void kui_native_menu_clear(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_native_menu_open`
+
+```c
+bool kui_native_menu_open(KuiApp app, const char *key);
+```
+
+Opens the menu of a node that the app draws. False when the last frame gave it none.
 
 Declared in `kui.h`.
 
@@ -1780,6 +1810,44 @@ int kui_native_popup_menu(KuiApp app, const char *items, int x, int y);
 
 Declared in `kui.h`.
 
+### `kui_native_question`
+
+```c
+bool kui_native_question(KuiApp app, const char *key, const char *title, const char *about, bool field, const char *value, const char *hint, const char *buttons);
+```
+
+The system's alert, open from the first frame that asks for it to the first that does not. Unlike kui\_native\_alert it does not wait, so the app draws on behind it. `buttons` has a line for each: the message it posts as a press, its marks and its name, with | between them. The marks are c for the one that changes nothing and d for one that destroys something. With `field` it has a line to write in, which starts with `value`. Pressing a button closes the alert, and it stays closed until a frame has left it out. Returns false where the system has none.
+
+Declared in `kui.h`.
+
+### `kui_native_question_byte`
+
+```c
+int kui_native_question_byte(KuiApp app, int index);
+```
+
+Declared in `kui.h`.
+
+### `kui_native_question_length`
+
+```c
+int kui_native_question_length(KuiApp app);
+```
+
+The same text for a language that cannot borrow a C string: its bytes, and one of them from 0 to 255.
+
+Declared in `kui.h`.
+
+### `kui_native_question_text`
+
+```c
+const char *kui_native_question_text(KuiApp app);
+```
+
+What the alert's field says now, or what it said when the last button was pressed.
+
+Declared in `kui.h`.
+
 ### `kui_native_scroll`
 
 ```c
@@ -1809,10 +1877,10 @@ Declared in `kui.h`.
 ### `kui_native_switch`
 
 ```c
-bool kui_native_switch(KuiApp app, const char *key, bool on, int msg);
+bool kui_native_switch(KuiApp app, const char *key, bool on, uint32_t tint, int msg);
 ```
 
-A native on/off switch, centred on the layout node named by key. The switch keeps its platform size and ignores the node's size. Each frame the app passes the state it wants. The switch moves to that state only when the passed state differs from the one passed last frame, so a tap the user has made is not undone by an unchanged frame. A user change posts msg as a worker event. Returns false, with kui\_native\_error set, for a key with no node, in headless mode, or on a platform with no native switch. Call it between kui\_frame\_begin and kui\_frame\_end.
+A native on/off switch, centred on the layout node named by key. The switch keeps its platform size and ignores the node's size. Each frame the app passes the state it wants. The switch moves to that state only when the passed state differs from the one passed last frame, so a tap the user has made is not undone by an unchanged frame. tint colours it while it is on, and 0 keeps the colour of the system. A user change posts msg as a press. Returns false, with kui\_native\_error set, for a key with no node, in headless mode, or on a platform with no native switch. Call it between kui\_frame\_begin and kui\_frame\_end.
 
 Declared in `kui.h`.
 
@@ -3335,10 +3403,10 @@ Declared in `kui.h`.
 ### `kui_back_page`
 
 ```c
-void kui_back_page(KuiApp app, const char *page, bool ready);
+void kui_back_page(KuiApp app, const char *page, bool ready, double top, int level);
 ```
 
-The same, with the name of the page that the next frame shows, or "" for the first page and for one without a name. Call it before kui\_frame\_begin. A named page follows the finger of the swipe, over a picture of the page that it covered.
+The same, with the name of the page that the next frame shows, or "" for the first page and for one without a name. Call it before kui\_frame\_begin. On iOS a new name slides its page in over a picture of the page that it covers, a name from before slides the page above it out, and the page follows the finger of the swipe. `top` is where the sheet with the pages begins, or 0, and `level` counts the open sheets. A change of the level slides nothing, since the sheet moves itself.
 
 Declared in `kui.h`.
 
