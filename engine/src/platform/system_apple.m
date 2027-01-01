@@ -97,6 +97,33 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     return !g_refused;
 }
 
+bool kui_system_notify_allowed(KuiAppRec *app, int id, bool ask) {
+    UNUserNotificationCenter *center = notifications(app);
+    if (center == nil) return false;
+    KuiApp handle = app->handle;
+    if (ask) {
+        [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionSound
+                              completionHandler:^(BOOL granted, __unused NSError *error) {
+            g_refused = !granted;
+            kui_answer_push(handle, id, KUI_ANSWER_GIVEN, granted ? "yes" : "no");
+        }];
+    } else {
+        [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+            UNAuthorizationStatus status = settings.authorizationStatus;
+            kui_answer_push(handle, id, KUI_ANSWER_GIVEN, status == UNAuthorizationStatusNotDetermined ? "open"
+                                                          : status == UNAuthorizationStatusDenied      ? "no" : "yes");
+        }];
+    }
+    return true;
+}
+
+bool kui_system_skip_backup(const char *path) {
+    @autoreleasepool {
+        NSString *name = path != NULL ? [NSString stringWithUTF8String:path] : nil;
+        return name.length > 0 && [[NSURL fileURLWithPath:name] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+    }
+}
+
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     UNUserNotificationCenter *center = notifications(app);
     if (center == nil) return false;

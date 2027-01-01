@@ -127,3 +127,30 @@ macOS, Windows and Linux. `false` on phones.
 
 ## See also
 - `openAtLogin`
+
+## `skipBackup`
+
+```kestrel
+public function skipBackup(path : String) : void or Error with Effects
+```
+
+Leaves a file or a folder out of the backups of the device.
+
+## Discussion
+Use it for what the app can download again. Apple refuses apps in its store that fill iCloud with such files. The
+mark stays with the folder, and what the app puts in later is left out too. Write the file first.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `path` | `String` | Required | The file or folder. It has to exist. |
+
+## Errors
+An `Error` when nothing is at `path` or the system refuses.
+
+## Availability
+iOS and macOS. Windows and Linux have no such mark, and Android takes its rules from the package, so nothing
+happens there.
+
+## See also
+- `kui.session.documentsDir`

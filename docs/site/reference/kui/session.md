@@ -3314,6 +3314,59 @@ iOS and Android; no-op elsewhere.
 ## See also
 - `nativeTabBarShow`
 
+## `Haptic`
+
+```kestrel
+public enum Haptic {
+    Light,
+    Medium,
+    Heavy,
+    Success,
+    Warning,
+    Failure,
+    Soft,
+    Rigid,
+    Selection,
+}
+```
+
+What a person feels from `haptic`.
+
+## Availability
+iOS, Android and macOS. Android and macOS have fewer kinds, so some of them feel the same there.
+
+## See also
+- `haptic`
+
+## `haptic`
+
+```kestrel
+public function haptic(app : AppRef, kind : Haptic) : Bool or Error with Effects
+```
+
+Lets the phone answer a touch with a short tap of its motor.
+
+## Discussion
+`let _ := haptic(app, Haptic.Success)?` answers a saved entry, for example.
+
+Use it for what the person just did, and let it mean the same each time. The person can switch it off in the
+settings of the system, and a phone in power-saving mode stays still.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle does nothing. |
+| `kind` | `Haptic` | Required | What to feel. |
+
+## Return value
+`true` when the system took the request. An iPad and a simulator take it and have no motor.
+
+## Availability
+iOS, Android and macOS; returns `false` on Windows, Linux and headless sessions.
+
+## See also
+- `nativeHaptic`
+
 ## `nativeHaptic`
 
 ```kestrel
@@ -3331,7 +3384,7 @@ haptic helper. Desktop Windows/Linux and headless sessions return `false`.
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-| `style` | `Int` | Required | Haptic style id: `1` light, `2` medium, `3` heavy, `4` success, `5` warning, `6` error; other values select a platform default or fail on Android. |
+| `style` | `Int` | Required | Haptic style id: `1` light, `2` medium, `3` heavy, `4` success, `5` warning, `6` error, `7` soft, `8` rigid, `9` selection. `haptic` takes a name instead. |
 
 ## Return value
 `true` when the feedback was performed; `false` when haptics are unavailable, unsupported or
@@ -4881,6 +4934,31 @@ frames.
 
 ## Availability
 All platforms.
+
+## `setDefaultFont`
+
+```kestrel
+public function setDefaultFont(app : AppRef, fontFamily : Int) : void with Effects
+```
+
+Chooses the font of each text that names none.
+
+## Discussion
+Call it once in `onStart`: `setDefaultFont(app, 4)` sets the whole app in the font of the system, San Francisco on an
+iPhone and a Mac. A `text` with a `fontFamily` keeps its own.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+| `fontFamily` | `Int` | Required | A code of `text`, such as `4` for the system's font. `0` is Inter. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `fontLoad`
+- `kui.ui.text`
 
 ## `setFontSmoothing`
 
@@ -7073,7 +7151,7 @@ button of the same key, which then opens the menu by itself, or anything the app
 | --- | --- | --- | --- |
 | `app` | `AppRef` | Required | The open window. |
 | `key` | `String` | Required | Key of the element. |
-| `items` | `String` | Required | A line for each entry: its message, its marks, an SF Symbol and its name, with `\|` between them, such as `12\|d\|trash\|Delete`. The marks are `d` for one that destroys something, `c` for one that is chosen and `o` for one that is off. |
+| `items` | `String` | Required | A line for each entry: its message, its marks, an SF Symbol and its name, with `\|` between them, such as `12\|d\|trash\|Delete`. The marks are `d` for one that destroys something, `c` for one that is chosen and `o` for one that is off. With `h` on the first entry the menu opens when a finger rests on the element. |
 
 ## Return value
 Whether the system shows the menu.

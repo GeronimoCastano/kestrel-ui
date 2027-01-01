@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/CAMetalLayer.h>
+#import <objc/runtime.h>
 #if __has_include(<UIKit/UIGlassEffect.h>)
 #import <UIKit/UIGlassEffect.h>
 #define KUI_UIKIT_HAS_GLASS 1
@@ -187,23 +188,34 @@ static UIViewController *kui_page_controller(KuiAppRec *app) {
     return top != nil ? top.viewIfLoaded.window.rootViewController ?: top : nil;
 }
 
+/* The generators stay, and each is readied for its next use. A new one answers late, since it wakes the motor first. */
 bool kui_native_platform_haptic(KuiAppRec *app, int style) {
     (void)app;
-    if (style == KUI_HAPTIC_SUCCESS || style == KUI_HAPTIC_WARNING || style == KUI_HAPTIC_ERROR) {
-        UINotificationFeedbackType feedback = UINotificationFeedbackTypeSuccess;
-        if (style == KUI_HAPTIC_WARNING) feedback = UINotificationFeedbackTypeWarning;
-        else if (style == KUI_HAPTIC_ERROR) feedback = UINotificationFeedbackTypeError;
-        UINotificationFeedbackGenerator *generator = [UINotificationFeedbackGenerator new];
-        [generator prepare];
-        [generator notificationOccurred:feedback];
+    if (style == KUI_HAPTIC_SELECTION) {
+        static UISelectionFeedbackGenerator *selection;
+        if (selection == nil) selection = [UISelectionFeedbackGenerator new];
+        [selection selectionChanged];
+        [selection prepare];
         return true;
     }
-    UIImpactFeedbackStyle feedback = UIImpactFeedbackStyleLight;
-    if (style == KUI_HAPTIC_MEDIUM) feedback = UIImpactFeedbackStyleMedium;
-    else if (style == KUI_HAPTIC_HEAVY) feedback = UIImpactFeedbackStyleHeavy;
-    UIImpactFeedbackGenerator *generator = [[UIImpactFeedbackGenerator alloc] initWithStyle:feedback];
-    [generator prepare];
-    [generator impactOccurred];
+    if (style == KUI_HAPTIC_SUCCESS || style == KUI_HAPTIC_WARNING || style == KUI_HAPTIC_ERROR) {
+        static UINotificationFeedbackGenerator *result;
+        if (result == nil) result = [UINotificationFeedbackGenerator new];
+        [result notificationOccurred:style == KUI_HAPTIC_WARNING ? UINotificationFeedbackTypeWarning
+                                   : style == KUI_HAPTIC_ERROR   ? UINotificationFeedbackTypeError
+                                                                 : UINotificationFeedbackTypeSuccess];
+        [result prepare];
+        return true;
+    }
+    UIImpactFeedbackStyle feedback = style == KUI_HAPTIC_MEDIUM ? UIImpactFeedbackStyleMedium
+                                   : style == KUI_HAPTIC_HEAVY  ? UIImpactFeedbackStyleHeavy
+                                   : style == KUI_HAPTIC_SOFT   ? UIImpactFeedbackStyleSoft
+                                   : style == KUI_HAPTIC_RIGID  ? UIImpactFeedbackStyleRigid
+                                                                : UIImpactFeedbackStyleLight;
+    static UIImpactFeedbackGenerator *impacts[UIImpactFeedbackStyleRigid + 1];
+    if (impacts[feedback] == nil) impacts[feedback] = [[UIImpactFeedbackGenerator alloc] initWithStyle:feedback];
+    [impacts[feedback] impactOccurred];
+    [impacts[feedback] prepare];
     return true;
 }
 
@@ -626,7 +638,7 @@ int kui_native_platform_tabbar_height(KuiAppRec *app) {
 @property(nonatomic, strong) UIButton *button;
 @property(nonatomic, strong) NSArray<UIButton *> *group;
 @property(nonatomic, strong) UIMenu *menu;
-@property(nonatomic) BOOL menuRequested;
+@property(nonatomic) BOOL menuRequested, held; /* held: the menu opens when a finger rests on the node */
 - (void)tapped:(UIButton *)sender;
 @end
 
@@ -799,6 +811,89 @@ bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const cha
     return false;
 }
 
+/* A finger that rests on a node with a menu lifts it over the dimmed page, with the menu beside it, as in the
+ * system's own apps. UIKit watches the finger itself and takes it from the engine once the menu opens. */
+@interface KuiHeldMenus : NSObject <UIContextMenuInteractionDelegate>
+@property(nonatomic) KuiApp app;
+@property(nonatomic, strong) UITargetedPreview *preview;
+@end
+
+@implementation KuiHeldMenus
+/* The innermost node with such a menu under a point. */
+- (NSString *)nodeAt:(CGPoint)at {
+    KuiAppRec *app = kui_internal_app(self.app);
+    if (app == NULL || app->slide.phase != KUI_SLIDE_NONE) return nil;
+    NSMutableDictionary<NSString *, KuiNativeButton *> *table = kui_native_button_table(app, NO);
+    for (int i = kui_hover_test(app, at.x, at.y); i >= 0; i = app->nodes[i].parent)
+        for (NSString *name in table)
+            if (table[name].held && table[name].menu != nil && kui_node_index(app, name.UTF8String) == i) return name;
+    return nil;
+}
+
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+                        configurationForMenuAtLocation:(CGPoint)at {
+    NSString *name = [self nodeAt:at];
+    KuiAppRec *app = kui_internal_app(self.app);
+    double place[4];
+    bool covered = false;
+    if (name == nil || !kui_native_place(app, name.UTF8String, place, &covered)) return nil;
+    UIView *view = interaction.view;
+    const KuiNodeRec *node = &app->nodes[kui_node_index(app, name.UTF8String)];
+    CGRect rect = CGRectMake(place[0], place[1], place[2], place[3]);
+    CGFloat radius = node->style.radius[0];
+    /* Words that stand on the page itself get some of it around them. */
+    if ((node->style.fill & 0xFF) == 0 && radius == 0.0) {
+        rect = CGRectInset(rect, -10.0, -10.0);
+        radius = 18.0;
+    }
+    rect = CGRectIntersection(rect, CGRectInset(view.bounds, 4.0, 0.0));
+    if (CGRectIsEmpty(rect)) return nil;
+    UIView *picture = [view resizableSnapshotViewFromRect:rect afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero];
+    self.preview = nil;
+    if (picture != nil) {
+        UIPreviewParameters *look = [UIPreviewParameters new];
+        look.backgroundColor = UIColor.clearColor;
+        look.visiblePath = [UIBezierPath bezierPathWithRoundedRect:picture.bounds cornerRadius:radius];
+        UIPreviewTarget *target = [[UIPreviewTarget alloc] initWithContainer:view
+                                                                      center:CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect))];
+        self.preview = [[UITargetedPreview alloc] initWithView:picture parameters:look target:target];
+    }
+    UIMenu *menu = kui_native_button_table(app, NO)[name].menu;
+    return [UIContextMenuConfiguration configurationWithIdentifier:name previewProvider:nil
+                                                    actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        (void)suggested;
+        return menu;
+    }];
+}
+
+- (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+                                configuration:(UIContextMenuConfiguration *)configuration
+        highlightPreviewForItemWithIdentifier:(id<NSCopying>)identifier {
+    (void)interaction; (void)configuration; (void)identifier;
+    return self.preview;
+}
+
+- (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+                                configuration:(UIContextMenuConfiguration *)configuration
+        dismissalPreviewForItemWithIdentifier:(id<NSCopying>)identifier {
+    (void)interaction; (void)configuration; (void)identifier;
+    return self.preview;
+}
+@end
+
+static void held_menus_watch(KuiAppRec *app) {
+    static const char key;
+    UIView *view = kui_page_controller(app).view;
+    if (view == nil) return;
+    KuiHeldMenus *menus = objc_getAssociatedObject(view, &key);
+    if (menus == nil) {
+        menus = [KuiHeldMenus new];
+        objc_setAssociatedObject(view, &key, menus, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [view addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:menus]];
+    }
+    menus.app = app->handle;
+}
+
 bool kui_uikit_menu(KuiAppRec *app, const char *key, const char *items) {
     NSString *lines = [NSString stringWithUTF8String:items];
     KuiNativeButton *record = lines != nil ? native_button_record(app, key) : nil;
@@ -815,6 +910,8 @@ bool kui_uikit_menu(KuiAppRec *app, const char *key, const char *items) {
     }
     record.messages = messages;
     record.menuRequested = YES;
+    record.held = [parts[0][1] containsString:@"h"];
+    if (record.held) held_menus_watch(app);
     if ([record.entries isEqualToString:entries]) return true;
     record.entries = entries;
     NSMutableArray<UIAction *> *actions = [NSMutableArray array];
@@ -846,6 +943,7 @@ bool kui_uikit_menu_open(KuiAppRec *app, const char *key) {
         KuiNativeButton *record = name != nil ? kui_native_button_table(app, NO)[name] : nil;
         double rect[4];
         bool covered = false;
+        if (record.held && record.menu != nil) return true; /* UIKit opens it */
         if (root == nil || record.menu == nil || record.look != nil || !kui_native_place(app, key, rect, &covered)) return false;
         if (record.button == nil) {
             record.button = [UIButton buttonWithType:UIButtonTypeCustom];

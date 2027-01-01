@@ -158,7 +158,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `contextMenu`
 
 ```kestrel
-public function contextMenu[S](mut ui : Ui[S], target : String, items : List[String], move onChoose : (mut state : S, index : Int) -> void or Error with Effects, width : double = 220.0, theme : WidgetTheme = W_APP) : void
+public function contextMenu[S](mut ui : Ui[S], target : String, items : List[String], move onChoose : (mut state : S, index : Int) -> void or Error with Effects, width : double = 220.0, theme : WidgetTheme = W_APP, symbols : List[String] = []) : void
 ```
 
 Opens a menu at the pointer when someone right-clicks an element, or holds a finger on it.
@@ -169,6 +169,8 @@ Opens a menu at the pointer when someone right-clicks an element, or holds a fin
 ## Discussion
 Call it in the view beside the element. It draws nothing until the menu opens.
 
+On iOS a finger that rests on the element lifts it over the dimmed page, with the system's menu beside it.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
@@ -178,6 +180,7 @@ Call it in the view beside the element. It draws nothing until the menu opens.
 | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the action. |
 | `width` | `double` | `220.0` | Width of the menu in points. |
 | `theme` | `WidgetTheme` | The app's | Colours of the menu. |
+| `symbols` | `List[String]` | `[]` | One of Apple's symbols for each action, which iOS shows beside its name. |
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.

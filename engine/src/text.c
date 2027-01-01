@@ -812,6 +812,7 @@ int kui_family_face(KuiAppRec *app, int family) {
 /* Italic text takes the family's italic slot when one is loaded. Other text, and
  * families without an italic file, keep the upright face (sheared when italic). */
 int kui_family_face_for(KuiAppRec *app, int family, int italic) {
+    if (family == 0) family = app->default_family;
     if (italic) {
         if (family == 2 && app->faces[9] != NULL) return 9;
         if (family == 3 && app->faces[10] != NULL) return 10;
@@ -2601,6 +2602,21 @@ static double measure_ellipsis(KuiAppRec *app, double size) {
  * max_width. Cluster boundaries come from the same HarfBuzz runs that paint
  * the line, so truncation never splits a shaping cluster. Returns -1 when the
  * full text already fits; returns 0 when only the ellipsis fits. */
+/* Where the last line that a limit allows is cut, so that an ellipsis fits behind it. */
+static int shortened_end(KuiAppRec *app, const char *text, int start, int end, double size, double max_width, double *width) {
+    double room = max_width - measure_ellipsis(app, size);
+    for (;; end--) {
+        while (end > start && ((unsigned char)text[end] & 0xC0) == 0x80) end--;
+        while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\n')) end--;
+        KuiScratchMark mark = kui_scratch_mark(app);
+        TextGeometry geometry;
+        shape_line(app, text, start, end, size, 0, 0, 0, NULL, 0, &geometry);
+        kui_scratch_release(app, mark);
+        *width = end > start ? geometry.width : 0.0;
+        if (*width <= room || end <= start) return end;
+    }
+}
+
 static int ellipsis_prefix(KuiAppRec *app, const char *text, int end, double size,
                            double max_width, double *prefix_width) {
     if (end <= 0 || max_width <= 0.0) return -1;
@@ -3506,6 +3522,8 @@ void kui_text_measure_node_width(KuiAppRec *app, const KuiNodeRec *node, double 
         measure_width_mode(app, node->text, node->style.font_size, max_width,
                            node->style.white_space, &node->style.wrap, width, height);
     }
+    if (node->style.line_limit > 0 && !node->style.vertical_lr)
+        *height = fmin(*height, node->style.line_limit * (double)line_height(app, node->style.font_size));
     text_strut_leave(app, strut);
     app->text_line_height = saved;
     app->text_features = saved_features;
@@ -3883,6 +3901,8 @@ typedef struct NodeTextLayout {
     double height;
     KuiTextSpan spans[KUI_TEXT_SPAN_CAP];
     int span_count;
+    /* More lines follow than the node may show. */
+    bool shortened;
 } NodeTextLayout;
 
 static int display_index(const NodeTextLayout *layout, int source);
@@ -3904,6 +3924,11 @@ static void layout_lines(KuiAppRec *app, const KuiNodeRec *node, NodeTextLayout 
         bool floated = node->kind != KUI_INPUT && (wrap->left > 0.0f || wrap->right > 0.0f);
         break_lines(app, layout->text, layout->length, layout->size, layout->width, mode,
                     floated ? wrap : NULL, &layout->lines);
+        int limit = node->kind == KUI_INPUT ? 0 : node->style.line_limit;
+        if (limit > 0 && layout->lines.count > limit) {
+            layout->lines.count = limit;
+            layout->shortened = true;
+        }
         app->text_overflow_wrap = saved_wrap;
         app->text_word_break = saved_break;
     }
@@ -3947,6 +3972,7 @@ static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLay
     layout->size = node->style.font_size;
     layout->height = (double)line_height(app, layout->size);
     layout->length = 0;
+    layout->shortened = false;
     layout->text = "";
     layout->source = NULL;
     size_t room = strlen(node->text) + 1;
@@ -4396,8 +4422,8 @@ static unsigned long long text_emit_hash(KuiAppRec *app, const KuiNodeRec *node,
                     (int)(node->style.letter_spacing * 100.0), node->style.tabular_nums,
                     (int)(node->style.word_spacing * 100.0), (int)(node->style.text_indent * 100.0),
                     node->style.italic ? 1 : 0,
-                    node->style.font_weight, node->style.font_family, node->style.white_space, kui_mirror_text_align(node),
-                    node->style.text_overflow, node->style.overflow_wrap, node->style.word_break,
+                    node->style.font_weight, node->style.font_family, app->default_family, node->style.white_space, kui_mirror_text_align(node),
+                    node->style.text_overflow, node->style.line_limit, node->style.overflow_wrap, node->style.word_break,
                     (int)(node->style.padding[kui_mirror_side(node, 0)] * 100.0), (int)(node->style.padding[1] * 100.0),
                     (int)(node->style.padding[kui_mirror_side(node, 2)] * 100.0),
                     (int)(node->w * 16.0), (int)color, app->text_blur_q,
@@ -4693,6 +4719,22 @@ int kui_text_node_emit(KuiAppRec *app, const KuiNodeRec *node, uint32_t color,
         /* A line far wider than the window draws the glyphs near it. */
         app->text_cull = app->text_windowed && end - start > KUI_LONG_TEXT;
         culled |= app->text_cull;
+        if (layout.shortened && line == layout.lines.count - 1 && !kui_text_is_rtl(layout.text)) {
+            double kept = 0.0;
+            int cut = shortened_end(app, layout.text, start, end, layout.size, layout.width, &kept);
+            /* A centred line stands by the width that it has now. */
+            layout.lines.widths[line] = kept + measure_ellipsis(app, layout.size);
+            line_x = node_line_indent_x(app, node, &layout, line);
+            if (cut > start)
+                produced += emit_line(app, layout.text, start, cut, layout.size, line_x, line_y, color, out + produced,
+                                      capacity - produced);
+            int spans = app->text_span_count;
+            app->text_span_count = 0;
+            produced += shape_line(app, KUI_ELLIPSIS_UTF8, 0, 3, layout.size, line_x + kept, line_y, color, out + produced,
+                                   capacity - produced, NULL);
+            app->text_span_count = spans;
+            continue;
+        }
         if (ellipsis) {
             double available = layout.width - (line == 0 ? app->text_indent : 0.0);
             double prefix_width = 0.0;

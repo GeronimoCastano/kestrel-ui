@@ -799,6 +799,26 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     return shown;
 }
 
+bool kui_system_notify_allowed(KuiAppRec *app, int id, bool ask) {
+    (void)ask;
+    Toasts *toasts;
+    HSTRING name;
+    Notifier *notifier = notifier_of(&toasts, &name);
+    if (notifier == NULL) return false;
+    enum __x_ABI_CWindows_CUI_CNotifications_CNotificationSetting setting = NotificationSetting_Enabled;
+    bool off = SUCCEEDED(notifier->lpVtbl->get_Setting(notifier, &setting)) && setting != NotificationSetting_Enabled;
+    notifier->lpVtbl->Release(notifier);
+    toasts->lpVtbl->Release(toasts);
+    kui_winrt.release(name);
+    kui_answer_push(app->handle, id, KUI_ANSWER_GIVEN, off ? "no" : "yes");
+    return true;
+}
+
+bool kui_system_skip_backup(const char *path) {
+    (void)path;
+    return true;
+}
+
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     (void)app;
     Toasts *toasts;

@@ -10,6 +10,7 @@ typedef struct KuiNowShown {
     const char *title, *artist, *album;
     const char *cover;                 /* the full path of a picture, or "" */
     bool skips;                        /* the app has a next and a previous sound */
+    bool timed;                        /* the app named the seconds of a leap */
     double leap;                       /* the seconds of one press on the buttons for forward and back */
     bool playing;                      /* it plays, or waits for the network */
     double position, duration, rate;   /* the rate is 0 while it stands still */

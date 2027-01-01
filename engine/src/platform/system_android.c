@@ -101,6 +101,35 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     return done(app, env, why);
 }
 
+bool kui_system_notify_allowed(KuiAppRec *app, int id, bool ask) {
+    (void)app;
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = env != NULL ? (*env)->FindClass(env, "org/libsdl/app/KestrelNotices") : NULL;
+    if (type == NULL || (*env)->PushLocalFrame(env, 8) != 0) return false;
+    jmethodID allowed = (*env)->GetStaticMethodID(env, type, "allowed", "(IZ)V");
+    if (allowed != NULL) (*env)->CallStaticVoidMethod(env, type, allowed, (jint)id, (jboolean)ask);
+    bool asked = clean(env) && allowed != NULL;
+    (*env)->PopLocalFrame(env, NULL);
+    return asked;
+}
+
+void kui_platform_status_bar(KuiAppRec *app, bool shown) {
+    (void)app;
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jclass type = system_class(env);
+    if (type == NULL || (*env)->PushLocalFrame(env, 4) != 0) return;
+    jmethodID bar = (*env)->GetStaticMethodID(env, type, "statusBar", "(Z)V");
+    if (bar != NULL) (*env)->CallStaticVoidMethod(env, type, bar, (jboolean)shown);
+    clean(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
+/* The rules of Android's own backup are part of the package. */
+bool kui_system_skip_backup(const char *path) {
+    (void)path;
+    return true;
+}
+
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     (void)app;
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();

@@ -2565,6 +2565,22 @@ void kui_keep_awake(KuiApp app_handle, bool awake) {
     else SDL_EnableScreenSaver();
 }
 
+void kui_status_bar(KuiApp app_handle, bool shown) {
+    KuiAppRec *app = app_from(app_handle);
+    if (app == NULL || app->bar_hidden == !shown) return;
+    app->bar_hidden = !shown;
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
+    if (!app->headless) kui_platform_status_bar(app, shown);
+#endif
+}
+
+bool kui_status_bar_shown(KuiApp app) { return app_from(app) == NULL || !app_from(app)->bar_hidden; }
+
+void kui_font_default(KuiApp app_handle, int family) {
+    KuiAppRec *app = app_from(app_handle);
+    if (app != NULL && family >= 0) app->default_family = family;
+}
+
 bool kui_kept_awake(KuiApp app) { return app_from(app) != NULL && app_from(app)->awake; }
 
 bool kui_platform_apple_keys(void) {
@@ -3681,6 +3697,9 @@ void kui_node_f32(KuiApp handle, KuiNode node_handle, int prop, double value) {
         break;
     case KUI_PROP_WHITE_SPACE:
         s->white_space = value >= 0.0 && value <= KUI_WHITE_SPACE_BREAK_SPACES ? (int)value : 0;
+        break;
+    case KUI_PROP_LINE_LIMIT:
+        s->line_limit = value > 0.0 ? (int)fmin(value, 1e6) : 0;
         break;
     case KUI_PROP_TEXT_OVERFLOW:
         s->text_overflow = value == KUI_TEXT_OVERFLOW_ELLIPSIS ? KUI_TEXT_OVERFLOW_ELLIPSIS

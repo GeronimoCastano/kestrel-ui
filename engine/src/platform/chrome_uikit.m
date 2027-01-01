@@ -346,6 +346,16 @@ void kui_platform_apply_chrome(KuiAppRec *app) {
     });
 }
 
+void kui_platform_status_bar(KuiAppRec *app, bool shown) {
+    (void)app;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [UIApplication.sharedApplication setStatusBarHidden:!shown withAnimation:UIStatusBarAnimationFade];
+    });
+#pragma clang diagnostic pop
+}
+
 uint32_t kui_platform_selection_color(KuiAppRec *app) {
     (void)app;
     return 0x3F6BFF66u;

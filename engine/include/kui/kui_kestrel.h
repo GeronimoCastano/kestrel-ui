@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 629 functions. Not exposed: 32.
+ * Exposed: 634 functions. Not exposed: 32.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -301,6 +301,7 @@ double kk_focus_scope_depth(double app);
 bool kk_focus_scope_pop(double app);
 bool kk_focus_scope_push(double app, double root);
 double kk_focused(double app);
+void kk_font_default(double app, double family);
 bool kk_font_load(double app, double slot, const char *path, double weight, bool italic);
 void kk_frame_begin(double app);
 void kk_frame_end(double app);
@@ -418,6 +419,7 @@ bool kk_native_menu_add(double app, const char *menu, const char *item, double k
 void kk_native_menu_clear(double app);
 bool kk_native_menu_open(double app, const char *key);
 bool kk_native_notify(double app, const char *title, const char *body, const char *link, const char *key, double at, double days);
+double kk_native_notify_allowed(double app, bool ask);
 bool kk_native_notify_cancel(double app, const char *key);
 double kk_native_picker(double app, const char *title, const char *items, double initial);
 double kk_native_popup_menu(double app, const char *items, double x, double y);
@@ -597,6 +599,7 @@ double kk_sheet_pages(double sheet);
 bool kk_sheet_print(double sheet, double app);
 bool kk_sheet_save(double sheet, const char *path);
 bool kk_signin_open(double app, const char *url, const char *scheme);
+bool kk_skip_backup(const char *path);
 double kk_snapshot(double app, const char *path);
 double kk_socket_byte(double app, double id, double index);
 void kk_socket_close(double app, double id);
@@ -610,6 +613,8 @@ double kk_socket_state(double app, double id);
 bool kk_speech_say(double app, const char *text, const char *language, double rate);
 void kk_speech_stop(double app);
 bool kk_speech_voice(double app, const char *language);
+void kk_status_bar(double app, bool shown);
+bool kk_status_bar_shown(double app);
 void kk_store_buy(const char *product);
 void kk_store_finish(const char *purchase);
 double kk_store_open(double app, const char *products, double msg);

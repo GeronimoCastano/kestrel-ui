@@ -626,6 +626,12 @@ double kk_focused(double app) {
     return kkimpl_node_out(kui_focused(c_app));
 }
 
+void kk_font_default(double app, double family) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_family = kkimpl_int_in(family);
+    kui_font_default(c_app, c_family);
+}
+
 bool kk_font_load(double app, double slot, const char *path, double weight, bool italic) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_slot = kkimpl_int_in(slot);
@@ -1499,6 +1505,16 @@ double kk_sheet_open(double owner, const char *title, double width, double heigh
 double kk_snapshot(double app, const char *path) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return (double)kui_snapshot(c_app, path);
+}
+
+void kk_status_bar(double app, bool shown) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_status_bar(c_app, shown);
+}
+
+bool kk_status_bar_shown(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_status_bar_shown(c_app);
 }
 
 double kk_text_caret_h(double app, double node, double index) {

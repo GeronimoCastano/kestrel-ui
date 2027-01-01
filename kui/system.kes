@@ -99,6 +99,30 @@ public function openAtLogin(app : host.AppRef, on : Bool = true) : void or Error
 /// - `openAtLogin`
 public function opensAtLogin(app : host.AppRef) : Bool with Effects = host.atLogin(app)
 
+/// Leaves a file or a folder out of the backups of the device.
+///
+/// ## Discussion
+/// Use it for what the app can download again. Apple refuses apps in its store that fill iCloud with such files. The
+/// mark stays with the folder, and what the app puts in later is left out too. Write the file first.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `path` | `String` | Required | The file or folder. It has to exist. |
+///
+/// ## Errors
+/// An `Error` when nothing is at `path` or the system refuses.
+///
+/// ## Availability
+/// iOS and macOS. Windows and Linux have no such mark, and Android takes its rules from the package, so nothing
+/// happens there.
+///
+/// ## See also
+/// - `kui.session.documentsDir`
+public function skipBackup(path : String) : void or Error with Effects {
+    if !fs.exists(path) || !host.skipBackup(path) { return Error(f"Cannot leave {path} out of the backups") }
+}
+
 /// What the app asks when a button with this message is pressed.
 package enum Wish {
     Photos(limit : Int)
@@ -106,6 +130,7 @@ package enum Wish {
     Save(path : String)
     Location
     Unlock(reason : String)
+    Notices(ask : Bool)
     Share(text : String, files : List[String])
 }
 
@@ -117,6 +142,7 @@ package function ask(app : host.AppRef, wish : Wish) : Int or Error with Effects
         Wish.Save(path) => host.askSave(app, path),
         Wish.Location => host.askLocation(app),
         Wish.Unlock(reason) => host.askUnlock(app, reason),
+        Wish.Notices(asks) => host.askNotices(app, asks),
         Wish.Share(text, files) => {
             share(app, text, files)?
             return 0

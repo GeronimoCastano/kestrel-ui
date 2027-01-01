@@ -156,6 +156,8 @@ typedef int64_t KuiDb;
 #define KUI_PROP_GRADIENT_RADIAL_ELLIPSE 204
 #define KUI_PROP_GRADIENT_RADIAL_SIZE 205
 #define KUI_PROP_TEXT_OVERFLOW 206
+/* The most lines that a text shows. The last one ends in an ellipsis when more follow. 0 shows all. */
+#define KUI_PROP_LINE_LIMIT 644
 /* CSS background tiling. IMAGE_REPEAT is 0 (no-repeat), 1 (repeat),
  * 2 (repeat-x), 3 (repeat-y), 4 (space), 5 (round), or one of 6-15 for the
  * mixed per-axis space/round combinations. Tile geometry is in CSS pixels;
@@ -1281,7 +1283,8 @@ int kui_player_problem_byte(int id, int index);
  * pause and seek it. An empty title takes it away. `cover` is a picture file or empty. A phone app keeps playing it
  * behind other apps. With `skips` the system has buttons for the next and the previous sound; a press posts the
  * player's message, and kui_player_skip then returns 1 or -1 once, and else 0. Without `skips` there
- * are buttons that go `leap` seconds forward and back; less than a second means 15. */
+ * are buttons that go `leap` seconds forward and back; less than a second means 15. With both `skips` and `leap` an
+ * iPhone and a Mac show the seconds, and a headset still asks for the next sound. */
 void kui_player_show(int id, const char *title, const char *artist, const char *album, const char *cover, bool skips,
                      double leap);
 int kui_player_skip(int id);
@@ -1389,6 +1392,13 @@ void kui_region_set(KuiApp app, const char *region);
  * set it. */
 void kui_keep_awake(KuiApp app, bool awake);
 bool kui_kept_awake(KuiApp app);
+/* Hides the clock and the battery at the top of an iPhone or an Android phone. Other systems have none. */
+void kui_status_bar(KuiApp app, bool shown);
+bool kui_status_bar_shown(KuiApp app);
+/* The family of each text that names none: one of the codes of KUI_PROP_FONT_FAMILY. */
+void kui_font_default(KuiApp app, int family);
+/* Leaves a file or a folder out of the backups of an iPhone or a Mac, for what the app can download again. */
+bool kui_skip_backup(const char *path);
 /* True on Apple platforms, where MOD_PRIMARY is Command: for showing shortcuts as ⌘N, not Ctrl+N. */
 bool kui_platform_apple_keys(void);
 
@@ -1658,6 +1668,9 @@ void kui_native_menu_clear(KuiApp app);
 #define KUI_HAPTIC_SUCCESS 4
 #define KUI_HAPTIC_WARNING 5
 #define KUI_HAPTIC_ERROR 6
+#define KUI_HAPTIC_SOFT 7
+#define KUI_HAPTIC_RIGID 8
+#define KUI_HAPTIC_SELECTION 9
 bool kui_native_control_available(KuiApp app, int control);
 int kui_native_popup_menu(KuiApp app, const char *items, int x, int y);
 int kui_native_color(KuiApp app, unsigned int initial);
@@ -1681,6 +1694,9 @@ int kui_said_byte(KuiApp app, int index, int field, int byte);
 bool kui_native_notify(KuiApp app, const char *title, const char *body, const char *link, const char *key, double at, int days);
 /* Takes back a message that waits or still shows. */
 bool kui_native_notify_cancel(KuiApp app, const char *key);
+/* Whether the app may show messages. With `ask` the system puts the question to a person who has not answered it yet.
+ * The answer is "yes", "no" or, without `ask`, "open" while nobody asked. */
+int kui_native_notify_allowed(KuiApp app, bool ask);
 /* What a headless app sent: field 0 title, 1 body, 2 link, 3 key, 4 time, 5 days. -1 past the last message. */
 int kui_notice_length(KuiApp app, int index, int field);
 int kui_notice_byte(KuiApp app, int index, int field, int byte);

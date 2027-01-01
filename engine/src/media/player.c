@@ -54,6 +54,7 @@ static void fail(Player *p, const char *why) {
 
 void kui_player_woke(void) { kui_wake(g_woken); }
 
+static SDL_AtomicInt g_behind; /* another app is in front of this phone app, and no sound keeps it awake */
 static bool g_away; /* another app is in front of this phone app, which stays awake for its sound */
 
 /* A phone's app is silent while another one is in front, and goes on when it comes back. The sound that the
@@ -64,6 +65,7 @@ static bool SDLCALL app_moved(void *data, SDL_Event *event) {
     if (!away && event->type != SDL_EVENT_DID_ENTER_FOREGROUND) return true;
     bool stays = kui_now_system_stays();
     g_away = away && stays;
+    SDL_SetAtomicInt(&g_behind, away && !stays);
     for (int i = 0; i < MOST_PLAYERS; i++) {
         Player *p = &g_players[i];
         if (stays && p->id != 0 && p->id == kui_now_player()) continue;
@@ -76,6 +78,9 @@ static bool SDLCALL app_moved(void *data, SDL_Event *event) {
 void kui_player_watch_app(void) { SDL_AddEventWatch(app_moved, NULL); }
 
 bool kui_player_away(void) { return g_away; }
+
+/* Any thread may ask. A computer's app is never behind in this sense, since its windows stay visible. */
+bool kui_app_behind(void) { return SDL_GetAtomicInt(&g_behind) != 0; }
 
 /* How long an app behind another one may sleep: until something happens, or for a second while it plays. */
 double kui_player_away_ms(double timeout_ms) {

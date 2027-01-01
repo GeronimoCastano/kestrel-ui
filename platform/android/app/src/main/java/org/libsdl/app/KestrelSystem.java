@@ -52,12 +52,34 @@ import java.util.UUID;
 
 /** Sharing, photos, location and unlocking for the Kestrel engine (engine/src/platform/system_android.c). */
 public final class KestrelSystem {
-    private static final int GIVEN = 0, CLOSED = 1, FAILED = 2;
+    static final int GIVEN = 0;
+    private static final int CLOSED = 1, FAILED = 2;
 
     private KestrelSystem() {}
 
     static native void nativeAnswer(int id, int state, String text);
     static native void nativeOpened(String what);
+
+    /** Shows or hides the clock and the battery. A swipe from the edge brings them back for a moment. */
+    @SuppressWarnings("deprecation")
+    public static void statusBar(boolean shown) {
+        final Activity activity = SDLActivity.mSingleton;
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            android.view.View page = activity.getWindow().getDecorView();
+            if (android.os.Build.VERSION.SDK_INT < 30) {
+                int hidden = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+                int now = page.getSystemUiVisibility();
+                page.setSystemUiVisibility(shown ? now & ~hidden : now | hidden);
+                return;
+            }
+            android.view.WindowInsetsController bars = page.getWindowInsetsController();
+            if (bars == null) return;
+            bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (shown) bars.show(android.view.WindowInsets.Type.statusBars());
+            else bars.hide(android.view.WindowInsets.Type.statusBars());
+        });
+    }
 
     /** The region, the first day of the week with 0 for Monday, and the hours of the clock, such as "DE 0 24". */
     public static String region() {

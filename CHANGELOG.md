@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- `text(..., lineLimit = 2)` shows two lines at most and ends the second in an ellipsis when more follow.
+- `ui.animate(key, target, from = Some(0.0))` moves a value that is new, such as a bar that grows as it appears.
+- `ui.allowNotifications(...)` asks whether the app may show notifications, or only looks with `asks = false`.
+- `ui.hideStatusBar()` hides the clock and the battery of a phone while the view calls it.
+- `setDefaultFont(app, 4)` sets each text that names no font in the system's. It took a `fontFamily` on every one.
+- `skipBackup(path)` of `kui.system` leaves a file or a folder out of the backups of an iPhone or a Mac.
+- `onEvent` that returns `true` ends the event there, so the control under it does not answer. The result was ignored.
+- `nowPlaying` with `skips` and `leap` has both on iOS and macOS: the buttons go the seconds, and a headset asks for the next sound.
+- `column` and `row` take `grayscale`, as `box` does.
+- On iOS `contextMenu` lifts the element over the dimmed page, with the system's menu beside it, and `symbols` gives its
+  actions icons. The menu covered the element before.
+- A phone app behind another one rests. On iOS it ran on for the seconds before the system stops it, and on Android each live
+  connection sent a ping every 30 seconds for as long as the app was open, which keeps the radio awake. The connection
+  now ends there, and `Live` opens it again when the app is back. An app that plays sound goes on as before.
+- `EventKind.Focus` comes when a window or a phone app is in front again. Nothing sent it.
+- `haptic(app, Haptic.Selection)` names what to feel, and `Soft`, `Rigid` and `Selection` are new. Haptics on iOS come without
+  the delay of a motor that has to wake up, and Android uses the effects that the phone's maker tuned.
 - An iOS app opens without a black moment. Its launch colour stays until the first frame is drawn and fades into it.
   `APP_LAUNCH_COLOR=1644F9`, or `FFFFFF,101010` for light and dark, sets that colour when you package.
 - On iOS a page comes and goes with the spring of the system's own. After a swipe back it goes on at the speed of the finger.

@@ -71,12 +71,12 @@ static bool open_library(void) {
     return true;
 }
 
-static void enable(bool some, bool skips, bool seeks) {
+static void enable(bool some, bool skips, bool seeks, bool leaps) {
     MPRemoteCommandCenter *all = center();
     all.playCommand.enabled = all.pauseCommand.enabled = all.stopCommand.enabled = all.togglePlayPauseCommand.enabled = some;
     all.nextTrackCommand.enabled = all.previousTrackCommand.enabled = some && skips;
     all.changePlaybackPositionCommand.enabled = some && seeks;
-    all.skipForwardCommand.enabled = all.skipBackwardCommand.enabled = some && seeks && !skips;
+    all.skipForwardCommand.enabled = all.skipBackwardCommand.enabled = some && seeks && leaps;
 }
 
 void kui_now_system_show(KuiAppRec *app, const KuiNowShown *now, bool words) {
@@ -106,7 +106,7 @@ void kui_now_system_show(KuiAppRec *app, const KuiNowShown *now, bool words) {
         info[key("MPNowPlayingInfoPropertyElapsedPlaybackTime")] = @(now->position);
         info[key("MPNowPlayingInfoPropertyPlaybackRate")] = @(now->rate);
         if (words) center().skipForwardCommand.preferredIntervals = center().skipBackwardCommand.preferredIntervals = @[@(now->leap)];
-        enable(true, now->skips, now->duration > 0.0);
+        enable(true, now->skips, now->duration > 0.0, now->timed || !now->skips);
         MPNowPlayingInfoCenter *shown = (id)[class_of(@"MPNowPlayingInfoCenter") defaultCenter];
         shown.nowPlayingInfo = info;
 #if KUI_TELL_STATE
@@ -122,7 +122,7 @@ void kui_now_system_hide(void) {
 #if KUI_TELL_STATE
         shown.playbackState = MPNowPlayingPlaybackStateStopped;
 #endif
-        enable(false, false, false);
+        enable(false, false, false, false);
     }
 }
 

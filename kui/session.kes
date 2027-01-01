@@ -3032,6 +3032,67 @@ public function nativeTabBarShow(app : AppRef, items : String, selected : Int) :
 /// ## See also
 /// - `nativeTabBarShow`
 public function nativeTabBarHide(app : AppRef) : void with Effects {  kk_native_tabbar_hide(app.toDouble())  }
+/// What a person feels from `haptic`.
+///
+/// ## Availability
+/// iOS, Android and macOS. Android and macOS have fewer kinds, so some of them feel the same there.
+///
+/// ## See also
+/// - `haptic`
+public enum Haptic {
+    /// A small thing touched another one.
+    Light
+    /// A thing of middle size did.
+    Medium
+    /// A large thing did.
+    Heavy
+    /// The work is done.
+    Success
+    /// The work is done, and something about it needs a look.
+    Warning
+    /// The work failed.
+    Failure
+    /// A soft, flexible thing.
+    Soft
+    /// A hard, stiff thing.
+    Rigid
+    /// Another value is chosen, as a wheel ticks from one to the next.
+    Selection
+}
+
+/// Lets the phone answer a touch with a short tap of its motor.
+///
+/// ## Discussion
+/// `let _ := haptic(app, Haptic.Success)?` answers a saved entry, for example.
+///
+/// Use it for what the person just did, and let it mean the same each time. The person can switch it off in the
+/// settings of the system, and a phone in power-saving mode stays still.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle does nothing. |
+/// | `kind` | `Haptic` | Required | What to feel. |
+///
+/// ## Return value
+/// `true` when the system took the request. An iPad and a simulator take it and have no motor.
+///
+/// ## Availability
+/// iOS, Android and macOS; returns `false` on Windows, Linux and headless sessions.
+///
+/// ## See also
+/// - `nativeHaptic`
+public function haptic(app : AppRef, kind : Haptic) : Bool or Error with Effects = nativeHaptic(app, match kind {
+    Haptic.Light => 1,
+    Haptic.Medium => 2,
+    Haptic.Heavy => 3,
+    Haptic.Success => 4,
+    Haptic.Warning => 5,
+    Haptic.Failure => 6,
+    Haptic.Soft => 7,
+    Haptic.Rigid => 8,
+    Haptic.Selection => 9,
+})
 /// Triggers a native haptic feedback pattern.
 ///
 /// ## Discussion
@@ -3043,7 +3104,7 @@ public function nativeTabBarHide(app : AppRef) : void with Effects {  kk_native_
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
 /// | `app` | `AppRef` | Required | App session handle from `beginSession`, `openWindow` or `beginAgent`; a null or stale handle returns the neutral value or does nothing. |
-/// | `style` | `Int` | Required | Haptic style id: `1` light, `2` medium, `3` heavy, `4` success, `5` warning, `6` error; other values select a platform default or fail on Android. |
+/// | `style` | `Int` | Required | Haptic style id: `1` light, `2` medium, `3` heavy, `4` success, `5` warning, `6` error, `7` soft, `8` rigid, `9` selection. `haptic` takes a name instead. |
 ///
 /// ## Return value
 /// `true` when the feedback was performed; `false` when haptics are unavailable, unsupported or
@@ -4586,6 +4647,7 @@ function emitPalette(appRef : AppRef, node : Node, parent : NodeRef, selectable 
         if node.textOverflow != 0 {
              kk_node_i32(app, handle, 206, nativeInt(node.textOverflow)?)
         }
+        if node.lineLimit != 0 { kk_node_i32(app, handle, 644, nativeInt(node.lineLimit)?) }
         if node.textAlign != 0 {
              kk_node_i32(app, handle, 70, nativeInt(node.textAlign)?) 
         }
@@ -4940,6 +5002,8 @@ package function setHabits(app : AppRef, given : Habits) : void with Effects {
 }
 
 package function keepAwake(app : AppRef, awake : Bool) : void with Effects { kk_keep_awake(app.toDouble(), awake) }
+package function statusBar(app : AppRef, shown : Bool) : void with Effects { kk_status_bar(app.toDouble(), shown) }
+package function statusBarShows(app : AppRef) : Bool with Effects = kk_status_bar_shown(app.toDouble())
 package function keptAwake(app : AppRef) : Bool with Effects = kk_kept_awake(app.toDouble())
 
 // The engine side of kui.speech.
@@ -4962,6 +5026,8 @@ package function askFiles(app : AppRef, extensions : String, limit : Int) : Int 
     intFromNative(kk_pick_files(app.toDouble(), forEngine(extensions), limit.toDouble()))
 package function askSave(app : AppRef, path : String) : Int with Effects = intFromNative(kk_save_file(app.toDouble(), forEngine(path)))
 package function askLocation(app : AppRef) : Int with Effects = intFromNative(kk_locate(app.toDouble()))
+package function askNotices(app : AppRef, ask : Bool) : Int with Effects = intFromNative(kk_native_notify_allowed(app.toDouble(), ask))
+package function skipBackup(path : String) : Bool with Effects = kk_skip_backup(forEngine(path))
 package function askUnlock(app : AppRef, reason : String) : Int with Effects = intFromNative(kk_unlock(app.toDouble(), forEngine(reason)))
 package function systemAnswered(app : AppRef) : Bool with Effects = eventIs(app, ANSWER_EVENT)
 package function nextAnswer() : Option[SystemAnswer] or Error with Effects {
@@ -5319,6 +5385,26 @@ public function bindDom(app : AppRef, dom : DomRef) : void with Effects {  kk_ap
 /// ## Availability
 /// All platforms.
 public function setLineHeightRounding(app : AppRef, enabled : Bool) : void with Effects {  kk_app_set_line_height_rounding(app.toDouble(), enabled)  }
+
+/// Chooses the font of each text that names none.
+///
+/// ## Discussion
+/// Call it once in `onStart`: `setDefaultFont(app, 4)` sets the whole app in the font of the system, San Francisco on an
+/// iPhone and a Mac. A `text` with a `fontFamily` keeps its own.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | The open window. |
+/// | `fontFamily` | `Int` | Required | A code of `text`, such as `4` for the system's font. `0` is Inter. |
+///
+/// ## Availability
+/// macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `fontLoad`
+/// - `kui.ui.text`
+public function setDefaultFont(app : AppRef, fontFamily : Int) : void with Effects { kk_font_default(app.toDouble(), fontFamily.toDouble()) }
 
 /// Enables or disables the heavier strokes macOS gives text.
 ///
@@ -7185,7 +7271,7 @@ public function nativeButtonGroup(app : AppRef, key : String, symbols : String, 
 /// | --- | --- | --- | --- |
 /// | `app` | `AppRef` | Required | The open window. |
 /// | `key` | `String` | Required | Key of the element. |
-/// | `items` | `String` | Required | A line for each entry: its message, its marks, an SF Symbol and its name, with `\|` between them, such as `12\|d\|trash\|Delete`. The marks are `d` for one that destroys something, `c` for one that is chosen and `o` for one that is off. |
+/// | `items` | `String` | Required | A line for each entry: its message, its marks, an SF Symbol and its name, with `\|` between them, such as `12\|d\|trash\|Delete`. The marks are `d` for one that destroys something, `c` for one that is chosen and `o` for one that is off. With `h` on the first entry the menu opens when a finger rests on the element. |
 ///
 /// ## Return value
 /// Whether the system shows the menu.

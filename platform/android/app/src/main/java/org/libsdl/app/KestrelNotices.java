@@ -54,6 +54,30 @@ public final class KestrelNotices extends BroadcastReceiver {
         return "";
     }
 
+    /** Answers "yes", "no" or "open", and puts the question to the person first when `ask` says so. */
+    public static void allowed(int id, boolean ask) {
+        final Activity activity = SDLActivity.mSingleton;
+        if (activity == null) {
+            KestrelSystem.nativeAnswer(id, KestrelSystem.GIVEN, "no");
+            return;
+        }
+        if (allowed(activity)) {
+            boolean on = activity.getSystemService(NotificationManager.class).areNotificationsEnabled();
+            KestrelSystem.nativeAnswer(id, KestrelSystem.GIVEN, on ? "yes" : "no");
+            return;
+        }
+        SharedPreferences store = store(activity);
+        boolean settled = store.getBoolean("", false)
+            && !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS);
+        if (settled || !ask) {
+            KestrelSystem.nativeAnswer(id, KestrelSystem.GIVEN, settled ? "no" : "open");
+            return;
+        }
+        store.edit().putBoolean("", true).apply();
+        KestrelSystem.askToNotify(() -> KestrelSystem.nativeAnswer(id, KestrelSystem.GIVEN, "yes"),
+            () -> KestrelSystem.nativeAnswer(id, KestrelSystem.GIVEN, "no"));
+    }
+
     public static void cancel(String key) {
         Context context = SDLActivity.mSingleton;
         if (context == null) return;

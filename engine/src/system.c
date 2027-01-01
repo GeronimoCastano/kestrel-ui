@@ -308,6 +308,16 @@ bool kui_native_notify_cancel(KuiApp handle, const char *key) {
     return finish(app, kui_system_notify_cancel(app, key), "this system could not take the notification back");
 }
 
+bool kui_skip_backup(const char *path) { return path != NULL && path[0] != '\0' && kui_system_skip_backup(path); }
+
+int kui_native_notify_allowed(KuiApp handle, bool ask) {
+    KuiAppRec *app = asking(handle);
+    if (app == NULL) return 0;
+    if (app->headless) return scripted(app, handle);
+    int id = kui_answer_open();
+    return finish(app, kui_system_notify_allowed(app, id, ask), "this system shows no notifications") ? id : 0;
+}
+
 #if defined(SDL_PLATFORM_WINDOWS) || defined(SDL_PLATFORM_LINUX) || defined(SDL_PLATFORM_UNIX)
 /* Opens the pages in the program that shows PDF files, for a system without a print dialog of its own. The folder is
  * the person's, because other people may read a shared one. */

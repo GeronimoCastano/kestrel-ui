@@ -11,6 +11,7 @@
 /* The largest message that a server may send. */
 #define KUI_SOCKET_MESSAGE_MAX ((size_t)16 << 20)
 #define KUI_SOCKET_PING_MS 30000
+bool kui_app_behind(void); /* player.c: another app is in front of this phone app */
 /* A server that sent nothing for this long, not even the answer to a ping, is gone. */
 #define KUI_SOCKET_SILENT_MS 75000
 #define KUI_SOCKET_CLOSE_MS 2000

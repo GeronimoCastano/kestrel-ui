@@ -1515,7 +1515,7 @@ static bool map_platform_event(KuiAppRec *app, const SDL_Event *event) {
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
         kui_focus_window(app, true);
         kui_reduced_motion_refresh(app);
-        set_event_base(app, KUI_EVENT_NONE);
+        set_event_base(app, KUI_EVENT_FOCUS);
         return true;
     case SDL_EVENT_WINDOW_MOUSE_ENTER:
         /* Hover styling is computed when a frame renders, so entering the window wakes an idle
@@ -2018,6 +2018,12 @@ static bool poll_ios(KuiAppRec *app, double timeout_ms) {
             if (deliver(app, &event)) return true;
             /* A worker's wake has no input in it. The caller draws what it brought. */
             if (event.type == SDL_EVENT_USER && timeout_ms != 0.0) return false;
+        }
+        /* An app behind another one has read what happened until then. It rests until it is in front
+         * again, so no timer and no message of a server makes it work in the seconds before iOS stops it. */
+        if (kui_app_behind()) {
+            while (kui_app_behind()) kui_uikit_pump(1000.0);
+            continue;
         }
         double left = timeout_ms < 0.0 ? 1000.0 : deadline - (double)SDL_GetTicksNS() / 1000000.0;
         if (left <= 0.0) return false;

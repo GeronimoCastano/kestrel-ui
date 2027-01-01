@@ -90,7 +90,8 @@
         if (strong == nil) return; /* the connection ended and is gone */
         [strong->_queue addOperationWithBlock:^{
             if (strong->_over) return;
-            if (strong->_waiting) {
+            /* A phone keeps no connection for an app behind another one: each ping would wake its radio. */
+            if (strong->_waiting || kui_app_behind()) {
                 [strong->_task cancel];
                 [strong over:0 reason:nil];
                 return;

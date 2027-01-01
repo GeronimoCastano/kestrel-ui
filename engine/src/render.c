@@ -3715,7 +3715,7 @@ void kui_render(KuiAppRec *app) {
         return;
     }
     /* iOS refuses the GPU to an app that is behind another one, and Android has taken its window away. */
-    if (kui_player_away()) {
+    if (kui_player_away() || kui_app_behind()) {
         app->shown_frame = 0;
         return;
     }

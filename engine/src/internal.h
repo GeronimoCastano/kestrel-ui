@@ -160,6 +160,7 @@ typedef struct KuiStyle {
     int text_align;
     int white_space;
     int text_overflow;
+    int line_limit;
     int cursor;
     int active_cursor;
     int drag_cursor;
@@ -1371,7 +1372,8 @@ typedef struct KuiAppRec {
     char languages[256]; /* the person's languages, read when first asked for */
     bool languages_known, languages_given;
     char region[24];
-    bool region_known, region_given, awake;
+    bool region_known, region_given, awake, bar_hidden;
+    int default_family; /* the family of a text that names none */
     int theme_given; /* 1 light or 2 dark, set by a test in place of the system; 0 asks the system */
     /* A window that another one opened. `owner` polls for both, and `event_window` says which of its windows the
      * event that it got belongs to. The fonts that an app loads reach all its windows. */
@@ -2326,6 +2328,7 @@ typedef struct {
 double kui_notice_next(double at, int days, double after);
 /* Writes "DE 0 24", as kui_region_length describes. */
 bool kui_system_region(char *text, size_t size);
+bool kui_system_skip_backup(const char *path);
 bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice);
 /* speech.c: how well a voice's tag fits the wanted one. 2 is the same, 1 the same language and 0 another. */
 int kui_speech_match(const char *wanted, const char *voice);
@@ -2333,6 +2336,9 @@ bool kui_system_say(KuiAppRec *app, const char *text, const char *language, doub
 void kui_system_hush(KuiAppRec *app);
 bool kui_system_voice(KuiAppRec *app, const char *language);
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key);
+/* Answers the question `id` with "yes", "no" or "open". */
+bool kui_system_notify_allowed(KuiAppRec *app, int id, bool ask);
+void kui_platform_status_bar(KuiAppRec *app, bool shown);
 void kui_answer_push(KuiApp app, int id, int state, const char *text);
 /* Answers with "latitude longitude metres". */
 void kui_answer_place(KuiApp app, int id, double latitude, double longitude, double metres);
@@ -2536,6 +2542,7 @@ double kui_player_wait_ms(KuiAppRec *app);
 /* A phone app behind another one, which only a sound on the lock screen keeps awake. It draws nothing. */
 void kui_player_watch_app(void);
 bool kui_player_away(void);
+bool kui_app_behind(void);
 double kui_player_away_ms(double timeout_ms);
 bool kui_player_image_size(const char *name, int *width, int *height);
 SDL_GPUTexture *kui_player_image(KuiAppRec *app, const char *name, int target_width, int target_height,

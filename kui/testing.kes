@@ -8,7 +8,7 @@ import kui.app.{FrameClock, Ui, testSession, testStep}
 import kui.keyboard.{Key}
 import kui.screen as screen
 import kui.requests.{Post, Sent, asServed}
-import kui.session.{AppRef, destroy, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, Habits, keptAwake, setHabits, setLanguages, setSafeArea, windowVisible}
+import kui.session.{AppRef, destroy, eventsLeft, forEngine, intFromNative, requestClose, running, setDark, Habits, keptAwake, statusBarShows, setHabits, setLanguages, setSafeArea, windowVisible}
 import kui.ui.{Node}
 import std.http.{Request, Response}
 import std.json
@@ -529,6 +529,9 @@ public class TestApp[S, M : Equals + Copy] {
 
     /// Whether the app keeps the screen on with `ui.keepAwake`.
     public function isAwake() : Bool with Effects = keptAwake(this.app)
+
+    /// Whether the clock and the battery show, which `ui.hideStatusBar` hides.
+    public function showsStatusBar() : Bool with Effects = statusBarShows(this.app)
 
     /// The notifications that wait or show, oldest first.
     ///

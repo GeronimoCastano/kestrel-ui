@@ -1,0 +1,106 @@
+// What an app asks of a phone, and the small parts that two iPhone apps missed.
+import kui.app.{Ui}
+import kui.session.{AppRef, eventActivated, nodeFind, nodeHeight, nodeWidth, setDefaultFont, textWidth}
+import kui.system.{skipBackup}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, box, column, text}
+import kui.widgets.{button}
+import std.fs as fs
+import std.test.{assertEq, assertFalse, assertTrue}
+
+class Page {
+    public var app : Option[AppRef] = None
+    public var exercise : Bool = false
+    public var reminds : String = "unknown"
+    public var clicks : Int = 0
+    public var blocked : Bool = false
+    public var shown : Bool = false
+}
+
+function view(s : Page, mut ui : Ui[Page]) : Node or Error {
+    if s.exercise { ui.hideStatusBar() }
+    column(width = 300.0, children = [
+        button("Exercise", ui.on(move (mut t) => { t.exercise = !t.exercise })?),
+        button("Remind me", ui.allowNotifications(move (mut t, allowed) => { t.reminds = f"{allowed ?? false}" })?),
+        button("Count", ui.on(move (mut t) => { t.clicks += 1 })?),
+        button("Show", ui.on(move (mut t) => { t.shown = true })?),
+        text("one two three four five six seven eight nine ten", key = "long", width = 100.0, size = 20.0, lineLimit = 2),
+        text("one two three four five six seven eight nine ten", key = "whole", width = 100.0, size = 20.0),
+        text("one", key = "one", size = 20.0),
+        if s.shown then box(key = "bar", width = ui.animate("bar", 200.0, ms = 400.0, from = Some(10.0)), height = 4.0) else box(),
+    ])
+}
+
+function open() : TestApp[Page, Int] or Error with Effects =
+    testApp(Page(), view, onStart = (mut s, a) => { s.app = Some(a) }, onEvent = (mut s, a) => s.blocked && eventActivated(a))
+
+function size(app : TestApp[Page, Int], key : String) : (double, double) or Error with Effects {
+    let window := app.state.app.okOr("No window")?
+    let node := nodeFind(window, key)
+    (nodeWidth(window, node), nodeHeight(window, node))
+}
+
+@test
+function theStatusBarHidesWhileTheViewAsksForIt() : void or Error with Effects {
+    let mut app := open()?
+    assertTrue(app.showsStatusBar())
+    app.click("Exercise")?
+    assertFalse(app.showsStatusBar())
+    app.click("Exercise")?
+    assertTrue(app.showsStatusBar())
+}
+
+@test
+function theAnswerAboutNotificationsArrives() : void or Error with Effects {
+    let mut app := open()?
+    for (said in ["yes", "no"]) {
+        app.answer(said)
+        app.click("Remind me")?
+        app.wait(50.0)?
+        assertEq(app.state.reminds, f"{said == "yes"}")
+    }
+}
+
+@test
+function aLineLimitCutsTheText() : void or Error with Effects {
+    let app := open()?
+    let one := size(app, "one")?[1]
+    assertTrue((size(app, "long")?[1] - 2.0 * one).abs() < 0.01)
+    assertTrue(size(app, "whole")?[1] > 3.0 * one)
+}
+
+@test
+function aNewValueStartsWhereItIsTold() : void or Error with Effects {
+    let mut app := open()?
+    app.click("Show")?
+    assertTrue(size(app, "bar")?[0] < 190.0)
+    app.wait(600.0)?
+    assertTrue((size(app, "bar")?[0] - 200.0).abs() < 0.01)
+}
+
+@test
+function anEventThatIsTakenEndsThere() : void or Error with Effects {
+    let mut app := open()?
+    app.click("Count")?
+    assertEq(app.state.clicks, 1)
+    app.state.blocked = true
+    app.click("Count")?
+    assertEq(app.state.clicks, 1)
+}
+
+@test
+function aFileStaysOutOfTheBackups() : void or Error with Effects {
+    let folder := fs.tempDir()?
+    skipBackup(folder)?
+    assertTrue(skipBackup(folder + "/nothing").isError())
+    fs.remove(folder)?
+}
+
+@test
+function aTextWithoutAFontTakesTheOneOfTheApp() : void or Error with Effects {
+    let app := testApp(Page(), view, onStart = (mut s, a) => { s.app = Some(a); setDefaultFont(a, 1) })?
+    let window := app.state.app.okOr("No window")?
+    assertEq(textWidth(window, "iii", 20, 0, 400, false), textWidth(window, "WWW", 20, 0, 400, false))
+    setDefaultFont(window, 0)
+    assertTrue(textWidth(window, "iii", 20, 0, 400, false) < textWidth(window, "WWW", 20, 0, 400, false))
+}

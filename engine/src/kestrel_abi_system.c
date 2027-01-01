@@ -31,6 +31,11 @@ bool kk_native_notify(double app, const char *title, const char *body, const cha
     return kui_native_notify(c_app, title, body, link, key, at, c_days);
 }
 
+double kk_native_notify_allowed(double app, bool ask) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return (double)kui_native_notify_allowed(c_app, ask);
+}
+
 bool kk_native_notify_cancel(double app, const char *key) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_native_notify_cancel(c_app, key);
@@ -77,6 +82,10 @@ double kk_shared_byte(double app, double index) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_index = kkimpl_int_in(index);
     return (double)kui_shared_byte(c_app, c_index);
+}
+
+bool kk_skip_backup(const char *path) {
+    return kui_skip_backup(path);
 }
 
 double kk_unlock(double app, const char *reason) {

@@ -475,6 +475,18 @@ bool kui_system_notify(KuiAppRec *app, const KuiNotice *notice) {
     return kept != NULL;
 }
 
+bool kui_system_notify_allowed(KuiAppRec *app, int id, bool ask) {
+    (void)ask;
+    if (!notices(app)) return false;
+    kui_answer_push(app->handle, id, KUI_ANSWER_GIVEN, "yes");
+    return true;
+}
+
+bool kui_system_skip_backup(const char *path) {
+    (void)path;
+    return true;
+}
+
 bool kui_system_notify_cancel(KuiAppRec *app, const char *key) {
     if (!notices(app)) return false;
     SDL_LockMutex(g_notices.lock);

@@ -164,7 +164,16 @@ public final class KestrelNativeUI {
                 SDLActivity.mSingleton.getSystemService(Context.VIBRATOR_SERVICE);
         }
         if (vibrator == null || !vibrator.hasVibrator()) return false;
-        long duration = style == 1 ? 10 : style == 2 ? 18 : style == 3 ? 28 : 24;
+        if (Build.VERSION.SDK_INT >= 29) {
+            // The phone's maker tuned these to its motor.
+            int effect = style == 4 || style == 6 ? android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
+                : style == 3 || style == 5 ? android.os.VibrationEffect.EFFECT_HEAVY_CLICK
+                : style == 2 || style == 8 ? android.os.VibrationEffect.EFFECT_CLICK
+                : android.os.VibrationEffect.EFFECT_TICK;
+            vibrator.vibrate(android.os.VibrationEffect.createPredefined(effect));
+            return true;
+        }
+        long duration = style == 1 || style == 7 || style == 9 ? 10 : style == 2 ? 18 : style == 3 ? 28 : 24;
         vibrator.vibrate(android.os.VibrationEffect.createOneShot(duration,
             android.os.VibrationEffect.DEFAULT_AMPLITUDE));
         return true;

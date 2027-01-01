@@ -285,14 +285,14 @@ public record MenuItem(
 )
 
 // Gives an element the system's menu. Returns whether the system has one.
-function systemMenu[S](mut ui : Ui[S], key : String, items : List[MenuItem], move onChoose : (mut state : S, index : Int) -> void or Error with Effects) : Bool {
+function systemMenu[S](mut ui : Ui[S], key : String, items : List[MenuItem], held : Bool, move onChoose : (mut state : S, index : Int) -> void or Error with Effects) : Bool {
     if !ui.hasSystem(host.NATIVE_MENU) { return false }
     let mut lines : List[String] := []
     for (i in range(items.length())) {
         // No element has the entry, so it has a message of its own.
         let pick := ui.on(move s => { onChoose(s, i)? }) ?? 0
         let item := items.at(i)
-        lines = lines + [f"{pick}|{if item.danger then "d" else ""}{if item.chosen then "c" else ""}|{item.symbol}|{item.name.replace("\n", " ")}"]
+        lines = lines + [f"{pick}|{if held then "h" else ""}{if item.danger then "d" else ""}{if item.chosen then "c" else ""}|{item.symbol}|{item.name.replace("\n", " ")}"]
     }
     ui.askSystem(SystemControl(host.NATIVE_MENU, key, lines.join("\n")))
     true
@@ -331,7 +331,7 @@ public function actionMenu[S](mut ui : Ui[S], key : String, items : List[MenuIte
                               move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
                               menuWidth : double = 250.0, theme : WidgetTheme = W_APP) : Int {
     if items.isEmpty() { return 0 }
-    if systemMenu(ui, key, items, onChoose) {
+    if systemMenu(ui, key, items, false, onChoose) {
         return ui.events.action(key, move (_s, e) => { let _ := host.nativeMenuOpen(e.app, key) })
     }
     let opened := f"{key}/open"
@@ -396,6 +396,8 @@ function points(text : String) : double = parseDouble(text) ?? 0.0
 /// ## Discussion
 /// Call it in the view beside the element. It draws nothing until the menu opens.
 ///
+/// On iOS a finger that rests on the element lifts it over the dimmed page, with the system's menu beside it.
+///
 /// ## Parameters
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
@@ -405,6 +407,7 @@ function points(text : String) : double = parseDouble(text) ?? 0.0
 /// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the action. |
 /// | `width` | `double` | `220.0` | Width of the menu in points. |
 /// | `theme` | `WidgetTheme` | The app's | Colours of the menu. |
+/// | `symbols` | `List[String]` | `[]` | One of Apple's symbols for each action, which iOS shows beside its name. |
 ///
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
@@ -413,8 +416,9 @@ function points(text : String) : double = parseDouble(text) ?? 0.0
 /// - `kui.controls.menuButton`
 public function contextMenu[S](mut ui : Ui[S], target : String, items : List[String],
                                move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
-                               width : double = 220.0, theme : WidgetTheme = W_APP) : void {
-    if systemMenu(ui, target, [MenuItem(name) for name in items], onChoose) {
+                               width : double = 220.0, theme : WidgetTheme = W_APP, symbols : List[String] = []) : void {
+    let entries := [MenuItem(items.at(i), symbol = symbols.get(i) ?? "") for i in range(items.length())]
+    if systemMenu(ui, target, entries, true, onChoose) {
         ui.events.on(target, Kind.ContextMenu, move (_s, e) => { if host.nativeMenuOpen(e.app, target) { e.preventDefault() } })
         return
     }

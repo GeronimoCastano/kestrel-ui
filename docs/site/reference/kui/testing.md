@@ -140,6 +140,7 @@ public class TestApp[S, M : Equals + Copy] {
     public mut function useWindow(key : String) : void or Error
     public function isVisible() : Bool with Effects
     public function isAwake() : Bool with Effects
+    public function showsStatusBar() : Bool with Effects
     public function notifications() : List[Notification] or Error with Effects
     public function said() : List[Said] or Error with Effects
     public mut function wait(milliseconds : double) : void or Error with Effects
@@ -591,6 +592,14 @@ public function isAwake() : Bool with Effects
 ```
 
 Whether the app keeps the screen on with `ui.keepAwake`.
+
+### `showsStatusBar`
+
+```kestrel
+public function showsStatusBar() : Bool with Effects
+```
+
+Whether the clock and the battery show, which `ui.hideStatusBar` hides.
 
 ### `notifications`
 

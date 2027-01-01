@@ -204,6 +204,8 @@ static int writer_main(void *data) {
             /* The server answers with its own goodbye. It gets a moment for that. */
             if (!SDL_WaitConditionTimeout(socket->changed, socket->lock, KUI_SOCKET_CLOSE_MS) && !socket->over) break;
         } else if (!SDL_WaitConditionTimeout(socket->changed, socket->lock, KUI_SOCKET_PING_MS) && !socket->closing) {
+            /* A phone keeps no connection for an app behind another one: each ping would wake its radio. */
+            if (kui_app_behind()) break;
             frame(socket, 9, "", 0);
         }
     }

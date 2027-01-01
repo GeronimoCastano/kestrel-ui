@@ -205,6 +205,41 @@ static void ellipsis_checks(void) {
     }
 }
 
+static double limited(KuiApp app, int limit, int align, int *black) {
+    kui_frame_begin(app);
+    KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+    kui_node_color(app, root, KUI_PROP_FILL, 0xFFFFFFFF);
+    KuiNode text = kui_node(app, KUI_TEXT, root, "limited");
+    kui_node_text(app, text, "one two three four five six seven eight nine ten eleven twelve");
+    kui_node_f32(app, text, KUI_PROP_FONT_SIZE, 20.0);
+    kui_node_f32(app, text, KUI_PROP_WIDTH, 120.0);
+    kui_node_i32(app, text, KUI_PROP_TEXT_ALIGN, align);
+    kui_node_i32(app, text, KUI_PROP_LINE_LIMIT, limit);
+    kui_node_color(app, text, KUI_PROP_TEXT_COLOR, 0x0000FFFF);
+    KuiTextSpan s = span(0, 62);
+    s.color = 0xFF0000FF;
+    kui_node_text_span(app, text, &s);
+    kui_frame_end(app);
+    *black = count_glyph_color(app, text, 0);
+    return kui_node_h(app, text);
+}
+
+/* A limit gives the text the height of that many lines, and the last one ends in an ellipsis in the node's colour. */
+static void limit_checks(void) {
+    KuiApp app = kui_app_create("line limit", 320, 400, KUI_APP_HEADLESS);
+    CHECK(app != 0);
+    if (app == 0) return;
+    int dots = 0;
+    double one = limited(app, 1, 0, &dots);
+    CHECK(one > 0.0 && dots > 0);
+    CHECK(fabs(limited(app, 2, 0, &dots) - 2.0 * one) < 0.01 && dots > 0);
+    CHECK(fabs(limited(app, 2, 1, &dots) - 2.0 * one) < 0.01 && dots > 0);
+    double all = limited(app, 0, 0, &dots);
+    CHECK(all > 3.0 * one && dots == 0);
+    CHECK(limited(app, 50, 0, &dots) == all && dots == 0);
+    kui_app_destroy(app);
+}
+
 static void hover_checks(void) {
     setenv("KUI_HEADLESS", "1", 1);
     setenv("KUI_SCALE", "1", 1);
@@ -302,6 +337,7 @@ int main(void) {
     kui_app_destroy(app);
     hover_checks();
     ellipsis_checks();
+    limit_checks();
     margin_checks();
     if (failures != 0) {
         fprintf(stderr, "%d text span check(s) failed\n", failures);

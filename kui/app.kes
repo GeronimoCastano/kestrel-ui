@@ -19,7 +19,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{NATIVE_BUTTON, NATIVE_MENU, NATIVE_QUESTION, NATIVE_SWITCH, nativeAvailable, nativeButton, nativeButtonGroup, nativeMenu, nativeQuestion, nativeSwitch, TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
+import kui.session.{NATIVE_BUTTON, NATIVE_MENU, NATIVE_QUESTION, NATIVE_SWITCH, nativeAvailable, nativeButton, nativeButtonGroup, nativeMenu, nativeQuestion, nativeSwitch, TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, statusBar, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, keyboardHeight, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, focusedNode, nodeKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, frameDue, TITLEBAR_OVERLAY, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -596,6 +596,8 @@ public class Ui[S] {
     // What this scene wants of the desktop, and what the last one asked for.
     package var keeps : Bool = false
     package var awake : Bool = false
+    package var bare : Bool = false
+    package var face : Int = 0
     var trayPicture : String = ""
     // Whether this scene, and the one around its window, runs from right to left.
     package var mirrored : Bool = false
@@ -961,7 +963,7 @@ public class Ui[S] {
     ///
     /// ## Discussion
     /// Call every frame while building the view with the same `key` for the same
-    /// value. The first call jumps straight to `target`. When `target` changes, a
+    /// value. The first call jumps straight to `target`, or starts at `from`. When `target` changes, a
     /// new motion starts from the value at `now` with the given duration and curve;
     /// an unchanged target continues the existing motion. The run loop keeps
     /// ticking while a motion is in flight.
@@ -973,15 +975,23 @@ public class Ui[S] {
     /// | `target` | `double` | Required | Destination value in the caller's unit; no clamping or conversion is applied. |
     /// | `ms` | `double` | `250.0` | Duration in milliseconds; `0.0` or less returns `target` immediately. |
     /// | `ease` | `Ease` | `EASE` | Easing curve for the interpolation, evaluated by `eased`. |
+    /// | `from` | `Option[double]` | `None` | Where a new key starts, as in `from = Some(0.0)` for a bar that grows as it appears. `None` starts at `target`. |
     ///
     /// ## Return value
-    /// The current interpolated value at `now`; equals `target` on the first call or when the duration has elapsed.
+    /// The current interpolated value at `now`; equals `target` when the duration has elapsed, and on the first call without `from`.
     ///
     /// ## Availability
     /// macOS, Windows, Linux, iOS and Android.
-    public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double {
+    public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE, from : Option[double] = None) : double {
         match this.motions.get(key) {
             None => {
+                if let Some(start) := from {
+                    if start != target && ms > 0.0 {
+                        this.motions.put(key, Motion(start, target, this.now, ms, ease))
+                        this.inFlight = true
+                        return start
+                    }
+                }
                 this.motions.put(key, Motion(target, target, this.now - ms, ms, ease))
                 target
             },
@@ -1565,6 +1575,40 @@ public class Ui[S] {
             text => { run(s, text == "yes")? },
         })
 
+    /// Asks the person whether the app may show notifications, and hands the answer to `run`.
+    ///
+    /// ## Example
+    /// ```kestrel
+    /// button("Remind me", ui.allowNotifications(move (s, allowed) => { s.reminds = allowed ?? false })?)
+    /// ```
+    ///
+    /// ## Discussion
+    /// `notify` asks by itself with the first message. Use this to ask at a better moment, or to know the answer. The
+    /// system asks once. After that `run` gets the same answer until the person changes it in the settings.
+    ///
+    /// ## Parameters
+    /// | Name | Type | Default | Unit and edge cases |
+    /// | --- | --- | --- | --- |
+    /// | `run` | `(mut state : S, allowed : Bool or Error) -> void or Error with Effects` | Required | Gets whether messages show, and an `Error` on a system without them. |
+    /// | `asks` | `Bool` | `true` | `false` only looks. The answer is then `false` too while nobody has asked. |
+    ///
+    /// ## Return value
+    /// The message that asks, for the `msg` of a button.
+    ///
+    /// ## Errors
+    /// `RuntimeError.Arithmetic` when the handler ID space is exhausted.
+    ///
+    /// ## Availability
+    /// macOS, Windows, Linux, iOS and Android. macOS and iOS need the packaged app, and only phones and macOS ask.
+    ///
+    /// ## See also
+    /// - `kui.session.notify`
+    public mut function allowNotifications(move run : (mut state : S, allowed : Bool or Error) -> void or Error with Effects, asks : Bool = true) : Int or Error =
+        this.wish(Wish.Notices(asks), move (s, answer) => match answer {
+            Error(e) => { run(s, e)? },
+            text => { run(s, text == "yes")? },
+        })
+
     /// Offers text, a link or files to other apps in the system's share sheet.
     ///
     /// ## Example
@@ -1894,6 +1938,19 @@ public class Ui[S] {
     /// - `keepRunning`
     public mut function keepAwake() : void { this.awake = true }
 
+    /// Hides the clock and the battery at the top of a phone while the view calls it, for a film, a game or an exercise.
+    ///
+    /// ## Discussion
+    /// Call it in each frame that needs it, like `keepAwake`. The room that they took stays safe, since the camera may
+    /// be there. On Android a swipe from the top brings them back for a moment.
+    ///
+    /// ## Availability
+    /// iOS and Android. Nothing happens elsewhere. Tests read it with `showsStatusBar` of `kui.testing`.
+    ///
+    /// ## See also
+    /// - `keepAwake`
+    public mut function hideStatusBar() : void { this.bare = true }
+
     /// Chooses the picture of the tray icon, in place of the app's own icon.
     ///
     /// ## Discussion
@@ -2016,6 +2073,7 @@ public class Ui[S] {
         this.refused = refused
         keepRunning(app, this.keeps)
         keepAwake(app, this.awake)
+        statusBar(app, !this.bare)
         let items := [oneLine(command.name) for command in this.commands if command.tray]
         let shown := !items.isEmpty() || (this.keeps && !hasDock())
         let tray := if shown then f"{this.tongue}\n{this.trayPicture}\n{items.join("\n")}" else ""
@@ -2843,6 +2901,7 @@ public class Ui[S] {
         this.commands = []
         this.keeps = false
         this.awake = false
+        this.bare = false
         this.still = reducedMotion(app)
         for (i in range(this.sheets.length())) { this.sheets[i].wanted = false }
         this.trayPicture = ""
@@ -2969,7 +3028,7 @@ public class Ui[S] {
 /// | `barColor` | `Int` | `0` | Colour of the title bar or the phone's system bars in `0xRRGGBBAA`; `0` takes the colour the page fills, with text that reads on it. |
 /// | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 /// | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
-/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
+/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every event that no control took, after text editing. `true` ends the event there, so the control under it does not answer; `false` lets it go on. Both draw the next frame. |
 /// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
 /// | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
@@ -3036,7 +3095,7 @@ public function run[S](title : String, width : Int, height : Int, mut state : S,
 /// | `barColor` | `Int` | `0` | Colour of the title bar or the phone's system bars in `0xRRGGBBAA`; `0` takes the colour the page fills, with text that reads on it. |
 /// | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 /// | `mode` | `Int` | `0` | Window mode flags, as in `run`. |
-/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event before `update`, as in `run`. |
+/// | `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every event before `update`, as in `run`: `true` ends the event there. |
 /// | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS. |
 /// | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`. |
 /// | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
@@ -3391,9 +3450,10 @@ function pump[S, M : Equals + Copy](app : AppRef, mut state : S,
         if ui.goBack(app, state)? { continue }
         let _edited := ui.editText(app, state)?
         ui.editing.offer(app)
-        let _handled := onEvent(state, app)?
+        let handled := onEvent(state, app)?
         // The app called guardClose itself, and has not stopped.
         if eventIs(app, EventKind.Close) && running(app) && !ui.guarded() { ui.updates.stay() }
+        if handled { continue }
         if eventActivated(app) {
             match messages.resolve(eventMsg(app)) {
                 Some(message) => { update(state, message)? },

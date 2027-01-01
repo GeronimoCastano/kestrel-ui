@@ -427,7 +427,7 @@ public class Ui[S] {
     public mut function settings(move handler : (mut state : S) -> void or Error with Effects) : void or Error
     public mut function onBack(move handler : (mut state : S) -> void or Error with Effects, page : String = "") : void or Error
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
-    public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
+    public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE, from : Option[double] = None) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
     public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0, maxHeight : double = 0.0, lineHeight : double = 0.0) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
@@ -438,12 +438,14 @@ public class Ui[S] {
     public mut function saveFile(name : String, move write : (mut state : S, app : AppRef, path : String) -> void or Error with Effects, move saved : (mut state : S) -> void or Error with Effects = move _s => {}) : Int or Error
     public mut function location(move run : (mut state : S, place : Place or Error) -> void or Error with Effects) : Int or Error
     public mut function unlock(reason : String, move run : (mut state : S, opened : Bool or Error) -> void or Error with Effects) : Int or Error
+    public mut function allowNotifications(move run : (mut state : S, allowed : Bool or Error) -> void or Error with Effects, asks : Bool = true) : Int or Error
     public mut function share(text : String = "", files : List[String] = []) : Int or Error
     public mut function command(name : String, move run : (mut state : S) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
     public mut function command(name : String, move run : (mut state : S, app : AppRef) -> void or Error with Effects, key : Key = Key.Unknown, shift : Bool = false, alt : Bool = false, about : String = "", everywhere : Bool = false, tray : Bool = false) : Int or Error
     public mut function undoable[T : Equals + Copy](key : String, move read : (state : S) -> T, move restore : (mut state : S, value : T) -> void or Error with Effects) : Steps or Error
     public mut function keepRunning() : void
     public mut function keepAwake() : void
+    public mut function hideStatusBar() : void
     public mut function trayIcon(file : String) : void
     public mut function mirror(on : Bool) : void
     public mut function language(l : Locale, words : Map[String, String] = Map()) : void
@@ -840,14 +842,14 @@ macOS, Windows and Linux. A phone can end an app at any moment, so save as the w
 ### `animate`
 
 ```kestrel
-public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
+public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE, from : Option[double] = None) : double
 ```
 
 Eases a keyed value toward a target over a duration, restarting from its current value when the target changes.
 
 ## Discussion
 Call every frame while building the view with the same `key` for the same
-value. The first call jumps straight to `target`. When `target` changes, a
+value. The first call jumps straight to `target`, or starts at `from`. When `target` changes, a
 new motion starts from the value at `now` with the given duration and curve;
 an unchanged target continues the existing motion. The run loop keeps
 ticking while a motion is in flight.
@@ -859,9 +861,10 @@ ticking while a motion is in flight.
 | `target` | `double` | Required | Destination value in the caller's unit; no clamping or conversion is applied. |
 | `ms` | `double` | `250.0` | Duration in milliseconds; `0.0` or less returns `target` immediately. |
 | `ease` | `Ease` | `EASE` | Easing curve for the interpolation, evaluated by `eased`. |
+| `from` | `Option[double]` | `None` | Where a new key starts, as in `from = Some(0.0)` for a bar that grows as it appears. `None` starts at `target`. |
 
 ## Return value
-The current interpolated value at `now`; equals `target` on the first call or when the duration has elapsed.
+The current interpolated value at `now`; equals `target` when the duration has elapsed, and on the first call without `from`.
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
@@ -1296,6 +1299,41 @@ is an `Error` there.
 ## See also
 - `kui.secrets`
 
+### `allowNotifications`
+
+```kestrel
+public mut function allowNotifications(move run : (mut state : S, allowed : Bool or Error) -> void or Error with Effects, asks : Bool = true) : Int or Error
+```
+
+Asks the person whether the app may show notifications, and hands the answer to `run`.
+
+## Example
+```kestrel
+button("Remind me", ui.allowNotifications(move (s, allowed) => { s.reminds = allowed ?? false })?)
+```
+
+## Discussion
+`notify` asks by itself with the first message. Use this to ask at a better moment, or to know the answer. The
+system asks once. After that `run` gets the same answer until the person changes it in the settings.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `run` | `(mut state : S, allowed : Bool or Error) -> void or Error with Effects` | Required | Gets whether messages show, and an `Error` on a system without them. |
+| `asks` | `Bool` | `true` | `false` only looks. The answer is then `false` too while nobody has asked. |
+
+## Return value
+The message that asks, for the `msg` of a button.
+
+## Errors
+`RuntimeError.Arithmetic` when the handler ID space is exhausted.
+
+## Availability
+macOS, Windows, Linux, iOS and Android. macOS and iOS need the packaged app, and only phones and macOS ask.
+
+## See also
+- `kui.session.notify`
+
 ### `share`
 
 ```kestrel
@@ -1523,6 +1561,24 @@ macOS, Windows, Linux, iOS and Android. Tests read it with `isAwake` of `kui.tes
 
 ## See also
 - `keepRunning`
+
+### `hideStatusBar`
+
+```kestrel
+public mut function hideStatusBar() : void
+```
+
+Hides the clock and the battery at the top of a phone while the view calls it, for a film, a game or an exercise.
+
+## Discussion
+Call it in each frame that needs it, like `keepAwake`. The room that they took stays safe, since the camera may
+be there. On Android a swipe from the top brings them back for a moment.
+
+## Availability
+iOS and Android. Nothing happens elsewhere. Tests read it with `showsStatusBar` of `kui.testing`.
+
+## See also
+- `keepAwake`
 
 ### `trayIcon`
 
@@ -1862,7 +1918,7 @@ page declares `@font-face` before its first paint.
 | `barColor` | `Int` | `0` | Colour of the title bar or the phone's system bars in `0xRRGGBBAA`; `0` takes the colour the page fills, with text that reads on it. |
 | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 | `mode` | `Int` | `0` | Window mode flags: `WINDOW_RESIZABLE` (`2`) and `WINDOW_FULLSCREEN` (`8`); `0` is a plain fixed window. Other bits are passed to `beginSession`. |
-| `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event after text editing; its result is currently ignored because every polled event already requests a redraw. |
+| `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every event that no control took, after text editing. `true` ends the event there, so the control under it does not answer; `false` lets it go on. Both draw the next frame. |
 | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS, as a web page does with `-webkit-font-smoothing: antialiased`. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`; an `Error` closes the window and is returned without drawing. |
 | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
@@ -1913,7 +1969,7 @@ changes what it captured, and `send` records each message.
 | `barColor` | `Int` | `0` | Colour of the title bar or the phone's system bars in `0xRRGGBBAA`; `0` takes the colour the page fills, with text that reads on it. |
 | `textColor` | `Int` | `0xFFFFFFFF` | System bar text colour in `0xRRGGBBAA`; used when `barColor` is nonzero. |
 | `mode` | `Int` | `0` | Window mode flags, as in `run`. |
-| `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every polled event before `update`, as in `run`. |
+| `onEvent` | `(mut state : S, app : AppRef) -> Bool or Error with Effects` | `(mut s : S, a : AppRef) => false` | Called for every event before `update`, as in `run`: `true` ends the event there. |
 | `fontSmoothing` | `Bool` | `true` | `false` draws text with thin strokes on macOS. |
 | `onStart` | `(mut state : S, app : AppRef) -> void or Error with Effects` | `(mut s : S, a : AppRef) => {}` | Called once with the open window before the first `view`. |
 | `updates` | `UpdateSource` | `fromUrl("", "")` | Where the app finds new versions of itself, from `kui.updates.fromGitHub` or `fromUrl`; the default has none. It adds **Check for Updates…** to the menu, looks once a day and installs a version when someone agrees. |
