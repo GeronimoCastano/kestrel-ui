@@ -41,6 +41,7 @@ add_library(kui STATIC
     ${KUI_STORE_OBJECT}
     ../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m
     ../../engine/src/media/decode_apple.m
+    ../../engine/src/media/camera_apple.m
     ../../engine/src/media/player_apple.m
     ../../engine/src/media/now_apple.m
     ../../engine/src/web/web_apple.m
@@ -62,7 +63,7 @@ add_library(kui STATIC
     ../../engine/src/platform/speech_apple.m
     ${KUI_ACCESSIBILITY}
 )
-set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/media/player_apple.m ../../engine/src/media/now_apple.m ../../engine/src/web/web_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(../../engine/src/net/http_apple.m ../../engine/src/net/socket_apple.m ../../engine/src/media/decode_apple.m ../../engine/src/media/camera_apple.m ../../engine/src/media/player_apple.m ../../engine/src/media/now_apple.m ../../engine/src/web/web_apple.m ../../engine/src/platform/system_font_apple.m ../../engine/src/platform/text_fallback_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 
 target_include_directories(kui
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../engine/include

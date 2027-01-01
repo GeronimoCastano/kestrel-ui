@@ -104,6 +104,10 @@ static void code_text(const struct quirc_data *data, char *out) {
 /* Writes the code nearest to the middle of a grey picture into `out`, or an empty text. */
 static void look(struct quirc *quirc, const unsigned char *grey, int width, int height, bool inverted, char *out) {
     out[0] = '\0';
+#if defined(SDL_PLATFORM_APPLE)
+    if (!inverted && kui_codes_system(grey, width, height, out, LONGEST)) return;
+    out[0] = '\0';
+#endif
     int w, h;
     unsigned char *to = quirc_begin(quirc, &w, &h);
     if (w != width || h != height) {
@@ -349,6 +353,9 @@ static void device_open(void) {
     g.frame_ms = 1000.0 * spec.framerate_denominator / SDL_max(spec.framerate_numerator, 1);
     g.device = SDL_OpenCamera(g.which, &spec);
     if (g.device == NULL) set_state(KUI_CAMERA_FAILED, SDL_GetError());
+#if defined(SDL_PLATFORM_APPLE)
+    else kui_camera_focus(SDL_GetCameraName(g.which), g.codes);
+#endif
 }
 
 /* A phone lends the camera only to the app in front, and a light shows that it is on. */
@@ -369,16 +376,24 @@ static bool SDLCALL watch(void *data, SDL_Event *event) {
     return true;
 }
 
-/* The camera of a side, or the first one. A Mac also lists the phones around it, so its own comes first. */
+/* The camera of a side, or the first one. A phone lists its long and its widest lens beside the usual one, and a Mac
+ * the phones around it, so the usual lens and the Mac's own camera come first. */
 static SDL_CameraID find_camera(bool front) {
     int count = 0;
     SDL_CameraID *ids = SDL_GetCameras(&count), found = 0, built_in = 0;
     for (int i = 0; ids != NULL && i < count; i++) {
         SDL_CameraPosition side = SDL_GetCameraPosition(ids[i]);
         const char *name = SDL_GetCameraName(ids[i]);
+#if defined(SDL_PLATFORM_IOS)
+        if (built_in == 0 && side == (front ? SDL_CAMERA_POSITION_FRONT_FACING : SDL_CAMERA_POSITION_BACK_FACING) &&
+            kui_camera_is_main(name)) built_in = ids[i];
+#endif
         if (found == 0 && side == (front ? SDL_CAMERA_POSITION_FRONT_FACING : SDL_CAMERA_POSITION_BACK_FACING)) found = ids[i];
         if (built_in == 0 && name != NULL && SDL_strstr(name, "FaceTime") != NULL) built_in = ids[i];
     }
+#if defined(SDL_PLATFORM_IOS)
+    if (built_in != 0) found = built_in;
+#endif
     if (found == 0) found = built_in != 0 ? built_in : ids != NULL && count > 0 ? ids[0] : 0;
     SDL_free(ids);
     return found;
