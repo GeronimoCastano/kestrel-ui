@@ -107,6 +107,8 @@ public class TextBinding {
     /// | `focusColor` | `Int` | `0x2E6BFFFF`, or `accent` of the app's theme | Colour of the border and glow of a focused field that has a border, in `0xRRGGBBAA`. |
     /// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
     /// | `fontFamily` | `Int` | `0` | Font from `fontLoad` or one of the built-in families. `0` takes the app's font. |
+    /// | `maxHeight` | `double` | `0.0` | With `multiline`, the field grows with its text from `height` to this height in points, and then scrolls. `0` keeps it at `height`. |
+    /// | `lineHeight` | `double` | `0.0` | Height of a line as a multiple of the text size. `0` takes the font's. |
     ///
     /// ## Return value
     /// A new text input `Node` for this binding.
@@ -118,7 +120,8 @@ public class TextBinding {
         textColor : Int = FIELD_INK, fontSize : double = 16.0, borderColor : Int = 0,
         borderWidth : double = 0.0, radius : double = 8.0, placeholderText : String = "",
         placeholderColor : Int = 0, focusRing : Bool = true, paddingX : double = -1.0,
-        focusColor : Int = FIELD_FOCUS, kind : InputKind = InputKind.Text, fontFamily : Int = 0) : Node {
+        focusColor : Int = FIELD_FOCUS, kind : InputKind = InputKind.Text, fontFamily : Int = 0,
+        maxHeight : double = 0.0, lineHeight : double = 0.0) : Node {
         let glow := focusRing && borderWidth > 0.0
         textEditor(this.buffer, this.key, this.label, focused = this.hasFocus,
                    width = width, height = height, multiline = multiline,
@@ -127,7 +130,8 @@ public class TextBinding {
                    placeholderText = placeholderText, placeholderColor = placeholderColor,
                    focusRing = focusRing && !glow, paddingX = paddingX,
                    focusBorderColor = if glow then focusColor else 0,
-                   focusGlowColor = if glow then focusColor / 256 * 256 + focusColor % 256 / 4 else 0, kind = kind, fontFamily = fontFamily)
+                   focusGlowColor = if glow then focusColor / 256 * 256 + focusColor % 256 / 4 else 0, kind = kind, fontFamily = fontFamily,
+                   maxHeight = maxHeight, lineHeight = lineHeight)
     }
 
     // Call from Application.onEvent; every event updates selection and focus.

@@ -3115,7 +3115,14 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
                        fmax(fabs(style->text_shadow2_x), fabs(style->text_shadow2_y)) + 3.0 * fmax(0.0, style->text_shadow2_blur);
         open_text_window(app, node, text_clip, reach + style->text_stroke_width);
         int sel_start = 0, sel_end = 0;
-        int rectangles = node->preedit[0] == '\0' && kui_text_selection_range(app, node, &sel_start, &sel_end)
+#if defined(SDL_PLATFORM_IOS)
+        /* The text view of the system shows the text, the selection and the caret. */
+        bool lent = kui_uikit_text_shows(app, node);
+        if (lent) node->caret_visible = false;
+#else
+        const bool lent = false;
+#endif
+        int rectangles = !lent && node->preedit[0] == '\0' && kui_text_selection_range(app, node, &sel_start, &sel_end)
                              ? kui_text_node_ranges(app, node, sel_start, sel_end) : 0;
         for (int i = 0; i < rectangles; i++) {
             KuiQuad *selection = next_quad(app, text_clip);
@@ -3199,13 +3206,13 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             double spare = fmax(0.0, node->w - pad_left - kui_input_inset(node, 2) - label_width);
             double aside = style->text_align == 2 ? spare : style->text_align == 1 ? spare * 0.5 : 0.0;
             add_text(app, hint, node->style.font_size, node->x + pad_left + aside,
-                     node->multiline ? node->y + fmin(10.0, fmax((node->h - label_height) * 0.5, 0.0))
+                     node->multiline ? node->y + kui_field_top(node, label_height)
                                      : node->y + fmax((node->h - label_height) * 0.5, 0.0),
                      0, placeholder_color, opacity, text_clip);
             app->text_face = saved_face;
         }
         /* The second shadow paints first, behind the first, as a CSS `text-shadow: a, b` list does. */
-        if ((style->text_shadow2_color & 0xFFu) != 0) {
+        if (!lent && (style->text_shadow2_color & 0xFFu) != 0) {
             uint32_t shadow_rgba = (style->text_shadow2_color & 0xFFFFFF00u) |
                                    (uint32_t)llround((style->text_shadow2_color & 0xFF) * opacity);
             int shadow_start = app->quad_count;
@@ -3226,7 +3233,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
             }
             app->quad_count += shadow_count;
         }
-        if ((style->text_shadow_color & 0xFFu) != 0) {
+        if (!lent && (style->text_shadow_color & 0xFFu) != 0) {
             uint32_t shadow_rgba = (style->text_shadow_color & 0xFFFFFF00u) |
                                    (uint32_t)llround((style->text_shadow_color & 0xFF) * opacity);
             int shadow_start = app->quad_count;
@@ -3260,7 +3267,7 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         }
         {
             int start = app->quad_count;
-            int count = emit_node_text(app, node, rgba);
+            int count = lent ? 0 : emit_node_text(app, node, rgba);
             for (int i = 0; i < count; i++) {
                 KuiQuad *quad = &app->quads[start + i];
                 memcpy(quad->clip, text_clip, sizeof(text_clip));
@@ -3477,8 +3484,14 @@ static void collect_node_body(KuiAppRec *app, int index, const float parent_clip
         add_quiet_scrollbar(app, node, index, clip, parent_opacity * node_opacity);
     }
     app->active_clip_chain = saved_clip_chain;
-    /* The ring shows for :focus-visible only, so a pointer press leaves no ring on a button. */
-    if (app->focused >= 0 && !app->nodes[app->focused].no_focus_ring && kui_focus_visible(app, app->focused)) {
+    /* The ring shows for :focus-visible only, so a pointer press leaves no ring on a button. Fields of iOS have none
+     * either, except for somebody who moves with the keys of a keyboard. */
+#if defined(SDL_PLATFORM_IOS)
+    const bool rings = app->focus_keyboard;
+#else
+    const bool rings = true;
+#endif
+    if (rings && app->focused >= 0 && !app->nodes[app->focused].no_focus_ring && kui_focus_visible(app, app->focused)) {
         const KuiNodeRec *focused = &app->nodes[app->focused];
         first_quad = app->quad_count;
         if (focused == node) {

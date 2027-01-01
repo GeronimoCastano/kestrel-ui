@@ -147,9 +147,11 @@ package function label(value : String) : Node =
          radius = 6.0, paddingLeft = 8.0, paddingRight = 8.0, paddingTop = 5.0, paddingBottom = 5.0, role = "tooltip", label = value)
 
 // The bottom of the window, where messages come up. The pointer passes beside them.
-package function tray(key : String, width : double, index : Int) : Node =
-    column([], key = f"{key}-tray", position = FIXED, left = 0.0, bottom = 2.0 * MARGIN, width = width, align = CENTER,
-           pointerEvents = false, zIndex = FIRST_Z + index, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 200.0, ease = SETTLE)
+package function tray(key : String, width : double, index : Int, atTop : Bool = false) : Node =
+    if atTop { column([], key = f"{key}-tray", position = FIXED, left = 0.0, top = 0.0, width = width, align = CENTER,
+           pointerEvents = false, zIndex = FIRST_Z + index, startOpacity = 0.0, startOffsetY = -80.0, transitionMs = 300.0, ease = SETTLE) }
+    else { column([], key = f"{key}-tray", position = FIXED, left = 0.0, bottom = 2.0 * MARGIN, width = width, align = CENTER,
+           pointerEvents = false, zIndex = FIRST_Z + index, startOpacity = 0.0, startOffsetY = 12.0, transitionMs = 200.0, ease = SETTLE) }
 
 // The height of the bar of a page.
 package const PAGE_BAR : double = 48.0

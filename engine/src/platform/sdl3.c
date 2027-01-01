@@ -828,6 +828,19 @@ void kui_platform_sync_text_input(KuiAppRec *app) {
 #elif !defined(__linux__)
     page = false;
 #endif
+#if defined(SDL_PLATFORM_IOS)
+    if (kui_uikit_text_sync(app, app->text_drawn)) {
+        if (SDL_TextInputActive(app->window)) SDL_StopTextInput(app->window);
+        app->text_input_begun = false;
+        if (app->keyboard <= 0.0 || kui_uikit_keyboard_moves()) app->keyboard_field = 0;
+        else if (app->keyboard_field != app->focused + 1) {
+            app->keyboard_field = app->focused + 1;
+            kui_focus_reveal(app, app->focused);
+            kui_wake(app->handle);
+        }
+        return;
+    }
+#endif
     if (custom && !app->custom_text_input && !page) {
         if (SDL_TextInputActive(app->window)) SDL_StopTextInput(app->window);
         app->text_input_begun = false;
@@ -1968,6 +1981,47 @@ static bool deliver(KuiAppRec *app, const SDL_Event *event) {
     return true;
 }
 
+#if defined(SDL_PLATFORM_IOS)
+/* Events reach SDL from other threads too, which do not wake the run loop by themselves. */
+static bool SDLCALL wake_run_loop(void *data, SDL_Event *event) {
+    (void)data; (void)event;
+    kui_uikit_wake_loop();
+    return true;
+}
+
+/* SDL's own pump runs the run loop for as long as iOS has something to do. iOS always has while the keyboard
+ * slides or a menu opens, and SDL did not come back before the end: the app stood still for half a second.
+ * It also looked for events a thousand times a second while it waited. This one hands each turn of the run
+ * loop back, and sleeps in between. */
+static bool poll_ios(KuiAppRec *app, double timeout_ms) {
+    static bool taken;
+    if (!taken) {
+        taken = true;
+        SDL_SetiOSEventPump(false);
+        SDL_AddEventWatch(wake_run_loop, NULL);
+    }
+    double deadline = (double)SDL_GetTicksNS() / 1000000.0 + timeout_ms;
+    SDL_Event event;
+    kui_uikit_pump(0.0);
+    for (;;) {
+        /* What was typed comes before the key that sends it. */
+        for (KuiAppRec *w = app; w != NULL; w = kui_window_owned(app, w == app ? NULL : w)) {
+            if (!kui_uikit_text_take(w)) continue;
+            app->event_window = w->handle;
+            return true;
+        }
+        while (SDL_PollEvent(&event)) {
+            if (deliver(app, &event)) return true;
+            /* A worker's wake has no input in it. The caller draws what it brought. */
+            if (event.type == SDL_EVENT_USER && timeout_ms != 0.0) return false;
+        }
+        double left = timeout_ms < 0.0 ? 1000.0 : deadline - (double)SDL_GetTicksNS() / 1000000.0;
+        if (left <= 0.0) return false;
+        kui_uikit_pump(left);
+    }
+}
+#endif
+
 bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
     if (app->live != NULL) return kui_live_poll(app, timeout_ms);
     if (kui_platform_script(app)) {
@@ -2000,6 +2054,9 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
         return false;
     }
     SDL_Event event;
+#if defined(SDL_PLATFORM_IOS)
+    if (!app->headless) return poll_ios(app, timeout_ms);
+#endif
     while (SDL_PollEvent(&event)) {
         if (app->agent && event.type == SDL_EVENT_USER && event.user.code == 0) return false;
         if (deliver(app, &event)) return true;
@@ -2043,21 +2100,6 @@ bool kui_platform_poll(KuiAppRec *app, double timeout_ms) {
             }
         }
     }
-#if defined(SDL_PLATFORM_IOS)
-    if (kui_player_away()) {
-        /* SDL looks for events a thousand times a second here, which costs power behind another app. The system
-         * wakes this wait for a press on the lock screen; a worker's message waits a quarter of a second. */
-        double deadline = (double)SDL_GetTicksNS() / 1000000.0 + timeout_ms;
-        do {
-            while (SDL_PollEvent(&event)) {
-                if (deliver(app, &event)) return true;
-                if (event.type == SDL_EVENT_USER) return false;
-            }
-            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
-        } while (kui_player_away() && (timeout_ms < 0.0 || (double)SDL_GetTicksNS() / 1000000.0 < deadline));
-        return false;
-    }
-#endif
     if (isfinite(timeout_ms) && timeout_ms > 0.0) {
         double deadline = (double)SDL_GetTicksNS() / 1000000.0 + fmin(timeout_ms, 2147483647.0);
         for (;;) {

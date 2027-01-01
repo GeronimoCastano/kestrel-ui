@@ -121,6 +121,20 @@ int main(void) {
     settle();
     CHECK(fabs(at(list) - 102.0) < 1e-6);
 
+    /* A slow finger takes the list along and leaves it where it is, as on iOS: 200 points a second throw nothing, and
+     * 320 do. */
+    for (int quick = 0; quick < 2; quick++) {
+        y = 350;
+        touch("pointer_down", 150, y);
+        slide(150, &y, quick ? -5.33 * 20 : -3.33 * 20, 20);
+        touch("pointer_up", 150, y);
+        frame();
+        double left = shown(list);
+        for (int i = 0; i < 30; i++) frame();
+        CHECK(quick ? shown(list) > left + 40.0 : shown(list) == left);
+        settle();
+    }
+
     /* A flick glides on: ever slower, never back, and then the app rests. */
     y = 350;
     touch("pointer_down", 150, y);
@@ -256,11 +270,15 @@ int main(void) {
     CHECK(at(list) == 0.0);
     touch("pointer_up", 150, y);
     frame();
-    for (int i = 0; i < 60; i++) {
+    /* The finger was still on its way, so the list goes a little further with it, turns once and comes to rest. */
+    double turned = 0.0;
+    for (int i = 0; i < 120; i++) {
         double was = -shown(list);
         frame();
-        CHECK(-shown(list) <= was + 1e-6 && shown(list) <= 0.0);
+        if (-shown(list) < was - 1e-6) turned = fmax(turned, was);
+        CHECK(shown(list) <= 0.0 && (turned == 0.0 || -shown(list) <= was + 1e-6));
     }
+    CHECK(turned > first + second && turned < 250.0);
     CHECK(shown(list) == 0.0 && !kui_app_animating(app));
     /* So does a flick that meets the edge. */
     y = 350;

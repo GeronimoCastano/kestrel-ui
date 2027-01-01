@@ -24,3 +24,13 @@ void kk_edit_run(double app, double action) {
     int c_action = kkimpl_int_in(action);
     kui_edit_run(c_app, c_action);
 }
+
+void kk_native_text(double app, bool on) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_native_text(c_app, on);
+}
+
+bool kk_native_text_edits(double app) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    return kui_native_text_edits(c_app);
+}

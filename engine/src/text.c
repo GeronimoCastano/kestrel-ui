@@ -3126,6 +3126,7 @@ static void break_paragraph(KuiAppRec *app, const char *text, int start, int lim
         style = paragraph_style(app, size, max_width, mode | 256);
         look = 128 + (int)fmin(4.0 * max_width / size, 4096.0);
     }
+    int whole = start, first = lines->count;
     size_t room = (size_t)(limit - start) + 1;
     ParagraphShape shape = {.from = -1};
     shape.cuts.pen = kui_scratch(app, room * sizeof(*shape.cuts.pen));
@@ -3225,6 +3226,25 @@ static void break_paragraph(KuiAppRec *app, const char *text, int start, int lim
             paragraph_store(app, hash, check, 0, window, &(TextLines){&next, &shown, &width, 1}, 0);
         }
     } while (start < limit);
+    /* As on iOS, a word does not stand alone in the last line: the one before it comes along. */
+    int last = lines->count - 1;
+    if (app->text_word_break == KUI_WORD_BREAK_FIT && !parts && wrap == NULL && last > first &&
+        memchr(text + lines->starts[last], ' ', (size_t)(lines->ends[last] - lines->starts[last])) == NULL) {
+        int from = lines->starts[last - 1], cut = lines->ends[last - 1];
+        while (cut > from && text[cut - 1] != ' ') cut--;
+        int kept = trim_line_end(text, from, cut);
+        if (kept > from) {
+            paragraph_line(app, &shape, text, whole, limit, size);
+            double width = line_width(app, &shape, text, cut, lines->ends[last], size, true);
+            if (width <= max_width + 1e-3) {
+                lines->starts[last] = cut;
+                lines->widths[last] = width;
+                lines->ends[last - 1] = kept;
+                lines->widths[last - 1] = line_width(app, &shape, text, from, kept, size, true);
+                if (last - 1 == 0) lines->widths[0] += app->text_indent;
+            }
+        }
+    }
     kui_scratch_release(app, mark);
 }
 
@@ -3890,8 +3910,16 @@ static void layout_lines(KuiAppRec *app, const KuiNodeRec *node, NodeTextLayout 
 }
 
 /* Painting, pointer hits, selections and the IME rectangle use the same viewport. */
-static double field_top(const KuiNodeRec *node) {
-    return node->style.gutter_width > 0.0 ? 4.0 : 10.0;
+/* Ten points, or less when one line only just fits, as the placeholder does. */
+double kui_field_top(const KuiNodeRec *node, double line) {
+    /* A field that grows keeps the room it has around its first line. */
+    double height = kui_field_grows(node) && node->style.min_height > 0.0 ? node->style.min_height : node->h;
+    return node->style.gutter_width > 0.0 ? 4.0 : fmin(10.0, fmax(0.0, (height - line) * 0.5));
+}
+
+/* A field of many lines with no height but a greatest one is as tall as its text. */
+bool kui_field_grows(const KuiNodeRec *node) {
+    return node->kind == KUI_INPUT && node->multiline && node->style.height <= 0.0 && node->style.max_height > 0.0;
 }
 
 static void layout_follow_caret(const KuiNodeRec *node, NodeTextLayout *layout, int caret) {
@@ -3900,7 +3928,7 @@ static void layout_follow_caret(const KuiNodeRec *node, NodeTextLayout *layout, 
         layout->x = node->x + kui_input_inset(node, 0) - node->text_scroll_x;
         return;
     }
-    double top = field_top(node);
+    double top = kui_field_top(node, layout->height);
     if (node->text_scroll_held) {
         layout->y = node->y + top - node->text_scroll_y;
         return;
@@ -3962,7 +3990,7 @@ static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLay
         double pad_left = kui_input_inset(node, 0);
         double pad_right = kui_input_inset(node, 2);
         layout->x = node->x + pad_left;
-        layout->y = node->multiline ? node->y + 10.0 : node->y + (node->h - layout->height) * 0.5;
+        layout->y = node->multiline ? node->y + kui_field_top(node, layout->height) : node->y + (node->h - layout->height) * 0.5;
         layout->width = fmax(0.0, node->w - pad_left - pad_right);
         if (node->multiline && node->style.gutter_width > 0.0) {
             /* The gutter holds the line numbers; the text starts 4 points past it, as in CodeMirror. */
@@ -4032,6 +4060,36 @@ static double line_offset(KuiAppRec *app, const NodeTextLayout *layout, int line
     double offset = geometry_caret(&geometry, index);
     kui_scratch_release(app, mark);
     return offset;
+}
+
+static void node_text_layout(KuiAppRec *app, const KuiNodeRec *node, NodeTextLayout *layout);
+
+/* The height of a field that grows, with its padding and border, when it is `width` wide outside. */
+double kui_field_height(KuiAppRec *app, KuiNodeRec *node, double width) {
+    double saved = app->text_line_height, saved_spacing = app->text_letter_spacing;
+    int saved_weight = app->text_font_weight, saved_italic = app->text_italic, saved_features = app->text_features;
+    double shown = node->w;
+    app->text_line_height = node->style.line_height;
+    TextStrut strut = text_strut_enter(app, node);
+    app->text_features = kui_text_features(&node->style);
+    app->text_letter_spacing = node->style.letter_spacing;
+    app->text_font_weight = node->style.font_weight;
+    app->text_italic = node->style.italic;
+    KuiScratchMark mark = kui_scratch_mark(app);
+    node->w = width;
+    NodeTextLayout layout;
+    node_text_layout(app, node, &layout);
+    node->w = shown;
+    int lines = layout.lines.count > 1 ? layout.lines.count : 1;
+    double height = lines * layout.height + 2.0 * kui_field_top(node, layout.height);
+    text_strut_leave(app, strut);
+    kui_scratch_release(app, mark);
+    app->text_line_height = saved;
+    app->text_letter_spacing = saved_spacing;
+    app->text_font_weight = saved_weight;
+    app->text_italic = saved_italic;
+    app->text_features = saved_features;
+    return height;
 }
 
 void kui_text_node_caret(KuiAppRec *app, const KuiNodeRec *node, int index,
@@ -4256,7 +4314,7 @@ void kui_text_field_view(KuiAppRec *app, const KuiNodeRec *node, KuiFieldView *v
     view->caret_h = layout.height;
     if (layout.lines.count > 0) {
         view->view_w = layout.width;
-        view->view_h = fmax(layout.height, node->h - 2.0 * field_top(node));
+        view->view_h = fmax(layout.height, node->h - 2.0 * kui_field_top(node, layout.height));
         if (node->multiline) {
             int line = 0;
             while (line + 1 < layout.lines.count && caret >= layout.lines.starts[line + 1]) line++;

@@ -103,6 +103,15 @@ public const KIND_INPUT : Int := 8
 
 The node kind code for a text input; `input` creates one.
 
+## `FIT`
+
+```kestrel
+public const FIT : Int := 3
+```
+
+`wordBreak = FIT` sets a text as iOS does: it is as wide as its widest line, so a bubble around it is no wider than its
+words, and its last line never holds one word alone.
+
 ## `KIND_SPACER`
 
 ```kestrel

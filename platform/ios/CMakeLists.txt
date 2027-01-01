@@ -50,6 +50,7 @@ add_library(kui STATIC
     ../../engine/src/platform/menu_stub.c
     ../../engine/src/platform/native_ui_uikit.m
     ../../engine/src/platform/scroll_uikit.m
+    ../../engine/src/platform/text_uikit.m
     ../../engine/src/platform/accessibility_uikit.m
     ../../engine/src/platform/tooltip_stub.c
     ../../engine/src/platform/text_fallback_apple.m
@@ -92,4 +93,4 @@ target_link_libraries(kui PRIVATE
 )
 
 # UIKit native control coordinators use explicit ARC bridge ownership.
-set_source_files_properties(../../engine/src/platform/native_ui_uikit.m ../../engine/src/platform/scroll_uikit.m ../../engine/src/platform/accessibility_uikit.m ../../engine/src/platform/chrome_uikit.m ../../engine/src/platform/signin_uikit.m ../../engine/src/platform/system_apple.m ../../engine/src/platform/speech_apple.m ../../engine/src/push/push_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+set_source_files_properties(../../engine/src/platform/native_ui_uikit.m ../../engine/src/platform/scroll_uikit.m ../../engine/src/platform/text_uikit.m ../../engine/src/platform/accessibility_uikit.m ../../engine/src/platform/chrome_uikit.m ../../engine/src/platform/signin_uikit.m ../../engine/src/platform/system_apple.m ../../engine/src/platform/speech_apple.m ../../engine/src/push/push_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

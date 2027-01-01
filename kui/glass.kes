@@ -34,6 +34,7 @@ const SYMBOL : double = 22.0
 /// | `tint` | `Int` | `0` | Colour of the symbol or the word, or of the whole button when `filled`. `0` takes the accent of the theme. |
 /// | `filled` | `Bool` | `false` | Whether the glass is coloured, as for the main action of a page. |
 /// | `theme` | `WidgetTheme` | The app's | Colours of a button that Kestrel UI draws. |
+/// | `size` | `double` | `44.0` | Height of the button, and the width of one with a symbol, in points. |
 ///
 /// ## Availability
 /// Glass on iOS 26 and macOS 26 and later, a drawn button elsewhere.
@@ -42,7 +43,7 @@ const SYMBOL : double = 22.0
 /// - `glassGroup`
 /// - `kui.controls.actionMenu`
 public function glassButton[S](mut ui : Ui[S], key : String, label : String, msg : Int, symbol : String = "", tint : Int = 0,
-                               filled : Bool = false, theme : WidgetTheme = W_APP) : Node {
+                               filled : Bool = false, theme : WidgetTheme = W_APP, size : double = SIDE) : Node {
     let own := if theme == W_APP then ui.theme else theme
     let accent := if tint == 0 then own.accent else tint
     let glass := ui.hasSystem(NATIVE_BUTTON)
@@ -51,15 +52,15 @@ public function glassButton[S](mut ui : Ui[S], key : String, label : String, msg
     // The word keeps the room that the button of the system needs.
     let inside := if symbol == "" then text(label, size = 17.0, fontFamily = SYSTEM, fontWeight = 600.0, textColor = ink, whiteSpace = 2)
         else if glass then box() else systemIcon(symbol, "", size = SYMBOL, weight = 500, tint = ink)
-    face(key, label, msg, [inside], glass, if filled then accent else own.raised, own, wide = symbol == "")
+    face(key, label, msg, [inside], glass, if filled then accent else own.raised, own, wide = symbol == "", side = size)
 }
 
 // The element of a button. Under one of the system it only keeps the place.
-function face(key : String, label : String, msg : Int, children : List[Node], glass : Bool, fill : Int, theme : WidgetTheme, wide : Bool) : Node {
+function face(key : String, label : String, msg : Int, children : List[Node], glass : Bool, fill : Int, theme : WidgetTheme, wide : Bool, side : double = SIDE) : Node {
     let pad := if wide then 16.0 else 0.0
-    if glass { return box(children = children, key = key, height = SIDE, minWidth = SIDE, shrink = 0.0, paddingLeft = pad, paddingRight = pad, align = CENTER, justify = CENTER) }
-    box(children = children, key = key, role = "button", label = label, msg = msg, disabled = msg == 0, height = SIDE, minWidth = SIDE, shrink = 0.0, paddingLeft = pad, paddingRight = pad,
-        radius = SIDE / 2.0, fillColor = fill, borderColor = theme.border, borderWidth = 0.5, align = CENTER, justify = CENTER, opacity = if msg == 0 then 0.45 else 1.0,
+    if glass { return box(children = children, key = key, height = side, minWidth = side, shrink = 0.0, paddingLeft = pad, paddingRight = pad, align = CENTER, justify = CENTER) }
+    box(children = children, key = key, role = "button", label = label, msg = msg, disabled = msg == 0, height = side, minWidth = side, shrink = 0.0, paddingLeft = pad, paddingRight = pad,
+        radius = side / 2.0, fillColor = fill, borderColor = theme.border, borderWidth = 0.5, align = CENTER, justify = CENTER, opacity = if msg == 0 then 0.45 else 1.0,
         activeVisualScale = 0.94, transitionMs = 120.0)
 }
 

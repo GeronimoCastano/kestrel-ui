@@ -7,7 +7,11 @@
 #include <string.h>
 
 /* A tap wobbles less than this, in points. */
+#if defined(SDL_PLATFORM_IOS)
+#define KUI_FINGER_SLOP 10.0
+#else
 #define KUI_FINGER_SLOP 8.0
+#endif
 /* The speed at the end of a drag counts the last movements only. A finger that rested before it left throws nothing. */
 #define KUI_FINGER_RECENT_MS 100.0
 #define KUI_FINGER_REST_MS 60.0
@@ -16,8 +20,13 @@
 #define KUI_BACK_EDGE 20.0
 #define KUI_BACK_PART (1.0 / 3.0)
 #define KUI_BACK_SPEED 0.3
-/* Points a millisecond: slower is a stop, and faster gets lost. */
+/* Points a millisecond: slower is a stop, and faster gets lost. A UIScrollView stops with a finger that is slower
+ * than 250 points a second, and Android lets a list glide from 50. */
+#if defined(SDL_PLATFORM_ANDROID)
 #define KUI_FLING_LEAST 0.05
+#else
+#define KUI_FLING_LEAST 0.25
+#endif
 #define KUI_FLING_MOST 8.0
 
 /* ---- How a glide slows down ---- */
@@ -65,7 +74,8 @@ static double fling_way(double speed, double t) {
 
 /* ---- The edge on iOS: content follows a pull less and less, and springs back ---- */
 
-#define KUI_SPRING 0.015
+/* UIScrollView's spring: what is left of a pull is (a + b * t) * exp(-t / 100 ms). Measured on iOS 27. */
+#define KUI_SPRING 0.010
 
 static double rubber(double pull, double size) {
     if (pull == 0.0 || size <= 0.0) return 0.0;
@@ -111,7 +121,7 @@ static double fling_speed(const KuiFling *fling, double now) {
 void kui_fling_bound(const KuiAppRec *app, KuiFling *fling, double *at, double range) {
     double held = fmin(fmax(*at, 0.0), range);
     if (fling->phase == KUI_FLING_GLIDE && held != *at) {
-        double speed = fmin(3.0, fmax(-3.0, fling_speed(fling, app->time_ms)));
+        double speed = fling_speed(fling, app->time_ms);
         *fling = (KuiFling){0};
         if (app->finger_bounces && range > 0.0)
             *fling = (KuiFling){.phase = KUI_FLING_SPRING, .speed = speed, .start = app->time_ms};
@@ -338,8 +348,14 @@ KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms) {
         if (view < 0) return KUI_FINGER_APPS;
         finger->across = across;
         finger->view = kui_node_identity(app, view);
-        /* Pulling a list down puts the keyboard on the screen away, unless the finger scrolls the field itself. */
-        if (!across && dy > 0.0 && app->keyboard > 0.0 && app->focused >= 0 && app->focused != view)
+        /* Pulling a list down puts the keyboard on the screen away, unless the finger scrolls the field itself. The system
+         * moves the keyboard of its own text view with the finger (platform/native_ui_uikit.m). */
+#if defined(SDL_PLATFORM_IOS)
+        const bool pulls = kui_uikit_text_pulls(app);
+#else
+        const bool pulls = false;
+#endif
+        if (!pulls && !across && dy > 0.0 && app->keyboard > 0.0 && app->focused >= 0 && app->focused != view)
             kui_clear_focus(app->handle);
         /* The content does not jump by what it took to decide. The rest of a fast first move counts. */
         double part = KUI_FINGER_SLOP / hypot(dx, dy);
@@ -418,7 +434,8 @@ void kui_finger_scroll(KuiAppRec *app) {
         fling->over = rubber(fling->pull, axis.size);
     }
     if (leaves) {
-        if (fling->over != 0.0) *fling = (KuiFling){.phase = KUI_FLING_SPRING, .pending = true, .from = fling->over, .over = fling->over};
+        /* A list that is thrown past its edge flies on before it comes back. */
+        if (fling->over != 0.0) *fling = (KuiFling){.phase = KUI_FLING_SPRING, .pending = true, .from = fling->over, .over = fling->over, .speed = speed};
         else if (speed != 0.0) *fling = (KuiFling){.phase = KUI_FLING_GLIDE, .pending = true, .from = *axis.at, .speed = speed};
     }
 }

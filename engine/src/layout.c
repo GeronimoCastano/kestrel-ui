@@ -114,7 +114,7 @@ static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode widt
         double th = 0.0;
         double max_width = width_mode == YGMeasureModeUndefined ? 0.0 : (double)width;
         kui_text_measure_node_width(owner, node, max_width, &tw, &th);
-        if (width_mode == YGMeasureModeAtMost) {
+        if (width_mode == YGMeasureModeAtMost && node->style.word_break != KUI_WORD_BREAK_FIT) {
             double preferred, unused;
             kui_text_measure_node_width(owner, node, 0.0, &preferred, &unused);
             /* A shrink-to-fit block uses min(max-content, available), not the
@@ -153,6 +153,12 @@ static YGSize measure_node(YGNodeConstRef ynode, float width, YGMeasureMode widt
         /* An unset height is the line box, as CSS sizes an input with height: auto.
          * Yoga adds the padding and border to a measured size. */
         size.height = (float)kui_text_node_line_box(owner, node);
+        if (kui_field_grows(node) && width_mode != YGMeasureModeUndefined) {
+            const KuiStyle *s = &node->style;
+            double beside = s->padding[0] + s->padding[2] + s->border[0] + s->border[2];
+            double above = s->padding[1] + s->padding[3] + s->border[1] + s->border[3];
+            size.height = (float)fmax(0.0, kui_field_height(owner, node, width + beside) - above);
+        }
     }
     owner->text_line_height = saved_line_height;
     owner->text_font_weight = saved_weight;
@@ -357,11 +363,12 @@ static YGNodeRef build_node(KuiAppRec *app, int index, YGNodeRef parent, bool in
     YGNodeStyleSetPositionType(ynode, (s->position == 1 || s->position == 4)
                                            ? YGPositionTypeAbsolute : YGPositionTypeRelative);
     YGNodeStyleSetPosition(ynode, YGEdgeLeft, isnan(s->left) ? YGUndefined : (float)s->left);
-    YGNodeStyleSetPosition(ynode, YGEdgeTop, isnan(s->top) ? YGUndefined : (float)s->top);
+    /* The `top` of a sticky box says where it stops, and moves it only then (apply_sticky). */
+    YGNodeStyleSetPosition(ynode, YGEdgeTop, isnan(s->top) || s->position == 2 ? YGUndefined : (float)s->top);
     YGNodeStyleSetPosition(ynode, YGEdgeRight, isnan(s->right) ? YGUndefined : (float)s->right);
     YGNodeStyleSetPosition(ynode, YGEdgeBottom, isnan(s->bottom) ? YGUndefined : (float)s->bottom);
     if (!isnan(s->left_percent)) YGNodeStyleSetPositionPercent(ynode, YGEdgeLeft, (float)s->left_percent);
-    if (!isnan(s->top_percent)) YGNodeStyleSetPositionPercent(ynode, YGEdgeTop, (float)s->top_percent);
+    if (!isnan(s->top_percent) && s->position != 2) YGNodeStyleSetPositionPercent(ynode, YGEdgeTop, (float)s->top_percent);
     YGNodeStyleSetDisplay(ynode, node->hidden ? YGDisplayNone : YGDisplayFlex);
     for (int child = node->first_child; child >= 0; child = app->nodes[child].next_sibling) {
         if (app->nodes[child].used) {

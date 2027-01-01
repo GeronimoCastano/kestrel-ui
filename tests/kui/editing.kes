@@ -1,0 +1,38 @@
+// What a view knows of the focus, how it ends, and a layer of the app's own.
+import kui.app.{Ui}
+import kui.testing.{testApp}
+import kui.ui.{Node, box, column, text}
+import std.test.{assertEq, assertTrue}
+
+class Note {
+    public var words : String = ""
+    public var seen : String = ""
+    public var told : Bool = false
+    new() {}
+}
+
+function view(s : Note, mut ui : Ui[Note]) : Node or Error {
+    if s.told { ui.float("note", box(key = "note", width = 200.0, height = 40.0, children = [text("Done")]), atTop = true) }
+    column(gap = 8.0, paddingTop = 200.0, children = [
+        ui.input("words", s.words, (mut n, now) => { n.words = now }),
+        text(ui.focusedKey, key = "focus"),
+        box(key = "end", role = "button", label = "End", width = 80.0, height = 40.0, msg = ui.on(n => { n.told = true })?),
+    ])
+}
+
+@test
+function aViewKnowsTheFieldInUse() : void or Error with Effects {
+    let app := testApp(Note(), view, width = 320, height = 400)?
+    assertEq(app.find("focus")?.map(item => item.text), Some(""))
+    app.click("words")?
+    app.type("one")?
+    assertEq(app.find("focus")?.map(item => item.text), Some("words"))
+}
+
+@test
+function aLayerComesFromTheTop() : void or Error with Effects {
+    let app := testApp(Note(), view, width = 320, height = 400)?
+    app.click("end")?
+    app.wait(400.0)?
+    assertTrue((app.find("note")?.map(item => item.y) ?? 99.0) < 20.0)
+}

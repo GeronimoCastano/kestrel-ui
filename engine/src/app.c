@@ -7720,7 +7720,9 @@ static void frame_end(KuiAppRec *app, KuiApp handle) {
                samples, times[samples / 2], times[(int)((double)(samples - 1) * 0.95)]);
         fflush(stdout);
     }
+    app->text_drawn = true;
     kui_platform_sync_text_input(app);
+    app->text_drawn = false;
     if (getenv("KUI_FRAME_METRICS") != NULL) {
         Uint64 wait_start = SDL_GetPerformanceCounter();
         bool complete = app->gpu != NULL && SDL_WaitForGPUIdle(app->gpu);
