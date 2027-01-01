@@ -87,7 +87,7 @@ def check_pages(env: dict[str, str]) -> int:
 
 
 # The names that the examples in documentation comments may use without showing them.
-COMMENT_PROGRAM = """import kui.ui.{Node, InputKind, column, row, box, text, button, input, scroll, image}
+COMMENT_PROGRAM = """import kui.ui.{Node, InputKind, column, row, box, text, button, input, scroll, image, spring}
 import kui.app.{run, Ui, ALIGN}
 
 class Counter(public var saved : Bool = false, public var email : String = "ana@example.com") {}
