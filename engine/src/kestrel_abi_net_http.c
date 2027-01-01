@@ -25,6 +25,12 @@ double kk_http_byte(double app, double id, double index) {
     return (double)kui_http_byte(c_app, c_id, c_index);
 }
 
+double kk_http_failure(double app, double id) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_id = kkimpl_int_in(id);
+    return (double)kui_http_failure(c_app, c_id);
+}
+
 void kk_http_free(double app, double id) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_id = kkimpl_int_in(id);

@@ -185,6 +185,19 @@ int kui_socket_code(KuiApp app, int id) {
     return code;
 }
 
+int kui_socket_failure(KuiApp app, int id) {
+    if (g_lock == NULL) return KUI_FAILURE_NONE;
+    SDL_LockMutex(g_lock);
+    KuiSocket *live = find_live(app, id);
+    int failure = KUI_FAILURE_NONE;
+    if (live != NULL && live->state >= 2) {
+        if (live->code == KUI_SOCKET_WRONG_CERTIFICATE) failure = KUI_FAILURE_CERTIFICATE;
+        else if (live->code == 0) failure = live->failure != 0 ? live->failure : KUI_FAILURE_OTHER;
+    }
+    SDL_UnlockMutex(g_lock);
+    return failure;
+}
+
 int kui_socket_reason_byte(KuiApp app, int id, int index) {
     if (g_lock == NULL) return -1;
     SDL_LockMutex(g_lock);

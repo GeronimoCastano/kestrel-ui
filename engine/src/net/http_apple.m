@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 
 #include "net/http.h"
+#include "net/failure.h"
 #include "net/pin_apple.h"
 
 static NSData *response_header_block(NSURLResponse *response) {
@@ -89,11 +90,12 @@ void kui_http_backend_start(KuiHttpRequest *request) {
             call.HTTPBody = [NSData dataWithBytes:request->body length:strlen(request->body)];
         }
         NSString *save = request->save_path != NULL ? [NSString stringWithUTF8String:request->save_path] : nil;
+        bool pinned = request->pin.kind != KUI_PIN_NONE;
         int (^status_of)(NSURLResponse *, NSError *) = ^(NSURLResponse *response, NSError *error) {
+            if (error != nil) request->failure = pinned && error.code == NSURLErrorCancelled ? KUI_FAILURE_CERTIFICATE : failure_of(error);
             return error == nil && [response isKindOfClass:NSHTTPURLResponse.class]
                 ? (int)((NSHTTPURLResponse *)response).statusCode : 0;
         };
-        bool pinned = request->pin.kind != KUI_PIN_NONE;
         NSURLSession *session = pinned
             ? [NSURLSession sessionWithConfiguration:configured(NSURLSessionConfiguration.ephemeralSessionConfiguration)
                                             delegate:[[KuiPinned alloc] initWithPin:request->pin] delegateQueue:nil]

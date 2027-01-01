@@ -12,7 +12,7 @@
  *
  * Numbers come back as whole doubles. Kestrel converts them with checkedToInt().
  *
- * Exposed: 638 functions. Not exposed: 32.
+ * Exposed: 640 functions. Not exposed: 32.
  *   kui_app_from_value: raw handle value; Kestrel code receives handles, not numbers
  *   kui_app_native_window: unsupported return type void *
  *   kui_app_post: unsupported parameter type void *
@@ -314,6 +314,7 @@ double kk_hit_test_node(double app, double x, double y);
 bool kk_hotkey_refused(double index);
 void kk_hotkeys_set(double app, const char *list);
 double kk_http_byte(double app, double id, double index);
+double kk_http_failure(double app, double id);
 void kk_http_free(double app, double id);
 double kk_http_header_byte(double app, double id, const char *name, double index);
 double kk_http_header_length(double app, double id, const char *name);
@@ -608,6 +609,7 @@ double kk_snapshot(double app, const char *path);
 double kk_socket_byte(double app, double id, double index);
 void kk_socket_close(double app, double id);
 double kk_socket_code(double app, double id);
+double kk_socket_failure(double app, double id);
 double kk_socket_next(double app, double id);
 double kk_socket_open(double app, const char *url, const char *headers, const char *certificate, double msg);
 double kk_socket_reason_byte(double app, double id, double index);

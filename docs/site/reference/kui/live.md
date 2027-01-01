@@ -23,6 +23,7 @@ public class Live {
     public var connections : Int
     public var problem : String
     public var code : Int
+    public var failure : host.Failure
     new(url : String, certificate : String = "")
     public mut function open(app : host.AppRef, headers : String = "") : void or Error with Effects
     public function send(text : String) : Bool with Effects
@@ -97,6 +98,14 @@ public var code : Int
 ```
 
 The WebSocket close code or the HTTP status that ended the last connection, or 0 when the network failed.
+
+### `failure`
+
+```kestrel
+public var failure : host.Failure
+```
+
+Why the last connection failed, when `code` is 0 or 1015.
 
 ### `new`
 

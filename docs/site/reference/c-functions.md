@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 676 functions in the public headers, with the comments from the source.
+The 678 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -2974,6 +2974,14 @@ int kui_http_byte(KuiApp app, int id, int index);
 
 Declared in `kui.h`.
 
+### `kui_http_failure`
+
+```c
+int kui_http_failure(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
 ### `kui_http_free`
 
 ```c
@@ -5244,6 +5252,14 @@ Declared in `kui.h`.
 
 ```c
 int kui_socket_code(KuiApp app, int id);
+```
+
+Declared in `kui.h`.
+
+### `kui_socket_failure`
+
+```c
+int kui_socket_failure(KuiApp app, int id);
 ```
 
 Declared in `kui.h`.

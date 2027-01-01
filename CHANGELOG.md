@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `Live.failure` and `httpFailure(app, request)` say why nothing answered: no network, no such name, refused, too late, or a wrong
+  certificate. All of them were a 0. Windows and Android do not tell them apart yet.
 - `titlePage` of `kui.glass` has the large title of iOS, which moves into a blurred bar when somebody scrolls. `ui.scrolled(key)` says how
   far a list has gone.
 - `shrinkPhoto(path, to)` of `kui.system` writes a smaller, upright copy of a photo to send.

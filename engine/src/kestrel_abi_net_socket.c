@@ -22,6 +22,12 @@ double kk_socket_code(double app, double id) {
     return (double)kui_socket_code(c_app, c_id);
 }
 
+double kk_socket_failure(double app, double id) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    int c_id = kkimpl_int_in(id);
+    return (double)kui_socket_failure(c_app, c_id);
+}
+
 double kk_socket_next(double app, double id) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     int c_id = kkimpl_int_in(id);

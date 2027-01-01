@@ -75,6 +75,10 @@ int main(void) {
         }
     }
     CHECK(got_redirect && got_response && got_closed);
+    CHECK(kui_http_failure(app, id) == KUI_FAILURE_NONE);
+#if !defined(_WIN32)
+    CHECK(kui_http_failure(app, closed) == KUI_FAILURE_REFUSED);
+#endif
     char target[256];
     int length = kui_loopback_length(app);
     for (int i = 0; i < length && i < 255; i++) target[i] = (char)kui_loopback_byte(app, i);

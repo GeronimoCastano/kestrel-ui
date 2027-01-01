@@ -328,6 +328,15 @@ int kui_http_status(KuiApp app, int id) {
     return status;
 }
 
+int kui_http_failure(KuiApp app, int id) {
+    if (g_lock == NULL) return KUI_FAILURE_NONE;
+    SDL_LockMutex(g_lock);
+    KuiHttpRequest *request = find_request(app, id);
+    int failure = request != NULL && request->status == 0 ? (request->failure != 0 ? request->failure : KUI_FAILURE_OTHER) : KUI_FAILURE_NONE;
+    SDL_UnlockMutex(g_lock);
+    return failure;
+}
+
 double kui_http_received(KuiApp app, int id) {
     if (g_lock == NULL) return 0.0;
     SDL_LockMutex(g_lock);
@@ -515,6 +524,7 @@ static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
 }
 #else
 #include "net/pin_curl.h"
+#include "net/failure.h"
 
 #if LIBCURL_VERSION_NUM >= 0x075000
 /* Runs after each connection and before the request, also for a redirect. */
@@ -585,7 +595,9 @@ static int transfer(KuiHttpRequest *request, Sink *body, Sink *headers) {
         ready = false;
 #endif
     }
-    if (ready && curl_easy_perform(curl) == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    CURLcode result = ready ? curl_easy_perform(curl) : CURLE_FAILED_INIT;
+    if (result == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    else request->failure = failure_of(result);
     curl_slist_free_all(list);
     curl_easy_cleanup(curl);
     return (int)status;

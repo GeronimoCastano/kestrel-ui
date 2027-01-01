@@ -4,6 +4,7 @@
 
 #include "net/pin_apple.h"
 #include "net/socket.h"
+#include "net/failure.h"
 
 @interface KuiWebSocket : NSObject <NSURLSessionWebSocketDelegate>
 @end
@@ -153,6 +154,7 @@
     if (_stranger) { [self over:KUI_SOCKET_WRONG_CERTIFICATE reason:nil]; return; }
     NSHTTPURLResponse *response = (NSHTTPURLResponse *)task.response;
     BOOL refused = [response isKindOfClass:NSHTTPURLResponse.class] && response.statusCode != 101;
+    if (!refused && !_over) _live->failure = failure_of(error);
     [self over:refused ? (int)response.statusCode : (int)_task.closeCode reason:nil];
 }
 

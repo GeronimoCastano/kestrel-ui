@@ -37,6 +37,7 @@ typedef struct KuiSocket {
     int references;
     int state;     /* 0 while it connects, 1 open, 2 over, 3 over after it was open */
     int code;
+    int failure;   /* KUI_FAILURE_*, set by a backend that knows before it calls kui_socket_over */
     char reason[256];
     KuiSocketMessage *first, *last, *current;
     size_t waiting;

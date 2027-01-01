@@ -58,6 +58,8 @@ public class Live {
     public var problem : String
     /// The WebSocket close code or the HTTP status that ended the last connection, or 0 when the network failed.
     public var code : Int
+    /// Why the last connection failed, when `code` is 0 or 1015.
+    public var failure : host.Failure
     private var window : Option[host.AppRef]
     private var url : String
     private var certificate : String
@@ -79,6 +81,7 @@ public class Live {
         this.connections = 0
         this.problem = ""
         this.code = 0
+        this.failure = host.Failure.NoFailure
         this.window = None
         this.url = url
         this.certificate = certificate
@@ -191,6 +194,7 @@ public class Live {
 
     private mut function ended(app : host.AppRef) : void or Error with Effects {
         this.code = host.socketCode(app, this.id)
+        this.failure = host.socketFailure(app, this.id)
         let reason := host.socketReason(app, this.id)
         host.socketClose(app, this.id)
         this.id = 0

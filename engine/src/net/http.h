@@ -18,6 +18,7 @@ typedef struct KuiHttpRequest {
     char *body;
     char *save_path;
     KuiPin pin;     /* never bad once a backend has the request */
+    int failure;    /* KUI_FAILURE_*, set by a backend that knows before it calls kui_http_finish */
     int status;     /* -1 while running, 0 when the network failed, else the HTTP status */
     unsigned char *data;
     size_t length;

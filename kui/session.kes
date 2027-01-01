@@ -6423,6 +6423,7 @@ package function socketOpen(app : AppRef, url : String, headers : String, certif
 }
 package function socketState(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_state(app.toDouble(), id.toDouble()))
 package function socketCode(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_code(app.toDouble(), id.toDouble()))
+package function socketFailure(app : AppRef, id : Int) : Failure with Effects = failure(intFromNative(kk_socket_failure(app.toDouble(), id.toDouble())))
 package function socketNext(app : AppRef, id : Int) : Int with Effects = intFromNative(kk_socket_next(app.toDouble(), id.toDouble()))
 package function socketSend(app : AppRef, id : Int, text : String) : Bool with Effects = kk_socket_send(app.toDouble(), id.toDouble(), forEngine(text))
 package function socketClose(app : AppRef, id : Int) : void with Effects { kk_socket_close(app.toDouble(), id.toDouble()) }
@@ -6998,6 +6999,55 @@ public function httpRequest(app : AppRef, method : String, url : String, headers
 /// - `httpFree`
 public function httpStatus(app : AppRef, id : Int) : Int or Error with Effects =
     intFromNative(kk_http_status(app.toDouble(), nativeInt(id)?))
+/// Why a request or a live connection got no answer.
+///
+/// ## Discussion
+/// Use it to say what a person can do about it. `NoFailure` stands for an answer, also one such as 404. `Offline` means that the
+/// device has no network, `NoHost` that nobody has this name, `Refused` that the computer takes no connection, `TimedOut` that nothing
+/// came back, and `Certificate` that the server could not prove who it is. `Unknown` is everything else.
+///
+/// ## Availability
+/// macOS, iOS and Linux, which has no `Offline`. Windows and Android give `Unknown`.
+///
+/// ## See also
+/// - `httpFailure`
+/// - `kui.live.Live`
+public enum Failure {
+    NoFailure
+    Unknown
+    Offline
+    NoHost
+    Refused
+    TimedOut
+    Certificate
+}
+
+function failure(code : Int) : Failure = match code {
+    0 => Failure.NoFailure, 2 => Failure.Offline, 3 => Failure.NoHost, 4 => Failure.Refused,
+    5 => Failure.TimedOut, 6 => Failure.Certificate, _ => Failure.Unknown,
+}
+
+/// Returns why a request got no answer, once its `httpStatus` is `0`.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | The window that sent it. |
+/// | `id` | `Int` | Required | The id from `httpRequest`. |
+///
+/// ## Return value
+/// `Failure.NoFailure` while it runs, after an answer, and for an id that was freed.
+///
+/// ## Errors
+/// `RuntimeError.Arithmetic` when `id` is outside the signed 32-bit Int range.
+///
+/// ## Availability
+/// As for `Failure`.
+///
+/// ## See also
+/// - `httpStatus`
+public function httpFailure(app : AppRef, id : Int) : Failure or Error with Effects =
+    failure(intFromNative(kk_http_failure(app.toDouble(), nativeInt(id)?)))
 /// Returns how many bytes of a response body have arrived, while the request runs and after it.
 ///
 /// ## Discussion

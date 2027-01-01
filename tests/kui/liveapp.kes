@@ -32,7 +32,7 @@ function event(mut page : Page, app : AppRef) : Bool or Error with Effects {
         httpFree(app, id)?
     }
     let stands := f"{page.line.status}|{page.line.connections}|{page.line.code}|{page.line.problem}"
-    if stands != page.said { page.said = stands; say(stands)? }
+    if stands != page.said { page.said = stands; say(stands)?; say(f"why {page.line.failure}")? }
     for (i in range(page.line.messages.length())) {
         let message := page.line.messages[i]
         say(f"heard {message.length()} {message.slice(0, 40)}")?

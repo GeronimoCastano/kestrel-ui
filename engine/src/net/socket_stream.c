@@ -20,7 +20,7 @@
 typedef struct Stream Stream;
 /* Connects to the host of `url` and waits for it. NULL when that fails or `quit` is set. `stranger` tells that
  * the server showed another certificate than the pinned one. */
-static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger);
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger, int *failure);
 /* Waits for bytes. 0 or less: the stream ended, or was silent for KUI_SOCKET_SILENT_MS. */
 static int stream_read(Stream *stream, char *out, int cap);
 static bool stream_write(Stream *stream, const char *data, size_t length);
@@ -311,7 +311,7 @@ static int reader_main(void *data) {
     Socket *socket = live->backend;
     SDL_Thread *writer = NULL;
     bool stranger = false;
-    Stream *stream = stream_open(live->url, &live->pin, &socket->quit, &stranger);
+    Stream *stream = stream_open(live->url, &live->pin, &socket->quit, &stranger, &live->failure);
     if (stranger) socket->code = KUI_SOCKET_WRONG_CERTIFICATE;
     SDL_LockMutex(socket->lock);
     socket->stream = stream;
@@ -396,7 +396,8 @@ struct Stream {
     jmethodID read, write, cut, close;
 };
 
-static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger) {
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger, int *failure) {
+    (void)failure;
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     Stream *stream = calloc(1, sizeof(*stream));
     if (stream == NULL || env == NULL || SDL_GetAtomicInt(quit) != 0 || (*env)->PushLocalFrame(env, 16) != 0) {
@@ -466,6 +467,7 @@ static void stream_free(Stream *stream) {
 #elif defined(KUI_HAVE_CURL)
 
 #include "net/pin_curl.h"
+#include "net/failure.h"
 #include <poll.h>
 #include <sys/socket.h>
 
@@ -480,7 +482,7 @@ static int stop_when_told(void *quit, curl_off_t a, curl_off_t b, curl_off_t c, 
     return SDL_GetAtomicInt(quit);
 }
 
-static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger) {
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger, int *failure) {
     Stream *stream = calloc(1, sizeof(*stream));
     if (stream == NULL) return NULL;
     stream->lock = SDL_CreateMutex();
@@ -499,7 +501,9 @@ static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *qu
         curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, stop_when_told);
         curl_easy_setopt(curl, CURLOPT_XFERINFODATA, quit);
         bool pinned = pin->kind != KUI_PIN_NONE;
-        if ((!pinned || pin_prepare(curl)) && curl_easy_perform(curl) == CURLE_OK) {
+        CURLcode result = !pinned || pin_prepare(curl) ? curl_easy_perform(curl) : CURLE_FAILED_INIT;
+        if (result != CURLE_OK) *failure = failure_of(result);
+        else {
             /* Only the TLS handshake has happened so far. */
             *stranger = pinned && !pin_accepts(curl, pin);
             if (!*stranger) curl_easy_getinfo(curl, CURLINFO_ACTIVESOCKET, &stream->socket);
@@ -551,7 +555,8 @@ static void stream_free(Stream *stream) {
 #else
 
 struct Stream { int unused; };
-static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger) {
+static Stream *stream_open(const char *url, const KuiPin *pin, SDL_AtomicInt *quit, bool *stranger, int *failure) {
+    (void)failure;
     (void)url; (void)pin; (void)quit; (void)stranger;
     return NULL;
 }

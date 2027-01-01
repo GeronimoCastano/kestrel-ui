@@ -6844,6 +6844,60 @@ All platforms with the HTTP bridge; see `httpRequest` for backend differences.
 - `httpText`
 - `httpFree`
 
+## `Failure`
+
+```kestrel
+public enum Failure {
+    NoFailure,
+    Unknown,
+    Offline,
+    NoHost,
+    Refused,
+    TimedOut,
+    Certificate,
+}
+```
+
+Why a request or a live connection got no answer.
+
+## Discussion
+Use it to say what a person can do about it. `NoFailure` stands for an answer, also one such as 404. `Offline` means that the
+device has no network, `NoHost` that nobody has this name, `Refused` that the computer takes no connection, `TimedOut` that nothing
+came back, and `Certificate` that the server could not prove who it is. `Unknown` is everything else.
+
+## Availability
+macOS, iOS and Linux, which has no `Offline`. Windows and Android give `Unknown`.
+
+## See also
+- `httpFailure`
+- `kui.live.Live`
+
+## `httpFailure`
+
+```kestrel
+public function httpFailure(app : AppRef, id : Int) : Failure or Error with Effects
+```
+
+Returns why a request got no answer, once its `httpStatus` is `0`.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The window that sent it. |
+| `id` | `Int` | Required | The id from `httpRequest`. |
+
+## Return value
+`Failure.NoFailure` while it runs, after an answer, and for an id that was freed.
+
+## Errors
+`RuntimeError.Arithmetic` when `id` is outside the signed 32-bit Int range.
+
+## Availability
+As for `Failure`.
+
+## See also
+- `httpStatus`
+
 ## `httpReceived`
 
 ```kestrel

@@ -247,6 +247,14 @@ class LiveConnection(Talk):
         self.said("Closed|0|0|The server must use a secure address.")
         self.stop()
 
+    @unittest.skipIf(os.name == "nt", "Windows does not say why")
+    def test_says_why_nobody_answers(self):
+        with socket.create_server(("127.0.0.1", 0)) as gone:
+            port = gone.getsockname()[1]
+        self.start(f"ws://127.0.0.1:{port}/room")
+        self.said("why Refused")
+        self.stop()
+
     def test_ends_while_it_connects(self):
         self.start()
         self.visitor()
@@ -311,6 +319,7 @@ class PinnedCertificate(Talk):
         self.start(self.address("wss"), self.other)
         self.hears_nothing()
         self.said("Closed|0|1015|The server showed another certificate than this app expects.")
+        self.said("why Certificate")
         self.server.settimeout(1.5)
         with self.assertRaises(TimeoutError):
             self.server.accept()

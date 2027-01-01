@@ -1814,6 +1814,15 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
                      const char *body, const char *save_path, const char *certificate, int msg);
 int kui_event_http(KuiApp app);
 int kui_http_status(KuiApp app, int id);
+/* Why a request or a live connection got no answer. Windows and Android know only KUI_FAILURE_OTHER. */
+#define KUI_FAILURE_NONE 0
+#define KUI_FAILURE_OTHER 1
+#define KUI_FAILURE_OFFLINE 2     /* the device has no network */
+#define KUI_FAILURE_HOST 3        /* nobody has this name */
+#define KUI_FAILURE_REFUSED 4     /* the device is there, or not, and takes no connection */
+#define KUI_FAILURE_TIMEOUT 5
+#define KUI_FAILURE_CERTIFICATE 6 /* the server could not prove who it is */
+int kui_http_failure(KuiApp app, int id);
 /* The bytes of the body received so far, also for a request with a save path. */
 double kui_http_received(KuiApp app, int id);
 /* A response header value as stored after a completed request: the name is matched without
@@ -1838,6 +1847,7 @@ void kui_http_shutdown(KuiApp app);
 int kui_socket_open(KuiApp app, const char *url, const char *headers, const char *certificate, int msg);
 int kui_socket_state(KuiApp app, int id);
 int kui_socket_code(KuiApp app, int id);
+int kui_socket_failure(KuiApp app, int id);
 int kui_socket_reason_byte(KuiApp app, int id, int index);
 int kui_socket_next(KuiApp app, int id);
 int kui_socket_byte(KuiApp app, int id, int index);
