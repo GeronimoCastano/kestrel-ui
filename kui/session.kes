@@ -238,6 +238,7 @@ public function beginSession(title : String, width : Int, height : Int,
     let app := if fontPath == "" then  kk_app_create(forEngine(title), nativeWidth, nativeHeight, nativeMode) 
                else  kk_app_create_with_font(forEngine(title), nativeWidth, nativeHeight, nativeMode, forEngine(fontPath)) 
     if app == 0 { return RuntimeError.Io("Could not create the native UI") }
+    kk_native_text(app, true)
     let nativeBar := nativeUInt(barColor)?
     let nativeText := nativeUInt(textColor)?
     let titleShown : double = if titlebarVisible then 1.0 else 0.0
@@ -2355,7 +2356,16 @@ public function editInput(app : AppRef, node : NodeRef, mut buffer : TextBuffer,
         setPreedit(buffer, text, eventPreeditCaret(app))
         return true
     }
+    if eventKindCode(app) == TEXT_EDIT {
+        let text := eventText(app, false)?
+        let same := text == buffer.value
+        if text.byteLength() <= buffer.maxBytes { buffer.value = text }
+        select(buffer, eventKey(app), eventPreeditCaret(app))
+        return !same
+    }
     if !eventIs(app, EventKind.KeyDown) { return false }
+    // The system edits the field, and has had this key.
+    if kk_native_text_edits(app.toDouble()) { return false }
     let key := eventKey(app)
     let primary := eventPrimary(app)
     let shift := eventShift(app)
@@ -2390,6 +2400,9 @@ public function editInput(app : AppRef, node : NodeRef, mut buffer : TextBuffer,
     // A field that shows several lines takes a new one, also when the caller does not say so.
     handleKey(buffer, key, shift, primary, multiline || kk_node_multiline(app.toDouble(), node.toDouble()))
 }
+
+// The system's own text controls changed the field.
+const TEXT_EDIT : Int = 31
 
 function selectsWord() : Bool {
     when target.os == "macos" { return true }

@@ -413,6 +413,7 @@ public class Ui[S] {
     public var safeTop : double
     public var safeBottom : double
     public var keyboard : double
+    public var focusedKey : String
     public var languages : List[String] := []
     public var region : String := ""
     public var firstWeekday : Int := 0
@@ -428,7 +429,7 @@ public class Ui[S] {
     public mut function unsaved(move save : (mut state : S, app : AppRef) -> Bool or Error with Effects, name : String = "") : void
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE) : double
     public mut function list(key : String, count : Int, rowHeight : double, row : (mut ui : Ui[S], index : Int) -> Node or Error, width : double = 0.0, height : double = 0.0, grow : double = 1.0, padding : double = 0.0, overscan : Int = 4, reveal : Int = -1, fillColor : Int = 0, radius : double = 0.0, scrollbar : Int = 1, scrollbarColor : Int = 0, role : String = "list", label : String = "") : Node or Error
-    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0) : Node
+    public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0, maxHeight : double = 0.0, lineHeight : double = 0.0) : Node
     public mut function after(key : String, ms : double, move run : (mut state : S) -> void or Error with Effects) : void
     public mut function load(key : String, url : String, move run : (mut state : S, reply : Response or Error) -> void or Error with Effects, method : String = "GET", body : String = "", headers : Map[String, String] = Map(), wait : double = 0.0, certificate : String = "") : void
     public mut function photos(move run : (mut state : S, files : List[String] or Error) -> void or Error with Effects, limit : Int = 1) : Int or Error
@@ -449,8 +450,9 @@ public class Ui[S] {
     public function refusedShortcuts() : List[String]
     public mut function popover(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, anchor : String = "", left : double = -1.0, top : double = -1.0, width : double = 0.0, height : double = 0.0) : void or Error
     public mut function dialog(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, shade : Int = 0x0B0D1299) : void or Error
-    public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066, page : String = "", move onBack : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}) : void or Error
+    public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = -1, page : String = "", move onBack : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}) : void or Error
     public mut function window(key : String, title : String, width : Int, height : Int, move view : (state : S, mut ui : Ui[S]) -> Node or Error, move onClose : (mut state : S) -> void or Error with Effects, resizable : Bool = true) : void or Error
+    public mut function float(key : String, move content : Node, atTop : Bool = false) : void
 }
 ```
 
@@ -560,6 +562,14 @@ public var keyboard : double
 ```
 
 How far the keyboard on the screen covers the window from below, in points. `safeHeight` leaves that out.
+
+### `focusedKey`
+
+```kestrel
+public var focusedKey : String
+```
+
+The key of the element that has the focus, such as the field that somebody writes in. Empty for none.
 
 ### `languages`
 
@@ -923,7 +933,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `input`
 
 ```kestrel
-public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0) : Node
+public mut function input(key : String, value : String, move onChange : (mut state : S, text : String) -> void or Error with Effects, label : String = "", placeholder : String = "", move onSubmit : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}, secure : Bool = false, multiline : Bool = false, width : double = 280.0, height : double = 44.0, fillColor : Int = FIELD_FILL, textColor : Int = FIELD_INK, placeholderColor : Int = 0, fontSize : double = 16.0, borderColor : Int = 0, borderWidth : double = 0.0, focusColor : Int = FIELD_FOCUS, radius : double = 8.0, paddingX : double = -1.0, kind : InputKind = InputKind.Text, focusRing : Bool = true, fontFamily : Int = 0, maxHeight : double = 0.0, lineHeight : double = 0.0) : Node
 ```
 
 Creates a text field for text that your state holds.
@@ -963,6 +973,8 @@ Use `textField` with a `TextBinding` when the app itself needs the selection.
 | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
 | `focusRing` | `Bool` | `true` | `false` shows neither ring nor glow while the field has the focus. Show it in another way, or people on a keyboard cannot tell where they are. |
 | `fontFamily` | `Int` | `0` | Font from `fontLoad` or one of the built-in families. `0` takes the app's font. |
+| `maxHeight` | `double` | `0.0` | With `multiline`, the field grows with its text from `height` to this height in points, and then scrolls. `0` keeps it at `height`. |
+| `lineHeight` | `double` | `0.0` | Height of a line as a multiple of the text size. `0` takes the font's. |
 
 ## Availability
 macOS, Windows, Linux, iOS and Android.
@@ -1704,7 +1716,7 @@ macOS, Windows, Linux, iOS and Android.
 ### `sheet`
 
 ```kestrel
-public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = 0x00000066, page : String = "", move onBack : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}) : void or Error
+public mut function sheet(key : String, move content : Node, move onClose : (mut state : S) -> void or Error with Effects, height : double = 0.0, full : Bool = false, handle : Bool = true, fillColor : Int = 0, radius : double = 20.0, shade : Int = -1, page : String = "", move onBack : (mut state : S) -> void or Error with Effects = (mut _s : S) => {}) : void or Error
 ```
 
 Slides a page up over the scene, until someone pulls it down or closes it.
@@ -1734,7 +1746,7 @@ free at its end. In a wide window it is 640 points wide.
 | `handle` | `Bool` | `true` | Whether a small bar at the top shows that it can be pulled. It lies over the first 14 points of the content. |
 | `fillColor` | `Int` | `0` | Colour of the sheet, as `0xRRGGBBAA`. `0` takes the surface of `ui.theme`. |
 | `radius` | `double` | `20.0` | Radius of its two upper corners in points. |
-| `shade` | `Int` | `0x00000066` | Colour over the scene, as `0xRRGGBBAA`. |
+| `shade` | `Int` | `-1` | Colour over the scene, as `0xRRGGBBAA`. Below zero takes the shade of iOS, which is stronger in the dark. |
 | `page` | `String` | `""` | A name of the page inside the sheet, when that is not its first one. On iOS such pages slide in and out inside the sheet. |
 | `onBack` | `(mut state : S) -> void or Error with Effects` | does nothing | Goes back from `page`, as the handler of `ui.onBack` does from a page of the scene. |
 
@@ -1794,6 +1806,29 @@ macOS, Windows, Linux, iOS and Android.
 - `dialog`
 - `kui.session.raiseWindow`
 - `kui.testing.TestApp.useWindow`
+
+### `float`
+
+```kestrel
+public mut function float(key : String, move content : Node, atTop : Bool = false) : void
+```
+
+Shows a node over everything else, sheets and dialogs included, such as a message of your own look.
+
+## Discussion
+Call it while building the view, for as long as the node shows. It is centred at the bottom of the window, or
+under the status bar with `atTop`, and slides in from there. `ui.after` can take it away. For a plain message
+use `kui.controls.toast`.
+
+## Parameters
+| Name | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Name of the layer, one for each. |
+| `content` | `Node` | required | What it shows. Set `pointerEventsAuto` on it if it takes presses. |
+| `atTop` | `Bool` | `false` | Whether it comes from the top. |
+
+## Availability
+macOS, Windows, Linux, iOS and Android.
 
 ## `run`
 

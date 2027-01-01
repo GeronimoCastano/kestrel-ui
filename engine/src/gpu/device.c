@@ -1207,6 +1207,9 @@ static void finish_at_exit(void) {
 }
 
 bool kui_gpu_init(KuiAppRec *app) {
+#if defined(SDL_PLATFORM_IOS) && TARGET_OS_SIMULATOR
+    kui_uikit_allow_simulator_gpu();
+#endif
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV;
     app->gpu = SDL_CreateGPUDevice(formats, false, NULL);
     if (app->gpu == NULL) {

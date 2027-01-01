@@ -50,6 +50,8 @@ const INK : Int = 0x06DBDEE1FF
 /// | `focusBorderColor` | `Int` | `0` | Border colour while the field has focus, in `0xRRGGBBAA` order; `0` keeps `borderColor`. |
 /// | `focusGlowColor` | `Int` | `0` | Colour of a 3-point ring around the field while it has focus; `0` draws none. |
 /// | `kind` | `InputKind` | `InputKind.Text` | What the field takes. It decides the keyboard of a phone and what the system offers to fill in. |
+/// | `maxHeight` | `double` | `0.0` | With `multiline`, the field grows with its text from `height` to this height in points, and then scrolls. `0` keeps it at `height`. |
+/// | `lineHeight` | `double` | `0.0` | Height of a line as a multiple of the text size. `0` takes the font's. |
 ///
 /// ## Return value
 /// A `Node` for the text input snapshot with the given style and gutter options.
@@ -72,8 +74,10 @@ public function textEditor(buffer : TextBuffer, key : String, label : String,
                            showPlaceholder : Bool = true, fontFamily : Int = 0,
                            gutterWidth : double = 0.0, gutterFillColor : Int = 0, gutterTextColor : Int = 0,
                            paddingX : double = -1.0, focusBorderColor : Int = 0,
-                           focusGlowColor : Int = 0, kind : InputKind = InputKind.Text) : Node =
-    Node(8, key = key, text = buffer.value, width = width, height = height, multiline = multiline,
+                           focusGlowColor : Int = 0, kind : InputKind = InputKind.Text,
+                           maxHeight : double = 0.0, lineHeight : double = 0.0) : Node =
+    Node(8, key = key, text = buffer.value, width = width, height = if multiline && maxHeight > height then 0.0 else height, multiline = multiline,
+         minHeight = if multiline && maxHeight > height then height else 0.0, maxHeight = if multiline && maxHeight > height then maxHeight else 0.0, lineHeight = lineHeight,
          fillColor = fillColor, textColor = textColor, radius = radius, placeholder = showPlaceholder,
          hint = placeholderText, placeholderColor = placeholderColor,
          gutterWidth = gutterWidth, gutterFillColor = gutterFillColor, gutterTextColor = gutterTextColor,

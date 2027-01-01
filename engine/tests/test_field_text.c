@@ -139,6 +139,53 @@ static void long_paragraph(KuiApp app) {
     free(text);
 }
 
+/* A field without a height, but with a greatest one, is as tall as its text and then scrolls. */
+static void growing_field(KuiApp app) {
+    double heights[4];
+    const char *texts[4] = {"", "One line", "One line\nand a second", "1\n2\n3\n4\n5\n6\n7\n8\n9"};
+    for (int i = 0; i < 4; i++) {
+        kui_frame_begin(app);
+        KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+        KuiNode node = kui_node(app, KUI_INPUT, root, "grows");
+        kui_node_f32(app, node, KUI_PROP_WIDTH, 200);
+        kui_node_f32(app, node, KUI_PROP_FONT_SIZE, 16);
+        kui_node_f32(app, node, KUI_PROP_LINE_HEIGHT, 1.25);
+        kui_node_f32(app, node, KUI_PROP_MIN_HEIGHT, 36);
+        kui_node_f32(app, node, KUI_PROP_MAX_HEIGHT, 100);
+        kui_node_flag(app, node, KUI_FLAG_MULTILINE, true);
+        kui_node_text(app, node, texts[i]);
+        kui_node_caret(app, node, 0, true);
+        kui_frame_end(app);
+        heights[i] = kui_node_h(app, node);
+        /* The first line stays where it is while the field grows. */
+        CHECK(fabs(kui_text_caret_y(app, node, 0) - 8.0) < 0.01);
+    }
+    CHECK(fabs(heights[0] - 36.0) < 0.01 && fabs(heights[1] - 36.0) < 0.01);
+    CHECK(fabs(heights[2] - 56.0) < 0.01 && fabs(heights[3] - 100.0) < 0.01);
+}
+
+/* KUI_WORD_BREAK_FIT: as wide as the widest line, and no word alone at the end. */
+static void fitted_text(KuiApp app) {
+    double widths[2];
+    for (int fit = 0; fit < 2; fit++) {
+        kui_frame_begin(app);
+        KuiNode root = kui_node(app, KUI_COLUMN, 0, "root");
+        KuiNode line = kui_node(app, KUI_ROW, root, "line");
+        kui_node_f32(app, line, KUI_PROP_WIDTH, 300);
+        KuiNode node = kui_node(app, KUI_TEXT, line, "fits");
+        kui_node_f32(app, node, KUI_PROP_FONT_SIZE, 16);
+        kui_node_f32(app, node, KUI_PROP_MAX_WIDTH, 200);
+        kui_node_f32(app, node, KUI_PROP_WORD_BREAK, fit ? KUI_WORD_BREAK_FIT : 0);
+        kui_node_text(app, node, "The carrots fill the space below");
+        kui_frame_end(app);
+        widths[fit] = kui_node_w(app, node);
+        int space = (int)strlen("The carrots fill the");
+        double before = kui_text_caret_y(app, node, space - 2), after = kui_text_caret_y(app, node, space + 3);
+        CHECK(fit ? after > before : after == before);
+    }
+    CHECK(widths[0] == 200.0 && widths[1] < 190.0 && widths[1] > 100.0);
+}
+
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
     KuiApp app = kui_app_create_with_font("fields", 360, 240, KUI_APP_HEADLESS, "assets/fonts/InterVariable.ttf");
@@ -147,6 +194,8 @@ int main(void) {
     multiline_field(app);
     single_line_field(app);
     long_paragraph(app);
+    growing_field(app);
+    fitted_text(app);
     kui_app_destroy(app);
     if (failures == 0) printf("field text tests passed\n");
     return failures == 0 ? 0 : 1;

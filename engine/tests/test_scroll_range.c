@@ -271,6 +271,19 @@ int main(void) {
     kui_node_i32(app, sticky, KUI_PROP_POSITION, 2);
     kui_node_f32(app, sticky, KUI_PROP_TOP, 0);
 
+    /* `top` says where a sticky box stops. Until it gets there it stays in its place, 40 below the top. */
+    KuiNode waits_host = scroll_box(app, root, "waits-host", 100, 100);
+    KuiNode sticks_host = scroll_box(app, root, "sticks-host", 100, 100);
+    kui_node_f32(app, sticks_host, KUI_PROP_SCROLL_Y, 60);
+    KuiNode hosts[2] = {waits_host, sticks_host}, pinned[2];
+    for (int i = 0; i < 2; i++) {
+        sized_box(app, hosts[i], i ? "above-1" : "above-0", 50, 40);
+        pinned[i] = sized_box(app, hosts[i], i ? "pinned-1" : "pinned-0", 50, 20);
+        kui_node_i32(app, pinned[i], KUI_PROP_POSITION, 2);
+        kui_node_f32(app, pinned[i], KUI_PROP_TOP, 10);
+        sized_box(app, hosts[i], i ? "below-1" : "below-0", 50, 300);
+    }
+
     /* Overflow clipping hides a box's children, so they do not count. A clip-path circle
      * sets the clip flag too, but it paints over the children and does not move their
      * boxes, so the 300 px grandchild counts: 300 - 100 = 200. */
@@ -300,6 +313,8 @@ int main(void) {
     CHECK(fabs(kui_node_max_scroll_y(app, fits)) < 0.001);
     CHECK(fabs(kui_node_max_scroll_x(app, fits)) < 0.001);
     CHECK(fabs(kui_node_max_scroll_y(app, sticky_host) - 50) < 0.001);
+    CHECK(fabs(kui_node_viewport_y(app, pinned[0]) - kui_node_viewport_y(app, waits_host) - 40) < 0.001);
+    CHECK(fabs(kui_node_viewport_y(app, pinned[1]) - kui_node_viewport_y(app, sticks_host) - 10) < 0.001);
     CHECK(fabs(kui_node_max_scroll_y(app, clip_host) - 200) < 0.001);
     CHECK(fabs(kui_node_max_scroll_y(app, clip_host_overflow)) < 0.001);
     /* Only scroll containers have a range. */

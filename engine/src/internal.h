@@ -1630,6 +1630,8 @@ typedef struct KuiAppRec {
     bool focus_keyboard;   /* focus last moved by the keyboard, so :focus-visible applies */
     bool focus_from_pointer;
     uint64_t focus_identity;
+    bool native_text;  /* the app takes KUI_EVENT_TEXT_EDIT */
+    bool text_drawn;   /* a frame is complete */
     uint64_t blur_identity;           /* what held focus when the window lost it, for its return */
     char frame_focus_key[KUI_KEY_CAP]; /* the focused node's key while a frame rebuilds the tree */
     uint64_t focus_name, press_name; /* kui_node_name of the focused and the pressed node */
@@ -2045,10 +2047,24 @@ void kui_uikit_detach_chrome(KuiAppRec *app);
 /* How far the keyboard on the screen reaches up from the bottom of the window, as it is drawn now, and whether it moves. */
 double kui_uikit_keyboard_height(KuiAppRec *app);
 bool kui_uikit_keyboard_moves(void);
+bool kui_uikit_text_pulls(const KuiAppRec *app);
+/* Keeps the system's text view in the field with the keyboard. `drawn` after a frame. False when SDL edits the field. */
+bool kui_uikit_text_sync(KuiAppRec *app, bool drawn);
+bool kui_uikit_text_take(KuiAppRec *app);
+bool kui_uikit_text_menu(KuiAppRec *app);
+bool kui_uikit_text_holds(const KuiAppRec *app, const KuiNodeRec *node);
+bool kui_uikit_text_shows(const KuiAppRec *app, const KuiNodeRec *node);
 /* Each presented frame asks iOS for the panel's full rate. Without the request a ProMotion
  * display shows Metal frames at 60 Hz however fast the app draws. */
 void kui_uikit_frame_presented(KuiAppRec *app);
 bool kui_uikit_drawable_ready(void);
+/* Runs the main run loop for one turn, and waits for something to do for at most this long. */
+void kui_uikit_pump(double wait_ms);
+void kui_uikit_wake_loop(void);
+/* When the frame that is being built reaches the screen, on CACurrentMediaTime's clock. Zero when unknown. */
+double kui_uikit_frame_shown_time(void);
+/* iOS simulator: lets SDL use its GPU. */
+void kui_uikit_allow_simulator_gpu(void);
 /* Waits for the next display-paced drawable; false when frames are not display-paced. */
 bool kui_uikit_wait_vsync(KuiAppRec *app);
 /* The time, on CACurrentMediaTime's clock, whose scroll offset the next frame shows; 0 if unknown. */
@@ -2180,6 +2196,9 @@ int kui_text_emit(KuiAppRec *app, const char *text, double size, double x, doubl
 void kui_text_measure_width(KuiAppRec *app, const char *text, double size, double max_width,
                             double *width, double *height);
 double kui_text_node_line_box(KuiAppRec *app, const KuiNodeRec *node);
+bool kui_field_grows(const KuiNodeRec *node);
+double kui_field_top(const KuiNodeRec *node, double line);
+double kui_field_height(KuiAppRec *app, KuiNodeRec *node, double width);
 /* One glyph with its pen at x on the base line y, from the atlas of the texts. */
 void kui_text_glyph_draw(KuiAppRec *app, int family, unsigned int glyph_id, double size, double x, double y,
                          uint32_t color, const float clip[4]);

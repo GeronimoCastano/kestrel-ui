@@ -2,6 +2,22 @@
 #import <QuartzCore/CAMetalDisplayLink.h>
 #import <objc/runtime.h>
 #include "../internal.h"
+#if TARGET_OS_SIMULATOR
+#import <Metal/Metal.h>
+
+/* The simulator draws with the Mac's GPU and says that it is of an older family than SDL asks for. SDL would
+ * refuse it, and every frame would be drawn in software at a few frames a second. */
+static BOOL simulator_family(id device, SEL name, MTLGPUFamily family) {
+    (void)device; (void)name;
+    return family <= MTLGPUFamilyApple3 || family == MTLGPUFamilyCommon1;
+}
+
+void kui_uikit_allow_simulator_gpu(void) {
+    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+    Method method = device != nil ? class_getInstanceMethod([(NSObject *)device class], @selector(supportsFamily:)) : NULL;
+    if (method != NULL) method_setImplementation(method, (IMP)simulator_family);
+}
+#endif
 
 static UIColor *chrome_color(uint32_t color) {
     return [UIColor colorWithRed:((color >> 24) & 0xFF) / 255.0
@@ -182,9 +198,36 @@ void kui_uikit_frame_presented(KuiAppRec *app) {
     frame_rate_link.link.paused = NO;
 }
 
+/* The longest that the run loop keeps a frame waiting when it always has more to do. */
+#define KUI_PUMP_MOST 0.002
+
+void kui_uikit_pump(double wait_ms) {
+    CFTimeInterval until = CACurrentMediaTime() + KUI_PUMP_MOST;
+    CFRunLoopRunResult did = CFRunLoopRunInMode(kCFRunLoopDefaultMode, wait_ms / 1000.0, true);
+    while (did == kCFRunLoopRunHandledSource && CACurrentMediaTime() < until)
+        did = CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.0, true);
+    /* A scroll view of the system that has a finger on it runs in a mode of its own. */
+    until = CACurrentMediaTime() + KUI_PUMP_MOST;
+    do did = CFRunLoopRunInMode((__bridge CFStringRef)UITrackingRunLoopMode, 0.0, true);
+    while (did == kCFRunLoopRunHandledSource && CACurrentMediaTime() < until);
+}
+
+void kui_uikit_wake_loop(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{});
+}
+
 /* The moment whose scroll offset the next frame should show: its presentation time less two
  * refreshes, the lag UIKit's own content has. Zero when no display-paced drawable is waiting. */
 double kui_uikit_frame_sample_time(void) {
+    if (@available(iOS 17.0, *)) {
+        KuiPacedLink *paced = paced_link;
+        double shown = kui_uikit_frame_shown_time();
+        return shown > 0.0 ? shown - 2.0 / (double)paced.hz : 0.0;
+    }
+    return 0.0;
+}
+
+double kui_uikit_frame_shown_time(void) {
     if (@available(iOS 17.0, *)) {
         KuiPacedLink *paced = paced_link;
         if (paced == nil || paced.hz <= 0 || paced.pendingDeadline <= 0.0) return 0.0;
@@ -197,7 +240,7 @@ double kui_uikit_frame_sample_time(void) {
             target += period;
             if (target <= now) target += ceil((now - target) / period + 1e-6) * period;
         }
-        return target - 2.0 * period;
+        return target;
     }
     return 0.0;
 }

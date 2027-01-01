@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 665 functions in the public headers, with the comments from the source.
+The 667 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -1913,6 +1913,26 @@ Declared in `kui.h`.
 ```c
 int kui_native_tabs(KuiApp app, const char *title, const char *items, int initial);
 ```
+
+Declared in `kui.h`.
+
+### `kui_native_text`
+
+```c
+void kui_native_text(KuiApp app, bool on);
+```
+
+Lets the system's own text controls edit the fields of an app that takes KUI\_EVENT\_TEXT\_EDIT. Only iOS has them.
+
+Declared in `kui.h`.
+
+### `kui_native_text_edits`
+
+```c
+bool kui_native_text_edits(KuiApp app);
+```
+
+Whether the system edits the field with the keyboard now. Typing and its keys are then not for the app.
 
 Declared in `kui.h`.
 

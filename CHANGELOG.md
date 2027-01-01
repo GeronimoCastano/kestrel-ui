@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- On iOS a field is the system's own while somebody writes in it: the menu with Paste, AutoFill and Select, the handles of a
+  selection, the magnifier, autocorrection, suggestions and dictation. The engine drew these itself, or had none. Nothing
+  changes in the app's code. Passwords, codes and the code editor keep the engine's field.
+- On iOS, Return ends the writing in a field of one line and puts the keyboard away, search fields offer suggestions, and a
+  touched field has no focus ring. A layer over a field covers its text.
+- `ui.focusedKey` says which element has the focus.
+- `ui.float(key, node, atTop = true)` shows a node of your own over everything, sheets included.
+- `glassButton` takes `size`.
+- The scene behind `ui.sheet` is as dark as in iOS: a fifth in the light and half in the dark. It was two fifths in both.
+- A `STICKY` box with a `top` other than 0 stays in its place until the list has scrolled that far. It stood lower from the start.
+- On iOS the keyboard goes down with the finger that pulls a list into it, and comes back up with it. It closed at once.
+- On iOS the page follows the keyboard from its first frame. It stood still for half a second while the keyboard slid.
+- A list stops with a finger slower than 250 points a second, as on iOS, and bounces at the edge as softly. It glided on
+  after the slowest drag.
+- `ui.input(..., multiline = true, maxHeight = 200.0)` grows with its text up to that height. `lineHeight` spaces its lines.
+- `wordBreak = FIT` sets a text as iOS does: no wider than its widest line, and no word alone in the last one.
+  `MarkdownLook` takes it too, and `copySymbol` puts a symbol before the word Copy.
+- Apps in the iOS Simulator draw with Metal. They drew in software, at a few frames a second.
 - `kui.glass` has the system's own controls for a view, with liquid glass where iOS has it: `glassButton`, `glassGroup`,
   `systemSwitch` and `systemAlert`, an alert that can ask for a text. Each leaves the drawing to you where there is none.
 - `actionMenu` opens the system's menu out of its button on iOS, and draws a menu elsewhere.

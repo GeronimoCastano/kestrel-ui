@@ -1,6 +1,7 @@
 // Shows Markdown. `std.markdown` reads the text, and this module draws its blocks as ordinary nodes.
 import std.markdown.{parse, plainText, Align, Block, Inline, Item}
 import kui.app.{Ui}
+import kui.icons.{systemIcon}
 import kui.look.{look}
 import kui.math.{math, markFormulas, MARK}
 import kui.session as host
@@ -35,6 +36,7 @@ const MATH_SIZE : double = 1.15
 /// | Name | Type | Default | Unit and edge cases |
 /// | --- | --- | --- | --- |
 /// | `fontFamily` | `Int` | `0` | Font of the words, as `text` of `kui.ui` takes it. |
+/// | `wordBreak` | `Int` | `0` | How its lines break. `FIT` of `kui.ui` sets them as iOS does. |
 /// | `lineHeight` | `double` | `1.55` | Height of a line. |
 /// | `headings` | `List[(double, Int, double)]` | six | Size, weight and room above of each level. The first is `#`. A level past the end takes the last. |
 /// | `headingLine` | `double` | `1.3` | Height of a line in a heading, as a part of the heading's size. |
@@ -46,6 +48,7 @@ const MATH_SIZE : double = 1.15
 /// | `codeSize` | `double` | `0.88` | Size of code. |
 /// | `codeFont` | `Int` | `1` | Font of code, as `text` of `kui.ui` takes it. |
 /// | `codeLine` | `double` | `1.5` | Height of a line in a code block, as a part of the code's size. |
+/// | `copySymbol` | `String` | `""` | A symbol of the system before the word Copy in that bar, such as `doc.on.doc`. |
 /// | `codeBar` | `Bool` | `false` | Whether a bar over a code block shows its language and the Copy button. |
 /// | `tableSize` | `double` | `0.95` | Size of the text in a table. |
 /// | `fitTables` | `Bool` | `false` | Whether a column is as wide as its longest cell, on one line. Otherwise a table fills the width and its cells wrap. |
@@ -62,6 +65,8 @@ const MATH_SIZE : double = 1.15
 public record MarkdownLook(
     /// Font of the words, as `text` of `kui.ui` takes it.
     fontFamily : Int = 0,
+    /// How its lines break. `FIT` of `kui.ui` sets them as iOS does.
+    wordBreak : Int = 0,
     /// Height of a line.
     lineHeight : double = 1.55,
     /// Size, weight and room above of each level. The first is `#`. A level past the end takes the last.
@@ -86,6 +91,8 @@ public record MarkdownLook(
     codeLine : double = 1.5,
     /// Whether a bar over a code block shows its language and the Copy button.
     codeBar : Bool = false,
+    /// A symbol of the system before the word Copy in that bar, or none.
+    copySymbol : String = "",
     /// Size of the text in a table.
     tableSize : double = 0.95,
     /// Whether a column is as wide as its longest cell, on one line. Otherwise a table fills the width and its cells wrap.
@@ -215,7 +222,7 @@ class Page {
 
     // What did not fit, as one text.
     mut function rest(words : String, color : Int, above : double) : Node =
-        text(words, key = this.name(), size = this.size, textColor = color, fontFamily = this.form.fontFamily, lineHeight = this.form.lineHeight, overflowWrap = 1, marginTop = above, selectable = true)
+        text(words, key = this.name(), size = this.size, textColor = color, fontFamily = this.form.fontFamily, lineHeight = this.form.lineHeight, overflowWrap = 1, wordBreak = this.form.wordBreak, marginTop = above, selectable = true)
 
     mut function name() : String {
         this.count += 1
@@ -257,7 +264,7 @@ class Page {
         if !formulas.isEmpty() && !this.isFull() { return this.mixed(parts, formulas, size, color, weight, role, align) }
         // A line past the limit shows its formulas as they were written. The two signs are as long as the mark.
         text(plainText(parts).replace(MARK, "$\u{AD}"), key = this.name(), size = size, fontFamily = this.form.fontFamily, fontWeight = weight.toDouble(), textColor = color, role = role, textAlign = align,
-             lineHeight = this.lines(role), overflowWrap = 1, textSpans = this.spans(parts, PLAIN, 0), selectable = true)
+             lineHeight = this.lines(role), overflowWrap = 1, wordBreak = this.form.wordBreak, textSpans = this.spans(parts, PLAIN, 0), selectable = true)
     }
 
     // A line with formulas is a row of words that wraps. What has no space between stays together.
@@ -375,7 +382,11 @@ class Page {
             text(shown, key = f"{name}-code", size = this.size * this.form.codeSize, fontFamily = this.form.codeFont, textColor = this.theme.text, lineHeight = this.form.codeLine,
                  whiteSpace = KEEP_SPACES, selectable = true, textSpans = highlight(language, shown)),
         ])
-        let copy := button(ui.say("Copy"), ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?, key = f"{name}-copy",
+        let press := ui.on(move (_s, app) => { let _ := host.clipboardSetText(app, shown) })?
+        let copy := if this.form.copySymbol != "" && this.form.codeBar then row([systemIcon(this.form.copySymbol, "", 11.0, 400, this.theme.muted),
+                text(ui.say("Copy"), size = 12.0, fontFamily = this.form.fontFamily, textColor = this.theme.muted)], key = f"{name}-copy", msg = press, role = "button",
+                label = ui.say("Copy"), height = 26.0, gap = 4.0, align = CENTER, cursor = POINTER, paddingRight = pad)
+            else button(ui.say("Copy"), press, key = f"{name}-copy",
                            width = 52.0, height = 26.0, radius = 6.0, fontSize = 12.0, fontFamily = this.form.fontFamily, textColor = this.theme.muted, hoverTextColor = this.theme.text,
                            fillColor = if this.form.codeBar then 0 else this.theme.raised, cursor = POINTER)
         // A finger cannot hover, so a phone always shows the button.
@@ -394,7 +405,7 @@ class Page {
     mut function items[S](mut ui : Ui[S], picture : (url : String) -> Option[String], highlight : (language : String, code : String) -> List[TextSpan], start : Option[Int], tight : Bool, items : List[Item], color : Int, above : double) : Node or Error {
         // The numbers of a list end at the same place.
         let digits := match start { Some(first) => (first + items.length() - 1).text().length(), None => 0 }
-        let room := if digits == 0 then this.size * this.form.itemRoom else this.size * (0.62 * digits.toDouble() + 0.95)
+        let room := if digits == 0 then this.size * this.form.itemRoom else this.size * (0.62 * digits.toDouble() + (if this.form.signAtStart then 0.73 else 0.95))
         let mut drawn : List[Node] := []
         for ((i, item) in items.enumerate()) {
             if this.isFull() {

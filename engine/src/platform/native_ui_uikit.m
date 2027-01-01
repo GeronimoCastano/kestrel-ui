@@ -43,7 +43,57 @@ void kui_uikit_keyboard(SDL_Window *window, int kind) {
 static UIView *keyboard_edge;
 static double keyboard_rests; /* when its slide ends, on CACurrentMediaTime's clock */
 
+/* Lets a finger that pulls a list down take the keyboard along, as in the lists of iOS. Only a scroll view of the system
+ * can do that, so an empty one follows the finger beside the engine, which scrolls the list itself. */
+@interface KuiKeyboardPull : UIScrollView
+@property(nonatomic) KuiApp handle;
+@end
+
+@implementation KuiKeyboardPull
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldReceiveTouch:(UITouch *)touch {
+    KuiAppRec *app = kui_internal_app(self.handle);
+    /* A touch on the field itself scrolls or selects its text. */
+    if (app == NULL || gesture != self.panGestureRecognizer || touch.view != self.superview || app->keyboard <= 0.0 ||
+        !kui_uikit_text_pulls(app)) return NO;
+    CGPoint at = [touch locationInView:self.superview];
+    for (int i = kui_hit_test(app, at.x, at.y); i >= 0 && i < app->node_count; i = app->nodes[i].parent) {
+        if (app->nodes[i].kind != KUI_SCROLL) continue;
+        double across = 0.0, down = 0.0;
+        kui_scroll_ranges(app, i, &across, &down);
+        if (across > 0.0 && down <= 0.0) continue;
+        self.contentOffset = CGPointMake(0.0, self.bounds.size.height);
+        return YES;
+    }
+    return NO;
+}
+@end
+
+static void pull_keyboard(KuiAppRec *app, UIView *root) {
+    static KuiKeyboardPull *pull;
+    if (pull == nil) {
+        pull = [KuiKeyboardPull new];
+        pull.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+        pull.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        pull.userInteractionEnabled = NO;
+        pull.scrollsToTop = NO;
+        pull.showsVerticalScrollIndicator = pull.showsHorizontalScrollIndicator = NO;
+        pull.accessibilityElementsHidden = YES;
+        pull.panGestureRecognizer.cancelsTouchesInView = NO;
+        pull.panGestureRecognizer.delaysTouchesBegan = pull.panGestureRecognizer.delaysTouchesEnded = NO;
+    }
+    pull.handle = app->handle;
+    if (pull.superview != root) {
+        [root insertSubview:pull atIndex:0];
+        [root addGestureRecognizer:pull.panGestureRecognizer];
+    }
+    if (!CGRectEqualToRect(pull.frame, root.bounds)) {
+        pull.frame = root.bounds;
+        pull.contentSize = CGSizeMake(root.bounds.size.width, 3.0 * root.bounds.size.height);
+    }
+}
+
 static void watch_keyboard(KuiAppRec *app, UIView *root) {
+    pull_keyboard(app, root);
     if (keyboard_edge != nil && keyboard_edge.superview == root) return;
     [keyboard_edge removeFromSuperview];
     keyboard_edge = [UIView new];
@@ -76,13 +126,44 @@ static void watch_keyboard(KuiAppRec *app, UIView *root) {
             }];
 }
 
+/* The layer of `keyboard_edge` as it will be when the next frame is on the screen. The system moves the keyboard at the
+ * very last moment, and a frame takes longer to get there: without this the page trails behind. */
+static CALayer *keyboard_ahead(void) {
+    static CALayer *ahead;
+    static CAAnimation *followed;
+    CALayer *edge = keyboard_edge.layer;
+    CAAnimation *slide = [edge animationForKey:@"position"];
+    double lead = kui_uikit_frame_shown_time() - CACurrentMediaTime();
+    if (slide == nil || slide.beginTime <= 0.0 || lead <= 0.0) return nil;
+    if (ahead == nil) {
+        ahead = [CALayer new];
+        ahead.hidden = YES;
+    }
+    if (ahead.superlayer != edge.superlayer) [edge.superlayer addSublayer:ahead];
+    if (followed != slide) {
+        followed = slide;
+        [CATransaction begin];
+        CATransaction.disableActions = YES;
+        ahead.bounds = edge.bounds;
+        ahead.position = edge.position;
+        CAAnimation *early = [slide copy];
+        early.delegate = nil;
+        early.beginTime = slide.beginTime - fmin(lead, 0.05);
+        early.fillMode = kCAFillModeBoth;
+        early.removedOnCompletion = NO;
+        [ahead addAnimation:early forKey:@"position"];
+        [CATransaction commit];
+    }
+    return ahead.presentationLayer;
+}
+
 double kui_uikit_keyboard_height(KuiAppRec *app) {
     UIWindow *window = (__bridge UIWindow *)SDL_GetPointerProperty(
         SDL_GetWindowProperties(app->window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, NULL);
     UIView *root = window.rootViewController.view;
     if (root == nil) return 0.0;
     watch_keyboard(app, root);
-    CALayer *shown = keyboard_edge.layer.presentationLayer;
+    CALayer *shown = keyboard_ahead() ?: keyboard_edge.layer.presentationLayer;
     if (shown == nil || keyboard_edge.frame.origin.y <= 0.0) return 0.0;
     /* SDL may have moved the root, and the keyboard did not move with it. */
     double over = window.bounds.size.height - CGRectGetMaxY(shown.frame) - root.frame.origin.y;

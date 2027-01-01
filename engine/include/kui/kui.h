@@ -107,6 +107,9 @@ typedef int64_t KuiDb;
 #define KUI_PROP_CURSOR_IMAGE 156
 #define KUI_PROP_OVERFLOW_WRAP 158
 #define KUI_PROP_WORD_BREAK 159
+/* A value of KUI_PROP_WORD_BREAK besides those of CSS (1 break-all, 2 keep-all): the text is as wide as its widest line,
+ * and its last line has more than one word, as iOS sets text. */
+#define KUI_WORD_BREAK_FIT 3
 #define KUI_PROP_SHADOW2_COLOR 160
 #define KUI_PROP_SHADOW2_X 161
 #define KUI_PROP_SHADOW2_Y 162
@@ -708,6 +711,9 @@ typedef int64_t KuiDb;
 /* A finger pulls down the element of kui_pull_ready: `y` is how far and `dy` how fast, in points a millisecond. `x` is 1
  * once the finger has left. */
 #define KUI_EVENT_PULL 30
+/* The system changed the field with the keyboard. The event text is all of its text, the key is where the selection
+ * starts and the preedit caret where it ends, in bytes. Only after kui_native_text. */
+#define KUI_EVENT_TEXT_EDIT 31
 #define KUI_MOD_SHIFT 1
 #define KUI_MOD_CTRL 2
 #define KUI_MOD_ALT 4
@@ -1102,6 +1108,10 @@ void kui_back_leave(KuiApp app);
 /* Takes the field or the selectable text at a point for a menu. False when there is none. Text that can only be
  * selected gets a selection there; a field selects by the event itself. `finger` gives the selection handles. */
 bool kui_edit_at(KuiApp app, double x, double y, bool finger);
+/* Lets the system's own text controls edit the fields of an app that takes KUI_EVENT_TEXT_EDIT. Only iOS has them. */
+void kui_native_text(KuiApp app, bool on);
+/* Whether the system edits the field with the keyboard now. Typing and its keys are then not for the app. */
+bool kui_native_text_edits(KuiApp app);
 /* The actions that make sense for that text now, as KUI_EDIT bits. */
 int kui_edit_actions(KuiApp app);
 /* Does one of them. A field gets the key press that a keyboard would send, with the next events. */

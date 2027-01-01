@@ -83,6 +83,7 @@ void kui_accessibility_update(KuiAppRec *app) {
     for (int i = 0; i < app->node_count; i++) {
         KuiNodeRec *node = &app->nodes[i];
         if (!kui_accessibility_visible(app, i)) continue;
+        if (kui_uikit_text_holds(app, node)) continue;
         BOOL disabled = NO;
         for (int ancestor = i; ancestor >= 0; ancestor = app->nodes[ancestor].parent)
             disabled |= app->nodes[ancestor].disabled;

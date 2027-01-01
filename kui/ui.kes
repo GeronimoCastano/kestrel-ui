@@ -41,6 +41,9 @@ public const TRANSPARENT : Int = 0xFFFFFF00
 public const NO_HOVER_Z : Int = -1000000
 /// The node kind code for a text input; `input` creates one.
 public const KIND_INPUT : Int = 8
+/// `wordBreak = FIT` sets a text as iOS does: it is as wide as its widest line, so a bubble around it is no wider than its
+/// words, and its last line never holds one word alone.
+public const FIT : Int = 3
 /// The node kind code for a fixed-height spacer; `spacer` creates one.
 public const KIND_SPACER : Int = 9
 /// The kind code of a node drawn from SVG path data, built with `shape`.

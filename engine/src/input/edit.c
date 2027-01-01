@@ -44,6 +44,21 @@ void kui_edit_leave(KuiAppRec *app, double x, double y) {
     if (under != app->text_sel_node) kui_text_selection_clear(app);
 }
 
+void kui_native_text(KuiApp handle, bool on) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app != NULL) app->native_text = on;
+}
+
+bool kui_native_text_edits(KuiApp handle) {
+#if defined(SDL_PLATFORM_IOS)
+    KuiAppRec *app = kui_internal_app(handle);
+    return app != NULL && app->focused >= 0 && kui_uikit_text_holds(app, &app->nodes[app->focused]);
+#else
+    (void)handle;
+    return false;
+#endif
+}
+
 bool kui_edit_at(KuiApp handle, double x, double y, bool finger) {
     KuiAppRec *app = kui_internal_app(handle);
     if (app == NULL) return false;
@@ -51,6 +66,9 @@ bool kui_edit_at(KuiApp handle, double x, double y, bool finger) {
     int hit = kui_hit_test(app, x, y);
     if (is_field(app, hit)) {
         if (!kui_focus_allowed(app, hit)) return false;
+#if defined(SDL_PLATFORM_IOS)
+        if (kui_uikit_text_holds(app, &app->nodes[hit])) { kui_uikit_text_menu(app); return false; }
+#endif
         kui_text_selection_clear(app);
         if (app->focused != hit) kui_press_focus(app, hit);
         app->edit_handles = finger;
