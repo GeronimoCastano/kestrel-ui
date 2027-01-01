@@ -188,6 +188,36 @@ macOS, Windows, Linux, iOS and Android.
 ## See also
 - `kui.controls.menuButton`
 
+## `swipeActions`
+
+```kestrel
+public function swipeActions[S](mut ui : Ui[S], key : String, move content : Node, items : List[MenuItem], move onChoose : (mut state : S, index : Int) -> void or Error with Effects, buttonWidth : double = 84.0, theme : WidgetTheme = W_APP) : Node
+```
+
+Lets a finger slide a row to the left, which uncovers buttons behind its end.
+
+## Discussion
+Draw the row as you like and pass it as `content`. It follows the finger, and stays open once half of the buttons show or
+the finger leaves quickly. A press on the open row closes it, and so does a button. Nothing tells a person that a row slides, so
+offer the same actions elsewhere too, such as in `contextMenu`, which a mouse can open.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+| `key` | `String` | required | Name of the row, one for each. |
+| `content` | `Node` | required | What the row shows. Give it a colour of its own, which hides the buttons. |
+| `items` | `List[MenuItem]` | required | The buttons, from left to right. One with `danger` is red. |
+| `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the button. |
+| `buttonWidth` | `double` | `84.0` | Width of each button in points. |
+| `theme` | `WidgetTheme` | The app's | Colours of the buttons. |
+
+## Availability
+A touch screen on macOS, Windows, Linux, iOS and Android.
+
+## See also
+- `kui.controls.contextMenu`
+
 ## `textInput`
 
 ```kestrel

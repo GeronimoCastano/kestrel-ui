@@ -58,3 +58,34 @@ Persist a JSON document without a custom encoder.
 | --- | --- | --- |
 | `key` | `String` | Persistent preference name. |
 | `value` | `Json` | Value to encode and store. |
+
+## `readEarlier`
+
+```kestrel
+public function readEarlier(key : String) : Option[String] or Error with Effects
+```
+
+Reads what an earlier version of this app, written in Swift or Objective-C, left in `UserDefaults`.
+
+## Discussion
+An app that takes the place of an older one under the same bundle ID keeps its settings. Read each once and keep it with `write`.
+`Data` comes as its text, such as the JSON of an encoded list, a number as its digits, and an array or a dictionary as
+an XML property list.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `key` | `String` | Required | The key in `UserDefaults`. |
+
+## Return value
+The text, or `None` when nothing has this key.
+
+## Errors
+An `Error` for data that is not UTF-8 text.
+
+## Availability
+iOS and macOS. `None` elsewhere and in headless runs.
+
+## See also
+- `read`
+- `kui.secrets.readEarlier`

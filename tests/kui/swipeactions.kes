@@ -1,0 +1,55 @@
+// A row that slides to the left and uncovers buttons.
+import kui.app.{Ui}
+import kui.controls.{MenuItem, swipeActions}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{Node, button, column}
+import std.test.{assertEq, assertFalse, assertTrue}
+
+class Book {
+    public var pressed : Int = 0
+    public var chosen : Int = -1
+}
+
+function view(_s : Book, mut ui : Ui[Book]) : Node or Error =
+    column(width = 300.0, children = [
+        swipeActions(ui, "row", button("Recipe", ui.on((mut b) => { b.pressed += 1 })?, key = "recipe", width = 300.0, height = 60.0),
+            [MenuItem("Rename"), MenuItem("Remove", danger = true)], (mut b, i) => { b.chosen = i }),
+    ])
+
+function open() : TestApp[Book, Int] or Error with Effects {
+    let mut app := testApp(Book(), view, width = 300, height = 400)?
+    app.swipe("recipe", right = -140.0)?
+    app.wait(400.0)?
+    app
+}
+
+@test
+function aSwipeUncoversTheButtons() : void or Error with Effects {
+    let mut app := open()?
+    assertTrue(app.shows("Rename"))
+    assertEq(app.state.pressed, 0)
+    app.click("Remove")?
+    app.wait(400.0)?
+    assertEq(app.state.chosen, 1)
+    assertFalse(app.shows("Remove"))
+}
+
+@test
+function aPressOnTheOpenRowClosesIt() : void or Error with Effects {
+    let mut app := open()?
+    app.click("row-close")?
+    app.wait(400.0)?
+    assertFalse(app.shows("Rename"))
+    assertEq((app.state.pressed, app.state.chosen), (0, -1))
+    app.click("Recipe")?
+    assertEq(app.state.pressed, 1)
+}
+
+@test
+function aShortSwipeSlidesBack() : void or Error with Effects {
+    let mut app := testApp(Book(), view, width = 300, height = 400)?
+    app.swipe("recipe", right = -40.0)?
+    app.wait(400.0)?
+    assertFalse(app.shows("Rename"))
+    assertEq(app.state.pressed, 0)
+}

@@ -132,3 +132,17 @@ function aFullPageHasNoPull() : void or Error with Effects {
     app.wait(1000.0)?
     assertFalse(app.shows("Title"))
 }
+
+@test
+function aListInASheetStartsOverWhenItOpensAgain() : void or Error with Effects {
+    let mut app := open()?
+    let first := top(app, "step-0")?
+    app.scroll("steps", 200.0)?
+    app.wait(500.0)?
+    assertTrue(top(app, "step-0")? < first)
+    app.press(Key.Escape)?
+    app.wait(1000.0)?
+    app.click("Open")?
+    app.wait(1000.0)?
+    assertEq(top(app, "step-0")?, first)
+}

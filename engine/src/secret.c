@@ -158,15 +158,8 @@ bool kui_secret_write(const char *app, const char *name, const char *value) {
     return kui_platform_secret_write(id, name, (const unsigned char *)value, length);
 }
 
-int kui_secret_read(const char *app, const char *name) {
-    release_read();
-    char fallback[256];
-    const char *id = identifier_of(app, fallback, sizeof(fallback));
-    if (id == NULL || name == NULL || name[0] == '\0') return -2;
-    unsigned char *value = NULL;
-    size_t length = 0;
-    int found = kui_isolated() ? memory_read(id, name, &value, &length)
-                           : kui_platform_secret_read(id, name, &value, &length);
+/* Keeps what a store found: 1 for a value, 0 for none and less for a store that did not answer. */
+static int keep_read(int found, unsigned char *value, size_t length) {
     if (found == 0) return -1;
     if (found < 0) return -2;
     if (length > INT_MAX) {
@@ -176,6 +169,47 @@ int kui_secret_read(const char *app, const char *name) {
     g_read = value;
     g_read_length = length;
     return (int)length;
+}
+
+int kui_secret_read(const char *app, const char *name) {
+    release_read();
+    char fallback[256];
+    const char *id = identifier_of(app, fallback, sizeof(fallback));
+    if (id == NULL || name == NULL || name[0] == '\0') return -2;
+    unsigned char *value = NULL;
+    size_t length = 0;
+    int found = kui_isolated() ? memory_read(id, name, &value, &length)
+                           : kui_platform_secret_read(id, name, &value, &length);
+    return keep_read(found, value, length);
+}
+
+int kui_earlier_secret(const char *service, const char *account) {
+    release_read();
+#if defined(__APPLE__)
+    unsigned char *value = NULL;
+    size_t length = 0;
+    if (service == NULL || account == NULL || service[0] == '\0' || kui_isolated()) return -1;
+    int found = kui_platform_earlier_secret(service, account, &value, &length);
+    return keep_read(found, value, length);
+#else
+    (void)service;
+    (void)account;
+    return -1;
+#endif
+}
+
+int kui_earlier_preference(const char *key) {
+    release_read();
+#if defined(__APPLE__)
+    unsigned char *value = NULL;
+    size_t length = 0;
+    if (key == NULL || key[0] == '\0' || kui_isolated()) return -1;
+    int found = kui_platform_earlier_preference(key, &value, &length);
+    return keep_read(found, value, length);
+#else
+    (void)key;
+    return -1;
+#endif
 }
 
 int kui_secret_byte(int index) {

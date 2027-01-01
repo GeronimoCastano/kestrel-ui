@@ -5004,6 +5004,10 @@ package function setHabits(app : AppRef, given : Habits) : void with Effects {
 package function keepAwake(app : AppRef, awake : Bool) : void with Effects { kk_keep_awake(app.toDouble(), awake) }
 package function statusBar(app : AppRef, shown : Bool) : void with Effects { kk_status_bar(app.toDouble(), shown) }
 package function statusBarShows(app : AppRef) : Bool with Effects = kk_status_bar_shown(app.toDouble())
+// The lists in a sheet start over when it opens anew.
+package function scrollHome(app : AppRef, node : NodeRef, fresh : Bool) : void or Error with Effects {
+    kk_node_i32(app.toDouble(), node.toDouble(), 645, if fresh then 2 else 1)
+}
 package function keptAwake(app : AppRef) : Bool with Effects = kk_kept_awake(app.toDouble())
 
 // The engine side of kui.speech.
@@ -6445,6 +6449,8 @@ package function secretWrite(app : String, name : String, value : String) : Bool
     !value.contains("\u{0}") && kk_secret_write(forEngine(app), forEngine(name), value)
 package function secretRemove(app : String, name : String) : Bool with Effects = kk_secret_remove(forEngine(app), forEngine(name))
 package function secretRead(app : String, name : String) : Int with Effects = intFromNative(kk_secret_read(forEngine(app), forEngine(name)))
+package function earlierSecret(service : String, account : String) : Int with Effects = intFromNative(kk_earlier_secret(forEngine(service), forEngine(account)))
+package function earlierPreference(key : String) : Int with Effects = intFromNative(kk_earlier_preference(forEngine(key)))
 package function secretByte(index : Int) : Int with Effects = intFromNative(kk_secret_byte(index.toDouble()))
 package function secretClear() : void with Effects { kk_secret_clear() }
 

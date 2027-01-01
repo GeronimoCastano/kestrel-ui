@@ -427,12 +427,20 @@ static int next_in_tree(const KuiAppRec *app, int index) {
     return index >= 0 ? app->nodes[index].next_sibling : -1;
 }
 
+/* `auto` as in CSS. A text that may shrink takes it in a scroll view too, which has room for all of it. */
+static bool automatic_minimum(const KuiAppRec *app, const KuiNodeRec *node) {
+    const KuiStyle *s = &node->style;
+    if (s->min_height == -1.0) return true;
+    return node->kind == KUI_TEXT && s->flex_shrink > 0.0 && s->min_height == 0.0 && !s->has_min_height_percent &&
+           node->parent >= 0 && app->nodes[node->parent].kind == KUI_SCROLL;
+}
+
 /* Resolve column flex items' content-based automatic minimum after widths are
  * known. Use intrinsic content instead of the height shrunk by the first layout. */
 static bool automatic_min_heights(KuiAppRec *app) {
     bool requested = false;
     for (int i = 0; i < app->node_count; i++)
-        if (app->nodes[i].style.min_height == -1.0) requested = true;
+        if (automatic_minimum(app, &app->nodes[i])) requested = true;
     if (!requested) return false;
     double *intrinsic = calloc((size_t)app->node_count, sizeof(double) + sizeof(int));
     if (intrinsic == NULL) return false;
@@ -484,7 +492,7 @@ static bool automatic_min_heights(KuiAppRec *app) {
             if (node->kind != KUI_ROW && count > 1) height += (count - 1) * s->gap;
         }
         intrinsic[i] = height + edges_y;
-        if (s->min_height == -1.0) {
+        if (automatic_minimum(app, node)) {
             /* Yoga reads a min height in content-box units for a content-box node, so the
              * automatic minimum leaves out the vertical edges there. */
             double minimum = s->box_sizing ? height : intrinsic[i];

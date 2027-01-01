@@ -1,9 +1,11 @@
 // What an app asks of a phone, and the small parts that two iPhone apps missed.
+import kui.preferences as preferences
+import kui.secrets as secrets
 import kui.app.{Ui}
 import kui.session.{AppRef, eventActivated, nodeFind, nodeHeight, nodeWidth, setDefaultFont, textWidth}
 import kui.system.{skipBackup}
 import kui.testing.{TestApp, testApp}
-import kui.ui.{Node, box, column, text}
+import kui.ui.{Node, box, column, scroll, text}
 import kui.widgets.{button}
 import std.fs as fs
 import std.test.{assertEq, assertFalse, assertTrue}
@@ -103,4 +105,19 @@ function aTextWithoutAFontTakesTheOneOfTheApp() : void or Error with Effects {
     assertEq(textWidth(window, "iii", 20, 0, 400, false), textWidth(window, "WWW", 20, 0, 400, false))
     setDefaultFont(window, 0)
     assertTrue(textWidth(window, "iii", 20, 0, 400, false) < textWidth(window, "WWW", 20, 0, 400, false))
+}
+
+@test
+function aTitleKeepsItsLineInAFullScrollView() : void or Error with Effects {
+    let app := testApp(0, (s, mut ui) => scroll([
+        text("Title", key = "title", size = 30.0, shrink = 1.0),
+        box(width = 50.0, height = 900.0),
+    ], width = 300.0, height = 200.0))?
+    assertTrue((app.find("title")?.okOr("No title")?).height > 30.0)
+}
+
+@test
+function aTestReadsNothingOfAnEarlierApp() : void or Error with Effects {
+    assertTrue(secrets.readEarlier("service", "account")?.isNone())
+    assertTrue(preferences.readEarlier("key")?.isNone())
 }

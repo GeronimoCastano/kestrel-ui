@@ -5,7 +5,7 @@ hide:
 
 # C functions
 
-The 672 functions in the public headers, with the comments from the source.
+The 674 functions in the public headers, with the comments from the source.
 Read [C ABI](c-abi.md) first for handles, strings and ownership.
 
 <!-- Written by tools/docs/engine_reference.py from engine/include/kui. Do not edit. -->
@@ -3749,6 +3749,24 @@ Declared in `kui.h`.
 ```c
 int kui_draw_call_count(KuiApp app);
 ```
+
+Declared in `kui.h`.
+
+### `kui_earlier_preference`
+
+```c
+int kui_earlier_preference(const char *key);
+```
+
+Declared in `kui.h`.
+
+### `kui_earlier_secret`
+
+```c
+int kui_earlier_secret(const char *service, const char *account);
+```
+
+Reads what an earlier version of the app, written with Apple's own tools, left in the Keychain of an iPhone or a Mac, and under a key of its preferences. They return as kui\_secret\_read does, and -1 elsewhere.
 
 Declared in `kui.h`.
 

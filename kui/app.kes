@@ -19,7 +19,7 @@ import kui.keyboard.{Key, physical, scan}
 // render follows a state change. Properties that CSS can transition (layout, colour, opacity,
 // transforms) animate in the engine through a node's transition arguments; `ui.animate` covers
 // the rest, such as a number counting up or a CSS `@property` driving a gradient.
-import kui.session.{NATIVE_BUTTON, NATIVE_MENU, NATIVE_QUESTION, NATIVE_SWITCH, nativeAvailable, nativeButton, nativeButtonGroup, nativeMenu, nativeQuestion, nativeSwitch, TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, statusBar, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
+import kui.session.{NATIVE_BUTTON, NATIVE_MENU, NATIVE_QUESTION, NATIVE_SWITCH, nativeAvailable, nativeButton, nativeButtonGroup, nativeMenu, nativeQuestion, nativeSwitch, TRAY_FIRST, restoreFocus, pullReady, pulledDown, reducedMotion, backPage, keepPictures, setWords, leaveApp, commandAsked, hotkeyRefused, keepRunning, keepAwake, scrollHome, statusBar, habits, mirrorWindow, setHotkeys, setTray, startHidden, AppRef, NO_APP, NodeRef, emitNode, emitRoot, renderAllocations, layoutMillis, inspectTree, profileClock, routeEvents, resolveEvent, beginSession, running, beginFrame, endFrame, poll, eventMsg, eventPointerId,
     eventActivated, headless, width, height, safeWidth, safeHeight, safeLeft, safeTop, safeBottom, keyboardHeight, languages, time, animating, tick,
     waitFrame, pointerTooltip, pointerX, pointerY, nodeFind, nodeIsNull, nodeHeight, nodeLeft, nodeScrollY, nodeViewportY, nodeWidth, trapFocus, focusKey, focusedNode, nodeKey, scrollIntoView, eventKey, destroy, paintNode, setChrome, frameTimeMs, nativeWindowMaterial, setFontSmoothing, settingsCommand,
     EventKind, eventIs, guardClose, stopRuntime, frameDue, TITLEBAR_OVERLAY, raiseWindow, windowFrame, restoreWindow, openOwned, eventWindow, renameWindow, colorTitle, darkSystem, fillNode,
@@ -2519,6 +2519,7 @@ public class Ui[S] {
                 }
                 let space := emitNode(app, slab(key, this.width, this.height, this.sheets[at].height, part, fill, this.sheets[at].radius,
                     role = if this.sheets[at].content.role == "dialog" then "" else "dialog"), above, paint)?
+                scrollHome(app, space, this.sheets[at].motion.from == 0.0 && this.now == this.sheets[at].motion.start)?
                 let _ := emitNode(app, this.sheets[at].content, space, paint)?
                 if this.sheets[at].handle { let _ := emitNode(app, grip(key), space, paint)? }
                 if i == this.top() { this.drawEditing(app, above, Spot(0.0, 0.0, 0.0, 0.0))? }

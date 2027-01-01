@@ -10,6 +10,7 @@
 #include <string.h>
 
 /* Programs link libkui.a directly, so the archive itself has to name the framework. */
+__asm__(".linker_option \"-framework\", \"CoreFoundation\"");
 __asm__(".linker_option \"-framework\", \"Security\"");
 
 static bool set_text(CFMutableDictionaryRef dictionary, CFStringRef key, const char *text) {
@@ -74,8 +75,19 @@ bool kui_platform_secret_write(const char *app, const char *name, const unsigned
     return ok;
 }
 
-int kui_platform_secret_read(const char *app, const char *name, unsigned char **value, size_t *length) {
-    CFMutableDictionaryRef query = item_query(app, name);
+static int copy_data(CFDataRef data, unsigned char **value, size_t *length) {
+    CFIndex size = CFDataGetLength(data);
+    unsigned char *copy = malloc((size_t)size + 1);
+    if (copy == NULL) return -1;
+    if (size > 0) memcpy(copy, CFDataGetBytePtr(data), (size_t)size);
+    copy[size] = 0;
+    *value = copy;
+    *length = (size_t)size;
+    return 1;
+}
+
+/* Takes the query over. */
+static int read_item(CFMutableDictionaryRef query, unsigned char **value, size_t *length) {
     if (query == NULL) return -1;
     CFDictionarySetValue(query, kSecReturnData, kCFBooleanTrue);
     CFDictionarySetValue(query, kSecMatchLimit, kSecMatchLimitOne);
@@ -87,19 +99,48 @@ int kui_platform_secret_read(const char *app, const char *name, unsigned char **
         if (found != NULL) CFRelease(found);
         return -1;
     }
-    CFDataRef data = (CFDataRef)found;
-    CFIndex size = CFDataGetLength(data);
-    unsigned char *copy = malloc((size_t)size + 1);
-    if (copy == NULL) {
-        CFRelease(found);
+    int kept = copy_data((CFDataRef)found, value, length);
+    CFRelease(found);
+    return kept;
+}
+
+int kui_platform_secret_read(const char *app, const char *name, unsigned char **value, size_t *length) {
+    return read_item(item_query(app, name), value, length);
+}
+
+int kui_platform_earlier_secret(const char *service, const char *account, unsigned char **value, size_t *length) {
+    CFMutableDictionaryRef query = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    if (query == NULL) return -1;
+    CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
+    if (!set_text(query, kSecAttrService, service) || !set_text(query, kSecAttrAccount, account)) {
+        CFRelease(query);
         return -1;
     }
-    if (size > 0) memcpy(copy, CFDataGetBytePtr(data), (size_t)size);
-    copy[size] = 0;
+    return read_item(query, value, length);
+}
+
+/* Data and texts come as they are, a number as its digits, and a list or a dictionary as an XML property list. */
+int kui_platform_earlier_preference(const char *key, unsigned char **value, size_t *length) {
+    CFStringRef name = CFStringCreateWithCString(NULL, key, kCFStringEncodingUTF8);
+    CFPropertyListRef found = name != NULL ? CFPreferencesCopyAppValue(name, kCFPreferencesCurrentApplication) : NULL;
+    if (name != NULL) CFRelease(name);
+    if (found == NULL) return 0;
+    CFTypeID type = CFGetTypeID(found);
+    CFDataRef data = NULL;
+    if (type == CFDataGetTypeID()) data = CFRetain(found);
+    else if (type == CFStringGetTypeID() || type == CFNumberGetTypeID() || type == CFBooleanGetTypeID()) {
+        CFStringRef text = type == CFStringGetTypeID() ? CFRetain(found)
+                           : type == CFNumberGetTypeID() ? CFStringCreateWithFormat(NULL, NULL, CFSTR("%@"), found)
+                           : CFRetain(CFBooleanGetValue(found) ? CFSTR("true") : CFSTR("false"));
+        if (text != NULL) {
+            data = CFStringCreateExternalRepresentation(NULL, text, kCFStringEncodingUTF8, '?');
+            CFRelease(text);
+        }
+    } else data = CFPropertyListCreateData(NULL, found, kCFPropertyListXMLFormat_v1_0, 0, NULL);
+    int kept = data != NULL ? copy_data(data, value, length) : -1;
+    if (data != NULL) CFRelease(data);
     CFRelease(found);
-    *value = copy;
-    *length = (size_t)size;
-    return 1;
+    return kept;
 }
 
 bool kui_platform_secret_remove(const char *app, const char *name) {

@@ -497,6 +497,7 @@ typedef struct KuiStyle {
     double scroll_ms;
     /* How long the children take to their new places. */
     double settle_ms;
+    int scroll_home;
     int mirror; /* KUI_MIRROR_* */
     /* clip-path: inset() edges in CSS pixels. has_clip_inset distinguishes an
      * explicit inset(0) from a node that never set the property. */
@@ -846,6 +847,7 @@ typedef struct KuiScrollEntry {
     bool used;
     uint64_t identity;
     uint64_t name; /* hash of the kind and the key, 0 without a key */
+    uint64_t home; /* the name of the KUI_PROP_SCROLL_HOME around it, or 0 */
     double x;
     double y;
     /* The offset the app set on the last frame. A different value from the app replaces x and y. */
@@ -2743,6 +2745,10 @@ bool kui_isolated(void);
 char *kui_secret_encode(const char *text);
 void kui_secret_wipe(void *data, size_t length);
 int kui_platform_secret_read(const char *app, const char *name, unsigned char **value, size_t *length);
+#if defined(__APPLE__)
+int kui_platform_earlier_secret(const char *service, const char *account, unsigned char **value, size_t *length);
+int kui_platform_earlier_preference(const char *key, unsigned char **value, size_t *length);
+#endif
 bool kui_platform_secret_write(const char *app, const char *name, const unsigned char *value, size_t length);
 bool kui_platform_secret_remove(const char *app, const char *name);
 

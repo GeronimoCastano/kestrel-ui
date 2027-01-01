@@ -4099,6 +4099,9 @@ void kui_node_f32(KuiApp handle, KuiNode node_handle, int prop, double value) {
     case KUI_PROP_SCROLL_MS:
         s->scroll_ms = value;
         break;
+    case KUI_PROP_SCROLL_HOME:
+        s->scroll_home = (int)value;
+        break;
     case KUI_PROP_SETTLE_MS:
         s->settle_ms = value;
         break;
@@ -5158,12 +5161,21 @@ static bool scroll_moves(const KuiScrollEntry *entry) {
 static void scroll_apply(KuiAppRec *app) {
     app->scroll_gliding = false;
     for (int index = 0; index < app->node_count; index++) {
+        if (app->nodes[index].style.scroll_home != 2) continue;
+        uint64_t home = kui_node_name(app, index);
+        for (int i = 0; home != 0 && i < app->scroll_store_capacity; i++)
+            if (app->scroll_store[i].home == home) app->scroll_store[i].used = false;
+    }
+    for (int index = 0; index < app->node_count; index++) {
         KuiNodeRec *node = &app->nodes[index];
         uint64_t identity = node->kind == KUI_SCROLL ? kui_node_identity(app, index) : 0;
         if (identity == 0) continue;
         scroll_follow(app, index, identity);
         KuiScrollEntry *entry = kui_scroll_entry(app, identity, node->style.scroll_x, node->style.scroll_y);
         entry->name = kui_node_name(app, index);
+        int home = node->parent;
+        while (home >= 0 && app->nodes[home].style.scroll_home == 0) home = app->nodes[home].parent;
+        entry->home = home >= 0 ? kui_node_name(app, home) : 0;
         if (node->style.scroll_x != entry->app_x || node->style.scroll_y != entry->app_y) {
             entry->x = node->style.scroll_x;
             entry->y = node->style.scroll_y;

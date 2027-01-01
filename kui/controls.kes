@@ -436,6 +436,77 @@ public function contextMenu[S](mut ui : Ui[S], target : String, items : List[Str
     }
 }
 
+/// Lets a finger slide a row to the left, which uncovers buttons behind its end.
+///
+/// ## Discussion
+/// Draw the row as you like and pass it as `content`. It follows the finger, and stays open once half of the buttons show or
+/// the finger leaves quickly. A press on the open row closes it, and so does a button. Nothing tells a person that a row slides, so
+/// offer the same actions elsewhere too, such as in `contextMenu`, which a mouse can open.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `ui` | `Ui[S]` | required | The scene builder passed to the view. |
+/// | `key` | `String` | required | Name of the row, one for each. |
+/// | `content` | `Node` | required | What the row shows. Give it a colour of its own, which hides the buttons. |
+/// | `items` | `List[MenuItem]` | required | The buttons, from left to right. One with `danger` is red. |
+/// | `onChoose` | `(mut state : S, index : Int) -> void or Error with Effects` | required | Runs with the index of the button. |
+/// | `buttonWidth` | `double` | `84.0` | Width of each button in points. |
+/// | `theme` | `WidgetTheme` | The app's | Colours of the buttons. |
+///
+/// ## Availability
+/// A touch screen on macOS, Windows, Linux, iOS and Android.
+///
+/// ## See also
+/// - `kui.controls.contextMenu`
+public function swipeActions[S](mut ui : Ui[S], key : String, move content : Node, items : List[MenuItem],
+                                move onChoose : (mut state : S, index : Int) -> void or Error with Effects,
+                                buttonWidth : double = 84.0, theme : WidgetTheme = W_APP) : Node {
+    let (opened, drag) := (f"{key}/open", f"{key}/drag")
+    let isOpen := ui.components.state(opened, "") != ""
+    let pulled := ui.components.state(drag, "")
+    let room := buttonWidth * items.length().toDouble()
+    let rest := if isOpen then -room else 0.0
+    let at := if pulled == "" then rest else points(pulled)
+    ui.events.on(key, Kind.PointerMove, move (_s, e) => {
+        if e.state(drag) == "" && e.dx.abs() <= e.dy.abs() { return }
+        if e.dx == 0.0 && e.state(drag) == "" { return }
+        e.capturePointer()
+        e.setState(drag, f"{(rest + e.dx).min(0.0).max(-room)}")
+    })
+    ui.events.on(key, Kind.PointerUp, move (_s, e) => {
+        if e.state(drag) == "" { return }
+        // The row was moved, so letting go is no press on it.
+        e.preventDefault()
+        e.releasePointer()
+        let way := points(e.state(drag))
+        e.setState(opened, if way < -room / 2.0 then "1" else "")
+        e.setState(drag, "")
+    })
+    ui.events.on(key, Kind.PointerCancel, move (_s, e) => { e.setState(drag, "") })
+    let mut buttons : List[Node] := []
+    if at < 0.0 {
+        for (i in range(items.length())) {
+            let name := f"{key}-action-{i}"
+            let pick := ui.events.action(name, move (s, e) => {
+                e.setState(opened, "")
+                onChoose(s, i)?
+            })
+            buttons += [box(key = name, msg = pick, role = "button", label = items.at(i).name, width = buttonWidth, align = CENTER, justify = CENTER,
+                fillColor = if items.at(i).danger then theme.danger else theme.accent, noFocusRing = true, cursor = POINTER,
+                children = [text(items.at(i).name, size = 15.0, fontWeight = 500.0, textColor = theme.onAccent, whiteSpace = NO_WRAP)])]
+        }
+    }
+    let close := ui.events.action(f"{key}-close", move (_s, e) => { e.setState(opened, "") })
+    box(key = key, position = RELATIVE, clip = true, children = [
+        if at < 0.0 { row(position = ABSOLUTE, right = 0.0, top = 0.0, bottom = 0.0, children = buttons) },
+        box(position = RELATIVE, translateX = at, transitionMs = if pulled == "" then 220.0 else 0.0, children = [
+            content,
+            if isOpen { box(key = f"{key}-close", msg = close, role = "button", label = ui.say("Close"), position = ABSOLUTE, left = room, right = 0.0, top = 0.0, bottom = 0.0, noFocusRing = true) },
+        ]),
+    ])
+}
+
 /// Creates a text field in the colours of a theme, with a place to say what is wrong.
 ///
 /// ## Example

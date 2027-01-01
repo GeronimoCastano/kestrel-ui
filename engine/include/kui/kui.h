@@ -578,6 +578,9 @@ typedef int64_t KuiDb;
 /* Milliseconds that the children of a container take to their new places when others come, go or grow. A child that
  * comes fades in meanwhile. The children need keys, so that each is known again. */
 #define KUI_PROP_SETTLE_MS 643
+/* The lists inside belong to this node, as to a sheet. 1 keeps where each was scrolled to. 2 says that the node has just
+ * opened anew, so its lists start over. */
+#define KUI_PROP_SCROLL_HOME 645
 /* What a right-to-left window does with a box: turns it around with the rest, leaves it and its parts as they
  * are written, or reflects it like a picture in a mirror, for an arrow. See kui_app_mirror. */
 #define KUI_PROP_MIRROR 640
@@ -1911,6 +1914,10 @@ bool kui_secret_write(const char *app, const char *name, const char *value);
  * its length in bytes, -1 when the name has no value, or -2 when the store is unavailable or refuses.
  * The buffer is shared by the whole process, so read and clear from one thread. */
 int kui_secret_read(const char *app, const char *name);
+/* Reads what an earlier version of the app, written with Apple's own tools, left in the Keychain of an iPhone or a Mac,
+ * and under a key of its preferences. They return as kui_secret_read does, and -1 elsewhere. */
+int kui_earlier_secret(const char *service, const char *account);
+int kui_earlier_preference(const char *key);
 /* One byte of the value that kui_secret_read kept; 0 outside it. */
 int kui_secret_byte(int index);
 /* Wipes and frees the buffer that kui_secret_read kept. */

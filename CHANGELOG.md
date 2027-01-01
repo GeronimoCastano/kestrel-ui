@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `swipeActions` of `kui.controls` lets a finger slide a row to the left, with buttons such as Rename and Remove behind it.
+- `readEarlier` of `kui.secrets` and `kui.preferences` reads what an older version of an iOS or Mac app, written in Swift, kept in
+  the Keychain and in `UserDefaults`.
+- The lists in a `ui.sheet` start at their top when it opens again. They stood where somebody had scrolled them before.
+- A text with `shrink` keeps the height of its lines in a full `scroll`. It was squashed to nothing.
 - `text(..., lineLimit = 2)` shows two lines at most and ends the second in an ellipsis when more follow.
 - `ui.animate(key, target, from = Some(0.0))` moves a value that is new, such as a bar that grows as it appears.
 - `ui.allowNotifications(...)` asks whether the app may show notifications, or only looks with `asks = false`.

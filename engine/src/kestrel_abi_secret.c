@@ -3,6 +3,14 @@
 #include "kestrel_abi_internal.h"
 #include "kui/kui_kestrel.h"
 
+double kk_earlier_preference(const char *key) {
+    return (double)kui_earlier_preference(key);
+}
+
+double kk_earlier_secret(const char *service, const char *account) {
+    return (double)kui_earlier_secret(service, account);
+}
+
 double kk_secret_byte(double index) {
     int c_index = kkimpl_int_in(index);
     return (double)kui_secret_byte(c_index);

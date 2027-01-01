@@ -35,6 +35,37 @@ macOS, iOS, Windows, Linux and Android. Headless runs read from memory.
 - `write`
 - `remove`
 
+## `readEarlier`
+
+```kestrel
+public function readEarlier(service : String, account : String) : Option[String] or Error with Effects
+```
+
+Reads a password that an earlier version of this app, written in Swift or Objective-C, kept in the Keychain.
+
+## Discussion
+An app that takes the place of an older one under the same bundle ID may read its items. Read the value once, keep it with
+`write`, and the person need not sign in again. The package has to be signed by the same team.
+
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `service` | `String` | Required | The `kSecAttrService` of the item. |
+| `account` | `String` | Required | Its `kSecAttrAccount`. |
+
+## Return value
+The text, or `None` when there is no such item.
+
+## Errors
+`RuntimeError.Io` when the Keychain does not answer, and an `Error` for an item that is not UTF-8 text.
+
+## Availability
+iOS and macOS. `None` elsewhere and in headless runs.
+
+## See also
+- `read`
+- `kui.preferences.readEarlier`
+
 ## `write`
 
 ```kestrel
