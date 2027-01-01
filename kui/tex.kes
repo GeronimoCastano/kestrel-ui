@@ -533,7 +533,7 @@ function command(mut r : Taker, name : String, face : String) : Tex {
             let a := group(r, face); let b := group(r, face); return Tex.Fence("(", Tex.Frac(a, b, false, 2), ")")
         },
         "begin" => {
-            let kind := raw(r).removesuffix("*")
+            let kind := raw(r).removeSuffix("*")
             let mut aligns := ""
             if kind == "array" || kind == "alignedat" {
                 let spec :=
@@ -566,7 +566,7 @@ function command(mut r : Taker, name : String, face : String) : Tex {
         _ => {},
     }
     let size :=
-        match name.removesuffix("l").removesuffix("r").removesuffix("m") {
+        match name.removeSuffix("l").removeSuffix("r").removeSuffix("m") {
             "big" => 1.2,
             "Big" => 1.8,
             "bigg" => 2.4,

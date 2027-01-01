@@ -25,7 +25,7 @@ application state; they change when the tree is rebuilt.
 
 Platform differences live in `kui.look`: tab-bar navigation on iOS and
 Android, sidebar navigation on desktop, and platform titles. `nativeTabs`,
-`nativeTabbarShow` and `nativeTabbarHide` expose the real system tab bars.
+`nativeTabBarShow` and `nativeTabBarHide` expose the real system tab bars.
 
 A modal should trap focus while it is open. Use `trapFocus` and
 `restoreFocus` from `kui.session`, then close on Escape unless the modal

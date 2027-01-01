@@ -280,7 +280,7 @@ class Page {
             }
             if atFormula {
                 let (start, end) := formulas[next]
-                let tex := all.byteSlice(start, end).removeprefix(MARK).trim()
+                let tex := all.byteSlice(start, end).removePrefix(MARK).trim()
                 near = near + [math(tex, size * MATH_SIZE, color, wrongColor = this.theme.danger, fontFamily = this.mathFont)]
                 this.used += 8
                 (from, at, next) = (end, end, next + 1)

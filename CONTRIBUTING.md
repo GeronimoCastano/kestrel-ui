@@ -52,6 +52,9 @@ maps.
 framework is plain Kestrel. After a change to a public comment or signature, run
 `make docs.reference`. A new module also needs a line in `mkdocs.yml`.
 
+Names of functions, methods, fields and parameters are in camelCase, as `tabBarHeight` is. `tests/tools/test_names.py` checks it.
+A name that is one word without a capital goes on the list in `tests/tools/single_words.txt`.
+
 ## Reporting bugs
 
 Include a minimal reproducer, the platform, the output of `kestrel --version`

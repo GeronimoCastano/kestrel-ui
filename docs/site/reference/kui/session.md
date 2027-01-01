@@ -230,7 +230,7 @@ macOS, Linux and Windows; a no-op elsewhere.
 ## `beginSession`
 
 ```kestrel
-public function beginSession(title : String, width : Int, height : Int, barColor : Int = 0x00000000, textColor : Int = 0xFFFFFFFF, iconPath : String = "", fontPath : String = "", safeTop : double = -1.0, safeRight : double = -1.0, safeBottom : double = -1.0, safeLeft : double = -1.0, mode : Int = 0, titlebarVisible : Bool = false, titlebarStyle : Int = TITLEBAR_OVERLAY) : AppRef or Error with Effects
+public function beginSession(title : String, width : Int, height : Int, barColor : Int = 0x00000000, textColor : Int = 0xFFFFFFFF, iconPath : String = "", fontPath : String = "", safeTop : double = -1.0, safeRight : double = -1.0, safeBottom : double = -1.0, safeLeft : double = -1.0, mode : Int = 0, titleBarVisible : Bool = false, titleBarStyle : Int = TITLEBAR_OVERLAY) : AppRef or Error with Effects
 ```
 
 Creates a foreground application window and returns its session handle.
@@ -255,8 +255,8 @@ In a headless test run no visible OS window is opened.
 | `safeBottom` | `double` | `-1.0` | Points reserved at the bottom for system chrome; default `-1.0` omits the override. Negative values become `0.0` when any inset enables the override. |
 | `safeLeft` | `double` | `-1.0` | Points reserved at the left for system chrome; default `-1.0` omits the override. Negative values become `0.0` when any inset enables the override. |
 | `mode` | `Int` | `0` | Engine window-creation flags as an Int; default `0`. Bit `2` requests a resizable window, bit `4` vsync and bit `8` fullscreen. |
-| `titlebarVisible` | `Bool` | `false` | Whether the platform title bar is shown; default `false` hides it for custom chrome. |
-| `titlebarStyle` | `Int` | `TITLEBAR_OVERLAY` | Title-bar relationship: `TITLEBAR_OVERLAY` (default) or `TITLEBAR_STANDARD`; other values normalize to overlay. |
+| `titleBarVisible` | `Bool` | `false` | Whether the platform title bar is shown; default `false` hides it for custom chrome. |
+| `titleBarStyle` | `Int` | `TITLEBAR_OVERLAY` | Title-bar relationship: `TITLEBAR_OVERLAY` (default) or `TITLEBAR_STANDARD`; other values normalize to overlay. |
 
 ## Return value
 A valid `AppRef` handle.
@@ -279,7 +279,7 @@ provides none.
 ## `startStatic`
 
 ```kestrel
-public function startStatic(title : String, width : Int, height : Int, scene : Node, barColor : Int = 0x00000000, textColor : Int = 0xFFFFFFFF, iconPath : String = "", safeTop : double = -1.0, safeRight : double = -1.0, safeBottom : double = -1.0, safeLeft : double = -1.0, fontPath : String = "", titlebarStyle : Int = TITLEBAR_OVERLAY) : Bool or Error with Effects
+public function startStatic(title : String, width : Int, height : Int, scene : Node, barColor : Int = 0x00000000, textColor : Int = 0xFFFFFFFF, iconPath : String = "", safeTop : double = -1.0, safeRight : double = -1.0, safeBottom : double = -1.0, safeLeft : double = -1.0, fontPath : String = "", titleBarStyle : Int = TITLEBAR_OVERLAY) : Bool or Error with Effects
 ```
 
 Runs a simple blocking render loop for one static scene until the window closes.
@@ -304,7 +304,7 @@ interactive app with state, use `kui.app.run` or drive the loop yourself.
 | `safeBottom` | `double` | `-1.0` | Points reserved at the bottom for system chrome; default `-1.0` leaves the default. Enabled with the other insets as described for `safeTop`. |
 | `safeLeft` | `double` | `-1.0` | Points reserved at the left for system chrome; default `-1.0` leaves the default. Enabled with the other insets as described for `safeTop`. |
 | `fontPath` | `String` | `""` | Path to a font file used to create the window; empty string uses the built-in fonts. |
-| `titlebarStyle` | `Int` | `TITLEBAR_OVERLAY` | Title-bar relationship: `TITLEBAR_OVERLAY` (default) or `TITLEBAR_STANDARD`; other values normalize to overlay. |
+| `titleBarStyle` | `Int` | `TITLEBAR_OVERLAY` | Title-bar relationship: `TITLEBAR_OVERLAY` (default) or `TITLEBAR_STANDARD`; other values normalize to overlay. |
 
 ## Return value
 `true` after the loop exits normally.
@@ -3201,17 +3201,17 @@ macOS, iOS, Android and Windows; other platforms and headless runs return `-1`.
 - `nativePicker`
 - `NATIVE_TABS`
 
-## `tabbarHeight`
+## `tabBarHeight`
 
 ```kestrel
-public function tabbarHeight(app : AppRef) : Int with Effects
+public function tabBarHeight(app : AppRef) : Int with Effects
 ```
 
 Returns the native tab bar's measured height in points.
 
 ## Discussion
 On iOS this is the tab bar's frame height including the bottom safe area; Android reports the
-Material tab bar height. Use `tabbarContentHeight` for the height that fits inside the root safe
+Material tab bar height. Use `tabBarContentHeight` for the height that fits inside the root safe
 rectangle.
 
 ## Parameters
@@ -3226,13 +3226,13 @@ Measured height in logical points, or `0` when the native tab bar is unavailable
 Platforms with a native tab-bar bridge (iOS and Android); other platforms return `0`.
 
 ## See also
-- `tabbarContentHeight`
-- `nativeTabbarShow`
+- `tabBarContentHeight`
+- `nativeTabBarShow`
 
-## `tabbarContentHeight`
+## `tabBarContentHeight`
 
 ```kestrel
-public function tabbarContentHeight(app : AppRef) : double with Effects
+public function tabBarContentHeight(app : AppRef) : double with Effects
 ```
 
 Returns the height in points that a native tab bar occupies inside the root safe rectangle.
@@ -3255,20 +3255,20 @@ Platforms with a native tab-bar bridge (iOS and Android); elsewhere the measured
 the minimum clamp applies.
 
 ## See also
-- `tabbarHeight`
+- `tabBarHeight`
 - `safeBottom`
 
-## `nativeTabbarShow`
+## `nativeTabBarShow`
 
 ```kestrel
-public function nativeTabbarShow(app : AppRef, items : String, selected : Int) : Bool or Error with Effects
+public function nativeTabBarShow(app : AppRef, items : String, selected : Int) : Bool or Error with Effects
 ```
 
 Shows or updates the native tab bar with labels and an initially selected tab.
 
 ## Discussion
 On iOS this configures a `UITabBar` and posts `1000 + index` when the user selects a tab; Android
-uses the native Material tab bar. Hide it with `nativeTabbarHide`.
+uses the native Material tab bar. Hide it with `nativeTabBarHide`.
 
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
@@ -3288,14 +3288,14 @@ platform rejected the request.
 iOS and Android; returns `false` on desktop platforms and headless sessions.
 
 ## See also
-- `nativeTabbarHide`
-- `tabbarHeight`
+- `nativeTabBarHide`
+- `tabBarHeight`
 - `nativeTabs`
 
-## `nativeTabbarHide`
+## `nativeTabBarHide`
 
 ```kestrel
-public function nativeTabbarHide(app : AppRef) : void with Effects
+public function nativeTabBarHide(app : AppRef) : void with Effects
 ```
 
 Hides the native tab bar if it is currently shown.
@@ -3312,7 +3312,7 @@ No-op on platforms without a native tab bar and in headless sessions.
 iOS and Android; no-op elsewhere.
 
 ## See also
-- `nativeTabbarShow`
+- `nativeTabBarShow`
 
 ## `nativeHaptic`
 

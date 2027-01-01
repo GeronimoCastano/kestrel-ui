@@ -89,7 +89,7 @@ public function markFormulas(text : String) : String {
         if shown != "" {
             // Inside of a formula that has lines of its own.
             if shown == "$$" && words.endsWith("$$") {
-                if words != "$$" { out.append(words.removesuffix("$$")) }; out.append("````"); out.append(
+                if words != "$$" { out.append(words.removeSuffix("$$")) }; out.append("````"); out.append(
                     "",
                 ); shown =
                     ""
@@ -108,11 +108,11 @@ public function markFormulas(text : String) : String {
         if one.startsWith("    ") && !one.trim().startsWith("$$") && !one.contains("$") {
             out.append(one); continue
         }
-        let indent := one[0:one.length() - one.lstrip().length()]
+        let indent := one[0:one.length() - one.lStrip().length()]
         if words.startsWith("$$") {
             let rest := words[2:]
             let end := rest.find("$$")
-            if end >= 0 && rest[end + 2:].trim().removesuffix(".").removesuffix(",") == "" {
+            if end >= 0 && rest[end + 2:].trim().removeSuffix(".").removeSuffix(",") == "" {
                 out.append(""); out.append(indent + "````" + MARK); out.append(indent + rest[0:end]); out.append(
                     indent + "````",
                 ); out.append(""); continue

@@ -1,5 +1,5 @@
 import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
-    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabBarShow, nativeTabBarHide,
     nativeHaptic, notify, eventMsg}
 import kui.ui.{Node, column, text, button}
 

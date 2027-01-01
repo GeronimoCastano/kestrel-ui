@@ -280,7 +280,7 @@ public class Router[S] {
         e.currentTarget=key
         for (i in range(this.handlers.length())) {
             if this.keys[i]==key && this.kinds[i]==e.kind && this.captures[i]==capture {
-                if this.trace { io.eprint(f"event {e.timestamp} {name(e.kind)} target={e.target} hit={e.hit} scan={e.scan} shift={e.shift} repeat={e.repeat} current={key} capture={capture}") }
+                if this.trace { io.ePrint(f"event {e.timestamp} {name(e.kind)} target={e.target} hit={e.hit} scan={e.scan} shift={e.shift} repeat={e.repeat} current={key} capture={capture}") }
                 this.handlers[i](state,e)?
                 if e.immediate { return }
             }

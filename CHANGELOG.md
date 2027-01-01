@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Names of two words are in camelCase everywhere: `nativeTabBarShow`, `nativeTabBarHide`, `tabBarHeight`, `tabBarContentHeight`, and
+  the parameters `titleBarStyle` and `titleBarVisible`. It needs a Kestrel with the same change, which has `rStrip` and `io.ePrint`.
 - `kui.glass` has the system's own controls for a view, with liquid glass where iOS has it: `glassButton`, `glassGroup`,
   `systemSwitch` and `systemAlert`, an alert that can ask for a text. Each leaves the drawing to you where there is none.
 - `actionMenu` opens the system's menu out of its button on iOS, and draws a menu elsewhere.
@@ -57,7 +59,7 @@
 - A line thinner than a pixel, such as a rule 0.6 points high, always shows. It vanished on some rows.
 - `frameIn` asks for one frame after some time, for a clock or a caret that changes less often than the screen.
 - An animation that the engine runs by itself no longer calls your view for each frame.
-- `run(..., titlebarStyle = ...)` chooses how the title bar looks, and `dragsWindow` makes a box move the window as a title
+- `run(..., titleBarStyle = ...)` chooses how the title bar looks, and `dragsWindow` makes a box move the window as a title
   bar does.
 - `eventMods` says which modifiers are held as `MOD_SHIFT`, `MOD_CTRL`, `MOD_ALT` and `MOD_GUI`, as its page said. It gave the
   numbers of the windowing library. `eventRightMods` tells the keys on the right.

@@ -1,5 +1,5 @@
 import kui.session.{beginSession, running, beginFrame, endFrame, render, poll, waitFrame, destroy,
-    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabbarShow, nativeTabbarHide,
+    nativeAlert, nativeList, nativePicker, nativeToggle, nativeSheet, nativeTabBarShow, nativeTabBarHide,
     nativeHaptic, notify, eventMsg}
 import kui.ui.{Node, column, text}
 
@@ -15,7 +15,7 @@ public function view(selected : Int) : Node =
     ])
 
 let app := beginSession("Kestrel native tabs", 390, 844, mode = 2)?
-let ok := nativeTabbarShow(app, "Home\nSearch\nSaved\nProfile", 0)?
+let ok := nativeTabBarShow(app, "Home\nSearch\nSaved\nProfile", 0)?
 if !ok { print("native tab bar unavailable") }
 while running(app) {
     beginFrame(app)
@@ -30,5 +30,5 @@ while running(app) {
     }
     waitFrame(app)
 }
-nativeTabbarHide(app)
+nativeTabBarHide(app)
 destroy(app)

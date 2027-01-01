@@ -137,7 +137,7 @@ package function placeToWrite(name : String) : String or Error with Effects {
 // What the app left when it could not write its file.
 package function forgetWritten(path : String) : void or Error with Effects {
     if fs.exists(path) { fs.remove(path)? }
-    fs.remove(path.slice(0, path.rfind("/")))?
+    fs.remove(path.slice(0, path.rFind("/")))?
 }
 
 package function filesOf(answer : String) : List[String] = if answer == "" then [] else answer.split("\n").toList()
