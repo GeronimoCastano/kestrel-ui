@@ -1,5 +1,6 @@
 about
 accent
+account
 across
 act
 action
@@ -17,6 +18,7 @@ album
 alert
 align
 all
+allowed
 alt
 alternate
 anchor
@@ -28,6 +30,7 @@ answer
 app
 artist
 ask
+asks
 autocorrect
 autofocus
 automatic
@@ -158,6 +161,7 @@ everywhere
 expanded
 extend
 factor
+failure
 fallback
 family
 field
@@ -174,8 +178,10 @@ flex
 flick
 flip
 flips
+float
 focus
 focused
+folder
 forget
 form
 formulas
@@ -198,6 +204,7 @@ grow
 guarded
 handle
 handler
+haptic
 header
 headers
 headless
@@ -261,6 +268,7 @@ list
 load
 local
 location
+longest
 look
 low
 manage
@@ -277,6 +285,7 @@ message
 messages
 method
 milliseconds
+minutes
 mirror
 mix
 modal
@@ -294,6 +303,7 @@ name
 native
 navigate
 near
+network
 next
 node
 notes
@@ -357,6 +367,7 @@ press
 pressed
 prevent
 prevented
+preview
 previous
 primary
 problem
@@ -385,6 +396,7 @@ reason
 receive
 redo
 redraw
+refreshes
 refused
 region
 register
@@ -431,6 +443,7 @@ scene
 screen
 scroll
 scrollbar
+scrolled
 search
 second
 seconds
@@ -443,6 +456,7 @@ selector
 send
 series
 server
+service
 session
 set
 settings
@@ -555,6 +569,7 @@ way
 web
 weight
 what
+wheel
 whitespace
 width
 window
