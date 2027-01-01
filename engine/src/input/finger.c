@@ -279,11 +279,11 @@ static bool at_edge(const KuiAppRec *app, double x) {
     return app->finger_edge_back && app->back_ready && (app->mirrored ? app->width - x : x) <= KUI_BACK_EDGE;
 }
 
-/* The finger of a swipe from the edge leaves. True when it went far or fast enough to go back. */
-bool kui_finger_back(KuiAppRec *app, double ms) {
+/* The finger of a swipe from the edge leaves, at `speed_out` toward the inside. True when it went far or fast enough to go back. */
+bool kui_finger_back(KuiAppRec *app, double ms, double *speed_out) {
     KuiFinger *finger = &app->finger;
     double way = inward(app, finger->to_x[finger->samples - 1] - finger->x);
-    double speed = inward(app, finger_speed(finger, ms));
+    double speed = *speed_out = inward(app, finger_speed(finger, ms));
     return way > 0.0 && speed > -KUI_BACK_SPEED && (way > app->width * KUI_BACK_PART || speed > KUI_BACK_SPEED);
 }
 

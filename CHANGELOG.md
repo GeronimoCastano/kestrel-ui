@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- An iOS app opens without a black moment. Its launch colour stays until the first frame is drawn and fades into it.
+  `APP_LAUNCH_COLOR=1644F9`, or `FFFFFF,101010` for light and dark, sets that colour when you package.
+- On iOS a page comes and goes with the spring of the system's own. After a swipe back it goes on at the speed of the finger.
+  It stood still for a frame and then started over, and took longer than in other apps.
 - Names of two words are in camelCase everywhere: `nativeTabBarShow`, `nativeTabBarHide`, `tabBarHeight`, `tabBarContentHeight`, and
   the parameters `titleBarStyle` and `titleBarVisible`. It needs a Kestrel with the same change, which has `rStrip` and `io.ePrint`.
 - On iOS a field is the system's own while somebody writes in it: the menu with Paste, AutoFill and Select, the handles of a

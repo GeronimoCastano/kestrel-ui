@@ -414,6 +414,21 @@ int main(void) {
     CHECK(aside->depth == 0 && aside->phase == KUI_SLIDE_LEAVES && !kui_picture_empty(&aside->leaving));
     for (int i = 0; i < 40; i++) frame();
     CHECK(aside->phase == KUI_SLIDE_NONE && kui_picture_empty(&aside->leaving) && aside->live == NULL);
+    /* The page goes on as fast as the finger that let go of it, from the first frame, and never turns around. */
+    kui_back_page(app, "mail", true, 0.0, 0);
+    for (int i = 0; i < 40; i++) frame();
+    CHECK(edge_swipe(5, 1, 150, 0));
+    double let_go = aside->way, speed = aside->speed, since = state->time_ms, last_way = let_go;
+    CHECK(speed > 0.3);
+    kui_back_page(app, "", false, 0.0, 0);
+    frame();
+    CHECK(aside->way - let_go > 0.8 * speed * fmin(state->time_ms - since, 17.0));
+    for (int i = 0; i < 40 && aside->phase == KUI_SLIDE_LEAVES; i++) {
+        CHECK(aside->way >= last_way);
+        last_way = aside->way;
+        frame();
+    }
+    CHECK(aside->phase == KUI_SLIDE_NONE && last_way > 280.0);
     /* The app stays, such as to ask first. */
     kui_back_page(app, "form", true, 0.0, 0);
     for (int i = 0; i < 40; i++) frame();

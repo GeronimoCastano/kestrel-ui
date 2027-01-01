@@ -58,7 +58,8 @@ else
     tools/package/copy_assets.sh "$SOURCE" "$APP" "$OUT/$NAME.json"
 fi
 IOS_NAME="$NAME" IOS_BUNDLE="$BUNDLE" python3 tools/package/ios_bundle.py plist "$APP" "$IOS_SDK"
-if [ -n "$ICON_SOURCE" ] && [ -f "$ICON_SOURCE" ]; then python3 tools/package/ios_bundle.py icon "$APP" "$ICON_SOURCE" "$IOS_SDK"; fi
+[ -n "$ICON_SOURCE" ] && [ -f "$ICON_SOURCE" ] || ICON_SOURCE=
+python3 tools/package/ios_bundle.py assets "$APP" "$IOS_SDK" "$ICON_SOURCE"
 tools/package/library_licenses.sh "$V" "$APP/licenses"
 # An app that shows its sound on the lock screen plays on behind other apps.
 if grep -q 'kk_player_show(' "$COMPILE_SOURCE"; then APP_PLAYS_ON=1; export APP_PLAYS_ON; fi

@@ -3,7 +3,8 @@
 
   ios_bundle.py plist APP SDK         writes APP/Info.plist for IOS_NAME, IOS_BUNDLE, APP_TITLE, APP_VERSION,
                                       APP_BUILD, APP_ORIENTATION and APP_CATEGORY
-  ios_bundle.py icon APP PICTURE SDK  compiles a square picture of 1024 pixels into APP/Assets.car
+  ios_bundle.py assets APP SDK [PICTURE]  compiles the icon, a square picture of 1024 pixels, and the colour of
+                                      APP_LAUNCH_COLOR into APP/Assets.car
   ios_bundle.py privacy APP           writes APP/PrivacyInfo.xcprivacy for the functions that the program calls, and a
                                       reason for each device it could reach
   ios_bundle.py sdk PLIST SDK         adds to a property list which SDK and Xcode built the app
@@ -132,7 +133,23 @@ def plist(app, sdk):
     write(app / "Info.plist", info)
 
 
-def icon(app, picture, sdk):
+def launch_colors(text):
+    """`1644F9`, or `FFFFFF,000000` for the light and the dark appearance."""
+    shades = text.split(",")
+    if len(shades) > 2 or not all(re.fullmatch(r"#?[0-9A-Fa-f]{6}", shade.strip()) for shade in shades):
+        sys.exit(f"APP_LAUNCH_COLOR: use six hex digits such as 1644F9, or two of them for light and dark, not {text!r}")
+    colors = []
+    for shade, dark in zip(shades, (False, True)):
+        digits = shade.strip().lstrip("#").upper()
+        parts = {name: f"0x{digits[at:at + 2]}" for name, at in (("red", 0), ("green", 2), ("blue", 4))}
+        color = {"idiom": "universal", "color": {"color-space": "srgb", "components": {**parts, "alpha": "1.000"}}}
+        if dark:
+            color["appearances"] = [{"appearance": "luminosity", "value": "dark"}]
+        colors.append(color)
+    return colors
+
+
+def check_icon(picture, sdk):
     facts = output("sips", "-g", "pixelWidth", "-g", "pixelHeight", "-g", "hasAlpha", picture)
     width, height = (int(re.search(rf"pixel{side}: (\d+)", facts)[1]) for side in ("Width", "Height"))
     # The simulator shows any picture. A build for devices gets the one that the store will accept.
@@ -140,27 +157,45 @@ def icon(app, picture, sdk):
         sys.exit(f"{picture}: the icon needs a square picture of 1024 pixels or more, not {width} by {height}")
     if sdk == "iphoneos" and "hasAlpha: yes" in facts:
         sys.exit(f"{picture}: App Store Connect refuses an icon with transparency. Save it without an alpha channel.")
+
+
+def assets(app, sdk, picture=""):
+    launch = os.environ.get("APP_LAUNCH_COLOR")
+    if picture:
+        check_icon(picture, sdk)
+    if not picture and not launch:
+        return
     with tempfile.TemporaryDirectory() as work:
-        icons = Path(work) / "Assets.xcassets/AppIcon.appiconset"
-        icons.mkdir(parents=True)
-        subprocess.run(["sips", "-s", "format", "png", "-z", "1024", "1024", picture, "--out", str(icons / "icon.png")],
-                       check=True, capture_output=True)
+        catalog = Path(work) / "Assets.xcassets"
+        catalog.mkdir()
         about = {"author": "xcode", "version": 1}
-        (icons.parent / "Contents.json").write_text(json.dumps({"info": about}))
-        (icons / "Contents.json").write_text(json.dumps({"info": about, "images": [
-            {"filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}]}))
+        (catalog / "Contents.json").write_text(json.dumps({"info": about}))
+        if launch:
+            colors = catalog / "LaunchColor.colorset"
+            colors.mkdir()
+            (colors / "Contents.json").write_text(json.dumps({"info": about, "colors": launch_colors(launch)}))
+        if picture:
+            icons = catalog / "AppIcon.appiconset"
+            icons.mkdir()
+            subprocess.run(["sips", "-s", "format", "png", "-z", "1024", "1024", picture, "--out", str(icons / "icon.png")],
+                           check=True, capture_output=True)
+            (icons / "Contents.json").write_text(json.dumps({"info": about, "images": [
+                {"filename": "icon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}]}))
         # The tool's helper may lack the right to read the app's folder, so it works only in this one.
         made, out = Path(work) / "made.plist", Path(work) / "out"
         out.mkdir()
         result = subprocess.run(
-            ["xcrun", "actool", str(icons.parent), "--compile", str(out), "--platform", sdk, "--minimum-deployment-target",
-             "16.0", "--target-device", "iphone", "--target-device", "ipad", "--app-icon", "AppIcon",
+            ["xcrun", "actool", str(catalog), "--compile", str(out), "--platform", sdk, "--minimum-deployment-target",
+             "16.0", "--target-device", "iphone", "--target-device", "ipad", *(["--app-icon", "AppIcon"] if picture else []),
              "--output-partial-info-plist", str(made), "--output-format", "human-readable-text"],
             capture_output=True, text=True, cwd=work)
         if result.returncode or not (out / "Assets.car").exists():
             sys.exit(result.stdout + result.stderr)
         shutil.copytree(out, app, dirs_exist_ok=True)
-        write(app / "Info.plist", read(app / "Info.plist") | read(made))
+        info = read(app / "Info.plist") | (read(made) if made.exists() else {})
+        if launch:
+            info["UILaunchScreen"] = {"UIColorName": "LaunchColor"}
+        write(app / "Info.plist", info)
 
 
 def privacy(app):
@@ -187,7 +222,7 @@ def check(app):
     problems = []
     if called & PROGRAMS:
         problems.append("it starts other programs: " + ", ".join(sorted(name[1:] for name in called & PROGRAMS)))
-    if not (app / "Assets.car").exists():
+    if not (app / "Assets.car").exists() or (info["UILaunchScreen"] and "CFBundleIcons" not in info):
         problems.append("it has no icon. Set APP_ICON to a square picture of 1024 pixels")
     if info["CFBundleSupportedPlatforms"] != ["iPhoneOS"]:
         problems.append("it is a simulator build. Use `app.sh ios`")
@@ -200,4 +235,4 @@ def check(app):
 
 
 if __name__ == "__main__":
-    {"plist": plist, "icon": icon, "sdk": sdk, "privacy": privacy, "check": check}[sys.argv[1]](Path(sys.argv[2]), *sys.argv[3:])
+    {"plist": plist, "assets": assets, "sdk": sdk, "privacy": privacy, "check": check}[sys.argv[1]](Path(sys.argv[2]), *sys.argv[3:])

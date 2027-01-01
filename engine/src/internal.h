@@ -825,9 +825,9 @@ typedef struct KuiSlide {
     int depth;
     int phase;
     bool pending;  /* the first frame starts the clock */
-    bool whole;    /* a button opened or closed the page, and no finger */
     bool answered; /* the app has said which page it shows after going back */
     double way, from, start; /* points that the page is aside */
+    double speed;  /* of the finger that let go, in points a millisecond */
     double top;    /* where the sheet with the pages begins; what is above it stays */
     int level;     /* how many sheets are open */
     KuiPicture leaving;
@@ -1741,6 +1741,7 @@ typedef struct KuiAppRec {
     double frame_due; /* when kui_app_frame_in wants a frame, or 0 */
     bool window_drags; /* a node with KUI_FLAG_DRAGS_WINDOW has appeared */
     bool keeps_running, window_hidden; /* closing the window hides it */
+    bool uncovered; /* iOS: the first frame has taken the place of the launch colour */
     SDL_Rect normal_frame; /* the window's place while not maximized; its width is 0 until known */
     char *chosen_file;
     int event_preedit_caret;
@@ -2065,6 +2066,8 @@ void kui_uikit_wake_loop(void);
 double kui_uikit_frame_shown_time(void);
 /* iOS simulator: lets SDL use its GPU. */
 void kui_uikit_allow_simulator_gpu(void);
+/* The first frame is in the window, so the launch colour over it fades away. */
+void kui_uikit_uncover(void);
 /* Waits for the next display-paced drawable; false when frames are not display-paced. */
 bool kui_uikit_wait_vsync(KuiAppRec *app);
 /* The time, on CACurrentMediaTime's clock, whose scroll offset the next frame shows; 0 if unknown. */
@@ -2584,11 +2587,11 @@ void kui_fling_bound(const KuiAppRec *app, KuiFling *fling, double *at, double r
 bool kui_finger_down(KuiAppRec *app, double x, double y, double ms);
 KuiFingerMove kui_finger_move(KuiAppRec *app, double x, double y, double ms);
 bool kui_finger_up(KuiAppRec *app, double ms, bool canceled);
-bool kui_finger_back(KuiAppRec *app, double ms);
+bool kui_finger_back(KuiAppRec *app, double ms, double *speed);
 /* Whether a drag down from here pulls the element of kui_pull_ready. */
 bool kui_finger_pulls(KuiAppRec *app, double x, double y);
 void kui_slide_follow(KuiAppRec *app, double way);
-void kui_slide_release(KuiAppRec *app, bool goes);
+void kui_slide_release(KuiAppRec *app, bool goes, double speed);
 void kui_slide_step(KuiAppRec *app);
 void kui_slide_forget(KuiAppRec *app);
 void kui_finger_scroll(KuiAppRec *app);

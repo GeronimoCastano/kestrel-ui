@@ -130,6 +130,7 @@ The scripts write under `build/` unless a variable below says otherwise.
 | `ANDROID_BUNDLE` | Android | Application ID |
 | `KUI_SOURCE`, `KUI_PROJECT` | single-app builds | Absolute entry and package root set by app.sh |
 | `APP_TITLE`, `APP_VERSION`, `APP_ICON` | macOS, Windows, Linux | Display name, version and icon (`.icns`, `.ico` or `.png`) |
+| `APP_LAUNCH_COLOR` | iOS | The colour while the app opens, until its first frame: `1644F9`, or `FFFFFF,101010` for light and dark. Without it iOS shows white or black |
 | `APP_ID` | macOS, Windows, Linux | Identifier in `app.json`. `app.sh` sets it from its fourth argument |
 | `APP_NAME` | `copy_assets.sh` | Program name in `app.json`; without it no `app.json` is written. `app.sh` sets it |
 | `APP_MICROPHONE` | macOS, iOS, Android | The sentence the system shows when it asks whether the app may record; an app that uses `Recorder` needs it |

@@ -138,7 +138,18 @@ int main(void) { struct stat s; [NSUserDefaults standardUserDefaults]; return st
         for size, alpha, problem in (((512, 512), False, "1024 pixels"), ((1024, 900), False, "square"), ((1024, 1024), True, "transparency")):
             path = self.temp / "icon.png"
             path.write_bytes(picture(*size, alpha))
-            self.refused(self.run_tool("ios_bundle.py", "icon", self.app, path, "iphoneos"), problem)
+            self.refused(self.run_tool("ios_bundle.py", "assets", self.app, "iphoneos", path), problem)
+
+    def test_an_app_opens_in_its_own_colour(self):
+        self.build()
+        self.passed(self.run_tool("ios_bundle.py", "assets", self.app, "iphoneos"))
+        self.assertEqual(self.info()["UILaunchScreen"], {})
+        self.refused(self.run_tool("ios_bundle.py", "assets", self.app, "iphoneos", APP_LAUNCH_COLOR="blue"), "six hex digits")
+        self.passed(self.run_tool("ios_bundle.py", "assets", self.app, "iphoneos", APP_LAUNCH_COLOR="FFFFFF, 101010"))
+        self.assertEqual(self.info()["UILaunchScreen"], {"UIColorName": "LaunchColor"})
+        made = subprocess.run(["/usr/bin/xcrun", "assetutil", "--info", str(self.app / "Assets.car")], check=True, capture_output=True, text=True)
+        self.assertEqual(made.stdout.count('"Name" : "LaunchColor"'), 2)
+        self.refused(self.run_tool("ios_bundle.py", "check", self.app), "has no icon")
 
     def profile(self, bundle, **changes):
         path = self.temp / "profile"

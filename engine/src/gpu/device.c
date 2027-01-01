@@ -3093,6 +3093,14 @@ void kui_gpu_draw(KuiAppRec *app, SDL_GPUCommandBuffer *command, KuiQuad *quads,
     app->drawn_frame = app->frame;
     if (SDL_SubmitGPUCommandBuffer(command) && packed == count && !app->picturing && !slides)
         app->shown_frame = app->drawing_frame;
+#if defined(SDL_PLATFORM_IOS)
+    if (!app->uncovered && !draws_aside(app)) {
+        /* The frame has to be in the layer before the launch colour goes. */
+        app->uncovered = true;
+        SDL_WaitForGPUIdle(app->gpu);
+        kui_uikit_uncover();
+    }
+#endif
     settle(app);
 }
 

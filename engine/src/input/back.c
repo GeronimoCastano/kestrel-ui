@@ -6,13 +6,15 @@
 #include <math.h>
 #include <string.h>
 
-/* A page that nobody touches needs this long for the whole width. */
-#define KUI_SLIDE_MS 320.0
-/* One that a button opens or closes takes longer, since no finger has started it. */
-#define KUI_SLIDE_WHOLE_MS 420.0
-#define KUI_SLIDE_LEAST_MS 120.0
+/* The spring that moves the pages of a UINavigationController, measured on iOS 27: it never swings past its end, and
+ * closes 90% of the way in 180 ms. A finger that leaves hands its speed on to the same spring. */
+#define KUI_SLIDE_RATE 0.0214
+/* Nearer than this, in points, the page is there. */
+#define KUI_SLIDE_NEAR 0.25
+/* A new page takes time to build. Its first frame moves on by this much at most, and so skips nothing. */
+#define KUI_SLIDE_FIRST_MS 17.0
 /* The page below starts this part of the width to the side. */
-#define KUI_SLIDE_BEHIND 0.3
+#define KUI_SLIDE_BEHIND 0.25
 
 static void end(KuiAppRec *app) {
     KuiSlide *slide = &app->slide;
@@ -31,8 +33,10 @@ static void drop_cover(KuiAppRec *app) {
 static void begin(KuiAppRec *app, int phase, double from) {
     KuiSlide *slide = &app->slide;
     slide->phase = phase;
-    slide->answered = slide->pending = slide->whole = true;
+    slide->answered = slide->pending = true;
     slide->way = slide->from = from;
+    slide->speed = 0.0;
+    slide->start = app->time_ms;
 }
 
 /* Follows the pages of the app: a name from before drops the pages above it, and a new one goes on top. */
@@ -96,15 +100,16 @@ void kui_slide_follow(KuiAppRec *app, double way) {
     slide->way = fmin(fmax(way, 0.0), app->width);
 }
 
-/* The finger lets go, and the page leaves or comes back in. */
-void kui_slide_release(KuiAppRec *app, bool goes) {
+/* The finger lets go at `speed` points a millisecond toward the inside, and the page leaves or comes back in. */
+void kui_slide_release(KuiAppRec *app, bool goes, double speed) {
     KuiSlide *slide = &app->slide;
     if (slide->phase != KUI_SLIDE_FOLLOWS) return;
     slide->phase = goes ? KUI_SLIDE_LEAVES : KUI_SLIDE_RETURNS;
     slide->answered = false;
     slide->pending = true;
-    slide->whole = false;
     slide->from = slide->way;
+    slide->speed = speed;
+    slide->start = app->time_ms;
     if (goes) slide->leaving = kui_picture_take(app);
     if (goes && kui_picture_empty(&slide->leaving)) end(app);
 }
@@ -115,15 +120,15 @@ void kui_slide_step(KuiAppRec *app) {
     if (slide->phase != KUI_SLIDE_LEAVES && slide->phase != KUI_SLIDE_RETURNS) return;
     if (slide->pending) {
         slide->pending = false;
-        slide->start = app->time_ms;
+        slide->start = fmax(slide->start, app->time_ms - KUI_SLIDE_FIRST_MS);
     }
-    double to = slide->phase == KUI_SLIDE_LEAVES ? app->width : 0.0;
-    double share = app->width > 0 ? fabs(to - slide->from) / app->width : 0.0;
-    double ms = app->reduced_motion ? 0.0 : fmax(KUI_SLIDE_LEAST_MS, (slide->whole ? KUI_SLIDE_WHOLE_MS : KUI_SLIDE_MS) * share);
-    double part = ms > 0.0 ? fmin(1.0, (app->time_ms - slide->start) / ms) : 1.0;
-    double rest = 1.0 - part;
-    slide->way = to + (slide->from - to) * rest * rest * rest;
-    if (part >= 1.0) end(app);
+    double to = slide->phase == KUI_SLIDE_LEAVES ? app->width : 0.0, t = fmax(0.0, app->time_ms - slide->start);
+    double away = slide->from - to, gone = exp(-KUI_SLIDE_RATE * t);
+    double off = (away + (slide->speed + KUI_SLIDE_RATE * away) * t) * gone;
+    /* A fast finger would carry the page past its end, where it stops. */
+    bool there = app->reduced_motion || fabs(off) < KUI_SLIDE_NEAR || off * away <= 0.0;
+    slide->way = there ? to : fmin(fmax(to + off, 0.0), app->width);
+    if (there) end(app);
 }
 
 KuiSlidePlace kui_slide_place(const KuiAppRec *app) {

@@ -482,6 +482,9 @@ bool kui_platform_open(KuiAppRec *app, const char *title, int width, int height,
                 app->renderer = SDL_CreateRenderer(app->window, "software");
             }
         }
+#if defined(SDL_PLATFORM_IOS)
+        kui_uikit_uncover();
+#endif
         if (app->renderer == NULL) {
             SDL_Log("kui: software renderer failed: %s", SDL_GetError());
             SDL_DestroyWindow(app->window);
@@ -1457,9 +1460,10 @@ static bool finger_event(KuiAppRec *app, Uint32 type, SDL_FingerID id, double fx
         app->finger_primary = 0;
         app->touch_active = false;
         if (app->finger.state == KUI_FINGER_BACK) {
-            bool goes = !canceled && kui_finger_back(app, ms);
+            double speed = 0.0;
+            bool goes = kui_finger_back(app, ms, &speed) && !canceled;
             kui_finger_up(app, ms, canceled);
-            kui_slide_release(app, goes);
+            kui_slide_release(app, goes, canceled ? 0.0 : speed);
             set_event_base(app, KUI_EVENT_BACK);
             return goes;
         }

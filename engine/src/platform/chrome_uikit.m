@@ -42,6 +42,40 @@ __attribute__((constructor)) static void forget_scene_sessions(void) {
     }
 }
 
+/* iOS takes its launch screen away as soon as the app has started, which is before the first frame. Nothing stands
+ * below it then, and the screen fades to black. This window goes on with the same colour until the frame is there. */
+static UIWindow *launch_cover;
+static id launch_watch;
+
+__attribute__((constructor)) static void cover_start(void) {
+    launch_watch = [NSNotificationCenter.defaultCenter
+        addObserverForName:UISceneWillConnectNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            UIWindowScene *scene = note.object;
+            if (launch_watch == nil || launch_cover != nil || ![scene isKindOfClass:UIWindowScene.class] ||
+                ![scene.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) return;
+            NSString *name = [[NSBundle.mainBundle objectForInfoDictionaryKey:@"UILaunchScreen"] objectForKey:@"UIColorName"];
+            UIColor *color = name != nil ? [UIColor colorNamed:name] : nil;
+            launch_cover = [[UIWindow alloc] initWithWindowScene:scene];
+            launch_cover.windowLevel = UIWindowLevelNormal + 1.0;
+            launch_cover.userInteractionEnabled = NO;
+            launch_cover.rootViewController = [UIViewController new];
+            launch_cover.rootViewController.view.backgroundColor = color != nil ? color : UIColor.systemBackgroundColor;
+            launch_cover.hidden = NO;
+        }];
+}
+
+void kui_uikit_uncover(void) {
+    if (launch_watch != nil) [NSNotificationCenter.defaultCenter removeObserver:launch_watch];
+    launch_watch = nil;
+    UIWindow *cover = launch_cover;
+    launch_cover = nil;
+    [UIView animateWithDuration:0.2 animations:^{ cover.alpha = 0.0; } completion:^(BOOL done) {
+        (void)done;
+        cover.hidden = YES;
+    }];
+    if (getenv("KUI_START_TRACE") != NULL) fprintf(stderr, "start:   first frame at %.1f ms\n", (double)SDL_GetTicksNS() / 1e6);
+}
+
 void kui_platform_order_window_back(KuiAppRec *app) {
     (void)app;
 }
