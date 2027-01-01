@@ -38,6 +38,11 @@ public function say(app : host.AppRef, text : String, language : String = "", ra
 
 /// Ends the voice that `say` started. Nothing happens when none speaks.
 ///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `app` | `AppRef` | Required | The open window. |
+///
 /// ## See also
 /// - `say`
 public function stop(app : host.AppRef) : void with Effects { host.stopSaying(app) }

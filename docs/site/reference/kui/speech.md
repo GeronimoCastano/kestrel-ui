@@ -48,12 +48,13 @@ public function stop(app : host.AppRef) : void with Effects
 
 Ends the voice that `say` started. Nothing happens when none speaks.
 
+## Parameters
+| Name | Type | Default | Unit and edge cases |
+| --- | --- | --- | --- |
+| `app` | `AppRef` | Required | The open window. |
+
 ## See also
 - `say`
-
-| Parameter | Type |
-| --- | --- |
-| `app` | `host.AppRef` |
 
 ## `hasVoice`
 
