@@ -3,7 +3,8 @@ import std.http.{Response}
 import std.test.{assertEq, assertTrue}
 import kui.app.{Ui}
 import kui.testing.{TestApp, testApp}
-import kui.ui.{Node, column, image, placeholder, scroll, text}
+import kui.session.{setImageServer}
+import kui.ui.{Node, button, column, image, placeholder, scroll, text}
 import kui.widgets.{avatar}
 
 class Album {
@@ -155,4 +156,22 @@ function twoWindowsShareOneDownload() : void or Error with Effects {
     app.useWindow("second")?
     assertEq(height(app, "other")?, 50.0)
     assertEq(app.requests.length(), 1)
+}
+
+function signIn(s : Album, mut ui : Ui[Album]) : Node or Error =
+    column(children = [
+        page(s, ui)?,
+        button("Sign in", ui.on((_s, app) => setImageServer(app, "https://example.com", headers = "Authorization: Bearer abc"))?),
+    ])
+
+@test
+function aPictureGetsTheHeadersOfItsServerAndNoOther() : void or Error with Effects {
+    let mut app := testApp(Album(["https://example.com/a.png", "https://example.com.evil.org/b.png"]), signIn,
+        server = q => if q.headers.contains("Authorization: Bearer abc") { Response(200, PHOTO) } else { Response(401, "") })?
+    app.wait(100.0)?
+    assertEq((height(app, "photo-0")?, app.requests.length()), (0.0, 2))
+    app.click("Sign in")?
+    app.wait(100.0)?
+    assertEq((height(app, "photo-0")?, height(app, "photo-1")?), (80.0, 0.0))
+    assertEq(([q.path for q in app.requests], app.requests[2].headers.contains("Bearer abc")), (["/a.png", "/b.png", "/a.png"], true))
 }

@@ -11,3 +11,8 @@ bool kk_image_ready(double app, const char *path) {
     KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
     return kui_image_ready(c_app, path);
 }
+
+void kk_image_server(double app, const char *address, const char *headers, const char *certificate) {
+    KuiApp c_app = (KuiApp)kkimpl_handle_in(app);
+    kui_image_server(c_app, address, headers, certificate);
+}

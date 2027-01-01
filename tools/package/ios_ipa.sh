@@ -95,7 +95,9 @@ if [ -z "${IOS_OBJC_SOURCE:-}" ]; then
     NATIVE=$(python3 tools/package/native.py apple "$OUT/$NAME-native" "$OUT/$NAME.json" "$IOS_SDK" "arm64-apple-ios16.0$SUFFIX")
 fi
 
-xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" -O2 \
+# The optimiser takes most of the time of a build, and the simulator is there to look at a change.
+if [ "$IOS_PLATFORM" = simulator ]; then OPTIMIZE=${APP_OPTIMIZE:-0}; else OPTIMIZE=2; fi
+xcrun --sdk "$IOS_SDK" clang -arch arm64 "$IOS_VERSION_FLAG" "-O$OPTIMIZE" \
     -Ithird_party/cache/SDL3-3.4.20/include -I"$V/include" -I"$V/include/freetype2" \
     -I"$V/include/harfbuzz" -I"$V/include/fribidi" -Iengine/include \
     $OBJC_FLAGS -Iengine/src "$COMPILE_SOURCE" $NATIVE "$IOS_ENGINE_BUILD/libkui.a" \

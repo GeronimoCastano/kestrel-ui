@@ -598,8 +598,8 @@ public class TestApp[S, M : Equals + Copy] {
                 bytes = bytes + [intFromNative(byte)]
                 byte = kk_test_picture_byte(id, bytes.length().toDouble())
             }
-            let address := match Bytes(bytes) { Error(_) => "", found => found.decodeUtf8() ?? "" }
-            Post.sent = Post.sent + [Sent(kk_test_picture_window(id), intFromNative(id), asServed("GET", address, "", ""))]
+            let (address, _, headers) := (match Bytes(bytes) { Error(_) => "", found => found.decodeUtf8() ?? "" }).partition("\n")
+            Post.sent = Post.sent + [Sent(kk_test_picture_window(id), intFromNative(id), asServed("GET", address, headers, ""))]
         }
         let sent := Post.sent
         Post.sent = []

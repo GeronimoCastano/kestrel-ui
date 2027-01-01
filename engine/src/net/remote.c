@@ -54,6 +54,14 @@ typedef struct {
     unsigned version; /* counts the pictures it has had, for the layout */
 } Remote;
 
+/* What the requests for pictures under an address carry. */
+typedef struct {
+    KuiApp root;
+    char *address, *headers, *certificate;
+} Server;
+
+static Server *g_servers;
+static int g_server_count;
 static Remote *g_remotes;
 static int g_count, g_capacity;
 static char g_name[128];
@@ -241,6 +249,64 @@ static Remote *remote_at(const char *path) {
     return at >= 0 && at < g_count && g_remotes[at].url != NULL ? &g_remotes[at] : NULL;
 }
 
+/* "https://a.example" covers its own addresses, and not those of "https://a.example.org". */
+static bool covers(const char *address, const char *url) {
+    size_t length = strlen(address);
+    if (strncmp(address, url, length) != 0) return false;
+    return address[length - 1] == '/' || url[length] == '\0' || strchr("/?#", url[length]) != NULL;
+}
+
+/* The longest address wins. */
+static const Server *server_of(KuiApp root, const char *url) {
+    const Server *best = NULL;
+    for (int i = 0; i < g_server_count; i++) {
+        const Server *s = &g_servers[i];
+        if (s->root == root && covers(s->address, url) && (best == NULL || strlen(s->address) > strlen(best->address))) best = s;
+    }
+    return best;
+}
+
+static void server_drop(int at) {
+    free(g_servers[at].address);
+    free(g_servers[at].headers);
+    free(g_servers[at].certificate);
+    g_servers[at] = g_servers[--g_server_count];
+}
+
+void kui_image_server(KuiApp handle, const char *address, const char *headers, const char *certificate) {
+    KuiAppRec *app = kui_internal_app(handle);
+    if (app == NULL || !kui_web_address(address)) return;
+    KuiApp root = kui_window_first(app)->handle;
+    if (headers == NULL) headers = "";
+    if (certificate == NULL) certificate = "";
+    for (int i = 0; i < g_server_count; i++) {
+        if (g_servers[i].root != root || strcmp(g_servers[i].address, address) != 0) continue;
+        if (strcmp(g_servers[i].headers, headers) == 0 && strcmp(g_servers[i].certificate, certificate) == 0) return;
+        server_drop(i);
+        break;
+    }
+    if (headers[0] != '\0' || certificate[0] != '\0') {
+        Server *grown = realloc(g_servers, (size_t)(g_server_count + 1) * sizeof(*grown));
+        if (grown == NULL) return;
+        g_servers = grown;
+        Server made = {root, strdup(address), strdup(headers), strdup(certificate)};
+        if (made.address == NULL || made.headers == NULL || made.certificate == NULL) {
+            free(made.address);
+            free(made.headers);
+            free(made.certificate);
+            return;
+        }
+        g_servers[g_server_count++] = made;
+    }
+    /* What the server refused before may come now. */
+    for (int i = 0; i < g_count; i++) {
+        if (g_remotes[i].url == NULL || g_remotes[i].root != root || !covers(address, g_remotes[i].url)) continue;
+        g_remotes[i].retry_at = 0;
+        g_remotes[i].told = false;
+    }
+    kui_wake(handle);
+}
+
 unsigned kui_remote_version(const char *path) {
     const Remote *r = remote_at(path);
     return r != NULL ? r->version : 0;
@@ -397,7 +463,9 @@ void kui_remote_start(KuiAppRec *app) {
             if (r->state == REMOTE_WANTED && r->app == app->handle && (next == NULL || r->asked_at > next->asked_at)) next = r;
         }
         if (next == NULL) break;
-        next->request = kui_http_picture(next->app, next->url, next->part);
+        const Server *server = server_of(next->root, next->url);
+        next->request = kui_http_picture(next->app, next->url, server != NULL ? server->headers : NULL, server != NULL ? server->certificate : NULL,
+                                         next->part);
         next->state = next->request != 0 ? REMOTE_LOADING : REMOTE_IDLE;
         if (next->request == 0) next->retry_at = clock_of(app) + REMOTE_RETRY_MS;
         loading++;
@@ -426,7 +494,12 @@ void kui_remote_shutdown(KuiAppRec *app) {
         free(r->url);
         *r = (Remote){0};
     }
+    for (int i = g_server_count - 1; i >= 0; i--)
+        if (g_servers[i].root == app->handle) server_drop(i);
     if (rest) return;
+    free(g_servers);
+    g_servers = NULL;
+    g_server_count = 0;
     if (g_timer != 0) SDL_RemoveTimer(g_timer);
     g_timer = 0;
     SDL_SetAtomicInt(&g_timer_fired, 0);

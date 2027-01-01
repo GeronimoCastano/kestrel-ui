@@ -1857,6 +1857,9 @@ bool kui_signin_open(KuiApp app, const char *url, const char *scheme);
 int kui_cache_dir_byte(const char *app_name, int index);
 /* Whose cache folder keeps the pictures that come from the web. Call it before the first frame. */
 void kui_image_cache_name(const char *app_name);
+/* The header lines and the certificate, as for kui_http_request, that go with each picture under an address such as
+ * "https://example.com/photos". A later call for the same address takes their place, and two empty texts end it. */
+void kui_image_server(KuiApp app, const char *address, const char *headers, const char *certificate);
 /* Whether the picture can be drawn: true for a file, and for an address once it is downloaded. */
 bool kui_image_ready(KuiApp app, const char *path);
 /* Persistent per-app data folder ending in a slash, with a documents subfolder. KUI_DATA_DIR

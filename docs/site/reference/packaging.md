@@ -77,6 +77,7 @@ tools/package/app.sh android "$src" counter org.example.counter .
   Linux with the same absolute include paths available.
 - **iPhone and iPad** share one universal device family declaration. Use
   Xcode, Ninja and vcpkg arm64-ios-simulator or arm64-ios with static SDL3.
+  A simulator build skips the optimiser, so it is quick to build and slow to run. Set `APP_OPTIMIZE=2` to measure speed.
   Install `build/ios-simulator/counter.app` on an arm64 simulator. The device
   output `build/ios/counter.ipa` is unsigned. Sign and provision before use.
   Build dependencies for the intended minimum OS version.

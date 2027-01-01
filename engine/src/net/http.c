@@ -228,8 +228,12 @@ int kui_http_request(KuiApp app, const char *method, const char *url, const char
 #define PICTURE_HEADERS "User-Agent: Kestrel-UI\nAccept: image/webp,image/png,image/jpeg,image/gif"
 #endif
 
-int kui_http_picture(KuiApp app, const char *url, const char *save_path) {
-    int id = start_request(app, "GET", url, PICTURE_HEADERS, NULL, save_path, NULL, 0, true);
+int kui_http_picture(KuiApp app, const char *url, const char *headers, const char *certificate, const char *save_path) {
+    char *lines = NULL;
+    if (headers == NULL) headers = "";
+    if (SDL_asprintf(&lines, "%s%s%s", PICTURE_HEADERS, headers[0] != '\0' ? "\n" : "", headers) < 0) return 0;
+    int id = start_request(app, "GET", url, lines, NULL, save_path, certificate, 0, true);
+    SDL_free(lines);
 #if defined(__APPLE__)
     SDL_LockMutex(g_lock);
     bool watch = id != 0 && !g_watched;
@@ -266,7 +270,15 @@ KuiApp kui_test_picture_window(int id) {
 int kui_test_picture_byte(int id, int index) {
     SDL_LockMutex(g_lock);
     int at = find_index(id);
-    int byte = at >= 0 && index >= 0 && (size_t)index < strlen(g_requests[at]->url) ? (unsigned char)g_requests[at]->url[index] : -1;
+    int byte = -1;
+    if (at >= 0 && index >= 0) {
+        /* The address, a line break and the headers. */
+        const char *url = g_requests[at]->url, *headers = g_requests[at]->headers;
+        size_t length = strlen(url), place = (size_t)index;
+        if (place < length) byte = (unsigned char)url[place];
+        else if (place == length) byte = '\n';
+        else if (place - length - 1 < strlen(headers)) byte = (unsigned char)headers[place - length - 1];
+    }
     SDL_UnlockMutex(g_lock);
     return byte;
 }

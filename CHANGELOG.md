@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `setImageServer(app, "https://example.com", headers = "Authorization: Bearer abc")` sends a token with the pictures of a server,
+  and can pin its certificate. An `image` with such an address needed a download by hand.
+- `app.sh ios-simulator` builds without the optimiser, which took most of the time. `APP_OPTIMIZE=2` turns it on.
 - `swipeActions` of `kui.controls` lets a finger slide a row to the left, with buttons such as Rename and Remove behind it.
 - `readEarlier` of `kui.secrets` and `kui.preferences` reads what an older version of an iOS or Mac app, written in Swift, kept in
   the Keychain and in `UserDefaults`.
