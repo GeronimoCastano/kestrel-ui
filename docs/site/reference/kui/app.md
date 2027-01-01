@@ -867,12 +867,15 @@ new motion starts from the value at `now` with the given duration and curve;
 an unchanged target continues the existing motion. The run loop keeps
 ticking while a motion is in flight.
 
+A `ms` of `0.0` lets the value follow a finger. A spring that takes over from it, such as `SMOOTH`, sets off at the
+speed of the finger.
+
 ## Parameters
 | Name | Type | Default | Unit and edge cases |
 | --- | --- | --- | --- |
 | `key` | `String` | Required | Stable nonempty identifier for this value; reusing a key animates the same motion. |
 | `target` | `double` | Required | Destination value in the caller's unit; no clamping or conversion is applied. |
-| `ms` | `double` | `250.0` | Duration in milliseconds; `0.0` or less returns `target` immediately. |
+| `ms` | `double` | `250.0` | Duration in milliseconds; `0.0` or less returns `target` immediately. A spring comes to rest a little after it. |
 | `ease` | `Ease` | `EASE` | Easing curve for the interpolation, evaluated by `eased`. |
 | `from` | `Option[double]` | `None` | Where a new key starts, as in `from = Some(0.0)` for a bar that grows as it appears. `None` starts at `target`. |
 

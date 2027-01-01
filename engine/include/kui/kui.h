@@ -575,6 +575,11 @@ typedef int64_t KuiDb;
 #define KUI_PROP_SCROLL_TO_Y 639
 /* Milliseconds that KUI_PROP_SCROLL_TO_Y takes to get there. Without it, or with reduced motion, it jumps. */
 #define KUI_PROP_SCROLL_MS 642
+/* The curve it takes meanwhile. Without one it keeps the speed of a wheel that turned before. */
+#define KUI_PROP_SCROLL_BEZIER_X1 646
+#define KUI_PROP_SCROLL_BEZIER_Y1 647
+#define KUI_PROP_SCROLL_BEZIER_X2 648
+#define KUI_PROP_SCROLL_BEZIER_Y2 649
 /* Milliseconds that the children of a container take to their new places when others come, go or grow. A child that
  * comes fades in meanwhile. The children need keys, so that each is known again. */
 #define KUI_PROP_SETTLE_MS 643

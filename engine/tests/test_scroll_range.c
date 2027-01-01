@@ -158,6 +158,32 @@ static double drawn_y(KuiApp app, KuiNode node) {
 
 static double alpha(KuiApp app, KuiNode node) { return kui_internal_app(app)->nodes[(int)node - 1].style.opacity; }
 
+/* The end of a page moves by less than a point while its rows round to pixels. A glide to it still arrives on time. */
+static void check_moving_goal(void) {
+    KuiGlide glide = {0};
+    double here = 0.0;
+    kui_glide_to(&glide, here, 250.0, 0.0);
+    glide.ms = 300.0;
+    double last = 0.0;
+    for (int frame = 0; frame <= 20; frame++) {
+        double now = frame * 16.0;
+        if (glide.active) CHECK(kui_glide_follow(&glide, 250.0 + (frame % 3) * 0.4, now));
+        kui_glide_step(&glide, now, &here);
+        CHECK(here >= last - 0.5);
+        last = here;
+    }
+    CHECK(!glide.active && here >= 250.0 && here < 251.0);
+    /* A page that grows early on the way is followed without a jump, and late on the way it takes a new glide. */
+    kui_glide_to(&glide, here = 0.0, 100.0, 0.0);
+    kui_glide_step(&glide, 0.0, &here);
+    kui_glide_step(&glide, glide.ms * 0.2, &here);
+    double before = here;
+    CHECK(kui_glide_follow(&glide, 180.0, glide.ms * 0.2));
+    CHECK(fabs(kui_glide_at(&glide, glide.ms * 0.2) - before) < 0.01);
+    kui_glide_step(&glide, glide.ms * 0.9, &here);
+    CHECK(!kui_glide_follow(&glide, 400.0, glide.ms * 0.9));
+}
+
 /* Rows slide to their places when one goes or comes, a new one fades in, and a move that takes time eases. */
 static void check_settling(void) {
     KuiApp app = kui_app_create("settle", 400, 400, KUI_APP_HEADLESS);
@@ -211,6 +237,7 @@ static void check_settling(void) {
 
 int main(void) {
     setenv("KUI_HEADLESS", "1", 1);
+    check_moving_goal();
     check_settling();
     KuiApp app = kui_app_create("scroll range", 400, 1400, KUI_APP_HEADLESS);
     CHECK(app != 0);

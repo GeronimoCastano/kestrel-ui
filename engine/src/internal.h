@@ -497,6 +497,7 @@ typedef struct KuiStyle {
     double scroll_to_y;
     bool scroll_to_set;
     double scroll_ms;
+    float scroll_curve[4];
     /* How long the children take to their new places. */
     double settle_ms;
     int scroll_home;
@@ -785,6 +786,8 @@ typedef struct KuiGlide {
     double from, to;
     double start, ms;
     double y1; /* the curve's first control point, which carries over the speed it took up */
+    bool curved; /* the app chose the curve of this one */
+    float curve[4];
 } KuiGlide;
 
 /* The motion of one axis after a finger let go of it, and how far it shows past its edge (input/finger.c). */
@@ -954,6 +957,7 @@ typedef struct KuiGlyph {
 
 typedef struct KuiBoxTransition {
     float duration_factor;
+    float speed; /* of a spring as it set off, in units a millisecond */
     double value;
     double base;
     double from;
@@ -2600,7 +2604,16 @@ int kui_hover_test(KuiAppRec *app, double x, double y);
 double kui_wheel_pixels(double ticks);
 double kui_glide_at(const KuiGlide *glide, double now);
 void kui_glide_to(KuiGlide *glide, double here, double goal, double now);
+bool kui_glide_follow(KuiGlide *glide, double goal, double now);
 void kui_glide_step(KuiGlide *glide, double now, double *value);
+
+/* input/spring.c: the springs of SwiftUI, held as a curve whose first number is KUI_SPRING_MARK and whose second is the
+ * bounce. Its time runs from 0 to 1 until it rests, which takes longer than the duration a designer gives. */
+#define KUI_SPRING_MARK 2.0f
+double kui_transition_ease(int easing, const float *bezier, int steps, int jump, double t);
+double kui_spring_length(double bounce);
+double kui_spring_at(double bounce, double t);
+double kui_spring_carry(double bounce, double t);
 
 /* input/finger.c */
 void kui_fling_step(KuiFling *fling, double now, double *at);

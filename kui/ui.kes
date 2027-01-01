@@ -1,4 +1,5 @@
 import kui.painttext.{paintPoints, paintLayers}
+import std.math
 // A small, pure view model. The renderer is added at G05; these builders are
 // the syntax that apps and the converter target.
 
@@ -414,6 +415,59 @@ public record Ease(
 /// - `kui.ui.NO_EASE`
 /// - `kui.ui.EASE`
 public function cubicBezier(x1 : double, y1 : double, x2 : double, y2 : double) : Ease = Ease(x1, y1, x2, y2)
+/// How long a motion takes and the curve it goes along. `look()` has those of each platform.
+public record Pace(
+    /// The duration in milliseconds.
+    ms : double,
+    /// The curve, such as `SMOOTH` or `cubicBezier(0.2, 0.0, 0.0, 1.0)`.
+    ease : Ease
+)
+
+/// Builds a spring as SwiftUI's `.spring(duration:bounce:)` moves.
+///
+/// ## Example
+/// ```kestrel
+/// let on := true  // In a view, a value of the state.
+/// box(width = 24.0, height = 24.0, translateX = if on then 20.0 else 0.0, transitionMs = 500.0, ease = spring(0.15))
+/// ```
+///
+/// ## Discussion
+/// Pass the result as `ease`. The duration beside it is what Apple calls the perceptual duration: most of the way is done
+/// by then, and the spring comes to rest a little later. A spring that is sent elsewhere on its way keeps its speed.
+/// `SMOOTH`, `SNAPPY` and `BOUNCY` are Apple's own, and each takes 500 ms unless a Swift app says otherwise.
+///
+/// ## Parameters
+/// | Name | Type | Default | Unit and edge cases |
+/// | --- | --- | --- | --- |
+/// | `bounce` | `double` | `0.0` | How far it swings past its end, from 0 for not at all to 0.9. |
+///
+/// ## Return value
+/// A new `Ease`.
+///
+/// ## See also
+/// - `kui.ui.cubicBezier`
+/// - `kui.app.Ui.animate`
+public function spring(bounce : double = 0.0) : Ease = Ease(2.0, bounce.max(0.0).min(0.9), 0.0, 0.0)
+/// SwiftUI's `.smooth`, a spring that never swings past its end.
+public const SMOOTH : Ease = Ease(2.0, 0.0, 0.0, 0.0)
+/// SwiftUI's `.snappy`, a spring with a small bounce.
+public const SNAPPY : Ease = Ease(2.0, 0.15, 0.0, 0.0)
+/// SwiftUI's `.bouncy`, a spring with a clear bounce.
+public const BOUNCY : Ease = Ease(2.0, 0.3, 0.0, 0.0)
+
+// How many durations a motion takes until it rests, and where a spring is on the way, as in engine/src/input/spring.c.
+package function lengthOf(ease : Ease) : double = if ease.x1 < 2.0 then 1.0 else 9.2 / (6.283185307179586 * (1.0 - ease.y1))
+package function springAt(ease : Ease, t : double) : (double, double) {
+    if t <= 0.0 { return (0.0, 0.0) }
+    if t >= 1.0 { return (1.0, 0.0) }
+    let z := 1.0 - ease.y1
+    let full := 9.2 / z
+    let at := t * full
+    if z > 0.999 { return (1.0 - (1.0 + at) * math.exp(-at), at * math.exp(-at) / full) }
+    let d := math.sqrt(1.0 - z * z)
+    let left := math.exp(-z * at)
+    (1.0 - left * (math.cos(d * at) + z / d * math.sin(d * at)), left * math.sin(d * at) / (d * full))
+}
 /// The sentinel `Ease` with `x1 = -1.0` that leaves the explicit transition Bezier fields in charge.
 public const NO_EASE : Ease = Ease(-1.0, 0.0, 0.0, 0.0)
 /// The CSS `ease` timing function, cubic-bezier(0.25, 0.1, 0.25, 1.0).
@@ -1168,6 +1222,8 @@ public class NodePlacing {
     public final mirror : Int
     /// Milliseconds that `scrollToY` takes to get there; `0.0` jumps.
     public final scrollMs : double
+    /// The curve that `scrollToY` takes meanwhile; `NO_EASE` takes the one of a mouse wheel.
+    public final scrollEase : Ease
     /// Milliseconds that the keyed children take to their new places when others come, go or grow; `0.0` moves them at once.
     public final settleMs : double
     package new(minWidthPercent : double, minHeightPercent : double, maxWidthPercent : double, maxHeightPercent : double,
@@ -1179,7 +1235,7 @@ public class NodePlacing {
         offsetY : double, rotateY : double, backfaceHidden : Bool, perspective : double, space3d : List[double],
         skewX : double, scaleX : double, scaleY : double, pointerEvents : Bool, visibilityHidden : Bool,
         pointerEventsAuto : Bool, localTranslateX : Bool, scaledTranslation : Bool, rotate : double,
-        transformMatrix : Matrix2D, mirror : Int, scrollMs : double, settleMs : double) {
+        transformMatrix : Matrix2D, mirror : Int, scrollMs : double, scrollEase : Ease, settleMs : double) {
         this.minWidthPercent = minWidthPercent
         this.minHeightPercent = minHeightPercent
         this.maxWidthPercent = maxWidthPercent
@@ -1204,6 +1260,7 @@ public class NodePlacing {
         this.scrollbar = scrollbar
         this.scrollToY = scrollToY
         this.scrollMs = scrollMs
+        this.scrollEase = scrollEase
         this.settleMs = settleMs
         this.scrollbarColor = scrollbarColor
         this.flexWrap = flexWrap
@@ -2013,6 +2070,7 @@ public class Node {
     /// | `transitionFillEase` | `Ease` | `NO_EASE` | The cubic-bezier easing of fill colour transitions; `NO_EASE` uses the easing of the other properties. |
     /// | `scrollToY` | `double` | `-1.0` | Moves the vertical offset here for this frame, in points, and leaves the wheel, touch and the scrollbar in charge of it. A negative value leaves the offset alone. |
     /// | `scrollMs` | `double` | `0.0` | Milliseconds that `scrollToY` takes to get there; `0.0` jumps. |
+    /// | `scrollEase` | `Ease` | `NO_EASE` | The curve that `scrollToY` takes meanwhile, such as that of `look().scroll`; `NO_EASE` takes the one of a mouse wheel. |
     /// | `settleMs` | `double` | `0.0` | Milliseconds that the children take to their new places when others come, go or grow, while a new child fades in; `0.0` moves them at once. Children without a key stay out of it. |
     /// | `ease` | `Ease` | `NO_EASE` | A cubic-bezier easing whose four control points override `transitionBezierX1` to `transitionBezierY2`; `NO_EASE` leaves the explicit values. |
     /// | `transitionBezierX1` | `double` | `0.0` | The first cubic-bezier control point's x coordinate, which must lie from 0 to 1. |
@@ -2241,7 +2299,7 @@ public class Node {
         imageFit : Int = 0, imagePositionX : double = 0.5, imagePositionY : double = 0.5,
         imageRepeat : Int = 0, imageTileWidth : double = 0.0, imageTileHeight : double = 0.0,
         imageOffsetX : double = 0.0, imageOffsetY : double = 0.0,
-        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, allowDiscrete : Bool = false, hidden : Bool = false, selectable : Bool = false, startOffsetX : double = 0.0, startOffsetY : double = 0.0, startOpacity : double = -1.0, startScale : double = -1.0, textEndReserve : double = 0.0, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, hoverVisible : Bool = false, svgCssTransform : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", inputKind : Int = 0, inputCapitalization : Int = 0, inputAutocorrect : Bool = true, inputAndroidType : Int = 0, iconColor : Int = -1, transitionFillEase : Ease = NO_EASE, scrollToY : double = -1.0, scrollMs : double = 0.0, settleMs : double = 0.0) {
+        widthPercent : double = -1.0, heightPercent : double = -1.0, minWidthPercent : double = -1.0, minHeightPercent : double = -1.0, maxWidthPercent : double = -1.0, maxHeightPercent : double = -1.0, allowDiscrete : Bool = false, hidden : Bool = false, selectable : Bool = false, startOffsetX : double = 0.0, startOffsetY : double = 0.0, startOpacity : double = -1.0, startScale : double = -1.0, textEndReserve : double = 0.0, pointerEvents : Bool = true, hoverPointerEvents : Bool = false, visibilityHidden : Bool = false, hoverVisible : Bool = false, svgCssTransform : Bool = false, transitionOnPress : Bool = false, animationReplacesTransform : Bool = false, filePicker : Bool = false, focusVisibleOutlineColor : Int = 0, activeOutlineColor : Int = 0, hoverFilterShadowX : double = INSET_UNSET, hoverFilterShadowY : double = INSET_UNSET, pointerEventsAuto : Bool = false, hoverZIndex : Int = NO_HOVER_Z, focusWidth : double = -1.0, focusBorderWidth : double = -1.0, focusPaddingX : double = -1.0, focusTranslateYPercent : double = INSET_UNSET, hoverElsewhere : Bool = false, hoverElsewhereScale : double = 0.0, hoverElsewhereBlur : double = 0.0, paint : String = "", inputKind : Int = 0, inputCapitalization : Int = 0, inputAutocorrect : Bool = true, inputAndroidType : Int = 0, iconColor : Int = -1, transitionFillEase : Ease = NO_EASE, scrollToY : double = -1.0, scrollMs : double = 0.0, scrollEase : Ease = NO_EASE, settleMs : double = 0.0) {
 
         this.kind = kind
         this.key = key
@@ -2301,7 +2359,7 @@ public class Node {
         this.grow = grow
         this.textAlign = textAlign
         this.hoverFillColor = hoverFillColor
-        this.transitionMs = transitionMs
+        this.transitionMs = transitionMs * lengthOf(if ease.x1 >= 0.0 then ease else Ease(transitionBezierX1, transitionBezierY1, 0.0, 0.0))
         this.transitionFill = transitionFill
         this.transitionOpacity = transitionOpacity
         this.transitionLayout = transitionLayout
@@ -2429,7 +2487,7 @@ public class Node {
             backfaceHidden || perspective != 0.0
         let anyPlacing2 := space3d.length() > 0 || skewX != 0.0 || scaleX != 1.0 || scaleY != 1.0 ||
             !pointerEvents || visibilityHidden || pointerEventsAuto || localTranslateX || scaledTranslation ||
-            rotate != 0.0 || matrixIsSet(transformMatrix) || mirror != 0 || scrollMs > 0.0 || settleMs > 0.0
+            rotate != 0.0 || matrixIsSet(transformMatrix) || mirror != 0 || scrollMs > 0.0 || scrollEase != NO_EASE || settleMs > 0.0
         this.placing = if anyPlacing1 || anyPlacing2
             then Some(box(NodePlacing(minWidthPercent, minHeightPercent, maxWidthPercent, maxHeightPercent, rowGap,
                 columnGap, alignSelf, alignContent, boxSizing, scrollX, scrollY, translateXPercent,
@@ -2437,7 +2495,7 @@ public class Node {
                 transformOriginYPx, cursorImage, cursorHotspotX, cursorHotspotY, scrollbar, scrollToY, scrollbarColor, flexWrap,
                 flexDirection, offsetX, offsetY, rotateY, backfaceHidden, perspective, space3d, skewX, scaleX,
                 scaleY, pointerEvents, visibilityHidden, pointerEventsAuto, localTranslateX, scaledTranslation,
-                rotate, transformMatrix, mirror, scrollMs, settleMs)))
+                rotate, transformMatrix, mirror, scrollMs, scrollEase, settleMs)))
             else None
         let anyPainting1 := imagePositionX != 0.5 || imagePositionY != 0.5 || imageRepeat != 0 ||
             imageTileWidth != 0.0 || imageTileHeight != 0.0 || imageOffsetX != 0.0 || imageOffsetY != 0.0 ||
@@ -4506,6 +4564,7 @@ public function spacer(height : double, key : String = "") : Node =
 /// | `transitionTransform` | `Bool` | `false` | Whether transform changes transition over `transitionMs`; true enables them. |
 /// | `scrollToY` | `double` | `-1.0` | Moves the vertical offset here for this frame, in points, and leaves the wheel, touch and the scrollbar in charge of it. A negative value leaves the offset alone. |
 /// | `scrollMs` | `double` | `0.0` | Milliseconds that `scrollToY` takes to get there; `0.0` jumps. |
+/// | `scrollEase` | `Ease` | `NO_EASE` | The curve that `scrollToY` takes meanwhile, such as that of `look().scroll`; `NO_EASE` takes the one of a mouse wheel. |
 /// | `settleMs` | `double` | `0.0` | Milliseconds that the children take to their new places when others come, go or grow, while a new child fades in; `0.0` moves them at once. Children without a key stay out of it. |
 ///
 /// ## Return value
@@ -4525,9 +4584,9 @@ public function scroll(children : List[Node], height : double = 0.0, key : Strin
                        scrollbar : Int = 0, scrollbarColor : Int = 0,
                      transitionMs : double = 0.0, transitionDelayMs : double = 0.0,
                      transitionEasing : Int = -1, transitionOpacity : Bool = false,
-                     transitionTransform : Bool = false, scrollToY : double = -1.0, scrollMs : double = 0.0, settleMs : double = 0.0) : Node =
+                     transitionTransform : Bool = false, scrollToY : double = -1.0, scrollMs : double = 0.0, scrollEase : Ease = NO_EASE, settleMs : double = 0.0) : Node =
     Node(KIND_SCROLL, key = key, children = children, height = height, width = width,
-         scrollbar = scrollbar, scrollbarColor = scrollbarColor, scrollToY = scrollToY, scrollMs = scrollMs, settleMs = settleMs,
+         scrollbar = scrollbar, scrollbarColor = scrollbarColor, scrollToY = scrollToY, scrollMs = scrollMs, scrollEase = scrollEase, settleMs = settleMs,
          scrollX = scrollX, scrollY = scrollY, role = role, label = label, grow = grow,
          padding = padding, gap = gap, fillColor = fillColor, radius = radius, shrink = if grow > 0.0 && shrink == 0.0 then 1.0 else shrink, minHeight = minHeight, cursor = cursor, tooltip = tooltip, borderSideLeft = borderSideLeft, borderSideTop = borderSideTop, borderSideRight = borderSideRight, borderSideBottom = borderSideBottom, borderLeftColor = borderLeftColor, borderTopColor = borderTopColor, borderRightColor = borderRightColor, borderBottomColor = borderBottomColor, offsetX = offsetX, offsetY = offsetY, visualScale = visualScale, scaleX = scaleX, scaleY = scaleY, hoverScaleX = hoverScaleX, hoverScaleY = hoverScaleY, activeScaleX = activeScaleX, activeScaleY = activeScaleY, rotate = rotate, transformMatrix = transformMatrix, extraShadows = extraShadows, transitionMs = transitionMs, transitionDelayMs = transitionDelayMs,
          transitionEasing = transitionEasing, transitionOpacity = transitionOpacity,

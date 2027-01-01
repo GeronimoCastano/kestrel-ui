@@ -54,7 +54,7 @@ function startingWith(items : List[String], letter : String, from : Int) : Int {
 
 // The rows of an open list. Arrows, Home, End and letters move between them; Enter and a click pick.
 function rows[S](mut ui : Ui[S], key : String, opened : String, items : List[String], chosen : Int, role : String,
-                 label : String, theme : WidgetTheme, move onPick : (mut state : S, index : Int) -> void or Error with Effects) : Node {
+                 label : String, theme : WidgetTheme, move onPick : (mut state : S, index : Int) -> void or Error with Effects, entries : List[MenuItem] = []) : Node {
     let mut drawn : List[Node] := []
     for (i in range(items.length())) {
         let name := f"{key}-row-{i}"
@@ -62,6 +62,11 @@ function rows[S](mut ui : Ui[S], key : String, opened : String, items : List[Str
             e.setState(opened, "")
             onPick(s, i)?
         })
+        let (sends, apart, inside, isChosen) := match entries.get(i) {
+            Some(e) => (e.msg, e.apart, e.inside, e.chosen),
+            None => (0, false, false, i == chosen),
+        }
+        if sends != 0 { ui.events.on(name, Kind.PointerUp, move (_s, e) => { e.setState(opened, "") }) }
         ui.events.on(name, Kind.PointerEnter, move (_s, e) => { let _ := host.focusKey(e.app, name) })
         ui.events.on(name, Kind.KeyDown, move (_s, e) => {
             let last := items.length() - 1
@@ -79,11 +84,12 @@ function rows[S](mut ui : Ui[S], key : String, opened : String, items : List[Str
             }
         })
         drawn = drawn + [row(
-            key = name, msg = pick, role = role, label = items.at(i), selected = i == chosen, height = ROW_HEIGHT, shrink = 0.0,
-            paddingLeft = 10.0, paddingRight = 10.0, radius = 6.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
+            key = name, msg = if sends != 0 then sends else pick, role = role, label = items.at(i), selected = isChosen, height = ROW_HEIGHT, shrink = 0.0, position = RELATIVE,
+            paddingLeft = if inside then 26.0 else 10.0, paddingRight = 10.0, radius = 6.0, align = CENTER, justify = SPACE_BETWEEN, cursor = POINTER,
             fillColor = clear(theme), focusFillColor = theme.hover, activeFillColor = theme.press, noFocusRing = true, children = [
                 text(items.at(i), key = f"{name}-text", size = 14.0, textColor = theme.text, whiteSpace = NO_WRAP, textOverflow = ELLIPSIS, shrink = 1.0),
-                if i == chosen { tick(f"{name}-tick", theme) },
+                if isChosen { tick(f"{name}-tick", theme) },
+                if apart { box(position = ABSOLUTE, left = 10.0, right = 10.0, top = 0.0, height = 1.0, fillColor = theme.border) },
             ])]
     }
     column(key = f"{key}-list", padding = LIST_PADDING, radius = 10.0, fillColor = theme.surface, borderWidth = 1.0,
@@ -281,7 +287,14 @@ public record MenuItem(
     /// Whether it destroys something. Its name is red then.
     danger : Bool = false,
     /// Whether it is the choice now, which a check mark shows.
-    chosen : Bool = false
+    chosen : Bool = false,
+    /// Whether a line sets it apart from the entry before it.
+    apart : Bool = false,
+    /// Whether it belongs to the entry before that is not inside one itself. On iOS that entry then
+    /// opens a menu of its own, and elsewhere this one stands indented below it.
+    inside : Bool = false,
+    /// A message of yours to send in place of `onChoose`, such as the one of `ui.files`.
+    msg : Int = 0
 )
 
 // Gives an element the system's menu. Returns whether the system has one.
@@ -290,9 +303,9 @@ function systemMenu[S](mut ui : Ui[S], key : String, items : List[MenuItem], hel
     let mut lines : List[String] := []
     for (i in range(items.length())) {
         // No element has the entry, so it has a message of its own.
-        let pick := ui.on(move s => { onChoose(s, i)? }) ?? 0
         let item := items.at(i)
-        lines = lines + [f"{pick}|{if held then "h" else ""}{if item.danger then "d" else ""}{if item.chosen then "c" else ""}|{item.symbol}|{item.name.replace("\n", " ")}"]
+        let pick := if item.msg != 0 then item.msg else ui.on(move s => { onChoose(s, i)? }) ?? 0
+        lines = lines + [f"{pick}|{if held then "h" else ""}{if item.danger then "d" else ""}{if item.chosen then "c" else ""}{if item.apart then "s" else ""}{if item.inside then "i" else ""}|{item.symbol}|{item.name.replace("\n", " ")}"]
     }
     ui.askSystem(SystemControl(host.NATIVE_MENU, key, lines.join("\n")))
     true
@@ -338,8 +351,7 @@ public function actionMenu[S](mut ui : Ui[S], key : String, items : List[MenuIte
     let isOpen := ui.components.state(opened, "") != ""
     let toggle := opener(ui, key, opened, W_DEFAULT)
     if isOpen {
-        let chosen := items.enumerate().filter(x => x[1].chosen).map(x => x[0]).first() ?? -1
-        ui.ownPopover(key, rows(ui, key, opened, [i.name for i in items], chosen, "menuitem", ui.say("Menu"), theme, onChoose), opened, key,
+        ui.ownPopover(key, rows(ui, key, opened, [i.name for i in items], -1, "menuitem", ui.say("Menu"), theme, onChoose, items), opened, key,
                       first = f"{key}-row-0", width = menuWidth, height = listHeight(items.length()))
     }
     toggle

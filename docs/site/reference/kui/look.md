@@ -98,7 +98,7 @@ The Windows platform look.
 ## `Look`
 
 ```kestrel
-public record Look(os : String, accent : Int, cardRadius : double, controlRadius : double, controlHeight : double, surface : Int, windowMaterial : Int, navigation : Int, ease : Ease, motionMs : double, hover : Bool)
+public record Look(os : String, accent : Int, cardRadius : double, controlRadius : double, controlHeight : double, surface : Int, windowMaterial : Int, navigation : Int, ease : Ease, motionMs : double, hover : Bool, sheet : Pace, scroll : Pace)
 ```
 
 `Look` is the resolved platform look: accent, corner radii, control height, surface material, navigation style, motion and hover policy for the build target.
@@ -201,6 +201,22 @@ hover : Bool
 ```
 
 `hover` is whether pointer hover states apply: true on pointer-first platforms and false on touch-first iOS and Android.
+
+### `sheet`
+
+```kestrel
+sheet : Pace
+```
+
+`sheet` is how a page slides up over the app and away again. `Ui.sheet` moves like this.
+
+### `scroll`
+
+```kestrel
+scroll : Pace
+```
+
+`scroll` is how a list goes to a place that the app sends it to, for `scrollMs` and `scrollEase`.
 
 ## `look`
 

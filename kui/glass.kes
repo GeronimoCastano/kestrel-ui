@@ -35,6 +35,7 @@ const SYMBOL : double = 22.0
 /// | `filled` | `Bool` | `false` | Whether the glass is coloured, as for the main action of a page. |
 /// | `theme` | `WidgetTheme` | The app's | Colours of a button that Kestrel UI draws. |
 /// | `size` | `double` | `44.0` | Height of the button, and the width of one with a symbol, in points. |
+/// | `strong` | `Bool` | `false` | Whether the word is bolder, as for the button that confirms a sheet. One that is `filled` always is. |
 ///
 /// ## Availability
 /// Glass on iOS 26 and macOS 26 and later, a drawn button elsewhere.
@@ -43,14 +44,14 @@ const SYMBOL : double = 22.0
 /// - `glassGroup`
 /// - `kui.controls.actionMenu`
 public function glassButton[S](mut ui : Ui[S], key : String, label : String, msg : Int, symbol : String = "", tint : Int = 0,
-                               filled : Bool = false, theme : WidgetTheme = W_APP, size : double = SIDE) : Node {
+                               filled : Bool = false, theme : WidgetTheme = W_APP, size : double = SIDE, strong : Bool = false) : Node {
     let own := if theme == W_APP then ui.theme else theme
     let accent := if tint == 0 then own.accent else tint
     let glass := ui.hasSystem(NATIVE_BUTTON)
-    if glass { ui.askSystem(SystemControl(NATIVE_BUTTON, key, symbol, second = label, style = if filled then 1 else 0, tint = accent, msg = msg)) }
+    if glass { ui.askSystem(SystemControl(NATIVE_BUTTON, key, symbol, second = label, style = if filled then 1 else if strong then 2 else 0, tint = accent, msg = msg)) }
     let ink := if glass then 0 else if filled then 0xFFFFFFFF else accent
     // The word keeps the room that the button of the system needs.
-    let inside := if symbol == "" then text(label, size = 17.0, fontFamily = SYSTEM, fontWeight = 600.0, textColor = ink, whiteSpace = 2)
+    let inside := if symbol == "" then text(label, size = 17.0, fontFamily = SYSTEM, fontWeight = if filled || strong then 600.0 else 400.0, textColor = ink, whiteSpace = 2)
         else if glass then box() else systemIcon(symbol, "", size = SYMBOL, weight = 500, tint = ink)
     face(key, label, msg, [inside], glass, if filled then accent else own.raised, own, wide = symbol == "", side = size)
 }
@@ -115,15 +116,16 @@ public function glassGroup[S](mut ui : Ui[S], key : String, items : List[(String
 /// | `on` | `Bool` | required | Whether it is on. |
 /// | `msg` | `Int` | required | Message of a press, whose handler changes the state. |
 /// | `drawn` | `Node` | required | What stands there on other systems and in tests, such as a `kui.widgets.toggle`. |
+/// | `tint` | `Int` | `0` | Colour of the switch while it is on, as `0xRRGGBBAA`. `0` takes the accent of `ui.theme`. |
 ///
 /// ## Availability
 /// iOS. Other systems show `drawn`.
 ///
 /// ## See also
 /// - `kui.widgets.toggle`
-public function systemSwitch[S](mut ui : Ui[S], key : String, on : Bool, msg : Int, move drawn : Node) : Node {
+public function systemSwitch[S](mut ui : Ui[S], key : String, on : Bool, msg : Int, move drawn : Node, tint : Int = 0) : Node {
     if !ui.hasSystem(NATIVE_SWITCH) { return drawn }
-    ui.askSystem(SystemControl(NATIVE_SWITCH, key, "", on = on, tint = ui.theme.accent, msg = msg))
+    ui.askSystem(SystemControl(NATIVE_SWITCH, key, "", on = on, tint = if tint == 0 then ui.theme.accent else tint, msg = msg))
     box(key = key, width = 63.0, height = 28.0, shrink = 0.0)
 }
 

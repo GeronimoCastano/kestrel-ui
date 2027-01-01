@@ -34,7 +34,7 @@ import kui.widgets.{WidgetTheme, W_DARK, themed}
 import kui.list.{visibleRows}
 import kui.bindings.{TextBinding, FIELD_FILL, FIELD_INK, FIELD_FOCUS}
 import kui.actions.{Actions}
-import kui.ui.{cubicBezier, InputKind, inputKindSecret, Node, Ease, EASE, KIND_SCROLL, column, spacer}
+import kui.ui.{lengthOf, springAt, InputKind, inputKindSecret, Node, Ease, EASE, KIND_SCROLL, column, spacer}
 import kui.updates.{Updates, UpdateSource, fromUrl}
 import kui.appinfo.{appInfo, AppInfo}
 import kui.agents.{AgentAccess, Desk, Offered, answerAgent, nobody}
@@ -254,6 +254,7 @@ public const WINDOW_FULLSCREEN : Int = 8
 /// ## Availability
 /// macOS, Windows, Linux, iOS and Android.
 public function eased(ease : Ease, t : double) : double {
+    if ease.x1 >= 2.0 { return springAt(ease, t)[0] }
     let c := t.max(0.0).min(1.0)
     let mut s := c
     for (_ in range(0, 8)) {
@@ -267,11 +268,28 @@ public function eased(ease : Ease, t : double) : double {
 }
 
 // One animated value: where it started, where it is going, and when.
-record Motion(from : double, to : double, start : double, ms : double, ease : Ease)
+// `speed` is what a spring took over from the motion before it, in units a millisecond.
+record Motion(from : double, to : double, start : double, ms : double, ease : Ease, speed : double = 0.0)
 
-function valueAt(m : Motion, now : double) : double =
-    if m.ms <= 0.0 || now - m.start >= m.ms then m.to
-    else m.from + (m.to - m.from) * eased(m.ease, (now - m.start) / m.ms)
+function valueAt(m : Motion, now : double) : double {
+    if m.ms <= 0.0 || now - m.start >= m.ms { return m.to }
+    let t := (now - m.start) / m.ms
+    let (gone, carried) := if m.ease.x1 >= 2.0 then springAt(m.ease, t) else (eased(m.ease, t), 0.0)
+    m.from + (m.to - m.from) * gone + m.speed * m.ms * carried
+}
+// A spring goes on at the speed the value had. A value without a duration follows a finger, and its speed is that of the
+// last step, unless the finger rested since.
+function sentTo(m : Motion, to : double, now : double, ms : double, ease : Ease) : Motion {
+    let from := valueAt(m, now)
+    let passed := now - m.start
+    let speed :=
+        if ms <= 0.0 then (if passed > 0.0 && passed < RESTED then (to - from) / passed else 0.0)
+        else if ease.x1 < 2.0 then 0.0
+        else if m.ms <= 0.0 then (if passed < RESTED then m.speed else 0.0)
+        else valueAt(m, now + 1.0) - from
+    Motion(from, to, now, ms, ease, speed)
+}
+const RESTED : double = 50.0
 
 // A question to the system and what to do with the answer. `number` is a message in the scene, 0 once the
 // button was pressed, and the system's own number while the answer is on its way.
@@ -427,14 +445,16 @@ class Sheet {
         this.full = full
     }
     public function at(now : double) : double = (valueAt(this.motion, now) - this.pull / this.height.max(1.0)).max(0.0)
-    public mut function goes(to : double, now : double, ms : double) : void {
-        this.motion = Motion(this.at(now), to, now, ms, SLIDES)
+    // `speed` is that of the finger that let go, in heights a millisecond.
+    public mut function goes(to : double, now : double, still : Bool, speed : double = 0.0) : void {
+        let pace := look().sheet
+        let from := this.at(now)
+        let carried := if speed != 0.0 then speed else this.at(now + 1.0) - from
+        this.motion = Motion(from, to, now, if still then 0.0 else pace.ms * lengthOf(pace.ease), pace.ease, if pace.ease.x1 >= 2.0 then carried else 0.0)
         this.pull = 0.0
     }
 }
-// The curve and the time of a sheet, and the speed in points a millisecond that throws it down.
-const SLIDES : Ease = cubicBezier(0.2, 0.9, 0.3, 1.0)
-const SLIDE_MS : double = 420.0
+// The speed in points a millisecond that throws it down.
 const THROWN : double = 0.5
 
 // A control of the system that a view asked for, over the element with this key. The scene is built without effects, so
@@ -981,12 +1001,15 @@ public class Ui[S] {
     /// an unchanged target continues the existing motion. The run loop keeps
     /// ticking while a motion is in flight.
     ///
+    /// A `ms` of `0.0` lets the value follow a finger. A spring that takes over from it, such as `SMOOTH`, sets off at the
+    /// speed of the finger.
+    ///
     /// ## Parameters
     /// | Name | Type | Default | Unit and edge cases |
     /// | --- | --- | --- | --- |
     /// | `key` | `String` | Required | Stable nonempty identifier for this value; reusing a key animates the same motion. |
     /// | `target` | `double` | Required | Destination value in the caller's unit; no clamping or conversion is applied. |
-    /// | `ms` | `double` | `250.0` | Duration in milliseconds; `0.0` or less returns `target` immediately. |
+    /// | `ms` | `double` | `250.0` | Duration in milliseconds; `0.0` or less returns `target` immediately. A spring comes to rest a little after it. |
     /// | `ease` | `Ease` | `EASE` | Easing curve for the interpolation, evaluated by `eased`. |
     /// | `from` | `Option[double]` | `None` | Where a new key starts, as in `from = Some(0.0)` for a bar that grows as it appears. `None` starts at `target`. |
     ///
@@ -996,21 +1019,21 @@ public class Ui[S] {
     /// ## Availability
     /// macOS, Windows, Linux, iOS and Android.
     public mut function animate(key : String, target : double, ms : double = 250.0, ease : Ease = EASE, from : Option[double] = None) : double {
+        let time := ms * lengthOf(ease)
         match this.motions.get(key) {
             None => {
                 if let Some(start) := from {
                     if start != target && ms > 0.0 {
-                        this.motions.put(key, Motion(start, target, this.now, ms, ease))
+                        this.motions.put(key, Motion(start, target, this.now, time, ease))
                         this.inFlight = true
                         return start
                     }
                 }
-                this.motions.put(key, Motion(target, target, this.now - ms, ms, ease))
+                this.motions.put(key, Motion(target, target, this.now - time, time, ease))
                 target
             },
             Some(m) => {
-                let current := valueAt(m, this.now)
-                let motion := if m.to != target then Motion(current, target, this.now, ms, ease) else m
+                let motion := if m.to != target then sentTo(m, target, this.now, time, ease) else m
                 if m.to != target { this.motions.put(key, motion) }
                 if this.now - motion.start < motion.ms { this.inFlight = true }
                 valueAt(motion, this.now)
@@ -2311,9 +2334,10 @@ public class Ui[S] {
         let mut at := 0
         while at < this.sheets.length() && this.sheets[at].key != key { at += 1 }
         if at == this.sheets.length() {
-            this.sheets.append(Sheet(key, content, Motion(0.0, 1.0, this.now, if this.still then 0.0 else SLIDE_MS, SLIDES), tall, full))
+            this.sheets.append(Sheet(key, content, Motion(0.0, 0.0, this.now, 0.0, EASE), tall, full))
+            this.sheets[at].goes(1.0, this.now, this.still)
         } else { this.sheets[at].content = content }
-        if this.sheets[at].leaves { this.sheets[at].goes(1.0, this.now, SLIDE_MS) }
+        if this.sheets[at].leaves { this.sheets[at].goes(1.0, this.now, this.still) }
         this.sheets[at].leaves = false
         this.sheets[at].wanted = true
         this.sheets[at].height = tall
@@ -2340,7 +2364,7 @@ public class Ui[S] {
         let mut n := 0
         while n < this.sheets.length() {
             if !this.sheets[n].wanted && !this.sheets[n].leaves {
-                this.sheets[n].goes(0.0, this.now, if this.still then 0.0 else SLIDE_MS)
+                this.sheets[n].goes(0.0, this.now, this.still)
                 this.sheets[n].leaves = true
             }
             if this.sheets[n].leaves && this.sheets[n].at(this.now) <= 0.0 {
@@ -2384,7 +2408,7 @@ public class Ui[S] {
         if at < 0 { return true }
         this.sheets[at].pull = finger.way
         if finger.left {
-            this.sheets[at].goes(1.0, this.now, if this.still then 0.0 else SLIDE_MS)
+            this.sheets[at].goes(1.0, this.now, this.still, -finger.speed / this.sheets[at].height.max(1.0))
             if finger.speed > THROWN || (finger.speed > -THROWN && finger.way > this.sheets[at].height / 4.0) {
                 let _ := this.dispatch(this.layers[this.top()].dismiss, state)?
             }

@@ -641,9 +641,12 @@ bool kui_native_platform_button(KuiAppRec *app, const char *key, const char *sym
             ? [NSColor colorWithSRGBRed:((tint >> 24) & 255) / 255.0 green:((tint >> 16) & 255) / 255.0
                                   blue:((tint >> 8) & 255) / 255.0 alpha:(tint & 255) / 255.0] : nil;
         record.button.bezelColor = style == 1 ? color : nil;
+        NSFont *font = [NSFont systemFontOfSize:NSFont.systemFontSize weight:style == 2 ? NSFontWeightSemibold : NSFontWeightRegular];
+        record.button.font = font;
         if (image == nil && (style == 1 || color != nil)) {
             record.button.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
-                NSForegroundColorAttributeName: style == 1 ? NSColor.whiteColor : color
+                NSForegroundColorAttributeName: style == 1 ? NSColor.whiteColor : color,
+                NSFontAttributeName: font
             }];
         }
         [record.button setAccessibilityLabel:title];

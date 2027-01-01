@@ -48,7 +48,7 @@ macOS, Windows, Linux, iOS and Android.
 ## `MenuItem`
 
 ```kestrel
-public record MenuItem(name : String, symbol : String := "", danger : Bool := false, chosen : Bool := false)
+public record MenuItem(name : String, symbol : String := "", danger : Bool := false, chosen : Bool := false, apart : Bool := false, inside : Bool := false, msg : Int := 0)
 ```
 
 `MenuItem` is an entry of `actionMenu`.
@@ -84,6 +84,31 @@ chosen : Bool := false
 ```
 
 Whether it is the choice now, which a check mark shows.
+
+### `apart`
+
+```kestrel
+apart : Bool := false
+```
+
+Whether a line sets it apart from the entry before it.
+
+### `inside`
+
+```kestrel
+inside : Bool := false
+```
+
+Whether it belongs to the entry before that is not inside one itself. On iOS that entry then
+opens a menu of its own, and elsewhere this one stands indented below it.
+
+### `msg`
+
+```kestrel
+msg : Int := 0
+```
+
+A message of yours to send in place of `onChoose`, such as the one of `ui.files`.
 
 ## `actionMenu`
 

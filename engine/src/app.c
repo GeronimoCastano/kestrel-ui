@@ -4107,6 +4107,12 @@ void kui_node_f32(KuiApp handle, KuiNode node_handle, int prop, double value) {
     case KUI_PROP_SCROLL_MS:
         s->scroll_ms = value;
         break;
+    case KUI_PROP_SCROLL_BEZIER_X1:
+    case KUI_PROP_SCROLL_BEZIER_Y1:
+    case KUI_PROP_SCROLL_BEZIER_X2:
+    case KUI_PROP_SCROLL_BEZIER_Y2:
+        s->scroll_curve[prop - KUI_PROP_SCROLL_BEZIER_X1] = (float)value;
+        break;
     case KUI_PROP_SCROLL_HOME:
         s->scroll_home = (int)value;
         break;
@@ -5016,13 +5022,17 @@ static double clamp_scroll(double value, double range) {
 }
 
 /* Aims at a goal that the app names, in its own time. An app may name it on every frame of the way. */
-static void scroll_ease(KuiScrollEntry *entry, double goal, double ms, double now) {
+static void scroll_ease(KuiScrollEntry *entry, const KuiStyle *style, double ms, double now) {
+    double goal = clamp_scroll(style->scroll_to_y, entry->range_y);
+    KuiGlide *glide = &entry->glide_y;
     entry->fling_y = (KuiFling){0};
-    if (entry->glide_y.active && fabs(entry->glide_y.to - goal) < 0.01) return;
-    kui_glide_to(&entry->glide_y, entry->y, goal, now);
-    if (!entry->glide_y.active) return;
-    entry->glide_y.y1 *= ms / entry->glide_y.ms;
-    entry->glide_y.ms = ms;
+    if (kui_glide_follow(glide, goal, now)) return;
+    kui_glide_to(glide, entry->y, goal, now);
+    if (!glide->active) return;
+    glide->y1 *= ms / glide->ms;
+    glide->ms = ms;
+    glide->curved = style->scroll_curve[2] > 0.0f || style->scroll_curve[0] > 0.0f;
+    memcpy(glide->curve, style->scroll_curve, sizeof(glide->curve));
 }
 
 /* Quiet scrollbars, as Electron's quiet panels draw them. The track is 11 CSS pixels wide, as tall as the
@@ -5202,7 +5212,7 @@ static void scroll_apply(KuiAppRec *app) {
         }
         if (node->style.scroll_to_set) {
             double ms = app->reduced_motion ? 0.0 : node->style.scroll_ms;
-            if (ms > 0.0 && entry->seen != 0) scroll_ease(entry, clamp_scroll(node->style.scroll_to_y, entry->range_y), ms, app->time_ms);
+            if (ms > 0.0 && entry->seen != 0) scroll_ease(entry, &node->style, ms, app->time_ms);
             else {
                 entry->y = node->style.scroll_to_y;
                 rest_y(entry);
@@ -6630,6 +6640,13 @@ static void slot_clear(KuiBoxTransition *slots, int first, int count) {
     if (slots != NULL) memset(&slots[first], 0, (size_t)count * sizeof(KuiBoxTransition));
 }
 
+/* Where a value stands that goes from `from` to `target`. A spring also goes on at the speed it set off with. */
+static double box_at(const KuiStyle *style, const KuiBoxTransition *state, double duration, int easing, const float *bezier,
+                     int steps, int jump, double t) {
+    double at = state->from + (state->target - state->from) * box_ease(style, easing, bezier, steps, jump, t);
+    return state->speed != 0.0f ? at + state->speed * duration * kui_spring_carry(bezier[1], t) : at;
+}
+
 static double box_step(const KuiStyle *style, KuiBoxTransition *state, double base, double target, double now,
                        double duration, double delay, int easing, const float *bezier,
                        int steps, int jump) {
@@ -6645,8 +6662,13 @@ static double box_step(const KuiStyle *style, KuiBoxTransition *state, double ba
     } else if (fabs(target - state->target) > 0.0001) {
         /* CSS reversing-shortening factor. Sample the old curve at the interruption
          * time, including the elapsed interval since the last frame. */
-        double factor = 1.0;
-        if (state->active && duration > 0 && state->duration_factor > 0 &&
+        double factor = 1.0, speed = 0.0;
+        if (state->active && duration > 0.0 && easing == 8 && bezier != NULL && bezier[0] >= KUI_SPRING_MARK) {
+            double t = fmin(1, fmax(0, (now - state->start - delay) / duration)), later = fmin(1, t + 0.001);
+            state->value = box_at(style, state, duration, easing, bezier, steps, jump, t);
+            if (later > t)
+                speed = (box_at(style, state, duration, easing, bezier, steps, jump, later) - state->value) / ((later - t) * duration);
+        } else if (state->active && duration > 0 && state->duration_factor > 0 &&
             fabs(target - state->base) < 0.0001) {
             double t = (now - state->start - delay) / (duration * state->duration_factor);
             double p = box_ease(style, easing, bezier, steps, jump, fmin(1, fmax(0, t)));
@@ -6655,17 +6677,18 @@ static double box_step(const KuiStyle *style, KuiBoxTransition *state, double ba
         }
         state->base = state->target;
         state->duration_factor = (float)factor;
+        state->speed = (float)speed;
         state->from = state->active ? state->value : state->target;
         state->target = target;
         state->start = now;
-        state->active = duration > 0.0 && fabs(state->target - state->from) > 0.0001;
+        state->active = duration > 0.0 && (fabs(state->target - state->from) > 0.0001 || speed != 0.0);
     }
     if (state->active && state->duration_factor > 0 && duration > 0) {
         duration *= state->duration_factor;
         double elapsed = now - state->start - delay;
         double t = elapsed <= 0.0 ? 0.0 : elapsed / duration;
         if (t >= 1.0) { t = 1.0; state->active = false; }
-        state->value = state->from + (state->target - state->from) * box_ease(style, easing, bezier, steps, jump, t);
+        state->value = box_at(style, state, duration, easing, bezier, steps, jump, t);
     } else {
         state->value = target;
     }

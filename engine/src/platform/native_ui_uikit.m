@@ -731,7 +731,8 @@ bool kui_native_platform_button(KuiAppRec *app, const char *key, const char *sym
                 configuration.image = image;
                 configuration.contentInsets = NSDirectionalEdgeInsetsZero;
             } else {
-                UIFont *font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
+                /* Style 2 is the button that confirms, which iOS sets bolder than the others. */
+                UIFont *font = [UIFont systemFontOfSize:17.0 weight:style == 0 ? UIFontWeightRegular : UIFontWeightSemibold];
                 configuration.attributedTitle = [[NSAttributedString alloc] initWithString:title
                                                                                 attributes:@{NSFontAttributeName: font}];
                 configuration.titleLineBreakMode = NSLineBreakByTruncatingTail;
@@ -816,9 +817,47 @@ bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const cha
 @interface KuiHeldMenus : NSObject <UIContextMenuInteractionDelegate>
 @property(nonatomic) KuiApp app;
 @property(nonatomic, strong) UITargetedPreview *preview;
+/* The picture of the node stands in this view. Once the menu is open, it goes where the node goes. Before that a node
+ * that moves is one that a finger scrolls, and the picture, which looks the same, would only run ahead of it. */
+@property(nonatomic, strong) UIView *ground;
+@property(nonatomic, copy) NSString *name;
+@property(nonatomic) CGPoint from;
+@property(nonatomic) BOOL open;
 @end
 
 @implementation KuiHeldMenus
+- (void)follow {
+    KuiAppRec *app = kui_internal_app(self.app);
+    double place[4];
+    bool covered = false;
+    if (self.ground == nil || app == NULL || !kui_native_place(app, self.name.UTF8String, place, &covered)) return;
+    CGRect frame = self.ground.frame;
+    frame.origin = CGPointMake(place[0] - self.from.x, place[1] - self.from.y);
+    if (CGRectEqualToRect(frame, self.ground.frame)) return;
+    if (self.open) self.ground.frame = frame;
+    else self.ground.hidden = YES;
+}
+
+- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+    willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration
+                           animator:(id<UIContextMenuInteractionAnimating>)animator {
+    (void)interaction; (void)configuration; (void)animator;
+    self.open = YES;
+}
+
+- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+       willEndForConfiguration:(UIContextMenuConfiguration *)configuration
+                      animator:(id<UIContextMenuInteractionAnimating>)animator {
+    (void)interaction; (void)configuration;
+    UIView *ground = self.ground;
+    [animator addCompletion:^{
+        [ground removeFromSuperview];
+        if (self.ground != ground) return;
+        self.ground = nil;
+        self.open = NO;
+    }];
+}
+
 /* The innermost node with such a menu under a point. */
 - (NSString *)nodeAt:(CGPoint)at {
     KuiAppRec *app = kui_internal_app(self.app);
@@ -854,7 +893,14 @@ bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const cha
         UIPreviewParameters *look = [UIPreviewParameters new];
         look.backgroundColor = UIColor.clearColor;
         look.visiblePath = [UIBezierPath bezierPathWithRoundedRect:picture.bounds cornerRadius:radius];
-        UIPreviewTarget *target = [[UIPreviewTarget alloc] initWithContainer:view
+        [self.ground removeFromSuperview];
+        self.open = NO;
+        self.ground = [[UIView alloc] initWithFrame:view.bounds];
+        self.ground.userInteractionEnabled = NO;
+        self.name = name;
+        self.from = CGPointMake(place[0], place[1]);
+        [view addSubview:self.ground];
+        UIPreviewTarget *target = [[UIPreviewTarget alloc] initWithContainer:self.ground
                                                                       center:CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect))];
         self.preview = [[UITargetedPreview alloc] initWithView:picture parameters:look target:target];
     }
@@ -881,14 +927,15 @@ bool kui_native_platform_button_group(KuiAppRec *app, const char *key, const cha
 }
 @end
 
+static const char held_menus;
+
 static void held_menus_watch(KuiAppRec *app) {
-    static const char key;
     UIView *view = kui_page_controller(app).view;
     if (view == nil) return;
-    KuiHeldMenus *menus = objc_getAssociatedObject(view, &key);
+    KuiHeldMenus *menus = objc_getAssociatedObject(view, &held_menus);
     if (menus == nil) {
         menus = [KuiHeldMenus new];
-        objc_setAssociatedObject(view, &key, menus, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(view, &held_menus, menus, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [view addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:menus]];
     }
     menus.app = app->handle;
@@ -914,7 +961,9 @@ bool kui_uikit_menu(KuiAppRec *app, const char *key, const char *items) {
     if (record.held) held_menus_watch(app);
     if ([record.entries isEqualToString:entries]) return true;
     record.entries = entries;
-    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    /* A line that starts with s begins a section, and entries with i go into a menu of the entry before them. */
+    NSMutableArray<UIMenu *> *sections = [NSMutableArray array];
+    NSMutableArray<UIMenuElement *> *section = [NSMutableArray array];
     __weak KuiNativeButton *weak = record;
     for (NSUInteger i = 0; i < parts.count; i++) {
         NSArray<NSString *> *part = parts[i];
@@ -930,9 +979,25 @@ bool kui_uikit_menu(KuiAppRec *app, const char *key, const char *items) {
         if ([part[1] containsString:@"d"]) action.attributes |= UIMenuElementAttributesDestructive;
         if ([part[1] containsString:@"o"]) action.attributes |= UIMenuElementAttributesDisabled;
         if ([part[1] containsString:@"c"]) action.state = UIMenuElementStateOn;
-        [actions addObject:action];
+        if ([part[1] containsString:@"s"] && section.count > 0) {
+            [sections addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:section]];
+            section = [NSMutableArray array];
+        }
+        if ([part[1] containsString:@"i"] && section.count > 0) {
+            UIMenuElement *above = section.lastObject;
+            NSArray<UIMenuElement *> *held = [above isKindOfClass:UIMenu.class] ? ((UIMenu *)above).children : @[];
+            [section removeLastObject];
+            [section addObject:[UIMenu menuWithTitle:above.title image:above.image identifier:nil options:0
+                                            children:[held arrayByAddingObject:action]]];
+        } else {
+            [section addObject:action];
+        }
     }
-    record.menu = [UIMenu menuWithTitle:@"" children:actions];
+    if (sections.count > 0)
+        [sections addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:section]];
+    NSArray<UIMenuElement *> *shown = section;
+    if (sections.count > 0) shown = sections;
+    record.menu = [UIMenu menuWithTitle:@"" children:shown];
     return true;
 }
 
@@ -964,6 +1029,8 @@ bool kui_uikit_menu_open(KuiAppRec *app, const char *key) {
 }
 
 void kui_native_platform_sync_buttons(KuiAppRec *app) {
+    UIView *page = kui_page_controller(app).view;
+    if (page != nil) [(KuiHeldMenus *)objc_getAssociatedObject(page, &held_menus) follow];
     NSMutableDictionary<NSString *, KuiNativeButton *> *table = kui_native_button_table(app, NO);
     NSMutableArray<NSString *> *gone = nil;
     for (NSString *name in table) {

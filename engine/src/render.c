@@ -705,6 +705,7 @@ static double transition_ease(int easing, const float *bezier, int steps, int ju
     if (t <= 0.0) return 0.0;
     if (t >= 1.0) return 1.0;
     if (easing == KUI_EASE_LINEAR) return t;
+    if (easing == 8 && bezier != NULL && bezier[0] >= KUI_SPRING_MARK) return kui_spring_at(bezier[1], t);
     if (easing == 8 && bezier != NULL)
         return cubic_bezier(bezier[0], bezier[1], bezier[2], bezier[3], t);
     if (easing == 9) {

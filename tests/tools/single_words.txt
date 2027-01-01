@@ -490,9 +490,11 @@ space3d
 spacer
 spacing
 span
+speed
 spinner
 split
 spread
+spring
 springing
 sql
 stacked
@@ -503,11 +505,13 @@ states
 status
 step
 steps
+still
 stop
 stopped
 stops
 stretch
 stroke
+strong
 style
 svg
 swipe

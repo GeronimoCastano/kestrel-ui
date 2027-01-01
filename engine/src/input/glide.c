@@ -16,6 +16,7 @@ double kui_glide_at(const KuiGlide *glide, double now) {
     double progress = glide->ms > 0.0 ? (now - glide->start) / glide->ms : 1.0;
     if (progress <= 0.0) return glide->from;
     if (progress >= 1.0) return glide->to;
+    if (glide->curved) return glide->from + (glide->to - glide->from) * kui_transition_ease(8, glide->curve, 0, 0, progress);
     double low = 0.0, high = 1.0, t = progress;
     for (int i = 0; i < 40; i++) {
         double x = bezier(0.42, 0.58, t);
@@ -42,6 +43,25 @@ void kui_glide_to(KuiGlide *glide, double here, double goal, double now) {
     double slope = speed * (goal > here ? 1.0 : -1.0) * ms / distance;
     *glide = (KuiGlide){.active = true, .pending = !moving, .from = here, .to = goal, .start = now, .ms = ms,
                         .y1 = 0.42 * fmin(fmax(slope, -1000.0), 1000.0)};
+}
+
+/* Keeps a glide on its way whose goal moved, as the end of a page does by less than a point when its rows round to
+ * pixels, or by more when the page grows. It goes on from where it is and arrives when it would have. Returns false when
+ * there is no glide, or when the goal went far so late that only a new glide gets there softly. */
+bool kui_glide_follow(KuiGlide *glide, double goal, double now) {
+    if (!glide->active) return false;
+    if (glide->pending) {
+        glide->to = goal;
+        return true;
+    }
+    KuiGlide whole = *glide;
+    whole.from = 0.0;
+    whole.to = 1.0;
+    double done = kui_glide_at(&whole, now);
+    if (done > 0.5 && fabs(goal - glide->to) > 1.0) return false;
+    if (done < 1.0) glide->from = goal + (kui_glide_at(glide, now) - goal) / (1.0 - done);
+    glide->to = goal;
+    return true;
 }
 
 /* Moves `value` along the glide for a frame drawn at `now`. The first frame starts the clock,

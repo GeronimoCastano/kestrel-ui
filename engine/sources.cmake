@@ -16,6 +16,7 @@ set(KUI_PORTABLE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/image_loader.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/focus.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/glide.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/input/spring.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/back.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/finger.c
     ${CMAKE_CURRENT_LIST_DIR}/src/input/edit.c

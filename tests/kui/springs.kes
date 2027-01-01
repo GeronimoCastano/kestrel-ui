@@ -1,0 +1,77 @@
+// Springs: how far a value goes, that it keeps its speed, and what the finger hands over.
+import kui.app.{Ui}
+import kui.controls.{MenuItem, actionMenu}
+import kui.testing.{TestApp, testApp}
+import kui.ui.{BOUNCY, Ease, Node, SMOOTH, box, button, column}
+import std.test.{assertEq, assertFalse, assertTrue}
+
+class Ball {
+    public var to : double = 0.0
+    public var ms : double = 500.0
+    public var ease : Ease = SMOOTH
+    public var at : double = 0.0
+    public var said : String = ""
+}
+
+function view(s : Ball, mut ui : Ui[Ball]) : Node or Error {
+    let at := ui.animate("ball", s.to, s.ms, s.ease)
+    let own := ui.on((mut b) => { b.said = "own" })?
+    let more := actionMenu(ui, "more", [MenuItem("Size"), MenuItem("Small", inside = true), MenuItem("Import", apart = true, msg = own)], (mut b, i) => { b.said = f"entry {i}" })
+    column(width = 300.0, children = [box(key = "ball", label = "ball", role = "img", width = 10.0, height = 10.0, translateX = at), button("More", more, key = "more")])
+}
+
+function ball(ease : Ease) : TestApp[Ball, Int] or Error with Effects {
+    let s := Ball()
+    s.ease = ease
+    let mut app := testApp(s, view, width = 400, height = 400)?
+    app.wait(50.0)?
+    app
+}
+function at(app : TestApp[Ball, Int]) : double or Error with Effects = app.find("ball")?.map(b => b.x) ?? -1.0
+
+@test
+function aSmoothSpringStopsAtItsEnd() : void or Error with Effects {
+    let mut app := ball(SMOOTH)?
+    app.state.to = 200.0
+    let mut furthest := 0.0
+    for (_ in range(70)) { app.wait(16.0)?; furthest = furthest.max(at(app)?) }
+    assertTrue(furthest < 201.0)
+    assertTrue((at(app)? - 200.0).abs() < 1.0)
+}
+
+@test
+function aBouncySpringSwingsPastItsEnd() : void or Error with Effects {
+    let mut app := ball(BOUNCY)?
+    app.state.to = 200.0
+    let mut furthest := 0.0
+    for (_ in range(90)) { app.wait(16.0)?; furthest = furthest.max(at(app)?) }
+    assertTrue(furthest > 204.0)
+    assertTrue((at(app)? - 200.0).abs() < 1.0)
+}
+
+@test
+function aSpringSentBackGoesOnFirst() : void or Error with Effects {
+    let mut app := ball(SMOOTH)?
+    app.state.to = 200.0
+    app.wait(112.0)?
+    let here := at(app)?
+    app.state.to = 0.0
+    app.wait(32.0)?
+    assertTrue(at(app)? > here)
+    app.wait(1200.0)?
+    assertTrue(at(app)?.abs() < 1.0)
+}
+
+@test
+function aMenuHasEntriesWithTheirOwnMessage() : void or Error with Effects {
+    let mut app := ball(SMOOTH)?
+    app.click("More")?
+    app.wait(300.0)?
+    app.click("Small")?
+    assertEq(app.state.said, "entry 1")
+    app.wait(300.0)?
+    app.click("More")?
+    app.wait(300.0)?
+    app.click("Import")?
+    assertEq(app.state.said, "own")
+}

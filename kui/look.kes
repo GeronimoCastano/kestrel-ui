@@ -11,7 +11,7 @@
 //
 // An app keeps its brand where the brand matters (a logo colour, a hero) and takes the rest
 // from here, so a port to another platform changes values, not code.
-import kui.ui.{Ease, cubicBezier}
+import kui.ui.{EASE_IN_OUT, Ease, Pace, SMOOTH, cubicBezier}
 import kui.session.{WINDOW_MATERIAL_MICA}
 
 /// `NAV_TAB_BAR` is the navigation mode (value `0`) that puts a tab bar along the bottom, used on iOS and Android.
@@ -113,7 +113,11 @@ public record Look(
     /// `motionMs` is the duration in milliseconds of an ordinary transition on this platform.
     motionMs : double,
     /// `hover` is whether pointer hover states apply: true on pointer-first platforms and false on touch-first iOS and Android.
-    hover : Bool
+    hover : Bool,
+    /// `sheet` is how a page slides up over the app and away again. `Ui.sheet` moves like this.
+    sheet : Pace,
+    /// `scroll` is how a list goes to a place that the app sends it to, for `scrollMs` and `scrollEase`.
+    scroll : Pace
 )
 
 /// `look` returns the platform look selected at compile time for the build target.
@@ -132,23 +136,28 @@ public record Look(
 /// - `kui.look.NAV_TAB_BAR`
 /// - `kui.look.SURFACE_GLASS`
 public function look() : Look {
+    let sheet := Pace(420.0, cubicBezier(0.2, 0.9, 0.3, 1.0))
+    let scroll := Pace(300.0, EASE_IN_OUT)
     when target.os == "ios" {
         return Look("ios", 0x0A84FFFF, 16.0, 22.0, 44.0, SURFACE_GLASS, 0, NAV_TAB_BAR,
-            cubicBezier(0.32, 0.72, 0.0, 1.0), 350.0, false)
+            cubicBezier(0.32, 0.72, 0.0, 1.0), 350.0, false,
+            // Both as measured on iOS 27: the spring of every sheet, and UIScrollView's setContentOffset(animated:).
+            sheet = Pace(344.0, SMOOTH), scroll = Pace(300.0, cubicBezier(0.333, 0.0, 0.667, 1.0)))
     } else if target.os == "macos" {
         return Look("macos", 0x0A84FFFF, 12.0, 8.0, 28.0, SURFACE_GLASS, 0, NAV_SIDEBAR,
-            cubicBezier(0.25, 0.1, 0.25, 1.0), 250.0, true)
+            cubicBezier(0.25, 0.1, 0.25, 1.0), 250.0, true, sheet, scroll)
     } else if target.os == "windows" {
         // Fluent 2: 8 px overlays, 4 px controls, the default Windows 11 accent.
         return Look("windows", 0x0067C0FF, 8.0, 4.0, 32.0, SURFACE_MICA, WINDOW_MATERIAL_MICA,
-            NAV_SIDEBAR, cubicBezier(0.0, 0.0, 0.0, 1.0), 167.0, true)
+            NAV_SIDEBAR, cubicBezier(0.0, 0.0, 0.0, 1.0), 167.0, true, sheet, scroll)
     } else if target.os == "android" {
         // Material 3: medium shape 12 dp, full-round buttons 40 dp, emphasized easing.
         return Look("android", 0x6750A4FF, 12.0, 20.0, 40.0, SURFACE_SOLID, 0, NAV_TAB_BAR,
-            cubicBezier(0.2, 0.0, 0.0, 1.0), 300.0, false)
+            cubicBezier(0.2, 0.0, 0.0, 1.0), 300.0, false,
+            sheet = Pace(400.0, cubicBezier(0.05, 0.7, 0.1, 1.0)), scroll = scroll)
     } else {
         // GNOME (libadwaita): 12 px cards, 6 px buttons, its blue accent.
         return Look("linux", 0x3584E4FF, 12.0, 6.0, 34.0, SURFACE_SOLID, 0, NAV_SIDEBAR,
-            cubicBezier(0.25, 0.46, 0.45, 0.94), 200.0, true)
+            cubicBezier(0.25, 0.46, 0.45, 0.94), 200.0, true, sheet, scroll)
     }
 }

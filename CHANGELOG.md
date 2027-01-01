@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `SMOOTH`, `SNAPPY`, `BOUNCY` and `spring(bounce)` are an `ease` that moves as SwiftUI's springs do. One that is sent elsewhere on its way
+  keeps its speed, and so does one that takes over from a finger.
+- `look()` has the pace of a sheet and of a scroll on each platform, and sheets use it. `scrollEase` sets the curve of `scrollMs`.
+- `MenuItem` has `apart` for a new section, `inside` for an entry in a submenu, and `msg` for a message of its own.
+- `glassButton(..., strong = true)` is the button that confirms a sheet. The word on the others is lighter, as on iOS.
+- `systemSwitch` has `tint`.
+- A list that scrolls to its end arrives in time. Each point by which the page changed on the way started the movement again.
+- A row that a finger held and then scrolled showed twice on iOS.
 - `pullToRefresh` of `kui.controls` loads a list again when somebody pulls it down, as on iOS. `wheel` and `timePicker` turn under the
   finger. `searchBar` of `kui.glass` is the search field at the foot of a page.
 - `ui.network()` says whether the device is offline or on mobile data, and the app draws again when that changes. `ui.textScale` is the text

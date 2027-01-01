@@ -4153,6 +4153,12 @@ function emitPlacing(app : double, handle : double, node : Node, placing : NodeP
     if placing.scrollbar != 0 {  kk_node_i32(app, handle, 332, nativeInt(placing.scrollbar)?)  }
     if placing.scrollToY >= 0.0 { kk_node_f32(app, handle, 639, placing.scrollToY) }
     if placing.scrollMs > 0.0 { kk_node_f32(app, handle, 642, placing.scrollMs) }
+    if placing.scrollEase.x1 >= 0.0 {
+        kk_node_f32(app, handle, 646, placing.scrollEase.x1)
+        kk_node_f32(app, handle, 647, placing.scrollEase.y1)
+        kk_node_f32(app, handle, 648, placing.scrollEase.x2)
+        kk_node_f32(app, handle, 649, placing.scrollEase.y2)
+    }
     if placing.settleMs > 0.0 { kk_node_f32(app, handle, 643, placing.settleMs) }
     if placing.mirror != 0 { kk_node_i32(app, handle, 640, nativeInt(placing.mirror)?) }
     if placing.scrollbarColor != 0 {  kk_node_color(app, handle, 333, nativeUInt(palette(placing.scrollbarColor))?)  }
